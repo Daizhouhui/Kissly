@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Link, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +7,7 @@ import {
   ActivityIndicator,
   Dimensions,
   FlatList,
+  GestureResponderEvent,
   Modal,
   Pressable,
   RefreshControl,
@@ -28,8 +30,14 @@ import {
 import { useFeed } from '../../src/hooks/useFeed';
 import { CONTINUOUS_CORNER, innerRadius, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
+import { toast } from '../../src/ui/app-toast';
 import { useAppTheme } from '../../src/ui/theme';
+import {
+  VideoActionMenu,
+  VideoMenuAnchor,
+} from '../../src/ui/VideoActionMenu';
 import { VideoCard } from '../../src/ui/VideoCard';
+import { VideoListSkeleton } from '../../src/ui/VideoListSkeleton';
 
 type Filter = 'all' | 'watching';
 
@@ -90,12 +98,19 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const subscriptions = useAppStore((state) => state.subscriptions);
   const history = useAppStore((state) => state.history);
+  const favorites = useAppStore((state) => state.favorites);
+  const toggleFavorite = useAppStore((state) => state.toggleFavorite);
+  const recordHistory = useAppStore((state) => state.recordHistory);
   const layout = useAppStore((state) => state.settings.discoverLayout);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [filter, setFilter] = useState<Filter>('all');
   const [channelFilter, setChannelFilter] = useState('');
   const [layoutMenu, setLayoutMenu] = useState(false);
   const [layoutAnchor, setLayoutAnchor] = useState({ top: 0, right: 16 });
+  const [actionTarget, setActionTarget] = useState<{
+    item: VideoItem;
+    anchor: VideoMenuAnchor;
+  } | null>(null);
   const [refreshToast, setRefreshToast] = useState('');
   const refreshToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<VideoItem>>(null);
@@ -112,6 +127,89 @@ export default function HomeScreen() {
       refreshToastTimer.current = null;
     }, 2200);
   }, []);
+
+  const openPlayer = useCallback(
+    (item: VideoItem) => {
+      router.push({
+        pathname: '/player',
+        params: {
+          videoId: item.videoId,
+          title: item.title,
+          author: item.channelTitle,
+        },
+      } as any);
+    },
+    [router]
+  );
+
+  const closeActionMenu = useCallback(() => setActionTarget(null), []);
+
+  const handleVideoLongPress = useCallback(
+    (item: VideoItem, event: GestureResponderEvent) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      const { pageX, pageY } = event.nativeEvent;
+      setActionTarget({ item, anchor: { x: pageX, y: pageY } });
+    },
+    []
+  );
+
+  const handleMenuPlay = () => {
+    const target = actionTarget;
+    closeActionMenu();
+    if (target) openPlayer(target.item);
+  };
+
+  const handleMenuMarkWatched = () => {
+    const target = actionTarget;
+    closeActionMenu();
+    if (!target) return;
+    const item = target.item;
+    const existing = history.find((entry) => entry.videoId === item.videoId);
+    const duration = item.duration ?? existing?.duration;
+    const resumeAt = duration && duration > 0.5 ? duration : existing?.resumeAt;
+    recordHistory({
+      videoId: item.videoId,
+      title: item.title,
+      author: item.channelTitle,
+      thumbnail: item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+      progress: 1,
+      ...(resumeAt ? { resumeAt } : {}),
+      ...(duration ? { duration } : {}),
+      lastWatchedAt: Date.now(),
+    });
+    toast.success('已标为已看');
+  };
+
+  const handleMenuChannel = () => {
+    const target = actionTarget;
+    closeActionMenu();
+    if (!target) return;
+    const item = target.item;
+    router.push({
+      pathname: '/channel',
+      params: {
+        channelId: item.channelId,
+        title: item.channelTitle,
+        avatar: item.channelAvatar ?? '',
+      },
+    } as any);
+  };
+
+  const handleMenuFavorite = () => {
+    const target = actionTarget;
+    closeActionMenu();
+    if (!target) return;
+    const item = target.item;
+    const added = toggleFavorite({
+      videoId: item.videoId,
+      title: item.title,
+      author: item.channelTitle,
+      thumbnail: item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+      savedAt: Date.now(),
+    });
+    if (added) toast.success('已收藏视频');
+    else toast.info('已取消视频收藏');
+  };
 
   useEffect(() => {
     // Double-tapping the active video tab returns the feed to the top.
@@ -144,8 +242,10 @@ export default function HomeScreen() {
     const result = await refreshWithResult();
     if (result.added > 0) {
       showRefreshToast(
-        result.added === 1 ? '已刷新，发现 1 个新视频' : `已刷新，发现 ${result.added} 个新视频`
+        result.added === 1 ? '发现 1 个新视频' : `发现 ${result.added} 个新视频`
       );
+    } else {
+      showRefreshToast('未发现新视频');
     }
   }, [refreshWithResult, showRefreshToast]);
 
@@ -500,16 +600,8 @@ export default function HomeScreen() {
             <VideoCard
               item={{ ...item, channelAvatar: item.channelAvatar }}
               variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
-              onPress={() =>
-                router.push({
-                  pathname: '/player',
-                  params: {
-                    videoId: item.videoId,
-                    title: item.title,
-                    author: item.channelTitle,
-                  },
-                } as any)
-              }
+              onPress={() => openPlayer(item)}
+              onLongPress={(event) => handleVideoLongPress(item, event)}
             />
           </View>
         )}
@@ -519,15 +611,17 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
+            progressViewOffset={40}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
           />
         }
         ListEmptyComponent={
           loading ? (
-            <View style={{ paddingTop: 34, alignItems: 'center', gap: 10 }}>
-              <ActivityIndicator color={theme.colors.primary} />
-              <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>正在拉取订阅视频…</Text>
+            <View style={{ paddingTop: 2 }}>
+              <VideoListSkeleton
+                variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
+              />
             </View>
           ) : subscriptions.length === 0 ? (
             <View style={{ alignItems: 'center', paddingTop: 52, paddingHorizontal: 26 }}>
@@ -703,6 +797,20 @@ export default function HomeScreen() {
           </View>
         </View>
       </Modal>
+
+      <VideoActionMenu
+        anchor={actionTarget?.anchor ?? null}
+        favorited={
+          actionTarget
+            ? favorites.some((fav) => fav.videoId === actionTarget.item.videoId)
+            : false
+        }
+        onClose={closeActionMenu}
+        onPlay={handleMenuPlay}
+        onMarkWatched={handleMenuMarkWatched}
+        onChannel={handleMenuChannel}
+        onFavorite={handleMenuFavorite}
+      />
     </View>
   );
 }

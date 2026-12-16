@@ -5041,7 +5041,10 @@ export default function PlayerScreen() {
         data={cues}
         keyExtractor={(cue, index) => `${cue.start}-${index}`}
         renderItem={({ item, index }) => renderTranscriptCue(item, index)}
-        extraData={`${activeIndex}|${playing}|${visibleCueRange.first}|${visibleCueRange.last}`}
+        // Keep the viewable range out of extraData: it is derived from this
+        // list itself, so feeding it back made VirtualizedList reset its
+        // viewability cache on every callback and loop during font changes.
+        extraData={`${activeIndex}|${playing}|${fontSize}|${subtitleMode}|${settings.subtitle.originalWeight}|${settings.subtitle.translationWeight}|${settings.targetLang}`}
         getItemLayout={getTranscriptItemLayout}
         initialNumToRender={12}
         maxToRenderPerBatch={10}
@@ -6670,6 +6673,15 @@ function FontSizeSlider({
   const grow = useRef(new Animated.Value(0)).current;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const lastEmittedRef = useRef(value);
+  useEffect(() => {
+    lastEmittedRef.current = value;
+  }, [value]);
+  const emitChange = useCallback((next: number) => {
+    if (next === lastEmittedRef.current) return;
+    lastEmittedRef.current = next;
+    onChangeRef.current(next);
+  }, []);
 
   const measureTrack = useCallback(() => {
     trackAreaRef.current?.measureInWindow((x, _y, width) => {
@@ -6694,9 +6706,9 @@ function FontSizeSlider({
       if (!width) return;
       const ratio = Math.max(0, Math.min(1, (pageX - x) / width));
       const next = Math.round(min + ratio * (max - min));
-      onChangeRef.current(Math.min(max, Math.max(min, next)));
+      emitChange(Math.min(max, Math.max(min, next)));
     },
-    [max, min]
+    [emitChange, max, min]
   );
 
   // Claim the whole expanded hit box on touch-down. Once claimed, the parent

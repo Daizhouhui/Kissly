@@ -35,6 +35,7 @@ export type HomeFeedOptions = {
   timeoutMs?: number;
   concurrency?: number;
   batchSize?: number;
+  signal?: AbortSignal;
 };
 
 export type HomeFeedResult = {
@@ -68,7 +69,9 @@ function uniqueSorted(items: VideoItem[]): VideoItem[] {
 
 async function loadHomeChannelPage(
   sub: Subscription,
-  options: Required<Pick<HomeFeedOptions, 'force' | 'timeoutMs'>>
+  options: Required<Pick<HomeFeedOptions, 'force' | 'timeoutMs'>> & {
+    signal?: AbortSignal;
+  }
 ): Promise<HomeChannelPage> {
   try {
     const page = await fetchChannelVideosPage(sub.channelId, {
@@ -76,6 +79,7 @@ async function loadHomeChannelPage(
       channelAvatar: sub.avatar,
       force: options.force,
       timeoutMs: options.timeoutMs,
+      signal: options.signal,
     });
     return {
       channelId: sub.channelId,
@@ -91,7 +95,8 @@ async function loadHomeChannelPage(
     const items = await fetchChannelFeed(
       sub.channelId,
       options.force,
-      options.timeoutMs
+      options.timeoutMs,
+      options.signal
     );
     return {
       channelId: sub.channelId,
@@ -146,10 +151,15 @@ export async function fetchHomeFeed(
     let cursor = 0;
     const worker = async () => {
       while (cursor < list.length) {
+        if (options.signal?.aborted) return;
         const sub = list[cursor];
         cursor += 1;
         try {
-          const page = await loadHomeChannelPage(sub, { force, timeoutMs });
+          const page = await loadHomeChannelPage(sub, {
+            force,
+            timeoutMs,
+            signal: options.signal,
+          });
           pages.push(page);
           pending.push(page);
         } catch {
@@ -164,25 +174,23 @@ export async function fetchHomeFeed(
     );
   };
 
-  // The first screen must wait only for the first HOME_FIRST_BATCH channels.
-  // Do not refill the pool with channel 9 before channel 8 has settled.
-  const first = subscriptions.slice(0, batchSize);
-  await runPool(first, Math.min(concurrency, first.length), 0);
-  flush();
-  if (done >= total) {
+  if (force) {
+    // Refresh already has content on screen; don't make channels 9+ wait for
+    // the slowest channel among the first batch.
+    await runPool(subscriptions, concurrency, batchSize);
     flush(true);
-    return {
-      items: uniqueSorted(pages.flatMap((page) => page.items)).slice(
-        0,
-        HOME_POOL_LIMIT
-      ),
-      pages,
-    };
+  } else {
+    // The first screen must wait only for the first HOME_FIRST_BATCH channels.
+    // Do not refill the pool with channel 9 before channel 8 has settled.
+    const first = subscriptions.slice(0, batchSize);
+    await runPool(first, Math.min(concurrency, first.length), 0);
+    flush();
+    if (done < total) {
+      const rest = subscriptions.slice(batchSize);
+      await runPool(rest, Math.min(concurrency, rest.length), batchSize);
+    }
+    flush(true);
   }
-
-  const rest = subscriptions.slice(batchSize);
-  await runPool(rest, Math.min(concurrency, rest.length), batchSize);
-  flush(true);
 
   return {
     items: uniqueSorted(pages.flatMap((page) => page.items)).slice(

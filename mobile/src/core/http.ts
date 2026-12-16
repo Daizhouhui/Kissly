@@ -27,6 +27,7 @@ export type HttpOptions = {
   headers?: Record<string, string>;
   method?: string;
   body?: string | object;
+  signal?: AbortSignal;
 };
 
 /** Distinguishes an aborted request from a real network/HTTP failure. */
@@ -67,6 +68,12 @@ export async function httpText(
     () => controller.abort(),
     options.timeoutMs ?? 20000
   );
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
   try {
     const response = await fetch(resolveFetchUrl(url), {
       method: options.method ?? 'GET',
@@ -86,6 +93,7 @@ export async function httpText(
     throw error;
   } finally {
     clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 

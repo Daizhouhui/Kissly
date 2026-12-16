@@ -1,6 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useRef } from 'react';
+import {
+  GestureResponderEvent,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import { VideoItem } from '../core/types';
 import { formatTime, relativeTime } from '../core/utils';
@@ -17,13 +24,36 @@ const VIDEO_THUMBNAIL_RADIUS = 8;
 export function VideoCard({
   item,
   onPress,
+  onLongPress,
   variant = 'list',
 }: {
   item: VideoItem;
   onPress: () => void;
+  onLongPress?: (event: GestureResponderEvent) => void;
   variant?: VideoCardVariant;
 }) {
   const theme = useAppTheme();
+  const longPressedRef = useRef(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // A long press still emits onPress on release; swallow that one press so
+  // opening the action menu never starts playback underneath it.
+  const handleLongPress = (event: GestureResponderEvent) => {
+    longPressedRef.current = true;
+    onLongPress?.(event);
+  };
+  const handlePress = () => {
+    if (longPressedRef.current) return;
+    onPress();
+  };
+  const handlePressOut = () => {
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    if (!longPressedRef.current) return;
+    resetTimerRef.current = setTimeout(() => {
+      longPressedRef.current = false;
+      resetTimerRef.current = null;
+    }, 350);
+  };
   const titleMode = useAppStore((state) => state.settings.titleTranslationMode);
   const { width } = useWindowDimensions();
   const thumbWidth = Math.min(152, Math.max(124, width * 0.37));
@@ -70,7 +100,9 @@ export function VideoCard({
     const large = variant === 'large';
     return (
       <AppPressable
-        onPress={onPress}
+        onPress={handlePress}
+        onLongPress={handleLongPress}
+        onPressOut={handlePressOut}
         feedback="ripple"
         radius={large ? RADIUS.card : RADIUS.control}
         accessibilityLabel={primaryTitle}
@@ -143,7 +175,9 @@ export function VideoCard({
 
   return (
     <AppPressable
-      onPress={onPress}
+      onPress={handlePress}
+      onLongPress={handleLongPress}
+      onPressOut={handlePressOut}
       feedback="ripple"
       radius={RADIUS.control}
       accessibilityLabel={primaryTitle}

@@ -17,6 +17,8 @@ import {
   FEED_FRESH_TTL,
   HOME_CONCURRENCY,
   HOME_POOL_LIMIT,
+  HOME_REFRESH_BUDGET_MS,
+  HOME_REFRESH_TIMEOUT_MS,
   HOME_REQUEST_TIMEOUT_MS,
 } from '../core/youtube/constants';
 import {
@@ -93,7 +95,11 @@ export function useFeed(channelFilter = '') {
   const titleTranslationScope = useAppStore((state) => titleScopeOf(state.settings));
   const [pool, setPool] = useState<VideoItem[]>([]);
   const [visibleCount, setVisibleCount] = useState(HOME_PAGE_SIZE);
-  const [loading, setLoading] = useState(false);
+  // Start in the loading state when subscriptions exist so the first frame
+  // paints the skeleton instead of flashing the empty-state placeholder.
+  const [loading, setLoading] = useState(
+    () => useAppStore.getState().subscriptions.length > 0
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -368,10 +374,21 @@ export function useFeed(channelFilter = '') {
       setHasMore(true);
 
       try {
-        const result = await fetchHomeFeed(targets, {
-          force,
-          onBatch: (batch) => applyHomeBatch(batch, requestId),
-        });
+        const refreshController = force ? new AbortController() : null;
+        const refreshTimer = refreshController
+          ? setTimeout(() => refreshController.abort(), HOME_REFRESH_BUDGET_MS)
+          : null;
+        let result: Awaited<ReturnType<typeof fetchHomeFeed>>;
+        try {
+          result = await fetchHomeFeed(targets, {
+            force,
+            timeoutMs: force ? HOME_REFRESH_TIMEOUT_MS : undefined,
+            signal: refreshController?.signal,
+            onBatch: (batch) => applyHomeBatch(batch, requestId),
+          });
+        } finally {
+          if (refreshTimer) clearTimeout(refreshTimer);
+        }
         if (requestId !== requestRef.current) return;
 
         const fullRefresh = force || targets.length === subs.length;
@@ -587,10 +604,21 @@ export function useFeed(channelFilter = '') {
       return (await channelFeed.refresh()) ?? { added: 0 };
     }
     const beforeIds = new Set(poolRef.current.map((item) => item.videoId));
+    // Only items newer than the channel's previously known newest video are
+    // genuinely new uploads. Backfilled/older first pages (failed channels,
+    // RSS fallback, newly added subscriptions) must not inflate the count.
+    const latestByChannel = new Map<string, number>();
+    for (const item of poolRef.current) {
+      const prev = latestByChannel.get(item.channelId) ?? 0;
+      if (item.published > prev) latestByChannel.set(item.channelId, item.published);
+    }
     await homeRefresh();
     let added = 0;
     for (const item of poolRef.current) {
-      if (!beforeIds.has(item.videoId)) added += 1;
+      if (beforeIds.has(item.videoId)) continue;
+      const baseline = latestByChannel.get(item.channelId);
+      if (baseline === undefined) continue;
+      if (item.published > baseline) added += 1;
     }
     return { added };
   }, [channelFeed, channelFilter, homeRefresh]);

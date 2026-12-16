@@ -305,6 +305,7 @@ export async function fetchChannelVideosPage(
     channelAvatar?: string;
     force?: boolean;
     timeoutMs?: number;
+    signal?: AbortSignal;
   } = {}
 ): Promise<ChannelVideoPage> {
   const {
@@ -338,6 +339,7 @@ export async function fetchChannelVideosPage(
   const data = await httpJson(BROWSE_URL, {
     method: 'POST',
     timeoutMs,
+    signal: options.signal,
     headers: {
       ...BROWSER_HEADERS,
       'Content-Type': 'application/json',

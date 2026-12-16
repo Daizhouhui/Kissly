@@ -96,7 +96,8 @@ export function parseChannelFeed(xml: string, channelId: string): VideoItem[] {
 export async function fetchChannelFeed(
   channelId: string,
   force = false,
-  timeoutMs = 15000
+  timeoutMs = 15000,
+  signal?: AbortSignal
 ): Promise<VideoItem[]> {
   const cached = memory.get(channelId);
   if (!force && cached && Date.now() - cached.at < FEED_TTL) {
@@ -117,6 +118,7 @@ export async function fetchChannelFeed(
   )}`;
   const response = await httpText(url, {
     timeoutMs,
+    signal,
     headers: { Accept: 'application/xml,text/xml,*/*' },
   });
   if (response.status !== 200) {
