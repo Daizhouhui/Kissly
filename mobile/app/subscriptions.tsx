@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   FlatList,
@@ -15,7 +15,20 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Reanimated, {
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useFrameCallback,
+  useSharedValue,
+  withSpring,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { useAppStore } from '../src/core/store';
 import { Subscription } from '../src/core/types';
@@ -35,47 +48,49 @@ const SWIPE_ACTION_WIDTH = 144;
 const SWIPE_ACTION_BUTTON_WIDTH = 68;
 const AUTO_SCROLL_EDGE = 82;
 const CHECKBOX_GAP = 38;
-const clamp = (v: number, min: number, max: number) =>
-  Math.max(min, Math.min(max, v));
-const DragStateContext = createContext<{
-  from: number | null;
-  to: number | null;
-}>({ from: null, to: null });
+const clamp = (v: number, min: number, max: number) => {
+  'worklet';
+  return Math.max(min, Math.min(max, v));
+};
 
-function DragCell({ children, index, style, ...props }: any) {
-  const drag = useContext(DragStateContext);
-  const isSource = drag.from === index;
-  let zIndex = 0;
-  let shift = 0;
-  if (isSource) {
-    zIndex = 100;
-  } else if (drag.from !== null && drag.to !== null && drag.from !== drag.to) {
-    if (drag.from < drag.to && index > drag.from && index <= drag.to) {
-      zIndex = 2;
-      shift = -ROW_HEIGHT;
-    } else if (drag.from > drag.to && index >= drag.to && index < drag.from) {
-      zIndex = 2;
-      shift = ROW_HEIGHT;
-    }
-  }
+const calculateDragTarget = (
+  pointerY: number,
+  from: number,
+  startPointerY: number,
+  startScroll: number,
+  scrollOffset: number,
+  count: number
+) => {
+  'worklet';
+  // 用拖动起点做相对计算，而不是 pointerY 的绝对屏幕坐标。
+  // FlatList 在数据重排/重新挂载时可能把内容偏移悄悄归零，绝对算法会沿用
+  // 旧的 scrollOffset，导致目标行算错。
+  const delta = pointerY - startPointerY + (scrollOffset - startScroll);
+  return clamp(from + Math.round(delta / ROW_HEIGHT), 0, count - 1);
+};
 
-  return (
-    <View
-      {...props}
-      style={[
-        style,
-        {
-          zIndex,
-          elevation: zIndex ? 2 : 0,
-          overflow: 'visible',
-          ...(shift ? { transform: [{ translateY: shift }] } : null),
-        },
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
+type DragSharedValues = {
+  from: SharedValue<number>;
+  to: SharedValue<number>;
+  ghostY: SharedValue<number>;
+  pointerY: SharedValue<number>;
+  startPointerY: SharedValue<number>;
+  startScroll: SharedValue<number>;
+  count: SharedValue<number>;
+  listTop: SharedValue<number>;
+  listHeight: SharedValue<number>;
+  listContentHeight: SharedValue<number>;
+  scrollOffset: SharedValue<number>;
+};
+
+const DRAG_CELL_STYLE = { overflow: 'visible' } as const;
+
+const subscriptionKeyExtractor = (item: Subscription) => item.channelId;
+const subscriptionItemLayout = (_: any, index: number) => ({
+  length: ROW_HEIGHT,
+  offset: ROW_HEIGHT * index,
+  index,
+});
 
 function csvEscape(value: string) {
   return `"${value.replace(/"/g, '""')}"`;
@@ -117,26 +132,31 @@ function subscriptionSubtitle(item: Subscription) {
 function DragGhost({
   item,
   selected,
-  translateY,
+  ghostY,
 }: {
   item: Subscription;
   selected: boolean;
-  translateY: Animated.Value;
+  ghostY: SharedValue<number>;
 }) {
   const theme = useAppTheme();
+  const ghostStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: ghostY.value }],
+  }));
   return (
-    <Animated.View
+    <Reanimated.View
       pointerEvents="none"
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 16,
-        right: 16,
-        height: ROW_HEIGHT,
-        zIndex: 1000,
-        elevation: 30,
-        transform: [{ translateY }],
-      }}
+      style={[
+        {
+          position: 'absolute',
+          top: 0,
+          left: 16,
+          right: 16,
+          height: ROW_HEIGHT,
+          zIndex: 1000,
+          elevation: 30,
+        },
+        ghostStyle,
+      ]}
     >
       <View
         style={{
@@ -195,7 +215,7 @@ function DragGhost({
           <Ionicons name="reorder-three-outline" size={24} color={theme.colors.textTertiary} />
         </View>
       </View>
-    </Animated.View>
+    </Reanimated.View>
   );
 }
 
@@ -207,7 +227,7 @@ function SortableRow({
   selected,
   openSwipe,
   canDrag,
-  hidden,
+  dragShared,
   onToggle,
   onSwipeOpen,
   onSwipeClose,
@@ -215,7 +235,6 @@ function SortableRow({
   onDelete,
   onOpen,
   onDragStart,
-  onDragMove,
   onDragEnd,
   onDragCancel,
 }: {
@@ -226,30 +245,18 @@ function SortableRow({
   selected: boolean;
   openSwipe: boolean;
   canDrag: boolean;
-  hidden: boolean;
+  dragShared: DragSharedValues;
   onToggle: () => void;
   onSwipeOpen: () => void;
   onSwipeClose: () => void;
   onPin: () => void;
   onDelete: () => void;
   onOpen: () => void;
-  onDragStart: (index: number, moveY: number) => void;
-  onDragMove: (moveY: number) => void;
-  onDragEnd: (from: number, dragY: number) => void;
+  onDragStart: (index: number) => void;
+  onDragEnd: (from: number, target: number) => void;
   onDragCancel: () => void;
 }) {
   const theme = useAppTheme();
-  const dragYRef = useRef(0);
-  const onDragStartRef = useRef(onDragStart);
-  onDragStartRef.current = onDragStart;
-  const onDragMoveRef = useRef(onDragMove);
-  onDragMoveRef.current = onDragMove;
-  const onDragEndRef = useRef(onDragEnd);
-  onDragEndRef.current = onDragEnd;
-  const onDragCancelRef = useRef(onDragCancel);
-  onDragCancelRef.current = onDragCancel;
-  const indexRef = useRef(index);
-  indexRef.current = index;
   const openSwipeRef = useRef(openSwipe);
   openSwipeRef.current = openSwipe;
 
@@ -324,46 +331,122 @@ function SortableRow({
     [manageMode, onSwipeClose, onSwipeOpen, swipeReveal]
   );
 
-  const dragPan = useMemo(
+  // 让位动画在 UI 线程完成：只读取 DragSharedValues，不触发任何 React 重渲染。
+  const shiftY = useSharedValue(0);
+  useAnimatedReaction(
+    () => [dragShared.from.value, dragShared.to.value] as const,
+    (current) => {
+      const from = current[0];
+      const to = current[1];
+      if (from < 0) {
+        shiftY.value = 0;
+        return;
+      }
+      let target = 0;
+      if (from !== index && from !== to) {
+        if (from < to && index > from && index <= to) {
+          target = -ROW_HEIGHT;
+        } else if (from > to && index >= to && index < from) {
+          target = ROW_HEIGHT;
+        }
+      }
+      if (shiftY.value === target) return;
+      shiftY.value =
+        target === 0
+          ? 0
+          : withSpring(target, {
+              damping: 22,
+              stiffness: 280,
+              mass: 0.7,
+            });
+    }
+  );
+
+  const rowStyle = useAnimatedStyle(() => ({
+    opacity: dragShared.from.value === index ? 0 : 1,
+    transform: [{ translateY: shiftY.value }],
+  }));
+
+  const dragGesture = useMemo(
     () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => canDrag,
-        onStartShouldSetPanResponderCapture: () => canDrag,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          canDrag && Math.abs(gesture.dy) > 4,
-        onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          canDrag && Math.abs(gesture.dy) > 4,
-        // iOS 的 ScrollView 会在纵向移动时请求接管手势；默认允许会让拖动
-        // 中途被滚动抢走，行也会回弹。拖动期间必须拒绝这次接管。
-        onPanResponderTerminationRequest: () => false,
-        onShouldBlockNativeResponder: () => true,
-        onPanResponderGrant: (_, gesture) => {
-          onDragStartRef.current(indexRef.current, gesture.y0 || gesture.moveY);
-        },
-        onPanResponderMove: (_, gesture) => {
-          dragYRef.current = gesture.dy;
-          onDragMoveRef.current(gesture.moveY);
-        },
-        onPanResponderRelease: () => {
-          onDragEndRef.current(indexRef.current, dragYRef.current);
-          dragYRef.current = 0;
-        },
-        onPanResponderTerminate: () => {
-          dragYRef.current = 0;
-          onDragCancelRef.current();
-        },
-      }),
-    [canDrag]
+      Gesture.Pan()
+        .enabled(canDrag)
+        .minDistance(0)
+        .maxPointers(1)
+        // 拖拽期间禁止被父级 ScrollView 抢走手势，逻辑等价于旧实现的
+        // onPanResponderTerminationRequest: false。
+        .shouldCancelWhenOutside(false)
+        .onStart((event) => {
+          const y = event.absoluteY;
+          const top = dragShared.listTop.value;
+          const height = dragShared.listHeight.value;
+          dragShared.from.value = index;
+          dragShared.to.value = index;
+          dragShared.startPointerY.value = y;
+          dragShared.startScroll.value = dragShared.scrollOffset.value;
+          dragShared.pointerY.value = y;
+          dragShared.count.value = count;
+          dragShared.ghostY.value = clamp(
+            y - ROW_HEIGHT / 2,
+            top,
+            top + Math.max(0, height - ROW_HEIGHT)
+          );
+          scheduleOnRN(onDragStart, index);
+        })
+        .onUpdate((event) => {
+          const y = event.absoluteY;
+          const top = dragShared.listTop.value;
+          const height = dragShared.listHeight.value;
+          dragShared.pointerY.value = y;
+          dragShared.ghostY.value = clamp(
+            y - ROW_HEIGHT / 2,
+            top,
+            top + Math.max(0, height - ROW_HEIGHT)
+          );
+          const target = calculateDragTarget(
+            y,
+            dragShared.from.value,
+            dragShared.startPointerY.value,
+            dragShared.startScroll.value,
+            dragShared.scrollOffset.value,
+            dragShared.count.value
+          );
+          if (target !== dragShared.to.value) dragShared.to.value = target;
+        })
+        .onFinalize((event, success) => {
+          const from = dragShared.from.value;
+          if (from < 0) return;
+          if (!success) {
+            scheduleOnRN(onDragCancel);
+            return;
+          }
+          const y = event.absoluteY;
+          if (y > 0) {
+            const top = dragShared.listTop.value;
+            const height = dragShared.listHeight.value;
+            dragShared.pointerY.value = y;
+            dragShared.ghostY.value = clamp(
+              y - ROW_HEIGHT / 2,
+              top,
+              top + Math.max(0, height - ROW_HEIGHT)
+            );
+            const target = calculateDragTarget(
+              y,
+              from,
+              dragShared.startPointerY.value,
+              dragShared.startScroll.value,
+              dragShared.scrollOffset.value,
+              dragShared.count.value
+            );
+            dragShared.to.value = target;
+          }
+          scheduleOnRN(onDragEnd, from, dragShared.to.value);
+        }),
+    [canDrag, count, dragShared, index, onDragCancel, onDragEnd, onDragStart]
   );
 
   return (
-    <Animated.View
-      style={{
-        height: ROW_HEIGHT,
-        position: 'relative',
-        opacity: hidden ? 0 : 1,
-      }}
-    >
+    <Reanimated.View style={[styles.sortableRow, rowStyle]}>
       {!manageMode ? (
         <Animated.View
           key="swipe-actions"
@@ -500,17 +583,19 @@ function SortableRow({
           </View>
 
           {manageMode ? (
-            <View
-              {...dragPan.panHandlers}
-              accessibilityLabel="拖动排序手柄"
-              style={{ width: 30, height: 48, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Ionicons
-                name="reorder-three-outline"
-                size={24}
-                color={canDrag ? theme.colors.textTertiary : theme.colors.borderStrong}
-              />
-            </View>
+            <GestureDetector gesture={dragGesture}>
+              <View
+                collapsable={false}
+                accessibilityLabel="拖动排序手柄"
+                style={{ width: 30, height: 48, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons
+                  name="reorder-three-outline"
+                  size={24}
+                  color={canDrag ? theme.colors.textTertiary : theme.colors.borderStrong}
+                />
+              </View>
+            </GestureDetector>
           ) : (
             <View style={[styles.subscribedMark, { backgroundColor: theme.colors.primarySoft }]}>
               <Ionicons name="checkmark" size={16} color={theme.colors.primary} />
@@ -518,7 +603,7 @@ function SortableRow({
           )}
         </Pressable>
       </Animated.View>
-    </Animated.View>
+    </Reanimated.View>
   );
 }
 
@@ -538,7 +623,6 @@ export default function SubscriptionsScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dragTargetIndex, setDragTargetIndex] = useState<number | null>(null);
   // The stack slide is native; mounting 10 heavy swipe/drag rows on the JS
   // thread at the same time drops its frames. Let the slide finish first.
   const [listReady, setListReady] = useState(false);
@@ -549,22 +633,53 @@ export default function SubscriptionsScreen() {
     return () => clearTimeout(timer);
   }, []);
 
-  const listRef = useRef<FlatList<Subscription>>(null);
-  const listMetricsRef = useRef({ top: 0, height: 0, contentHeight: 0 });
-  const scrollOffsetRef = useRef(0);
-  const dragRef = useRef<{
-    index: number;
-    pointerY: number;
-    startPointerY: number;
-    startScroll: number;
-    count: number;
-    grabOffset: number;
-  } | null>(null);
-  const dragTargetRef = useRef<number | null>(null);
-  const dragGhostY = useRef(new Animated.Value(0)).current;
-  const autoScrollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const listRef = useAnimatedRef<FlatList<Subscription>>();
+  // 拖拽相关的坐标、列表度量和目标行全部放在 UI 线程共享值里，
+  // 拖动过程中不再走 setState / JS 线程。
+  const dragFrom = useSharedValue(-1);
+  const dragTo = useSharedValue(-1);
+  const dragGhostY = useSharedValue(0);
+  const dragPointerY = useSharedValue(0);
+  const dragStartPointerY = useSharedValue(0);
+  const dragStartScroll = useSharedValue(0);
+  const dragCount = useSharedValue(0);
+  const listTop = useSharedValue(0);
+  const listHeight = useSharedValue(0);
+  const listContentHeight = useSharedValue(0);
+  const scrollOffset = useSharedValue(0);
   const searchInputRef = useRef<any>(null);
   const searchAnim = useRef(new Animated.Value(0)).current;
+  const subscriptionsRef = useRef(subscriptions);
+  subscriptionsRef.current = subscriptions;
+
+  const dragShared = useMemo<DragSharedValues>(
+    () => ({
+      from: dragFrom,
+      to: dragTo,
+      ghostY: dragGhostY,
+      pointerY: dragPointerY,
+      startPointerY: dragStartPointerY,
+      startScroll: dragStartScroll,
+      count: dragCount,
+      listTop,
+      listHeight,
+      listContentHeight,
+      scrollOffset,
+    }),
+    [
+      dragFrom,
+      dragTo,
+      dragGhostY,
+      dragPointerY,
+      dragStartPointerY,
+      dragStartScroll,
+      dragCount,
+      listTop,
+      listHeight,
+      listContentHeight,
+      scrollOffset,
+    ]
+  );
 
   const searchActive = query.trim().length > 0;
   const filteredSubscriptions = useMemo(() => {
@@ -577,153 +692,103 @@ export default function SubscriptionsScreen() {
     );
   }, [query, subscriptions]);
 
-  const dragState = useMemo(
-    () => ({ from: dragIndex, to: dragTargetIndex }),
-    [dragIndex, dragTargetIndex]
-  );
   const selectedKey = useMemo(() => Array.from(selected).join('|'), [selected]);
-  // 刻意不把 dragTargetIndex 放进 extraData：让位动画由 DragCell 通过
-  // DragStateContext 单独驱动，避免每跨过一行就重渲染全部 118 行。
-  const listExtraData = `${dragIndex ?? -1}|${swipeOpenId ?? ''}|${
+  // 拖拽让位完全由 UI 线程共享值驱动，所以 dragIndex 不放进 extraData，
+  // 避免拖拽开始/结束时重渲染所有已挂载的行。
+  const listExtraData = `${swipeOpenId ?? ''}|${
     manageMode ? 1 : 0
   }|${searchActive ? 1 : 0}|${selectedKey}|${listReady ? 1 : 0}`;
 
-  const stopAutoScroll = () => {
-    if (autoScrollRef.current) {
-      clearInterval(autoScrollRef.current);
-      autoScrollRef.current = null;
-    }
-  };
+  const startDrag = useCallback((index: number) => {
+    setSwipeOpenId(null);
+    setDragIndex(index);
+  }, []);
 
-  const updateDragTarget = (pointerY?: number) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const y = pointerY && pointerY > 0 ? pointerY : drag.pointerY;
-    // 用拖动起点做相对计算，而不是 pointerY 的绝对屏幕坐标。
-    // FlatList 在数据重排/重新挂载时可能把内容偏移悄悄归零，而 onScroll
-    // 不一定补发事件，绝对算法会沿用旧的 scrollOffset，导致目标行算错。
-    const delta =
-      y - drag.startPointerY + (scrollOffsetRef.current - drag.startScroll);
-    const target = clamp(
-      drag.index + Math.round(delta / ROW_HEIGHT),
-      0,
-      drag.count - 1
-    );
-    if (target === dragTargetRef.current) return;
-    dragTargetRef.current = target;
-    setDragTargetIndex(target);
-  };
+  const clearDragShared = useCallback(() => {
+    dragShared.from.value = -1;
+    dragShared.to.value = -1;
+    dragShared.pointerY.value = 0;
+  }, [dragShared]);
 
-  const tickAutoScroll = () => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const { top, height, contentHeight } = listMetricsRef.current;
+  const cancelDrag = useCallback(() => {
+    clearDragShared();
+    setDragIndex(null);
+  }, [clearDragShared]);
+
+  const finishDrag = useCallback(
+    (from: number, target: number) => {
+      clearDragShared();
+      setDragIndex(null);
+      if (from === target || from < 0 || target < 0) return;
+      const items = [...subscriptionsRef.current];
+      if (from >= items.length || target >= items.length) return;
+      const [moved] = items.splice(from, 1);
+      items.splice(target, 0, moved);
+      reorderSubscriptions(items);
+    },
+    [clearDragShared, reorderSubscriptions]
+  );
+
+  const handleListScroll = useAnimatedScrollHandler((event) => {
+    dragShared.scrollOffset.value = event.contentOffset.y;
+  });
+
+  // 边缘自动滚动也在 UI 线程按帧推进，不再用 JS setInterval + onScroll 回传。
+  const autoScrollFrame = useFrameCallback(() => {
+    const from = dragShared.from.value;
+    if (from < 0) return;
+    const height = dragShared.listHeight.value;
+    const contentHeight = dragShared.listContentHeight.value;
     if (!height || contentHeight <= height) return;
-
+    const top = dragShared.listTop.value;
+    const pointerY = dragShared.pointerY.value;
     const edge = Math.min(AUTO_SCROLL_EDGE, height / 3);
     let step = 0;
-    if (drag.pointerY < top + edge) {
-      const intensity = Math.min(1, (top + edge - drag.pointerY) / edge);
+    if (pointerY < top + edge) {
+      const intensity = Math.min(1, (top + edge - pointerY) / edge);
       step = -Math.round(4 + intensity * 10);
-    } else if (drag.pointerY > top + height - edge) {
+    } else if (pointerY > top + height - edge) {
       const intensity = Math.min(
         1,
-        (drag.pointerY - (top + height - edge)) / edge
+        (pointerY - (top + height - edge)) / edge
       );
       step = Math.round(4 + intensity * 10);
     }
     if (!step) return;
 
     const maxOffset = Math.max(0, contentHeight - height);
-    const next = Math.max(0, Math.min(maxOffset, scrollOffsetRef.current + step));
-    if (next === scrollOffsetRef.current) return;
-    scrollOffsetRef.current = next;
-    listRef.current?.scrollToOffset({ offset: next, animated: false });
-    updateDragTarget();
-  };
-
-  const startAutoScroll = (index: number, pointerY: number) => {
-    stopAutoScroll();
-    const fallbackY =
-      listMetricsRef.current.top + listMetricsRef.current.height / 2;
-    // 手柄在行内垂直居中，固定抓取半个行高，避免依赖可能过期的
-    // scrollOffset 去反推行顶位置。
-    const grabOffset = ROW_HEIGHT / 2;
-    const startY = pointerY || fallbackY;
-    dragRef.current = {
-      index,
-      pointerY: startY,
-      startPointerY: startY,
-      startScroll: scrollOffsetRef.current,
-      count: filteredSubscriptions.length,
-      grabOffset,
-    };
-    dragTargetRef.current = index;
-    dragGhostY.setValue(
-      clamp(
-        startY - grabOffset,
-        listMetricsRef.current.top,
-        listMetricsRef.current.top +
-          Math.max(0, listMetricsRef.current.height - ROW_HEIGHT)
-      )
-    );
-    setDragIndex(index);
-    setDragTargetIndex(index);
-    setSwipeOpenId(null);
-    autoScrollRef.current = setInterval(tickAutoScroll, 16);
-  };
-
-  const moveDragPointer = (pointerY: number) => {
-    if (!dragRef.current || pointerY <= 0) return;
-    dragRef.current.pointerY = pointerY;
-    const metrics = listMetricsRef.current;
-    dragGhostY.setValue(
-      clamp(
-        pointerY - dragRef.current.grabOffset,
-        metrics.top,
-        metrics.top + Math.max(0, metrics.height - ROW_HEIGHT)
-      )
-    );
-    updateDragTarget(pointerY);
-  };
-
-  const move = (from: number, to: number) => {
-    if (from === to || from < 0 || to < 0) return;
-    const items = [...subscriptions];
-    const [moved] = items.splice(from, 1);
-    items.splice(to, 0, moved);
-    reorderSubscriptions(items);
-  };
-
-  const cancelDrag = () => {
-    stopAutoScroll();
-    dragRef.current = null;
-    dragTargetRef.current = null;
-    setDragIndex(null);
-    setDragTargetIndex(null);
-  };
-
-  const endDrag = (from: number, dragY: number) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    updateDragTarget(drag.pointerY);
-    const fallback = clamp(
-      drag.index +
-        Math.round(
-          (drag.pointerY -
-            drag.startPointerY +
-            (scrollOffsetRef.current - drag.startScroll)) /
-            ROW_HEIGHT
-        ),
+    const next = Math.max(
       0,
-      drag.count - 1
+      Math.min(maxOffset, dragShared.scrollOffset.value + step)
     );
-    const target = dragTargetRef.current ?? fallback;
-    cancelDrag();
-    if (target !== from) move(from, target);
-  };
+    if (next === dragShared.scrollOffset.value) return;
+    dragShared.scrollOffset.value = next;
+    scrollTo(listRef, 0, next, false);
+    const target = calculateDragTarget(
+      pointerY,
+      from,
+      dragShared.startPointerY.value,
+      dragShared.startScroll.value,
+      next,
+      dragShared.count.value
+    );
+    if (target !== dragShared.to.value) dragShared.to.value = target;
+  }, false);
 
-  useEffect(() => () => stopAutoScroll(), []);
+  useEffect(() => {
+    autoScrollFrame.setActive(dragIndex !== null);
+    return () => {
+      autoScrollFrame.setActive(false);
+    };
+  }, [autoScrollFrame, dragIndex]);
+
+  useEffect(
+    () => () => {
+      dragShared.from.value = -1;
+      dragShared.to.value = -1;
+    },
+    [dragShared]
+  );
 
   useEffect(() => {
     setSwipeOpenId(null);
@@ -731,7 +796,7 @@ export default function SubscriptionsScreen() {
       setSelected(new Set());
       cancelDrag();
     }
-  }, [manageMode]);
+  }, [manageMode, cancelDrag]);
 
   useEffect(() => {
     setSelected(new Set());
@@ -820,14 +885,14 @@ export default function SubscriptionsScreen() {
     }
   };
 
-  const toggleSelected = (channelId: string) => {
+  const toggleSelected = useCallback((channelId: string) => {
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(channelId)) next.delete(channelId);
       else next.add(channelId);
       return next;
     });
-  };
+  }, []);
 
   const toggleSelectAll = () => {
     setSelected((current) =>
@@ -856,25 +921,90 @@ export default function SubscriptionsScreen() {
     );
   };
 
-  const confirmRemoveOne = (item: Subscription) => {
-    appAlert.alert(
-      '取消订阅',
-      `确定移除「${item.title}」？其他设备同步后也会移除。`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '移除',
-          style: 'destructive',
-          onPress: () => removeSubscription(item.channelId),
-        },
-      ]
-    );
-  };
+  const confirmRemoveOne = useCallback(
+    (item: Subscription) => {
+      appAlert.alert(
+        '取消订阅',
+        `确定移除「${item.title}」？其他设备同步后也会移除。`,
+        [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '移除',
+            style: 'destructive',
+            onPress: () => removeSubscription(item.channelId),
+          },
+        ]
+      );
+    },
+    [removeSubscription]
+  );
 
-  const pinToTop = (channelId: string) => {
-    const from = subscriptions.findIndex((sub) => sub.channelId === channelId);
-    if (from > 0) move(from, 0);
-  };
+  const pinToTop = useCallback(
+    (channelId: string) => {
+      const items = [...subscriptionsRef.current];
+      const from = items.findIndex((sub) => sub.channelId === channelId);
+      if (from <= 0) return;
+      const [moved] = items.splice(from, 1);
+      items.splice(0, 0, moved);
+      reorderSubscriptions(items);
+    },
+    [reorderSubscriptions]
+  );
+
+  const renderSubscription = useCallback(
+    ({ item, index }: { item: Subscription; index: number }) => (
+      <SortableRow
+        item={item}
+        index={index}
+        count={filteredSubscriptions.length}
+        manageMode={manageMode}
+        selected={selected.has(item.channelId)}
+        openSwipe={swipeOpenId === item.channelId}
+        canDrag={manageMode && !searchActive}
+        dragShared={dragShared}
+        onToggle={() => toggleSelected(item.channelId)}
+        onSwipeOpen={() => setSwipeOpenId(item.channelId)}
+        onSwipeClose={() => setSwipeOpenId(null)}
+        onPin={() => pinToTop(item.channelId)}
+        onDelete={() => confirmRemoveOne(item)}
+        onDragStart={startDrag}
+        onDragEnd={finishDrag}
+        onDragCancel={cancelDrag}
+        onOpen={() => {
+          if (swipeOpenId) {
+            setSwipeOpenId(null);
+            return;
+          }
+          router.push({
+            pathname: '/channel',
+            params: {
+              channelId: item.channelId,
+              title: item.title,
+              avatar: item.avatar ?? '',
+              handle: item.handle ?? '',
+              subscribers: item.subscriberCount ?? '',
+              videos: item.videoCount ?? '',
+            },
+          } as any);
+        }}
+      />
+    ),
+    [
+      cancelDrag,
+      confirmRemoveOne,
+      dragShared,
+      filteredSubscriptions.length,
+      finishDrag,
+      manageMode,
+      pinToTop,
+      router,
+      searchActive,
+      selected,
+      startDrag,
+      swipeOpenId,
+      toggleSelected,
+    ]
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
@@ -1032,93 +1162,46 @@ export default function SubscriptionsScreen() {
         ) : null}
       </View>
 
-      <DragStateContext.Provider value={dragState}>
-        <FlatList
-          ref={listRef}
-          data={listReady ? filteredSubscriptions : []}
-          keyExtractor={(item) => item.channelId}
-          // 拖动时关闭列表自身滚动，边缘自动滚动改用 scrollToOffset 驱动。
-          // 否则 iOS 的 ScrollView 会和拖动手势抢 responder，表现为整页滑动、
-          // 拖动断触、被拖行回弹。
-          scrollEnabled={dragIndex === null}
-          // iOS 在列表顶/底被拖到边缘时会产生回弹偏移，和拖拽补偿叠加就会
-          // 造成被拖行上下弹跳。拖动期间关掉回弹，松手后再恢复。
-          bounces={dragIndex === null}
-          alwaysBounceVertical={dragIndex === null}
-          overScrollMode={
-            Platform.OS === 'android' ? (dragIndex === null ? 'always' : 'never') : undefined
-          }
-          extraData={listExtraData}
-          CellRendererComponent={DragCell}
-          // 被拖行已经移到列表外的 DragGhost 浮层，不再依赖 FlatList 的
-          // cell 裁剪/层级，因此可以正常启用虚拟化。固定行高让 scrollToOffset
-          // 和边缘自动滚动不必反复测量布局。
-          removeClippedSubviews={false}
-          getItemLayout={(_, index) => ({
-            length: ROW_HEIGHT,
-            offset: ROW_HEIGHT * index,
-            index,
-          })}
-          windowSize={dragIndex !== null ? 41 : 11}
-          maxToRenderPerBatch={dragIndex !== null ? 40 : 10}
-          updateCellsBatchingPeriod={dragIndex !== null ? 16 : 50}
-          onLayout={(event) => {
-            listMetricsRef.current.top = event.nativeEvent.layout.y;
-            listMetricsRef.current.height = event.nativeEvent.layout.height;
-          }}
-          onScroll={(event) => {
-            const offset = event.nativeEvent.contentOffset.y;
-            scrollOffsetRef.current = offset;
-            if (dragRef.current) updateDragTarget();
-          }}
-          onScrollBeginDrag={() => setSwipeOpenId(null)}
-          onContentSizeChange={(_, height) => {
-            listMetricsRef.current.contentHeight = height;
-          }}
-          scrollEventThrottle={16}
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingBottom: manageMode ? 110 : 36,
-            flexGrow: 1,
-          }}
-          renderItem={({ item, index }) => (
-            <SortableRow
-              item={item}
-              index={index}
-              count={filteredSubscriptions.length}
-              manageMode={manageMode}
-              selected={selected.has(item.channelId)}
-              openSwipe={swipeOpenId === item.channelId}
-              canDrag={manageMode && !searchActive}
-              hidden={dragIndex === index}
-              onToggle={() => toggleSelected(item.channelId)}
-              onSwipeOpen={() => setSwipeOpenId(item.channelId)}
-              onSwipeClose={() => setSwipeOpenId(null)}
-              onPin={() => pinToTop(item.channelId)}
-              onDelete={() => confirmRemoveOne(item)}
-              onDragStart={startAutoScroll}
-              onDragMove={moveDragPointer}
-              onDragEnd={endDrag}
-              onDragCancel={cancelDrag}
-              onOpen={() => {
-                if (swipeOpenId) {
-                  setSwipeOpenId(null);
-                  return;
-                }
-                router.push({
-                  pathname: '/channel',
-                  params: {
-                    channelId: item.channelId,
-                    title: item.title,
-                    avatar: item.avatar ?? '',
-                    handle: item.handle ?? '',
-                    subscribers: item.subscriberCount ?? '',
-                    videos: item.videoCount ?? '',
-                  },
-                } as any);
-              }}
-            />
-          )}
+      <Reanimated.FlatList
+        ref={listRef}
+        data={listReady ? filteredSubscriptions : []}
+        keyExtractor={subscriptionKeyExtractor}
+        // 拖动时关闭列表自身滚动，边缘自动滚动改用 UI 线程 scrollTo 驱动。
+        // 否则 iOS 的 ScrollView 会和拖动手势抢 responder，表现为整页滑动、
+        // 拖动断触、被拖行回弹。
+        scrollEnabled={dragIndex === null}
+        // iOS 在列表顶/底被拖到边缘时会产生回弹偏移，和拖拽补偿叠加就会
+        // 造成被拖行上下弹跳。拖动期间关掉回弹，松手后再恢复。
+        bounces={dragIndex === null}
+        alwaysBounceVertical={dragIndex === null}
+        overScrollMode={
+          Platform.OS === 'android' ? (dragIndex === null ? 'always' : 'never') : undefined
+        }
+        extraData={listExtraData}
+        CellRendererComponentStyle={DRAG_CELL_STYLE}
+        // 被拖行已经移到列表外的 DragGhost 浮层，不再依赖 FlatList 的
+        // cell 裁剪/层级；让位动画在 UI 线程平移，不需要强制多挂载几十行。
+        removeClippedSubviews={false}
+        getItemLayout={subscriptionItemLayout}
+        windowSize={11}
+        maxToRenderPerBatch={10}
+        updateCellsBatchingPeriod={50}
+        onLayout={(event) => {
+          dragShared.listTop.value = event.nativeEvent.layout.y;
+          dragShared.listHeight.value = event.nativeEvent.layout.height;
+        }}
+        onScroll={handleListScroll}
+        onScrollBeginDrag={() => setSwipeOpenId(null)}
+        onContentSizeChange={(_, height) => {
+          dragShared.listContentHeight.value = height;
+        }}
+        scrollEventThrottle={16}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingBottom: manageMode ? 110 : 36,
+          flexGrow: 1,
+        }}
+        renderItem={renderSubscription}
           ListEmptyComponent={
             !listReady ? undefined : subscriptions.length ? (
               <EmptyState
@@ -1172,10 +1255,9 @@ export default function SubscriptionsScreen() {
           <DragGhost
             item={filteredSubscriptions[dragIndex]}
             selected={selected.has(filteredSubscriptions[dragIndex].channelId)}
-            translateY={dragGhostY}
+            ghostY={dragGhostY}
           />
         ) : null}
-      </DragStateContext.Provider>
 
       {manageMode && selected.size ? (
         <View
@@ -1221,6 +1303,10 @@ export default function SubscriptionsScreen() {
 }
 
 const styles = StyleSheet.create({
+  sortableRow: {
+    height: ROW_HEIGHT,
+    position: 'relative',
+  },
   swipeActions: {
     position: 'absolute',
     right: 12,
