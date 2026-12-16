@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 import type { Cue, SubtitleFont } from '../core/types';
-import { segmentSubtitleCues } from './sentenceSegmentation';
+import { segmentCueByChunks, segmentSubtitleCues } from './sentenceSegmentation';
 
 export { fontWeightFor } from '../core/subtitleWeights';
 
@@ -45,4 +45,25 @@ export function fontFamilyFor(font: SubtitleFont, language: 'source' | 'translat
  */
 export function sentenceCues(cues: Cue[], mode: 'smart' | 'whole'): Cue[] {
   return segmentSubtitleCues(cues, mode);
+}
+
+export type AiSegmentationPlan = Array<string[] | null>;
+
+/**
+ * Render AI-segmented cues. A cue without a valid AI plan (or with a plan that
+ * no longer matches the text) falls back to the local smart splitter, so the
+ * player never loses subtitles when an AI request fails.
+ */
+export function sentenceCuesWithAiPlan(
+  cues: Cue[],
+  plan: AiSegmentationPlan | null
+): Cue[] {
+  return cues.flatMap((cue, index) => {
+    const chunks = plan?.[index];
+    if (chunks?.length) {
+      const segmented = segmentCueByChunks(cue, chunks);
+      if (segmented?.length) return segmented;
+    }
+    return segmentSubtitleCues([cue], 'smart');
+  });
 }

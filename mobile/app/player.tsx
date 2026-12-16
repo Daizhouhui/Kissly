@@ -65,9 +65,18 @@ import {
   loadCachedVideoInfo,
   saveVideoInfo,
 } from '@/src/core/youtube/videoInfoCache';
-import { fontFamilyFor, sentenceCues } from '@/src/ui/subtitleStyle';
+import {
+  getAiSegmentationPlan,
+  type AiSegmentationPlan,
+} from '@/src/core/translate/aiSegmentation';
+import {
+  fontFamilyFor,
+  sentenceCues,
+  sentenceCuesWithAiPlan,
+} from '@/src/ui/subtitleStyle';
 import { subtitleTextMetrics } from '@/src/ui/subtitleTypography';
 import { ORIGINAL_FONT_OPTIONS, TRANSLATION_FONT_OPTIONS } from '@/src/ui/subtitleOptions';
+import { precisionPlaybackRange } from '@/src/ui/precisionRange';
 import { WeightPicker } from '@/src/ui/weight-picker';
 import { appAlert as Alert } from '@/src/ui/app-alert';
 import { toast } from '@/src/ui/app-toast';
@@ -107,6 +116,12 @@ function captionStatusToast(status: string): CaptionStatusToast | null {
     return { tone: 'error', message: '字幕翻译失败，请稍后重试' };
   }
   return null;
+}
+
+function sentenceModeLabel(mode: 'smart' | 'whole' | 'ai'): string {
+  if (mode === 'ai') return 'AI 断句';
+  if (mode === 'whole') return '整句';
+  return '智能断句';
 }
 
 const radiusStyle = (radius: number) => ({
@@ -1717,6 +1732,8 @@ export default function PlayerScreen() {
   const [videoStageSize, setVideoStageSize] = useState({ width: 0, height: 0 });
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
   const [translatedCues, setTranslatedCues] = useState<Cue[] | null>(null);
+  const [aiSegmentationPlan, setAiSegmentationPlan] =
+    useState<AiSegmentationPlan | null>(null);
   const [translationPending, setTranslationPending] = useState(false);
   const [captionReloadToken, setCaptionReloadToken] = useState(0);
   const [captionForceReload, setCaptionForceReload] = useState(false);
@@ -1901,10 +1918,52 @@ export default function PlayerScreen() {
     baseSize: landscapeFontSize,
     weight: settings.subtitle.translationWeight,
   });
-  const cues = useMemo(
-    () => sentenceCues(translatedCues ?? sourceCues, settings.subtitle.sentenceMode),
-    [settings.subtitle.sentenceMode, sourceCues, translatedCues]
-  );
+  const sentenceMode = settings.subtitle.sentenceMode;
+  const cues = useMemo(() => {
+    const raw = translatedCues ?? sourceCues;
+    if (sentenceMode === 'ai') {
+      // While the AI plan is loading or when no AI engine is configured,
+      // local smart segmentation is shown immediately as a safe fallback.
+      return aiSegmentationPlan
+        ? sentenceCuesWithAiPlan(raw, aiSegmentationPlan)
+        : sentenceCues(raw, 'smart');
+    }
+    return sentenceCues(raw, sentenceMode);
+  }, [
+    sentenceMode,
+    aiSegmentationPlan,
+    sourceCues,
+    translatedCues,
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (
+      sentenceMode !== 'ai' ||
+      !videoId ||
+      !trackKey ||
+      !sourceCues.length
+    ) {
+      setAiSegmentationPlan(null);
+      return;
+    }
+    setAiSegmentationPlan(null);
+    void getAiSegmentationPlan(
+      videoId,
+      trackKey,
+      sourceCues,
+      initialTitle
+    )
+      .then((plan) => {
+        if (!cancelled && plan) setAiSegmentationPlan(plan);
+      })
+      .catch(() => {
+        // Keep the local smart fallback already on screen.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [videoId, trackKey, sentenceMode, sourceCues, initialTitle]);
 
   const captionLoading = cues.length === 0 && /^正在/.test(status);
   const skeletonColor = theme.dark
@@ -1999,6 +2058,13 @@ export default function PlayerScreen() {
   const activeCue = activeIndex >= 0 ? cues[activeIndex] : null;
   const precisionCue =
     (precisionCueIndex >= 0 ? cues[precisionCueIndex] : null) ?? activeCue;
+  const precisionTargetIndex =
+    precisionCueIndex >= 0 ? precisionCueIndex : activeIndex;
+  const precisionRange = precisionPlaybackRange(
+    cues,
+    precisionCue ? precisionTargetIndex : -1,
+    duration
+  );
   const precisionPosition = cues.length
     ? Math.min(
         cues.length,
@@ -3183,12 +3249,13 @@ export default function PlayerScreen() {
     setControlsVisible((value) => !value);
   };
 
-  const armPrecisionPause = (cue: Cue | null | undefined) => {
-    if (!cue) return;
-    // The bridge watches currentTime every 16 ms and pauses at the exact cue
-    // boundary. The React-side guard below remains as a fallback for an old
-    // WebView that did not receive the new bridge script.
-    send(`window.__kiss && window.__kiss.pauseAt(${cue.end}); true;`);
+  const armPrecisionPause = (cueIndex: number) => {
+    const range = precisionPlaybackRange(cues, cueIndex, duration);
+    if (!range) return;
+    // The bridge watches currentTime every 16 ms and pauses at the exact
+    // speech boundary (plus the short trailing pause), capped before the next
+    // sentence so its first words cannot leak into this clip.
+    send(`window.__kiss && window.__kiss.pauseAt(${range.end}); true;`);
   };
 
   const clearPrecisionPause = () => {
@@ -3200,12 +3267,15 @@ export default function PlayerScreen() {
     // this, the first bridge injection pauses correctly but the replacement
     // bridge loses the scheduled boundary.
     if (!ready || !blindMode || !playing || !precisionCue) return;
-    armPrecisionPause(precisionCue);
+    armPrecisionPause(precisionTargetIndex);
   }, [
     blindMode,
+    duration,
     playing,
-    precisionCue?.end,
     precisionCue?.start,
+    precisionCue?.end,
+    precisionRange?.end,
+    precisionTargetIndex,
     ready,
   ]);
 
@@ -3220,9 +3290,9 @@ export default function PlayerScreen() {
       setBlocked(false);
       return;
     }
-    if (!precisionCue) return;
-    if (current >= precisionCue.end - 0.12) {
-      seekTo(precisionCue.start + 0.01);
+    if (!precisionCue || !precisionRange) return;
+    if (current >= precisionRange.end - 0.12) {
+      seekTo(precisionRange.start + 0.01);
       setPrecisionPass(1);
       blindGuardRef.current = '';
       setBlindReveal(listeningOriginalMode === 'always');
@@ -3233,7 +3303,7 @@ export default function PlayerScreen() {
       );
     }
     send('window.__kiss && window.__kiss.play(); true;');
-    armPrecisionPause(precisionCue);
+    armPrecisionPause(precisionTargetIndex);
     mirrorPlaying(true);
     setBlocked(false);
   };
@@ -3371,6 +3441,7 @@ export default function PlayerScreen() {
     const index = (base < 0 ? 0 : base) + direction;
     if (index < 0 || index >= cues.length) return;
     const target = cues[index];
+    const targetRange = precisionPlaybackRange(cues, index, duration);
     if (precisionTimerRef.current) {
       clearTimeout(precisionTimerRef.current);
       precisionTimerRef.current = null;
@@ -3384,9 +3455,9 @@ export default function PlayerScreen() {
         (listeningTranslationMode === 'together' &&
           listeningOriginalMode === 'always')
     );
-    seekTo(target.start + 0.02);
+    seekTo((targetRange?.start ?? target.start) + 0.01);
     send('window.__kiss && window.__kiss.play(); true;');
-    armPrecisionPause(target);
+    armPrecisionPause(index);
     mirrorPlaying(true);
   };
 
@@ -3440,6 +3511,7 @@ export default function PlayerScreen() {
 
   const runPrecisionBoundary = (alreadyPaused = false) => {
     const cue = precisionCue;
+    const range = precisionRange;
     if (!blindMode || !cue) return;
     const guardKey = `${cue.start.toFixed(2)}-${precisionPass}`;
     if (blindGuardRef.current === guardKey) return;
@@ -3450,10 +3522,10 @@ export default function PlayerScreen() {
 
     if (precisionPass < listeningRepeatCount) {
       precisionTimerRef.current = setTimeout(() => {
-        seekTo(cue.start + 0.01);
+        seekTo((range?.start ?? cue.start) + 0.01);
         setPrecisionPass((value) => value + 1);
         send('window.__kiss && window.__kiss.play(); true;');
-        armPrecisionPause(cue);
+        armPrecisionPause(precisionTargetIndex);
         mirrorPlaying(true);
       }, listeningRepeatInterval * 1000);
       return;
@@ -3476,8 +3548,8 @@ export default function PlayerScreen() {
   useEffect(() => {
     // Fallback for a delayed/missing boundary event. The WebView normally
     // sends cue-ended explicitly; this path preserves older cached pages.
-    if (!blindMode || !precisionCue || !playing) return;
-    if (current <= precisionCue.end + 0.08) return;
+    if (!blindMode || !precisionCue || !precisionRange || !playing) return;
+    if (current <= precisionRange.end + 0.08) return;
     runPrecisionBoundary();
   }, [
     blindMode,
@@ -3489,6 +3561,7 @@ export default function PlayerScreen() {
     playing,
     precisionCue,
     precisionPass,
+    precisionRange?.end,
     settings.subtitle.autoNext,
   ]);
 
@@ -3766,12 +3839,13 @@ export default function PlayerScreen() {
     );
     setBlindMode(true);
     if (!target) return;
-    seekTo(target.start + 0.02);
+    const targetRange = precisionPlaybackRange(cues, targetIndex, duration);
+    seekTo((targetRange?.start ?? target.start) + 0.01);
     if (!playing) {
       send('window.__kiss && window.__kiss.play(); true;');
       mirrorPlaying(true);
     }
-    armPrecisionPause(target);
+    armPrecisionPause(targetIndex);
   };
 
   const togglePrecision = () => {
@@ -5760,7 +5834,7 @@ export default function PlayerScreen() {
                   <SheetRow
                     icon="cut-outline"
                     title="断句模式"
-                    value={settings.subtitle.sentenceMode === 'smart' ? '智能断句' : '整句'}
+                    value={sentenceModeLabel(settings.subtitle.sentenceMode)}
                     onPress={() => openSheetPanel('sentence', 'main')}
                   />
                   <SheetRow
@@ -5912,7 +5986,7 @@ export default function PlayerScreen() {
                   <SheetRow
                     icon="cut-outline"
                     title="断句模式"
-                    value={settings.subtitle.sentenceMode === 'smart' ? '智能断句' : '整句'}
+                    value={sentenceModeLabel(settings.subtitle.sentenceMode)}
                     onPress={() => openSheetPanel('sentence', 'main')}
                   />
                   <SheetRow
@@ -6020,7 +6094,12 @@ export default function PlayerScreen() {
                   {
                     id: 'smart' as const,
                     title: '智能断句',
-                    desc: '把长句按意思分成小段，每段短而完整，边看边理解更轻松，跟读也更容易开口。',
+                    desc: '本地分析语法和从句，优先按意思分段；长句再按词数和时长均衡切分，没有标点的自动字幕会结合停顿识别句子。',
+                  },
+                  {
+                    id: 'ai' as const,
+                    title: 'AI 断句',
+                    desc: '调用已配置的 AI 引擎按语义分段；未配置引擎或请求失败时自动回退智能断句。',
                   },
                   {
                     id: 'whole' as const,

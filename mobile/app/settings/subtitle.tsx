@@ -292,6 +292,7 @@ export default function SubtitleSettingsScreen() {
               [
                 ['smart', '智能断句'],
                 ['whole', '整句'],
+                ['ai', 'AI 断句'],
               ] as const
             ).map(([id, label]) => {
               const active = subtitles.sentenceMode === id;

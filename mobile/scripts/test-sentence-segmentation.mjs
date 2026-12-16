@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import ts from 'typescript';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
+const requirePackage = createRequire(resolve(scriptDir, '../package.json'));
 const cache = new Map();
 
 function loadTs(file) {
@@ -22,7 +24,7 @@ function loadTs(file) {
   cache.set(absolute, module.exports);
   const requireModule = (id) => {
     if (id.startsWith('.')) return loadTs(resolve(dirname(absolute), `${id}.ts`));
-    throw new Error(`Unexpected import: ${id}`);
+    return requirePackage(id);
   };
   vm.runInNewContext(compiled, {
     module,
@@ -34,7 +36,7 @@ function loadTs(file) {
   return module.exports;
 }
 
-const { segmentSubtitleCues, splitTextIntoSentences } = loadTs(
+const { segmentSubtitleCues, splitTextIntoSentences, segmentCueByChunks } = loadTs(
   resolve(scriptDir, '../src/ui/sentenceSegmentation.ts')
 );
 
@@ -367,6 +369,243 @@ const thousands = segmentSubtitleCues(
 assert.ok(
   thousands.every((cue) => !/1,$/u.test(cue.text) && !/^000/u.test(cue.text)),
   'smart: never cuts a thousands separator in half'
+);
+
+const compoundPhrase = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 10,
+      text:
+        "Headquartered in Guangdong, this satellite Madea plant manufactures microwaves and air conditioners set to be sent down the river and sold across Brazil's more populated coast.",
+    },
+  ],
+  'smart'
+);
+assert.equal(compoundPhrase.length, 3, 'smart: long sentence split into three cards');
+assert.equal(
+  compoundPhrase[0].text,
+  'Headquartered in Guangdong,',
+  'smart: keeps the comma-delimited intro phrase as its own card'
+);
+assert.ok(
+  compoundPhrase[1].text.endsWith('air conditioners'),
+  'smart: keeps "air conditioners" together instead of splitting the noun phrase'
+);
+assert.ok(
+  compoundPhrase[2].text.startsWith('set to be sent'),
+  'smart: does not leave "set" dangling at the end of the previous card'
+);
+
+const aiChunked = segmentCueByChunks(
+  {
+    start: 1,
+    end: 5,
+    text: 'They tried to isolate the chemical, but the experiment failed.',
+    translation: '他们试图分离这种化学物质，但实验失败了。',
+    timingPrecision: 'word',
+    tokens: [
+      { text: 'They', start: 1, end: 1.2 },
+      { text: 'tried', start: 1.2, end: 1.5 },
+      { text: 'to', start: 1.5, end: 1.7 },
+      { text: 'isolate', start: 1.7, end: 2.1 },
+      { text: 'the', start: 2.1, end: 2.3 },
+      { text: 'chemical,', start: 2.3, end: 2.8 },
+      { text: 'but', start: 2.8, end: 3.1 },
+      { text: 'the', start: 3.1, end: 3.3 },
+      { text: 'experiment', start: 3.3, end: 3.8 },
+      { text: 'failed.', start: 3.8, end: 4.4 },
+    ],
+  },
+  ['They tried to isolate the chemical,', 'but the experiment failed.']
+);
+assert.equal(aiChunked?.length, 2, 'AI chunks: splits at the provided boundary');
+assert.equal(aiChunked?.[0].text, 'They tried to isolate the chemical,');
+assert.equal(aiChunked?.[1].text, 'but the experiment failed.');
+assert.equal(aiChunked?.[0].speechStart, 1);
+assert.equal(aiChunked?.[0].speechEnd, 2.8);
+assert.equal(aiChunked?.[1].speechStart, 2.8);
+assert.equal(aiChunked?.[1].speechEnd, 4.4);
+assert.ok(aiChunked?.[0].translation && aiChunked?.[1].translation);
+assert.equal(
+  segmentCueByChunks(
+    { start: 0, end: 2, text: 'One two three.' },
+    ['One two', 'different words.']
+  ),
+  null,
+  'AI chunks: mismatched text is rejected for local fallback'
+);
+
+// Real cached sentence: three source cues form one long sentence with a
+// ", so ..." clause. Both the source cards and the Chinese translation must
+// follow the same clause boundaries instead of leaving a whole paragraph on
+// the first card and stray punctuation on the last card.
+{
+  const christmasCues = [
+    {
+      start: 4.199,
+      end: 9.399,
+      text:
+        "There's like nothing better than New York during this time of year, and I love getting in the Christmas spirit,",
+      translation: '在这一时期，没有什么比纽约更棒的了，我很喜欢沉浸在圣诞节的氛围中，',
+    },
+    {
+      start: 9.399,
+      end: 15.1,
+      text:
+        "so thought I'd do a Christmas in New York vlog starting at Ralph's for their holiday coffee,",
+      translation: "所以我想着在纽约做个圣诞vlog，先从Ralph's开始，去他们的节日咖啡喝。",
+    },
+    { start: 15.1, end: 15.72, text: 'of course.', translation: '当然。' },
+  ];
+  const actual = segmentSubtitleCues(christmasCues, 'smart');
+  assert.equal(actual.length, 3, 'smart: Christmas sentence splits into 3 cards');
+  assert.equal(
+    JSON.stringify(actual.map((cue) => cue.text)),
+    JSON.stringify([
+      "There's like nothing better than New York during this time of year,",
+      'and I love getting in the Christmas spirit,',
+      "so thought I'd do a Christmas in New York vlog starting at Ralph's for their holiday coffee, of course.",
+    ]),
+    'smart: recognizes ", so ..." as a clause boundary'
+  );
+  assert.equal(
+    JSON.stringify(actual.map((cue) => cue.translation)),
+    JSON.stringify([
+      '在这一时期，没有什么比纽约更棒的了，',
+      '我很喜欢沉浸在圣诞节的氛围中，',
+      "所以我想着在纽约做个圣诞vlog，先从Ralph's开始，去他们的节日咖啡喝。当然。",
+    ]),
+    'smart: Chinese translations follow the same clause boundaries'
+  );
+}
+
+const chineseTranslation = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 10,
+      text:
+        "Headquartered in Guangdong, this satellite Madea plant manufactures microwaves and air conditioners set to be sent down the river and sold across Brazil's more populated coast.",
+      translation:
+        '这家总部位于广东的卫星Madea工厂生产即将运送的微波炉和空调设备并销往巴西人口较多的海岸线。',
+    },
+  ],
+  'smart'
+);
+assert.equal(chineseTranslation.length, 3, 'smart: translated sentence split into three cards');
+assert.ok(
+  chineseTranslation[0].translation.endsWith('卫星') &&
+    chineseTranslation[1].translation.endsWith('空调设备') &&
+    chineseTranslation[2].translation.startsWith('并销往'),
+  'smart: splits the Chinese translation at phrase boundaries instead of mid-word'
+);
+
+const reducedClause = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 10,
+      text:
+        'Unfortunately, the type of experiments Ungar conducted to try and isolate the mystery chemical were large, expensive, and involved.',
+    },
+  ],
+  'smart'
+);
+assert.equal(reducedClause.length, 2, 'smart: long clause splits at a phrase boundary');
+assert.ok(
+  reducedClause.every(
+    (cue) => !/\b(?:try|and)$/u.test(cue.text) && !/^and\b/u.test(cue.text)
+  ),
+  'smart: does not cut inside "try and isolate"'
+);
+
+const shortClause = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 4,
+      text: 'I went to the store, and I bought some milk.',
+    },
+  ],
+  'smart'
+);
+assert.equal(shortClause.length, 2, 'smart: short two-clause sentence still splits');
+assert.equal(shortClause[0].text, 'I went to the store,');
+assert.equal(shortClause[1].text, 'and I bought some milk.');
+
+const listComma = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 8,
+      text: 'We bought apples, bananas, oranges, and pears at the market before heading home.',
+    },
+  ],
+  'smart'
+);
+assert.equal(listComma.length, 1, 'smart: a noun list is not split at commas');
+
+const commaClauses = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 16,
+      text:
+        'When the heavy rain finally stopped in the late afternoon, the tired workers slowly returned to the field, and they finished the entire harvest before the sun went down.',
+    },
+  ],
+  'smart'
+);
+assert.equal(commaClauses.length, 3, 'smart: splits at both comma-separated clause boundaries');
+assert.equal(
+  commaClauses.map((cue) => cue.text).join('\n'),
+  [
+    'When the heavy rain finally stopped in the late afternoon,',
+    'the tired workers slowly returned to the field,',
+    'and they finished the entire harvest before the sun went down.',
+  ].join('\n'),
+  'smart: comma clauses become separate cards in order'
+);
+
+const adjectiveComma = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 12,
+      text:
+        "You want a truly natural, easy to understand American English voice that's totally different from the voice you use for your native language.",
+    },
+  ],
+  'smart'
+);
+assert.ok(
+  adjectiveComma.every((cue) => !cue.text.endsWith('natural,')),
+  'smart: a comma between adjectives is not treated as a clause boundary'
+);
+
+const contractionSentence = segmentSubtitleCues(
+  [
+    {
+      start: 0,
+      end: 6,
+      text: "Some researchers reproduced his results, while others weren't. Unfortunately, the controversy remains.",
+    },
+  ],
+  'whole'
+);
+assert.equal(
+  contractionSentence.length,
+  2,
+  'whole: a sentence ending in an apostrophe contraction is recognized as a sentence end'
+);
+assert.equal(
+  contractionSentence[0].text,
+  "Some researchers reproduced his results, while others weren't."
+);
+assert.equal(
+  contractionSentence[1].text,
+  'Unfortunately, the controversy remains.'
 );
 
 console.log('sentence segmentation: all assertions passed');

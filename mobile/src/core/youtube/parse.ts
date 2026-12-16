@@ -1,4 +1,4 @@
-import { Cue } from '../types';
+import { Cue, CueTimingPrecision } from '../types';
 import { stripHtml } from '../utils';
 
 /**
@@ -17,6 +17,7 @@ type TimedSegment = {
   text: string;
   start: number;
   end: number;
+  precision?: CueTimingPrecision;
 };
 
 type TimedEvent = {
@@ -30,7 +31,37 @@ const NO_SPACE_LANGUAGES = ['zh', 'ja', 'ko', 'th', 'lo', 'km', 'my'];
 const NON_SPEECH_RE = /^(?:>>\s*)?(?:\[[^\]\r\n]+\]\s*)+$/u;
 const LONG_LINE = 120;
 const PAUSE_MS = 1000;
+const MIN_ADAPTIVE_PAUSE_MS = 550;
 const MAX_DURATION_MS = 10000;
+
+/**
+ * Port of the original subscriber's statistical pause idea: speech tracks have
+ * their own pacing, so a fixed 1 s silence threshold misses many sentence
+ * breaks in fast speech. Use the median gap plus a robust spread (MAD) to find
+ * unusually long pauses for this video, while staying conservative so normal
+ * phrase pauses do not fragment every sentence.
+ */
+function adaptivePauseMs(segments: TimedSegment[]): number {
+  const gaps: number[] = [];
+  for (let index = 1; index < segments.length; index += 1) {
+    const previous = segments[index - 1];
+    const current = segments[index];
+    if (previous.precision !== 'word' && current.precision !== 'word') continue;
+    const gap = (current.start - previous.end) * 1000;
+    if (gap > 80 && gap < 2500) gaps.push(gap);
+  }
+  if (gaps.length < 12) return PAUSE_MS;
+  const sorted = [...gaps].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const deviations = sorted
+    .map((gap) => Math.abs(gap - median))
+    .sort((a, b) => a - b);
+  const mad = deviations[Math.floor(deviations.length / 2)];
+  const threshold = median + 2.2 * 1.4826 * mad;
+  return Math.round(
+    Math.min(PAUSE_MS, Math.max(MIN_ADAPTIVE_PAUSE_MS, threshold))
+  );
+}
 
 function decodeEntities(value: string): string {
   return stripHtml(
@@ -88,7 +119,7 @@ function expandWords(
   text: string,
   startMs: number,
   endMs: number
-): Array<{ text: string; start: number; end: number }> | null {
+): TimedSegment[] | null {
   const words = text.split(' ').filter(Boolean);
   if (words.length < 2 || !Number.isFinite(endMs) || endMs <= startMs) {
     return null;
@@ -102,7 +133,12 @@ function expandWords(
       index === words.length - 1
         ? endMs
         : startMs + ((endMs - startMs) * elapsed) / totalWeight;
-    return { text: word, start: wordStart / 1000, end: wordEnd / 1000 };
+    return {
+      text: word,
+      start: wordStart / 1000,
+      end: wordEnd / 1000,
+      precision: 'word',
+    };
   });
 }
 
@@ -166,7 +202,10 @@ export function flattenCaptionEvents(
           ? Math.min(declaredEnd, followingStart)
           : declaredEnd;
 
+      const hasOffset = Number.isFinite(Number(seg.tOffsetMs));
       const asr = Object.prototype.hasOwnProperty.call(seg, 'acAsrConf');
+      const precision: CueTimingPrecision =
+        asr || hasOffset ? 'word' : 'cue';
       const expanded =
         asr && canExpand && text.includes(' ')
           ? expandWords(text, startMs, effectiveEnd)
@@ -177,7 +216,7 @@ export function flattenCaptionEvents(
         continue;
       }
 
-      buffer = { text, start: startMs / 1000, end: 0 };
+      buffer = { text, start: startMs / 1000, end: 0, precision };
       if (segIndex === segs.length - 1) {
         buffer.end = (tStartMs + dDurationMs) / 1000;
       }
@@ -218,6 +257,7 @@ export function groupCaptionSegments(
   let current: TimedSegment[] = [];
   let charCount = 0;
   let wordCount = 0;
+  const adaptivePause = adaptivePauseMs(segments);
 
   const flush = () => {
     if (!current.length) return;
@@ -225,12 +265,32 @@ export function groupCaptionSegments(
       ? current.map((item) => item.text).join('')
       : current.map((item) => item.text).join(' ').replace(/\s+/g, ' ').trim();
     if (text) {
+      const hasWordSegments = current.some(
+        (item) => item.precision === 'word'
+      );
+      const tokens = hasWordSegments
+        ? current
+            .filter(
+              (item) =>
+                Number.isFinite(item.start) &&
+                Number.isFinite(item.end) &&
+                item.end > item.start
+            )
+            .map((item) => ({
+              text: item.text,
+              start: Number(item.start.toFixed(3)),
+              end: Number(item.end.toFixed(3)),
+            }))
+        : undefined;
       const start = current[0].start;
       const end = Math.max(current[current.length - 1].end, start + 0.18);
       cues.push({
         start: Number(start.toFixed(3)),
         end: Number(end.toFixed(3)),
         text,
+        ...(tokens?.length
+          ? { tokens, timingPrecision: 'word' as const }
+          : { timingPrecision: 'cue' as const }),
       });
     }
     current = [];
@@ -248,9 +308,18 @@ export function groupCaptionSegments(
       const nextChars =
         charCount + segment.text.length + (noSpace ? 0 : 1);
       const nextWords = wordCount + segment.text.split(/\s+/).filter(Boolean).length;
+      // Statistical pause boundary: only for a sentence with enough words and
+      // duration, so ordinary breathing pauses between short phrases stay put.
+      const isAdaptivePause =
+        !noSpace &&
+        wordCount >= 5 &&
+        durationMs >= 1200 &&
+        gapMs > adaptivePause &&
+        gapMs <= PAUSE_MS;
       const shouldFlush =
         isSentenceEnd(last.text) ||
         gapMs > PAUSE_MS ||
+        isAdaptivePause ||
         durationMs > MAX_DURATION_MS ||
         nextChars > LONG_LINE ||
         (isComma(last.text) && nextWords >= 15);
@@ -353,7 +422,7 @@ export function parseVtt(vtt: string, languageCode = 'auto'): Cue[] {
             Number(match[4]) / 1000;
           const text = cleanTimedText(taggedLine.slice(cursorIndex, match.index));
           if (text && at > cursorTime && at <= end) {
-            segments.push({ text, start: cursorTime, end: at });
+            segments.push({ text, start: cursorTime, end: at, precision: 'word' });
             produced = true;
           }
           cursorTime = Math.max(cursorTime, Math.min(at, end));
@@ -361,7 +430,7 @@ export function parseVtt(vtt: string, languageCode = 'auto'): Cue[] {
         }
         const tail = cleanTimedText(taggedLine.slice(cursorIndex));
         if (tail && end > cursorTime) {
-          segments.push({ text: tail, start: cursorTime, end });
+          segments.push({ text: tail, start: cursorTime, end, precision: 'word' });
           produced = true;
         }
       }
@@ -371,7 +440,7 @@ export function parseVtt(vtt: string, languageCode = 'auto'): Cue[] {
         // use the final line, otherwise the previous line is duplicated.
         const joined = rolling ? lastLine : cleanTimedText(textLines.join(' '));
         if (joined && duration >= 0.05) {
-          segments.push({ text: joined, start, end });
+          segments.push({ text: joined, start, end, precision: 'cue' });
         }
       }
       if (lastLine) previousLastLine = lastLine;

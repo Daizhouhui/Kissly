@@ -14,7 +14,7 @@ type CachedCaptions = {
 };
 
 function cacheKey(videoId: string, learningLang: string) {
-  return `captions:v2:${videoId}:${learningLang}`;
+  return `captions:v3:${videoId}:${learningLang}`;
 }
 
 export async function loadCachedCaptions(

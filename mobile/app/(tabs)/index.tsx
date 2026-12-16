@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Link, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../../src/core/store';
-import { DiscoverLayout, VideoItem } from '../../src/core/types';
+import { DiscoverLayout, Subscription, VideoItem } from '../../src/core/types';
 import { relativeTime } from '../../src/core/utils';
 import {
   inContinueWatching,
@@ -29,17 +28,19 @@ import {
 } from '../../src/core/watchProgress';
 import { useFeed } from '../../src/hooks/useFeed';
 import { CONTINUOUS_CORNER, innerRadius, RADIUS } from '../../src/tokens';
-import { AppPressable } from '../../src/ui/app-pressable';
+import { AppPressable, triggerHaptic } from '../../src/ui/app-pressable';
 import { toast } from '../../src/ui/app-toast';
 import { useAppTheme } from '../../src/ui/theme';
 import {
   VideoActionMenu,
   VideoMenuAnchor,
 } from '../../src/ui/VideoActionMenu';
-import { VideoCard } from '../../src/ui/VideoCard';
+import { VideoCard, VideoCardRect } from '../../src/ui/VideoCard';
 import { VideoListSkeleton } from '../../src/ui/VideoListSkeleton';
 
 type Filter = 'all' | 'watching';
+
+type FeedRow = { key: string; items: VideoItem[] };
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'all', label: '全部' },
@@ -67,28 +68,7 @@ function LayoutGlyph({
   if (id === 'list') {
     return <Ionicons name="list-outline" size={size + 2} color={color} />;
   }
-  const barHeight = Math.max(4, Math.round(size * 0.32));
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        justifyContent: 'center',
-        gap: Math.max(3, Math.round(size * 0.18)),
-      }}
-    >
-      {[0, 1].map((bar) => (
-        <View
-          key={bar}
-          style={{
-            height: barHeight,
-            borderRadius: barHeight / 2,
-            backgroundColor: color,
-          }}
-        />
-      ))}
-    </View>
-  );
+  return <Ionicons name="image-outline" size={size + 1} color={color} />;
 }
 
 export default function HomeScreen() {
@@ -113,9 +93,11 @@ export default function HomeScreen() {
   } | null>(null);
   const [refreshToast, setRefreshToast] = useState('');
   const refreshToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const listRef = useRef<FlatList<VideoItem>>(null);
+  const listRef = useRef<FlatList<FeedRow>>(null);
   const lastVideoTabPress = useRef(0);
   const layoutButtonRef = useRef<any>(null);
+  const subLongPressedRef = useRef(false);
+  const subResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { items, loading, refreshing, loadingMore, hasMore, total, updatedAt, refreshWithResult, loadMore } =
     useFeed(channelFilter);
 
@@ -142,13 +124,70 @@ export default function HomeScreen() {
     [router]
   );
 
+  const openChannelDetail = useCallback(
+    (item: VideoItem) => {
+      if (!item.channelId) return;
+      router.push({
+        pathname: '/channel',
+        params: {
+          channelId: item.channelId,
+          title: item.channelTitle,
+          avatar: item.channelAvatar ?? '',
+        },
+      } as any);
+    },
+    [router]
+  );
+
   const closeActionMenu = useCallback(() => setActionTarget(null), []);
 
+  const openSubscriptionChannel = useCallback(
+    (sub: Subscription) => {
+      if (!sub.channelId) return;
+      router.push({
+        pathname: '/channel',
+        params: {
+          channelId: sub.channelId,
+          title: sub.title,
+          avatar: sub.avatar ?? '',
+        },
+      } as any);
+    },
+    [router]
+  );
+
+  const handleSubLongPress = (sub: Subscription) => {
+    subLongPressedRef.current = true;
+    if (subResetTimerRef.current) clearTimeout(subResetTimerRef.current);
+    // Navigating away can skip the release event; always clear the guard.
+    subResetTimerRef.current = setTimeout(() => {
+      subLongPressedRef.current = false;
+      subResetTimerRef.current = null;
+    }, 500);
+    triggerHaptic('tiny');
+    openSubscriptionChannel(sub);
+  };
+
+  const handleSubPress = (sub: Subscription, active: boolean) => {
+    if (subLongPressedRef.current) return;
+    setChannelFilter(active ? '' : sub.channelId);
+  };
+
+  const handleSubPressOut = () => {
+    if (subResetTimerRef.current) clearTimeout(subResetTimerRef.current);
+    if (!subLongPressedRef.current) return;
+    subResetTimerRef.current = setTimeout(() => {
+      subLongPressedRef.current = false;
+      subResetTimerRef.current = null;
+    }, 350);
+  };
+
   const handleVideoLongPress = useCallback(
-    (item: VideoItem, event: GestureResponderEvent) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    (item: VideoItem, event: GestureResponderEvent, rect: VideoCardRect | null) => {
       const { pageX, pageY } = event.nativeEvent;
-      setActionTarget({ item, anchor: { x: pageX, y: pageY } });
+      const anchor: VideoMenuAnchor = rect ?? { x: pageX, y: pageY };
+      setActionTarget({ item, anchor });
+      triggerHaptic('tiny');
     },
     []
   );
@@ -184,15 +223,7 @@ export default function HomeScreen() {
     const target = actionTarget;
     closeActionMenu();
     if (!target) return;
-    const item = target.item;
-    router.push({
-      pathname: '/channel',
-      params: {
-        channelId: item.channelId,
-        title: item.channelTitle,
-        avatar: item.channelAvatar ?? '',
-      },
-    } as any);
+    openChannelDetail(target.item);
   };
 
   const handleMenuFavorite = () => {
@@ -273,6 +304,20 @@ export default function HomeScreen() {
       return true;
     });
   }, [filter, items, progressMap]);
+
+  // Keep a single-column FlatList for every layout so switching grid/list/large
+  // never remounts the list (and its heavy header / channel strip).
+  const feedRows = useMemo<FeedRow[]>(() => {
+    if (layout !== 'grid') {
+      return visible.map((item) => ({ key: item.videoId, items: [item] }));
+    }
+    const rows: FeedRow[] = [];
+    for (let index = 0; index < visible.length; index += 2) {
+      const pair = visible.slice(index, index + 2);
+      rows.push({ key: pair.map((item) => item.videoId).join('|'), items: pair });
+    }
+    return rows;
+  }, [layout, visible]);
 
   const openSearch = () => router.push('/add-subscription' as any);
 
@@ -383,9 +428,13 @@ export default function HomeScreen() {
           return (
             <AppPressable
               key={sub.channelId}
-              onPress={() => setChannelFilter(active ? '' : sub.channelId)}
+              onPress={() => handleSubPress(sub, active)}
+              onLongPress={() => handleSubLongPress(sub)}
+              onPressOut={handleSubPressOut}
+              delayLongPress={320}
               feedback="opacity"
               accessibilityLabel={sub.title}
+              accessibilityHint="长按查看频道详情"
               style={{ alignItems: 'center', width: 58 }}
             >
               <View
@@ -430,7 +479,7 @@ export default function HomeScreen() {
                 styles.channelAvatar,
                 {
                   borderColor: theme.colors.borderStrong,
-                  borderStyle: 'dashed',
+                  borderStyle: 'solid',
                   backgroundColor: 'transparent',
                 },
               ]}
@@ -583,11 +632,11 @@ export default function HomeScreen() {
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <FlatList
         ref={listRef}
-        key={layout}
-        data={visible}
-        keyExtractor={(item) => item.videoId}
-        numColumns={layout === 'grid' ? 2 : 1}
-        columnWrapperStyle={layout === 'grid' ? { gap: 12 } : undefined}
+        data={feedRows}
+        keyExtractor={(row) => row.key}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={7}
         contentContainerStyle={{
           paddingTop: insets.top + 14,
           paddingHorizontal: 18,
@@ -595,14 +644,31 @@ export default function HomeScreen() {
           flexGrow: 1,
         }}
         ListHeaderComponent={header}
-        renderItem={({ item }: { item: VideoItem }) => (
-          <View style={{ flex: layout === 'grid' ? 1 : undefined, marginBottom: 2 }}>
-            <VideoCard
-              item={{ ...item, channelAvatar: item.channelAvatar }}
-              variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
-              onPress={() => openPlayer(item)}
-              onLongPress={(event) => handleVideoLongPress(item, event)}
-            />
+        renderItem={({ item: row }: { item: FeedRow }) => (
+          <View style={layout === 'grid' ? { flexDirection: 'row', gap: 12 } : undefined}>
+            {row.items.map((item) => (
+              <View
+                key={item.videoId}
+                style={{
+                  flex: layout === 'grid' ? (row.items.length > 1 ? 1 : 0) : undefined,
+                  width:
+                    layout === 'grid'
+                      ? row.items.length > 1
+                        ? undefined
+                        : '48%'
+                      : '100%',
+                  minWidth: 0,
+                  marginBottom: 2,
+                }}
+              >
+                <VideoCard
+                  item={{ ...item, channelAvatar: item.channelAvatar }}
+                  variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
+                  onPress={() => openPlayer(item)}
+                  onLongPress={(event, rect) => handleVideoLongPress(item, event, rect)}
+                />
+              </View>
+            ))}
           </View>
         )}
         onEndReached={loadMore}
@@ -735,7 +801,14 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      <Modal visible={layoutMenu} transparent animationType="fade" onRequestClose={() => setLayoutMenu(false)}>
+      <Modal
+        visible={layoutMenu}
+        transparent
+        animationType="none"
+        hardwareAccelerated
+        statusBarTranslucent
+        onRequestClose={() => setLayoutMenu(false)}
+      >
         <View style={{ flex: 1 }}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setLayoutMenu(false)} />
           <View

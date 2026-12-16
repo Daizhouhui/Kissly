@@ -43,7 +43,7 @@ export type DefaultTab = 'video' | 'podcast' | 'learning';
 
 export type SubtitleScrollMode = 'top' | 'page';
 
-export type SentenceMode = 'smart' | 'whole';
+export type SentenceMode = 'smart' | 'whole' | 'ai';
 
 export type SubtitleFont = 'default' | 'rounded' | 'serif' | 'geometric' | 'kai';
 
@@ -169,11 +169,25 @@ export type VideoItem = {
   isShort?: boolean;
 };
 
+export type CueToken = {
+  text: string;
+  start: number;
+  end: number;
+};
+
+export type CueTimingPrecision = 'word' | 'cue';
+
 export type Cue = {
   start: number;
   end: number;
   text: string;
   translation?: string;
+  /** Timed pieces from auto-generated captions; absent on cue-only tracks. */
+  tokens?: CueToken[];
+  timingPrecision?: CueTimingPrecision;
+  /** Speech bounds used by precision listening (without padding). */
+  speechStart?: number;
+  speechEnd?: number;
 };
 
 export type CaptionTrack = {

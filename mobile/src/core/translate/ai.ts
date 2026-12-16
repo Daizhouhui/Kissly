@@ -417,6 +417,52 @@ const ANALYSIS_PROMPT = [
   '不要输出 Markdown 表格，不要重复原句和译文。',
 ].join('\n');
 
+export async function aiRawCompletion(
+  config: AiConfig,
+  system: string,
+  user: string,
+  temperature = 0.1
+): Promise<string> {
+  if (!config.key) throw new Error(`${config.id} 没有填写 API Key`);
+  const response = await withProviderGate(config.provider ?? 'deepseek', () =>
+    httpText(config.url, {
+      method: 'POST',
+      timeoutMs: Math.max(20000, config.timeoutMs),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.key}`,
+        Accept: 'application/json',
+        ...(config.extraHeaders ?? {}),
+      },
+      body: {
+        model: config.model,
+        temperature,
+        stream: false,
+        ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      },
+    })
+  );
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(
+      `${config.id} ${response.status}: ${response.text.slice(0, 160)}`
+    );
+  }
+  const data = JSON.parse(response.text);
+  const content =
+    data?.choices?.[0]?.message?.content ??
+    data?.output?.text ??
+    data?.result ??
+    '';
+  if (typeof content !== 'string' || !content.trim()) {
+    throw new Error(`${config.id} 返回空内容`);
+  }
+  return stripFence(content);
+}
+
 export async function aiAnalyzeSentence(
   config: AiConfig,
   sentence: string,

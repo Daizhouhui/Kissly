@@ -15,18 +15,19 @@ check('the bridge exposes a precise pauseAt timer', () => {
   assert.match(source, /\},\s*16\);/);
 });
 
-check('blind playback arms the pause at the current cue end', () => {
+check('blind playback arms the pause at the computed precision range end', () => {
   assert.match(source, /const armPrecisionPause = /);
-  assert.match(source, /window\.__kiss\.pauseAt\(\$\{cue\.end\}\)/);
+  assert.match(source, /precisionPlaybackRange\(cues, cueIndex, duration\)/);
+  assert.match(source, /window\.__kiss\.pauseAt\(\$\{range\.end\}\)/);
   const start = source.indexOf('const togglePrecisionPlay');
   const end = source.indexOf('const seekTo =', start);
   assert.ok(start >= 0 && end > start);
-  assert.match(source.slice(start, end), /armPrecisionPause\(precisionCue\)/);
+  assert.match(source.slice(start, end), /armPrecisionPause\(precisionTargetIndex\)/);
 });
 
 check('jump, entry and repeat paths re-arm the pause', () => {
-  assert.match(source, /armPrecisionPause\(target\)/);
-  assert.match(source, /armPrecisionPause\(precisionCue\)/);
+  assert.match(source, /armPrecisionPause\(targetIndex\)/);
+  assert.match(source, /armPrecisionPause\(precisionTargetIndex\)/);
 });
 
 check('leaving blind mode cancels a pending pause', () => {

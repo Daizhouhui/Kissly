@@ -16,18 +16,29 @@ import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
 import { useAppTheme } from './theme';
 
-const MENU_WIDTH = 176;
-const ROW_HEIGHT = 46;
-const MENU_PADDING = 8;
+const MENU_WIDTH = 152;
+const ROW_HEIGHT = 38;
+const MENU_PADDING = 6;
 const MENU_HEIGHT = MENU_PADDING * 2 + ROW_HEIGHT * 4;
+const SCREEN_MARGIN = 12;
+const ANCHOR_GAP = 6;
+// Keep the popover clear of the floating bottom tab bar.
+const BOTTOM_BAR_CLEARANCE = 64;
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-export type VideoMenuAnchor = { x: number; y: number };
+export type VideoMenuAnchor = {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+};
 
 /**
- * Floating long-press menu for a video row. Mimics the compact popover from
- * the reference app: four icon+label rows in a rounded card near the finger.
+ * Floating long-press menu for a video card. Like mature feed apps, the menu
+ * is anchored to the pressed card rather than the finger: it opens just below
+ * the card when there is room, otherwise just above it, and stays inside the
+ * safe area.
  */
 export function VideoActionMenu({
   anchor,
@@ -50,43 +61,58 @@ export function VideoActionMenu({
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const opacity = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(0.92)).current;
+  const scale = useRef(new Animated.Value(0.94)).current;
 
   useEffect(() => {
     if (!anchor) return;
     opacity.setValue(0);
-    scale.setValue(0.92);
+    scale.setValue(0.94);
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 130,
+        duration: 80,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
         isInteraction: false,
       }),
-      Animated.spring(scale, {
+      Animated.timing(scale, {
         toValue: 1,
-        damping: 18,
-        stiffness: 260,
-        mass: 0.7,
+        duration: 100,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
         isInteraction: false,
       }),
     ]).start();
   }, [anchor, opacity, scale]);
 
-  const left = anchor
-    ? Math.max(12, Math.min(anchor.x - MENU_WIDTH / 2, width - MENU_WIDTH - 12))
-    : 0;
-  const top = anchor
-    ? Math.max(
-        insets.top + 12,
-        Math.min(
-          anchor.y - ROW_HEIGHT / 2,
-          height - insets.bottom - MENU_HEIGHT - 24
-        )
-      )
-    : 0;
+  let left = 0;
+  let top = 0;
+  if (anchor) {
+    const safeTop = insets.top + SCREEN_MARGIN;
+    const safeBottom = height - Math.max(insets.bottom, 12) - BOTTOM_BAR_CLEARANCE - 8;
+    const cardWidth = anchor.width ?? 0;
+    const cardHeight = anchor.height ?? 0;
+    const cardCenterX = anchor.x + cardWidth / 2;
+
+    left = Math.max(
+      SCREEN_MARGIN,
+      Math.min(cardCenterX - MENU_WIDTH / 2, width - MENU_WIDTH - SCREEN_MARGIN)
+    );
+
+    const belowTop = anchor.y + cardHeight + ANCHOR_GAP;
+    const aboveTop = anchor.y - ANCHOR_GAP - MENU_HEIGHT;
+    if (belowTop + MENU_HEIGHT <= safeBottom) {
+      top = belowTop;
+    } else if (aboveTop >= safeTop) {
+      top = aboveTop;
+    } else {
+      // Tall card / small viewport: stay on the side with more free space.
+      const spaceBelow = safeBottom - (anchor.y + cardHeight);
+      const spaceAbove = anchor.y - safeTop;
+      top = spaceBelow >= spaceAbove ? safeBottom - MENU_HEIGHT : safeTop;
+    }
+    top = Math.max(safeTop, Math.min(top, Math.max(safeTop, safeBottom - MENU_HEIGHT)));
+  }
 
   const items: Array<{
     key: string;
@@ -115,6 +141,7 @@ export function VideoActionMenu({
       visible={Boolean(anchor)}
       transparent
       animationType="none"
+      hardwareAccelerated
       statusBarTranslucent
       onRequestClose={onClose}
     >
@@ -144,7 +171,7 @@ export function VideoActionMenu({
               accessibilityLabel={item.label}
               style={styles.row}
             >
-              <Ionicons name={item.icon} size={22} color={theme.colors.text} />
+              <Ionicons name={item.icon} size={19} color={theme.colors.text} />
               <Text style={[styles.label, { color: theme.colors.text }]}>
                 {item.label}
               </Text>
@@ -160,10 +187,10 @@ const styles = StyleSheet.create({
   menu: {
     position: 'absolute',
     width: MENU_WIDTH,
-    borderRadius: 22,
+    borderRadius: 18,
     ...CONTINUOUS_CORNER,
     paddingVertical: MENU_PADDING,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     borderWidth: StyleSheet.hairlineWidth,
     elevation: 16,
   },
@@ -171,13 +198,13 @@ const styles = StyleSheet.create({
     height: ROW_HEIGHT,
     borderRadius: RADIUS.control,
     ...CONTINUOUS_CORNER,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 10,
   },
   label: {
-    fontSize: 15.5,
+    fontSize: 14,
     fontWeight: '600',
     letterSpacing: -0.1,
   },

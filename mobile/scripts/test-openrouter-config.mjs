@@ -22,7 +22,7 @@ check('OpenRouter uses its OpenAI-compatible chat endpoint', () => {
 check('OpenRouter requests carry attribution headers', () => {
   assert.match(ai, /'HTTP-Referer': 'https:\/\/github\.com\/Daizhouhui\/Kissly'/);
   assert.match(ai, /'X-Title': 'Kissly'/);
-  assert.equal((ai.match(/\.\.\.\(config\.extraHeaders \?\? \{\}\)/g) ?? []).length, 2);
+  assert.equal((ai.match(/\.\.\.\(config\.extraHeaders \?\? \{\}\)/g) ?? []).length, 3);
 });
 
 check('the OpenRouter provider is wired into translation and display', () => {

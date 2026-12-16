@@ -181,7 +181,7 @@ export function normalizeSettings(settings: Settings): Settings {
       ),
       sentenceMode: oneOf(
         subtitle?.sentenceMode,
-        ['smart', 'whole'] as const,
+        ['smart', 'whole', 'ai'] as const,
         DEFAULT_SETTINGS.subtitle.sentenceMode
       ),
       originalFont: oneOf(
