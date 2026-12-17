@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAppStore } from '../../src/core/store';
-import { ThemePreference } from '../../src/core/types';
+import { BackgroundStyle, ThemePreference } from '../../src/core/types';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { NavHeader, SectionTitle } from '../../src/ui/components';
@@ -15,6 +15,12 @@ const MODES: Array<{ id: ThemePreference; label: string; icon: any }> = [
   { id: 'system', label: '跟随系统', icon: 'phone-portrait-outline' },
   { id: 'light', label: '浅色', icon: 'sunny-outline' },
   { id: 'dark', label: '深色', icon: 'moon-outline' },
+];
+
+const BG_STYLES: Array<{ id: BackgroundStyle; label: string; hint: string }> = [
+  { id: 'subtle', label: '更轻柔', hint: '更接近底色' },
+  { id: 'soft', label: '柔和', hint: '默认' },
+  { id: 'tinted', label: '主题染', hint: '浅主题色' },
 ];
 
 function ModeChip({
@@ -91,7 +97,7 @@ export default function AppearanceSettingsScreen() {
         <View style={styles.accentGrid}>
           {THEME_ACCENTS.map((accent) => {
             const active = settings.themeAccent === accent.id;
-            const preview = getTheme(theme.mode, accent.id);
+            const preview = getTheme(theme.mode, accent.id, settings.bgStyle);
             return (
               <Pressable
                 key={accent.id}
@@ -116,38 +122,87 @@ export default function AppearanceSettingsScreen() {
                 <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: '700' }}>
                   {accent.label}
                 </Text>
-                <Text style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 2 }}>
-                  {accent.id === 'violet' ? '默认' : '主题色'}
-                </Text>
               </Pressable>
             );
           })}
         </View>
 
-        <SectionTitle title="预览" />
-        <View
-          style={[
-            styles.previewCard,
-            { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
-          ]}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={[styles.previewIcon, { backgroundColor: theme.colors.primarySoft }]}>
-              <Ionicons name="play" size={18} color={theme.colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '800' }}>
-                双语字幕预览
-              </Text>
-              <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, marginTop: 3 }}>
-                标题翻译会使用稍暗的同色系文字
-              </Text>
-            </View>
-          </View>
-          <View style={[styles.previewButton, { backgroundColor: theme.colors.primary }]}>
-            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>主按钮</Text>
-          </View>
+        <SectionTitle title="背景风格" />
+        <View style={styles.bgStyleRow}>
+          {BG_STYLES.map((item) => {
+            const active = settings.bgStyle === item.id;
+            const preview = getTheme(theme.mode, settings.themeAccent, item.id);
+            return (
+              <Pressable
+                key={item.id}
+                radius={RADIUS.card}
+                onPress={() => patchSettings({ bgStyle: item.id })}
+                style={[
+                  styles.bgStyleCard,
+                  {
+                    backgroundColor: theme.colors.card,
+                    borderColor: active ? theme.colors.primary : theme.colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.bgPreview,
+                    {
+                      backgroundColor: preview.colors.bg,
+                      borderColor: preview.colors.border,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.bgPreviewSurface,
+                      {
+                        backgroundColor: preview.colors.card,
+                        borderColor: preview.colors.border,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.bgPreviewDot,
+                        { backgroundColor: preview.colors.primary },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.bgPreviewBar,
+                        { backgroundColor: preview.colors.textTertiary },
+                      ]}
+                    />
+                  </View>
+                </View>
+                <Text
+                  style={{
+                    color: active ? theme.colors.primary : theme.colors.text,
+                    fontSize: 12.5,
+                    fontWeight: '700',
+                  }}
+                >
+                  {item.label}
+                </Text>
+                <Text style={{ color: theme.colors.textTertiary, fontSize: 10, marginTop: 1 }}>
+                  {item.hint}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
+        <Text
+          style={{
+            color: theme.colors.textTertiary,
+            fontSize: 11.5,
+            lineHeight: 18,
+            marginTop: 8,
+          }}
+        >
+          背景会自动跟随当前主题色生成同色系配色：更轻柔最接近底色，柔和为默认低对比层次，主题染为浅主题色；浅色与深色模式都适用。
+        </Text>
       </ScrollView>
     </View>
   );
@@ -183,24 +238,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previewCard: {
+  bgStyleRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  bgStyleCard: {
+    flex: 1,
     borderRadius: RADIUS.card,
     ...CONTINUOUS_CORNER,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-    gap: 14,
-  },
-  previewIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.control,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 12,
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  previewButton: {
-    alignSelf: 'flex-start',
-    borderRadius: RADIUS.control,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
+  bgPreview: {
+    width: '100%',
+    height: 58,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 7,
+    justifyContent: 'flex-end',
+    marginBottom: 8,
+  },
+  bgPreviewSurface: {
+    height: 24,
+    borderRadius: 7,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  bgPreviewDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  bgPreviewBar: {
+    width: '45%',
+    height: 5,
+    borderRadius: 3,
+    opacity: 0.55,
   },
 });

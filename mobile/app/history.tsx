@@ -199,6 +199,12 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   thumb: { width: 132, aspectRatio: 16 / 9, borderRadius: RADIUS.control, ...CONTINUOUS_CORNER, backgroundColor: '#241C33' },
-  row: { flexDirection: 'row', gap: 12, paddingVertical: 10 },
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 10,
+    marginHorizontal: -16,
+    paddingHorizontal: 16,
+  },
   empty: { alignItems: 'center', paddingTop: 80, paddingHorizontal: 30 },
 });

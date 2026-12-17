@@ -540,6 +540,7 @@ export default function ChannelScreen() {
           return (
             <VideoCard
               item={{ ...video, channelAvatar: avatar || video.channelAvatar }}
+              bleed={18}
               onPress={() => openVideo(video)}
             />
           );
@@ -639,6 +640,7 @@ export default function ChannelScreen() {
                 renderItem={({ item }) => (
                   <VideoCard
                     item={{ ...item, channelAvatar: avatar || item.channelAvatar }}
+                    bleed={16}
                     onPress={() => {
                       setSelectedPlaylist(null);
                       openVideo(item);

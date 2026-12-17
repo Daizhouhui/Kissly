@@ -28,11 +28,14 @@ export function VideoCard({
   onPress,
   onLongPress,
   variant = 'list',
+  bleed = 0,
 }: {
   item: VideoItem;
   onPress: () => void;
   onLongPress?: (event: GestureResponderEvent) => void;
   variant?: VideoCardVariant;
+  /** 列表项所在容器的左右内边距：传入后按压区域向外铺满到屏幕边缘。 */
+  bleed?: number;
 }) {
   const theme = useAppTheme();
   const longPressedRef = useRef(false);
@@ -105,7 +108,7 @@ export function VideoCard({
         onPress={handlePress}
         onLongPress={handleLongPress}
         onPressOut={handlePressOut}
-        delayLongPress={320}
+        delayLongPress={180}
         feedback="ripple"
         radius={large ? RADIUS.card : RADIUS.control}
         accessibilityLabel={primaryTitle}
@@ -181,13 +184,17 @@ export function VideoCard({
       onPress={handlePress}
       onLongPress={handleLongPress}
       onPressOut={handlePressOut}
+      delayLongPress={180}
       feedback="ripple"
-      radius={RADIUS.control}
+      radius={bleed > 0 ? 0 : RADIUS.control}
       accessibilityLabel={primaryTitle}
       style={{
         flexDirection: 'row',
         gap: 12,
         paddingVertical: 9,
+        ...(bleed > 0
+          ? { marginHorizontal: -bleed, paddingHorizontal: bleed }
+          : null),
       }}
     >
       <View

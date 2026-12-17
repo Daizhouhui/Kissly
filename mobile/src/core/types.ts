@@ -25,6 +25,8 @@ export type SubtitlePosition = 'bottom' | 'top';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+export type BackgroundStyle = 'subtle' | 'soft' | 'tinted';
+
 export type ThemeAccent =
   | 'youtube'
   | 'sage'
@@ -33,7 +35,14 @@ export type ThemeAccent =
   | 'teal'
   | 'orange'
   | 'rose'
-  | 'green';
+  | 'green'
+  | 'plum'
+  | 'sky'
+  | 'gold'
+  | 'coral'
+  | 'matcha'
+  | 'cocoa'
+  | 'indigo';
 
 export type DiscoverLayout = 'list' | 'grid' | 'large';
 
@@ -120,6 +129,8 @@ export type Settings = {
   discoverLayout: DiscoverLayout;
   theme: ThemePreference;
   themeAccent: ThemeAccent;
+  /** 背景风格：纯净、柔和（默认）、主题染；浅色与深色模式共用。 */
+  bgStyle: BackgroundStyle;
   keepAwake: boolean;
   speechRate: number;
   speechPitch: number;

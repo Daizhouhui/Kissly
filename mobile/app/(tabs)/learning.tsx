@@ -276,6 +276,8 @@ export default function LearningScreen() {
                   alignItems: 'center',
                   gap: 11,
                   paddingVertical: 8,
+                  marginHorizontal: -18,
+                  paddingHorizontal: 18,
                   borderBottomWidth: StyleSheet.hairlineWidth,
                   borderBottomColor: theme.colors.border,
                 }}

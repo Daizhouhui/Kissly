@@ -436,7 +436,7 @@ export default function HomeScreen() {
                 onPress={() => handleSubPress(sub, active)}
                 onLongPress={() => handleSubLongPress(sub)}
                 onPressOut={handleSubPressOut}
-                delayLongPress={320}
+                delayLongPress={180}
                 radius={RADIUS.pill}
                 accessibilityLabel={sub.title}
                 accessibilityHint="长按查看频道详情"
@@ -675,6 +675,7 @@ export default function HomeScreen() {
                 <VideoCard
                   item={{ ...item, channelAvatar: item.channelAvatar }}
                   variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
+                  bleed={layout === 'list' ? 18 : 0}
                   onPress={() => openPlayer(item)}
                   onLongPress={(event) => handleVideoLongPress(item, event)}
                 />

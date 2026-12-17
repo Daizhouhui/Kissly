@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   discoverLayout: 'list',
   theme: 'system',
   themeAccent: 'violet',
+  bgStyle: 'soft',
   keepAwake: true,
   speechRate: 0.9,
   speechPitch: 1,

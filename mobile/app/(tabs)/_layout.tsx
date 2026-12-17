@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs, router } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../../src/core/store';
-import { RADIUS } from '../../src/tokens';
+import { RADIUS, RIPPLE } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { useAppTheme } from '../../src/ui/theme';
 
@@ -62,7 +62,7 @@ export default function TabLayout() {
           bottom: 0,
           height: 58 + insets.bottom,
           borderRadius: 0,
-          backgroundColor: theme.colors.bgElevated,
+          backgroundColor: theme.colors.tabBar,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: theme.colors.border,
           paddingBottom: insets.bottom,
@@ -84,12 +84,21 @@ export default function TabLayout() {
         },
         tabBarButton: (props) => {
           const { children, style, ...rest } = props;
+          const androidRipple = (props as any).android_ripple;
+          const rippleColor = theme.dark ? RIPPLE.surfaceDark : RIPPLE.surfaceLight;
           return (
             <AppPressable
               {...rest}
-              // Tab 沿用导航自带的 Android 原生无边界圆形水波纹，
-              // 关闭自绘水波纹，避免叠加出第二层圆角矩形波纹。
-              feedback="none"
+              android_ripple={{
+                ...(androidRipple ?? {}),
+                borderless: androidRipple?.borderless ?? true,
+                color: rippleColor,
+              }}
+              // Android 沿用原生无边界圆形水波纹，仅显式指定深浅主题颜色；
+              // iOS 没有原生水波纹，回退到统一的胶囊形自绘水波纹。
+              feedback={Platform.OS === 'ios' ? 'ripple' : 'none'}
+              tone="surface"
+              radius={RADIUS.pill}
               accessibilityRole="tab"
               style={[style, styles.tabButton]}
             >

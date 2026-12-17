@@ -11,6 +11,7 @@ import { getTheme, Theme } from '../theme';
 export function useAppTheme(): Theme {
   const preference = useAppStore((state) => state.settings.theme);
   const accent = useAppStore((state) => state.settings.themeAccent);
+  const bgStyle = useAppStore((state) => state.settings.bgStyle);
   const systemScheme = useColorScheme();
   const mode =
     preference === 'system'
@@ -18,5 +19,8 @@ export function useAppTheme(): Theme {
         ? 'light'
         : 'dark'
       : preference;
-  return useMemo(() => getTheme(mode, accent), [mode, accent]);
+  return useMemo(
+    () => getTheme(mode, accent, bgStyle),
+    [mode, accent, bgStyle]
+  );
 }

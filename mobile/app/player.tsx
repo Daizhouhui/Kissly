@@ -4637,8 +4637,8 @@ export default function PlayerScreen() {
       style={[
         styles.controls,
         {
-          backgroundColor: theme.colors.playerSurface,
-          borderTopColor: theme.colors.border,
+          backgroundColor: theme.colors.playerBg,
+          borderTopColor: theme.colors.playerBg,
           paddingBottom: Math.max(16, insets.bottom),
         },
       ]}
@@ -5113,7 +5113,7 @@ export default function PlayerScreen() {
             if (active) activeCueRef.current = null;
           }
         }}
-        style={styles.cue}
+        style={{ marginBottom: 1 }}
         onLayout={(event) => {
           const height = event.nativeEvent.layout.height;
           if (height <= 0) return;
@@ -5131,37 +5131,40 @@ export default function PlayerScreen() {
           heights.set(index, height);
         }}
       >
-        <View style={styles.cueHeader}>
-          {active ? (
-            <>
-              <Pressable
-                onPress={() => seekFromTranscript(cue, index)}
-                hitSlop={6}
-                accessibilityLabel="跳到本句"
-              >
+        <Pressable
+          onPress={() => seekFromTranscript(cue, index)}
+          feedback="ripple"
+          radius={0}
+          style={styles.cue}
+          accessibilityLabel={`跳到 ${formatTime(cue.start)}`}
+        >
+          <View style={styles.cueHeader}>
+            {active ? (
+              <>
                 <Text style={[styles.cueTime, { color: theme.colors.textSecondary }]}>
                   {formatTime(cue.start)}
                 </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => toggleCueFavorite(cue)}
-                hitSlop={8}
-                accessibilityLabel={saved ? '取消收藏这句' : '收藏这句'}
-                style={styles.cueHeart}
-              >
-                <PopIcon
-                  active={saved}
-                  iconOn="heart"
-                  iconOff="heart-outline"
-                  size={19}
-                  colorOn={theme.colors.primary}
-                  colorOff={theme.colors.textSecondary}
-                />
-              </Pressable>
-            </>
-          ) : null}
-        </View>
-        <Pressable onPress={() => seekFromTranscript(cue, index)}>
+                <Pressable
+                  onPress={(event) => {
+                    event.stopPropagation();
+                    toggleCueFavorite(cue);
+                  }}
+                  hitSlop={8}
+                  accessibilityLabel={saved ? '取消收藏这句' : '收藏这句'}
+                  style={styles.cueHeart}
+                >
+                  <PopIcon
+                    active={saved}
+                    iconOn="heart"
+                    iconOff="heart-outline"
+                    size={19}
+                    colorOn={theme.colors.primary}
+                    colorOff={theme.colors.textSecondary}
+                  />
+                </Pressable>
+              </>
+            ) : null}
+          </View>
           <CueFade
             active={active}
             paused={!playing}
@@ -5258,7 +5261,6 @@ export default function PlayerScreen() {
         windowSize={5}
         removeClippedSubviews={false}
         contentContainerStyle={{
-          paddingHorizontal: PLAYER_GUTTER - 8,
           paddingTop: TRANSCRIPT_CONTENT_PADDING_TOP,
           paddingBottom: 240,
           flexGrow: cues.length === 0 ? 1 : 0,
@@ -7315,15 +7317,14 @@ const styles = StyleSheet.create({
   cue: {
     paddingTop: 2,
     paddingBottom: 4,
-    paddingHorizontal: 8,
-    marginBottom: 1,
+    paddingHorizontal: PLAYER_GUTTER,
     borderRadius: 0,
   },
   transcriptWrap: { flex: 1 },
   transcriptSkeleton: {
     width: '100%',
     paddingTop: 18,
-    paddingHorizontal: 12,
+    paddingHorizontal: PLAYER_GUTTER,
   },
   videoBottomGap: { height: 15 },
   precisionVideoGap: { height: 6.5 },
@@ -7368,7 +7369,7 @@ const styles = StyleSheet.create({
   },
   cueOriginal: { color: '#A79EB9', lineHeight: 30, fontWeight: '600' },
   cueTranslation: { color: '#746B85', lineHeight: 24, marginTop: 0 },
-  controls: { backgroundColor: '#120E1B', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#241C33', paddingHorizontal: PLAYER_GUTTER, paddingTop: 13 },
+  controls: { paddingHorizontal: PLAYER_GUTTER, paddingTop: 13 },
   progressTouch: { height: 22, justifyContent: 'center' },
   progressRail: { height: 4, ...radiusStyle(RADIUS.pill), backgroundColor: '#2B2340', overflow: 'hidden' },
   progressBuffer: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.22)' },

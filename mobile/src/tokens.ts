@@ -27,15 +27,15 @@ export const CONTINUOUS_CORNER: ViewStyle =
 
 export const RIPPLE = {
   /** 浅色界面：灰色水波纹（黑色半透明） */
-  surfaceLight: 'rgba(0,0,0,0.12)',
+  surfaceLight: 'rgba(0,0,0,0.09)',
   /** 深色界面：浅色水波纹（白色半透明） */
-  surfaceDark: 'rgba(255,255,255,0.20)',
+  surfaceDark: 'rgba(255,255,255,0.16)',
   /** 彩色实心按钮上：浅色水波纹 */
-  onColor: 'rgba(255,255,255,0.25)',
+  onColor: 'rgba(255,255,255,0.20)',
   /** 扩散到全尺寸的时长（长按时保持完整波纹，松手后淡出） */
-  duration: 420,
+  duration: 340,
   /** 松手后的淡出时长 */
-  fadeDuration: 260,
+  fadeDuration: 200,
 } as const;
 
 /**

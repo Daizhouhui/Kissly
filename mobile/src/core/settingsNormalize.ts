@@ -111,8 +111,29 @@ export function normalizeSettings(settings: Settings): Settings {
     ),
     themeAccent: oneOf(
       settings.themeAccent,
-      ['youtube', 'sage', 'violet', 'blue', 'teal', 'orange', 'rose', 'green'] as const,
+      [
+        'youtube',
+        'sage',
+        'violet',
+        'blue',
+        'teal',
+        'orange',
+        'rose',
+        'green',
+        'plum',
+        'sky',
+        'gold',
+        'coral',
+        'matcha',
+        'cocoa',
+        'indigo',
+      ] as const,
       DEFAULT_SETTINGS.themeAccent
+    ),
+    bgStyle: oneOf(
+      settings.bgStyle,
+      ['subtle', 'soft', 'tinted'] as const,
+      DEFAULT_SETTINGS.bgStyle
     ),
     speechRate: numberInRange(settings.speechRate, 0.5, 2, DEFAULT_SETTINGS.speechRate),
     speechPitch: numberInRange(settings.speechPitch, 0.5, 2, DEFAULT_SETTINGS.speechPitch),
