@@ -16,12 +16,15 @@ import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
 import { useAppTheme } from './theme';
 
-const MENU_WIDTH = 152;
-const ROW_HEIGHT = 38;
-const MENU_PADDING = 6;
-const MENU_HEIGHT = MENU_PADDING * 2 + ROW_HEIGHT * 4;
+const MENU_WIDTH = 130;
+const ROW_HEIGHT = 42;
+const ROW_GAP = 3;
+const MENU_TOP_PADDING = 6;
+const MENU_BOTTOM_PADDING = 6;
+const MENU_HEIGHT =
+  MENU_TOP_PADDING + MENU_BOTTOM_PADDING + ROW_HEIGHT * 4 + ROW_GAP * 3;
 const SCREEN_MARGIN = 12;
-const ANCHOR_GAP = 6;
+const POINTER_GAP = 22;
 // Keep the popover clear of the floating bottom tab bar.
 const BOTTOM_BAR_CLEARANCE = 64;
 
@@ -30,15 +33,13 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 export type VideoMenuAnchor = {
   x: number;
   y: number;
-  width?: number;
-  height?: number;
 };
 
 /**
- * Floating long-press menu for a video card. Like mature feed apps, the menu
- * is anchored to the pressed card rather than the finger: it opens just below
- * the card when there is room, otherwise just above it, and stays inside the
- * safe area.
+ * Floating long-press menu for a video card. It opens diagonally in one of
+ * the four corners around the finger (top-left/top-right/bottom-left/
+ * bottom-right, toward the screen center) with a comfortable gap, and stays
+ * inside the safe area, clear of the bottom tab bar.
  */
 export function VideoActionMenu({
   anchor,
@@ -90,28 +91,34 @@ export function VideoActionMenu({
   if (anchor) {
     const safeTop = insets.top + SCREEN_MARGIN;
     const safeBottom = height - Math.max(insets.bottom, 12) - BOTTOM_BAR_CLEARANCE - 8;
-    const cardWidth = anchor.width ?? 0;
-    const cardHeight = anchor.height ?? 0;
-    const cardCenterX = anchor.x + cardWidth / 2;
+    const maxLeft = Math.max(SCREEN_MARGIN, width - MENU_WIDTH - SCREEN_MARGIN);
+    const maxTop = Math.max(safeTop, safeBottom - MENU_HEIGHT);
+    const leftCandidate = anchor.x - POINTER_GAP - MENU_WIDTH;
+    const rightCandidate = anchor.x + POINTER_GAP;
+    const canOpenLeft = leftCandidate >= SCREEN_MARGIN;
+    const canOpenRight = rightCandidate <= maxLeft;
 
-    left = Math.max(
-      SCREEN_MARGIN,
-      Math.min(cardCenterX - MENU_WIDTH / 2, width - MENU_WIDTH - SCREEN_MARGIN)
-    );
-
-    const belowTop = anchor.y + cardHeight + ANCHOR_GAP;
-    const aboveTop = anchor.y - ANCHOR_GAP - MENU_HEIGHT;
-    if (belowTop + MENU_HEIGHT <= safeBottom) {
-      top = belowTop;
-    } else if (aboveTop >= safeTop) {
-      top = aboveTop;
+    // Pick the corner toward the screen center: left half opens right, right
+    // half opens left, so the menu never lands centered on the finger.
+    if (anchor.x <= width / 2) {
+      left = canOpenRight ? rightCandidate : canOpenLeft ? leftCandidate : anchor.x - MENU_WIDTH / 2;
     } else {
-      // Tall card / small viewport: stay on the side with more free space.
-      const spaceBelow = safeBottom - (anchor.y + cardHeight);
-      const spaceAbove = anchor.y - safeTop;
-      top = spaceBelow >= spaceAbove ? safeBottom - MENU_HEIGHT : safeTop;
+      left = canOpenLeft ? leftCandidate : canOpenRight ? rightCandidate : anchor.x - MENU_WIDTH / 2;
     }
-    top = Math.max(safeTop, Math.min(top, Math.max(safeTop, safeBottom - MENU_HEIGHT)));
+    left = Math.max(SCREEN_MARGIN, Math.min(left, maxLeft));
+
+    const aboveTop = anchor.y - POINTER_GAP - MENU_HEIGHT;
+    const belowTop = anchor.y + POINTER_GAP;
+    const canOpenAbove = aboveTop >= safeTop;
+    const canOpenBelow = belowTop <= maxTop;
+    // Upper half opens downward, lower half opens upward, forming the four
+    // corner positions around the finger instead of sitting beside its middle.
+    if (anchor.y <= height / 2) {
+      top = canOpenBelow ? belowTop : canOpenAbove ? aboveTop : maxTop;
+    } else {
+      top = canOpenAbove ? aboveTop : canOpenBelow ? belowTop : safeTop;
+    }
+    top = Math.max(safeTop, Math.min(top, maxTop));
   }
 
   const items: Array<{
@@ -171,7 +178,7 @@ export function VideoActionMenu({
               accessibilityLabel={item.label}
               style={styles.row}
             >
-              <Ionicons name={item.icon} size={19} color={theme.colors.text} />
+              <Ionicons name={item.icon} size={20} color={theme.colors.text} />
               <Text style={[styles.label, { color: theme.colors.text }]}>
                 {item.label}
               </Text>
@@ -187,10 +194,12 @@ const styles = StyleSheet.create({
   menu: {
     position: 'absolute',
     width: MENU_WIDTH,
-    borderRadius: 18,
+    borderRadius: 19,
     ...CONTINUOUS_CORNER,
-    paddingVertical: MENU_PADDING,
+    paddingTop: MENU_TOP_PADDING,
+    paddingBottom: MENU_BOTTOM_PADDING,
     paddingHorizontal: 5,
+    rowGap: ROW_GAP,
     borderWidth: StyleSheet.hairlineWidth,
     elevation: 16,
   },
@@ -198,13 +207,13 @@ const styles = StyleSheet.create({
     height: ROW_HEIGHT,
     borderRadius: RADIUS.control,
     ...CONTINUOUS_CORNER,
-    paddingHorizontal: 10,
+    paddingHorizontal: 13,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 13,
   },
   label: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     letterSpacing: -0.1,
   },

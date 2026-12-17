@@ -35,7 +35,7 @@ import {
   VideoActionMenu,
   VideoMenuAnchor,
 } from '../../src/ui/VideoActionMenu';
-import { VideoCard, VideoCardRect } from '../../src/ui/VideoCard';
+import { VideoCard } from '../../src/ui/VideoCard';
 import { VideoListSkeleton } from '../../src/ui/VideoListSkeleton';
 
 type Filter = 'all' | 'watching';
@@ -183,9 +183,9 @@ export default function HomeScreen() {
   };
 
   const handleVideoLongPress = useCallback(
-    (item: VideoItem, event: GestureResponderEvent, rect: VideoCardRect | null) => {
+    (item: VideoItem, event: GestureResponderEvent) => {
       const { pageX, pageY } = event.nativeEvent;
-      const anchor: VideoMenuAnchor = rect ?? { x: pageX, y: pageY };
+      const anchor: VideoMenuAnchor = { x: pageX, y: pageY };
       setActionTarget({ item, anchor });
       triggerHaptic('tiny');
     },
@@ -665,7 +665,7 @@ export default function HomeScreen() {
                   item={{ ...item, channelAvatar: item.channelAvatar }}
                   variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
                   onPress={() => openPlayer(item)}
-                  onLongPress={(event, rect) => handleVideoLongPress(item, event, rect)}
+                  onLongPress={(event) => handleVideoLongPress(item, event)}
                 />
               </View>
             ))}

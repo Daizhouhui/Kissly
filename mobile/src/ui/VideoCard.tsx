@@ -18,8 +18,6 @@ import { useAppTheme } from './theme';
 
 export type VideoCardVariant = 'list' | 'grid' | 'large';
 
-export type VideoCardRect = { x: number; y: number; width: number; height: number };
-
 // Covers are deliberately flatter than the app's generic control radius.
 const VIDEO_THUMBNAIL_RADIUS = 8;
 // Layout switches remount the list; a short fade keeps it responsive.
@@ -33,30 +31,18 @@ export function VideoCard({
 }: {
   item: VideoItem;
   onPress: () => void;
-  onLongPress?: (event: GestureResponderEvent, rect: VideoCardRect | null) => void;
+  onLongPress?: (event: GestureResponderEvent) => void;
   variant?: VideoCardVariant;
 }) {
   const theme = useAppTheme();
   const longPressedRef = useRef(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cardRef = useRef<any>(null);
-  const cardRectRef = useRef<VideoCardRect | null>(null);
-
-  const measureCard = () => {
-    const node = cardRef.current;
-    if (!node?.measureInWindow) return;
-    node.measureInWindow((x: number, y: number, width: number, height: number) => {
-      if (width > 0 && height > 0) {
-        cardRectRef.current = { x, y, width, height };
-      }
-    });
-  };
 
   // A long press still emits onPress on release; swallow that one press so
   // opening the action menu never starts playback underneath it.
   const handleLongPress = (event: GestureResponderEvent) => {
     longPressedRef.current = true;
-    onLongPress?.(event, cardRectRef.current);
+    onLongPress?.(event);
   };
   const handlePress = () => {
     if (longPressedRef.current) return;
@@ -116,8 +102,6 @@ export function VideoCard({
     const large = variant === 'large';
     return (
       <AppPressable
-        pressableRef={cardRef}
-        onPressIn={measureCard}
         onPress={handlePress}
         onLongPress={handleLongPress}
         onPressOut={handlePressOut}
@@ -194,8 +178,6 @@ export function VideoCard({
 
   return (
     <AppPressable
-      pressableRef={cardRef}
-      onPressIn={measureCard}
       onPress={handlePress}
       onLongPress={handleLongPress}
       onPressOut={handlePressOut}
