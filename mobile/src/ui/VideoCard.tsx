@@ -61,7 +61,11 @@ export function VideoCard({
   };
   const titleMode = useAppStore((state) => state.settings.titleTranslationMode);
   const { width } = useWindowDimensions();
-  const thumbWidth = Math.min(152, Math.max(124, width * 0.37));
+  // 对齐 Trancy 列表项：缩略图占内容宽度约 44.2%（353dp 内容宽 → 156dp）。
+  const thumbWidth = Math.min(
+    180,
+    Math.max(132, Math.round((width - 40) * (429 / 970)))
+  );
   const translatedColor = theme.colors.textSecondary;
   const translationOnly = titleMode === 'translation' && !!item.translatedTitle;
   const primaryTitle = translationOnly ? item.translatedTitle! : item.title;
@@ -163,7 +167,7 @@ export function VideoCard({
           <Text
             style={{
               color: translatedColor,
-              opacity: 0.62,
+              opacity: 0.87,
               fontSize: large ? 14 : 12,
               lineHeight: large ? 20 : 17,
               marginTop: 3,
@@ -190,7 +194,7 @@ export function VideoCard({
       accessibilityLabel={primaryTitle}
       style={{
         flexDirection: 'row',
-        gap: 12,
+        gap: 15,
         paddingVertical: 9,
         ...(bleed > 0
           ? { marginHorizontal: -bleed, paddingHorizontal: bleed }
@@ -201,7 +205,7 @@ export function VideoCard({
         style={{
           width: thumbWidth,
           aspectRatio: 16 / 9,
-          borderRadius: VIDEO_THUMBNAIL_RADIUS,
+          borderRadius: 12,
           ...CONTINUOUS_CORNER,
           overflow: 'hidden',
           backgroundColor: theme.colors.surfaceAlt,
@@ -220,20 +224,15 @@ export function VideoCard({
             <Ionicons name="play-circle-outline" size={30} color={theme.colors.textTertiary} />
           </View>
         )}
-        {item.duration ? (
-          <View style={styles.duration}>
-            <Text style={styles.durationText}>{formatTime(item.duration)}</Text>
-          </View>
-        ) : null}
       </View>
 
-      <View style={{ flex: 1, minWidth: 0, paddingTop: 1 }}>
+      <View style={{ flex: 1, minWidth: 0, marginTop: -2.5 }}>
         <Text
           style={{
             color: theme.colors.text,
-            fontSize: 15.5,
-            fontWeight: '700',
-            lineHeight: 21,
+            fontSize: 12.5,
+            fontWeight: '600',
+            lineHeight: 20.5,
             letterSpacing: -0.1,
           }}
           numberOfLines={2}
@@ -243,19 +242,61 @@ export function VideoCard({
         {secondaryTitle ? (
           <Text
             style={{
-              color: translatedColor,
-              opacity: 0.62,
-              fontSize: 12,
-              lineHeight: 17,
+              color: theme.colors.textTertiary,
+              fontSize: 14,
+              lineHeight: 20,
               marginTop: 3,
-              fontWeight: '500',
             }}
             numberOfLines={2}
           >
             {secondaryTitle}
           </Text>
         ) : null}
-        {meta}
+        {item.channelTitle ? (
+          <Text
+            style={{
+              color: theme.colors.textSecondary,
+              fontSize: 11.5,
+              fontWeight: '600',
+              lineHeight: 16,
+              marginTop: 7,
+            }}
+            numberOfLines={1}
+          >
+            {item.channelTitle}
+          </Text>
+        ) : null}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 14,
+            marginTop: 3,
+          }}
+        >
+          {item.duration ? (
+            <Text
+              style={{
+                color: theme.colors.textTertiary,
+                opacity: 0.88,
+                fontSize: 10.5,
+                lineHeight: 15,
+              }}
+            >
+              {formatTime(item.duration)}
+            </Text>
+          ) : null}
+          <Text
+            style={{
+              color: theme.colors.textTertiary,
+              opacity: 0.88,
+              fontSize: 10.5,
+              lineHeight: 15,
+            }}
+          >
+            {relativeTime(item.published)}
+          </Text>
+        </View>
       </View>
     </AppPressable>
   );

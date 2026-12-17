@@ -1579,6 +1579,7 @@ export default function PlayerScreen() {
   const windowSize = useWindowDimensions();
   const landscape = windowSize.width > windowSize.height;
   const settings = useAppStore((state) => state.settings);
+  const showExplainerCopy = settings.showExplainerCopy === true;
   const patchSettings = useAppStore((state) => state.patchSettings);
   const favorites = useAppStore((state) => state.favorites);
   const toggleFavorite = useAppStore((state) => state.toggleFavorite);
@@ -4212,7 +4213,9 @@ export default function PlayerScreen() {
     providerLabel ||
     (translationPending ? '加载中' : translatedCues ? '机器翻译' : '加载中');
   const showTranslationHeader =
-    showTranslation && translationHeaderLabel !== '加载中';
+    settings.showTranslationBadge === true &&
+    showTranslation &&
+    translationHeaderLabel !== '加载中';
   const rateLabel = Number.isInteger(rate) ? `${rate}x` : `${rate.toFixed(1)}x`;
   const defaultRate = Math.abs(rate - 1) < 0.001;
   const nativeVideo = Platform.OS !== 'web';
@@ -6089,7 +6092,12 @@ export default function PlayerScreen() {
                   <SheetRow
                     icon="document-text-outline"
                     title="导出字幕 PDF"
-                    subtitle={cues.length ? `${cues.length} 句 · 含双语对照` : '当前没有字幕'}
+                    subtitle={
+                      cues.length
+                        ? `${cues.length} 句${showExplainerCopy ? ' · 含双语对照' : ''}`
+                        : '当前没有字幕'
+                    }
+                    keepSubtitle
                     onPress={() => {
                       setSheet(false);
                       exportSubtitlePdf();
@@ -6242,9 +6250,11 @@ export default function PlayerScreen() {
                         <Text style={[styles.optionTitle, { color: theme.colors.text }]}>
                           {option.title}
                         </Text>
-                        <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
-                          {option.desc}
-                        </Text>
+                        {showExplainerCopy ? (
+                          <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
+                            {option.desc}
+                          </Text>
+                        ) : null}
                       </View>
                       {active ? (
                         <SheetCheck size={22} color={theme.colors.primary} />
@@ -6294,9 +6304,11 @@ export default function PlayerScreen() {
                         <Text style={[styles.optionTitle, { color: theme.colors.text }]}>
                           {option.title}
                         </Text>
-                        <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
-                          {option.desc}
-                        </Text>
+                        {showExplainerCopy ? (
+                          <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
+                            {option.desc}
+                          </Text>
+                        ) : null}
                       </View>
                       {active ? (
                         <SheetCheck size={22} color={theme.colors.primary} />
@@ -6331,9 +6343,11 @@ export default function PlayerScreen() {
                         <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>
                           {option.label}
                         </Text>
-                        <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                          {option.description}
-                        </Text>
+                        {showExplainerCopy ? (
+                          <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+                            {option.description}
+                          </Text>
+                        ) : null}
                       </View>
                       {active ? <SheetCheck size={20} color={theme.colors.primary} /> : null}
                     </Pressable>
@@ -6373,9 +6387,11 @@ export default function PlayerScreen() {
                         <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>
                           {option.label}
                         </Text>
-                        <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                          {option.description}
-                        </Text>
+                        {showExplainerCopy ? (
+                          <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+                            {option.description}
+                          </Text>
+                        ) : null}
                       </View>
                       {active ? <SheetCheck size={20} color={theme.colors.primary} /> : null}
                     </Pressable>
@@ -6463,9 +6479,11 @@ export default function PlayerScreen() {
                     </Text>
                   ))}
                 </View>
-                <Text style={[styles.panelHint, { color: theme.colors.textTertiary, marginTop: 10 }]}>
-                  点击或拖动滑块可逐 px 调节；仅影响{fontSizeTargetTitle(fontTarget)}。三项字号统一调整请到「我的 → 字幕样式」。
-                </Text>
+                {showExplainerCopy ? (
+                  <Text style={[styles.panelHint, { color: theme.colors.textTertiary, marginTop: 10 }]}>
+                    点击或拖动滑块可逐 px 调节；仅影响{fontSizeTargetTitle(fontTarget)}。三项字号统一调整请到「我的 → 字幕样式」。
+                  </Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -6540,9 +6558,11 @@ export default function PlayerScreen() {
                     onPress={() => openSheetPanel('listeningInterval', 'listening')}
                   />
                 </View>
-                <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
-                  精听模式会按这里的遍数和间隔重复当前句；最后一遍结束后按原文与翻译设置显示内容。
-                </Text>
+                {showExplainerCopy ? (
+                  <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
+                    精听模式会按这里的遍数和间隔重复当前句；最后一遍结束后按原文与翻译设置显示内容。
+                  </Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -6588,9 +6608,11 @@ export default function PlayerScreen() {
                         <Text style={[styles.optionTitle, { color: theme.colors.text }]}>
                           {option.title}
                         </Text>
-                        <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
-                          {option.desc}
-                        </Text>
+                        {showExplainerCopy ? (
+                          <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
+                            {option.desc}
+                          </Text>
+                        ) : null}
                       </View>
                       {active ? (
                         <SheetCheck size={22} color={theme.colors.primary} />
@@ -6643,9 +6665,11 @@ export default function PlayerScreen() {
                         <Text style={[styles.optionTitle, { color: theme.colors.text }]}>
                           {option.title}
                         </Text>
-                        <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
-                          {option.desc}
-                        </Text>
+                        {showExplainerCopy ? (
+                          <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
+                            {option.desc}
+                          </Text>
+                        ) : null}
                       </View>
                       {active ? (
                         <SheetCheck size={22} color={theme.colors.primary} />
@@ -6689,9 +6713,11 @@ export default function PlayerScreen() {
                     </Pressable>
                   );
                 })}
-                <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
-                  当前句会按这个遍数重复播放，播放完最后一遍后再显示原文。
-                </Text>
+                {showExplainerCopy ? (
+                  <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
+                    当前句会按这个遍数重复播放，播放完最后一遍后再显示原文。
+                  </Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -6728,9 +6754,11 @@ export default function PlayerScreen() {
                     </Pressable>
                   );
                 })}
-                <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
-                  每一遍播放结束后，等待这个时间再开始下一遍。
-                </Text>
+                {showExplainerCopy ? (
+                  <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
+                    每一遍播放结束后，等待这个时间再开始下一遍。
+                  </Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -6789,9 +6817,11 @@ export default function PlayerScreen() {
                     <Text style={{ color: '#C24141', fontSize: 13, lineHeight: 20 }}>
                       {analysisError}
                     </Text>
-                    <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 8 }}>
-                      请检查 AI 接口的 API Key、模型名和网络后重试。
-                    </Text>
+                    {showExplainerCopy ? (
+                      <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 8 }}>
+                        请检查 AI 接口的 API Key、模型名和网络后重试。
+                      </Text>
+                    ) : null}
                   </View>
                 ) : null}
 
@@ -7054,6 +7084,7 @@ function SheetRow({
   onPress,
   disabled,
   hideChevron,
+  keepSubtitle,
 }: {
   icon: any;
   title: string;
@@ -7063,8 +7094,12 @@ function SheetRow({
   onPress?: () => void;
   disabled?: boolean;
   hideChevron?: boolean;
+  keepSubtitle?: boolean;
 }) {
   const theme = useAppTheme();
+  const showExplainerCopy = useAppStore(
+    (state) => state.settings.showExplainerCopy === true
+  );
   const content = (
     <View
       style={[
@@ -7078,7 +7113,7 @@ function SheetRow({
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[styles.sheetRowTitle, { color: theme.colors.text }]}>{title}</Text>
-        {subtitle ? (
+        {subtitle && (showExplainerCopy || keepSubtitle) ? (
           <Text style={[styles.sheetRowSubtitle, { color: theme.colors.textTertiary }]}>
             {subtitle}
           </Text>

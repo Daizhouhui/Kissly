@@ -18,6 +18,7 @@ import { resumeTarget, watchedFraction } from '../../src/core/watchProgress';
 import { useFeed } from '../../src/hooks/useFeed';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -25,6 +26,7 @@ const Pressable = AppPressable;
 export default function PodcastScreen() {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
+  const showExplainer = useShowExplainerCopy();
   const history = useAppStore((state) => state.history);
   const subscriptionKey = useAppStore((state) =>
     state.subscriptions.map((item) => item.channelId).join(',')
@@ -88,9 +90,11 @@ export default function PodcastScreen() {
                 <Text style={{ color: theme.colors.text, fontSize: 30, fontWeight: '900', letterSpacing: -0.8 }}>
                   播客
                 </Text>
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, marginTop: 4 }}>
-                  订阅频道里的长视频、访谈和音频节目
-                </Text>
+                {showExplainer ? (
+                  <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, marginTop: 4 }}>
+                    订阅频道里的长视频、访谈和音频节目
+                  </Text>
+                ) : null}
               </View>
               <View
                 style={{
@@ -106,25 +110,27 @@ export default function PodcastScreen() {
               </View>
             </View>
 
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
-                backgroundColor: theme.colors.card,
-                borderRadius: RADIUS.card,
-                ...CONTINUOUS_CORNER,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: theme.colors.border,
-                padding: 13,
-                marginTop: 18,
-              }}
-            >
-              <Ionicons name="information-circle-outline" size={17} color={theme.colors.primary} />
-              <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, lineHeight: 17, flex: 1 }}>
-                这里汇总 12 分钟以上的节目；点开仍然是完整视频播放器，字幕、精听和句子收藏都可直接用。
-              </Text>
-            </View>
+            {showExplainer ? (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: theme.colors.card,
+                  borderRadius: RADIUS.card,
+                  ...CONTINUOUS_CORNER,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: theme.colors.border,
+                  padding: 13,
+                  marginTop: 18,
+                }}
+              >
+                <Ionicons name="information-circle-outline" size={17} color={theme.colors.primary} />
+                <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, lineHeight: 17, flex: 1 }}>
+                  这里汇总 12 分钟以上的节目；点开仍然是完整视频播放器，字幕、精听和句子收藏都可直接用。
+                </Text>
+              </View>
+            ) : null}
 
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 4 }}>
               <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: '800' }}>待听节目</Text>
@@ -222,9 +228,11 @@ export default function PodcastScreen() {
               <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: '800', marginTop: 16 }}>
                 暂时没有长节目
               </Text>
-              <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 19, marginTop: 7, textAlign: 'center' }}>
-                订阅更多访谈、播客或课程频道，12 分钟以上的内容会自动出现在这里。
-              </Text>
+              {showExplainer ? (
+                <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 19, marginTop: 7, textAlign: 'center' }}>
+                  订阅更多访谈、播客或课程频道，12 分钟以上的内容会自动出现在这里。
+                </Text>
+              ) : null}
               <Pressable
                 tone="onColor"
                 onPress={() => router.push('/add-subscription' as any)}

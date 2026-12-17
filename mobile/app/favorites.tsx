@@ -11,6 +11,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { appAlert as Alert } from '../src/ui/app-alert';
 import { AppPressable } from '../src/ui/app-pressable';
 import { EmptyState, ManageBar, NavHeader, SelectionCircle } from '../src/ui/components';
+import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { useAppTheme } from '../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -31,6 +32,7 @@ export default function FavoritesScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const showExplainer = useShowExplainerCopy();
   const favorites = useAppStore((state) => state.favorites);
   const sentenceFavorites = useAppStore((state) => state.sentenceFavorites);
   const removeFavorite = useAppStore((state) => state.removeFavorite);
@@ -261,7 +263,7 @@ export default function FavoritesScreen() {
             <EmptyState
               icon="bookmark-outline"
               title="还没有收藏视频"
-              desc="播放器底部点书签，喜欢的视频会留在这里。"
+              desc={showExplainer ? '播放器底部点书签，喜欢的视频会留在这里。' : ''}
             />
           }
           showsVerticalScrollIndicator={false}
@@ -355,7 +357,7 @@ export default function FavoritesScreen() {
             <EmptyState
               icon="chatbubble-ellipses-outline"
               title="还没有收藏句子"
-              desc="字幕稿里当前播放的句子会出现爱心，点一下就收藏。"
+              desc={showExplainer ? '字幕稿里当前播放的句子会出现爱心，点一下就收藏。' : ''}
             />
           }
           showsVerticalScrollIndicator={false}

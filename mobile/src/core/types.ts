@@ -138,6 +138,12 @@ export type Settings = {
   speechAccent: SpeechAccent;
   /** Android-reference design migration marker. */
   designVersion: number;
+  /** 显示冗余说明文案（默认关闭：隐藏过度解释的提示/描述）。 */
+  showExplainerCopy: boolean;
+  /** 显示视频首页订阅头像下方的昵称（默认关闭）。 */
+  showChannelNickname: boolean;
+  /** 显示播放页顶部的翻译引擎说明（如“译 · 微软翻译”，默认关闭）。 */
+  showTranslationBadge: boolean;
   subtitle: SubtitlePrefs;
   webdav: WebDavConfig;
   deepseekModel: string;

@@ -19,18 +19,20 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../../src/core/store';
-import { DiscoverLayout, Subscription, VideoItem } from '../../src/core/types';
+import { DiscoverLayout, HistoryItem, Subscription, VideoItem } from '../../src/core/types';
 import { relativeTime } from '../../src/core/utils';
 import {
   inContinueWatching,
-  remainingSeconds,
-  resumeTarget,
   watchedFraction,
 } from '../../src/core/watchProgress';
 import { useFeed } from '../../src/hooks/useFeed';
-import { CONTINUOUS_CORNER, innerRadius, RADIUS } from '../../src/tokens';
+import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable, triggerHaptic } from '../../src/ui/app-pressable';
 import { toast } from '../../src/ui/app-toast';
+import {
+  ContinueWatchingDeck,
+  continueWatchingHref,
+} from '../../src/ui/ContinueWatchingDeck';
 import { useAppTheme } from '../../src/ui/theme';
 import { usePopoverTransition } from '../../src/ui/use-popover-transition';
 import {
@@ -48,6 +50,12 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'all', label: '全部' },
   { id: 'watching', label: '观看中' },
 ];
+
+// 订阅头像行：Trancy 风格——默认无描边，选中后才显示细主题色圆环。
+const SUB_AVATAR_SIZE = 70;
+const SUB_AVATAR_RING_WIDTH = 2;
+const SUB_AVATAR_GAP = 12;
+const SUB_NICKNAME_SPACE = 18;
 
 const LAYOUTS: Array<{ id: DiscoverLayout; label: string }> = [
   { id: 'list', label: '列表' },
@@ -83,7 +91,14 @@ export default function HomeScreen() {
   const favorites = useAppStore((state) => state.favorites);
   const toggleFavorite = useAppStore((state) => state.toggleFavorite);
   const recordHistory = useAppStore((state) => state.recordHistory);
+  const removeHistory = useAppStore((state) => state.removeHistory);
   const layout = useAppStore((state) => state.settings.discoverLayout);
+  const showChannelNickname = useAppStore(
+    (state) => state.settings.showChannelNickname === true
+  );
+  const showExplainerCopy = useAppStore(
+    (state) => state.settings.showExplainerCopy === true
+  );
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [filter, setFilter] = useState<Filter>('all');
   const [channelFilter, setChannelFilter] = useState('');
@@ -93,6 +108,7 @@ export default function HomeScreen() {
   const [actionTarget, setActionTarget] = useState<{
     item: VideoItem;
     anchor: VideoMenuAnchor;
+    fromContinue?: boolean;
   } | null>(null);
   const [refreshToast, setRefreshToast] = useState('');
   const refreshToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -195,10 +211,50 @@ export default function HomeScreen() {
     []
   );
 
+  const openHistoryItem = useCallback(
+    (entry: HistoryItem) => {
+      router.push(continueWatchingHref(entry));
+    },
+    [router]
+  );
+
+  const handleContinueLongPress = useCallback(
+    (entry: HistoryItem, event: GestureResponderEvent) => {
+      const { pageX, pageY } = event.nativeEvent;
+      const sub = subscriptions.find((item) => item.title === entry.author);
+      const item: VideoItem = {
+        videoId: entry.videoId,
+        title: entry.title,
+        channelId: sub?.channelId ?? '',
+        channelTitle: entry.author || sub?.title || '',
+        channelAvatar: sub?.avatar,
+        published: entry.lastWatchedAt,
+        thumbnail:
+          entry.thumbnail || `https://i.ytimg.com/vi/${entry.videoId}/hqdefault.jpg`,
+        duration: entry.duration,
+      };
+      setActionTarget({
+        item,
+        anchor: { x: pageX, y: pageY },
+        fromContinue: true,
+      });
+      triggerHaptic('tiny');
+    },
+    [subscriptions]
+  );
+
   const handleMenuPlay = () => {
     const target = actionTarget;
     closeActionMenu();
-    if (target) openPlayer(target.item);
+    if (!target) return;
+    if (target.fromContinue) {
+      const entry = history.find((item) => item.videoId === target.item.videoId);
+      if (entry) {
+        openHistoryItem(entry);
+        return;
+      }
+    }
+    openPlayer(target.item);
   };
 
   const handleMenuMarkWatched = () => {
@@ -243,6 +299,14 @@ export default function HomeScreen() {
     });
     if (added) toast.success('已收藏视频');
     else toast.info('已取消视频收藏');
+  };
+
+  const handleMenuRemoveFromContinue = () => {
+    const target = actionTarget;
+    closeActionMenu();
+    if (!target) return;
+    removeHistory([target.item.videoId]);
+    toast.info('已从继续观看中移除');
   };
 
   useEffect(() => {
@@ -292,11 +356,6 @@ export default function HomeScreen() {
     () => history.filter(inContinueWatching),
     [history]
   );
-
-  const continueItem = watching[0];
-  const continueResume = continueItem ? resumeTarget(continueItem) : 0;
-  const continueFraction = continueItem ? watchedFraction(continueItem) : 0;
-  const continueRemaining = continueItem ? remainingSeconds(continueItem) : null;
 
   const visible = useMemo(() => {
     return items.filter((item) => {
@@ -374,17 +433,17 @@ export default function HomeScreen() {
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 9,
+          gap: 18,
           backgroundColor: theme.colors.surfaceAlt,
           borderRadius: RADIUS.pill,
           ...CONTINUOUS_CORNER,
-          paddingHorizontal: 18,
-          height: 50,
+          paddingHorizontal: 13,
+          height: 48,
           marginTop: 16,
         }}
       >
-        <Ionicons name="search" size={20} color={theme.colors.textTertiary} />
-        <Text style={{ flex: 1, color: theme.colors.textTertiary, fontSize: 14.5 }}>
+        <Ionicons name="search" size={21} color={theme.colors.textSecondary} />
+        <Text style={{ flex: 1, color: theme.colors.textSecondary, fontSize: 16 }}>
           搜索 YouTube
         </Text>
       </AppPressable>
@@ -392,46 +451,26 @@ export default function HomeScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 14, paddingRight: 8, paddingTop: 18, paddingBottom: 8 }}
+        style={{ marginHorizontal: -20 }}
+        contentContainerStyle={{
+          gap: SUB_AVATAR_GAP,
+          paddingLeft: 20,
+          paddingRight: 20,
+          paddingTop: 28,
+          paddingBottom: 4,
+          alignItems: 'flex-start',
+        }}
       >
-        <View style={{ alignItems: 'center', width: 58 }}>
-          <AppPressable
-            onPress={() => setChannelFilter('')}
-            radius={RADIUS.pill}
-            accessibilityLabel="全部频道"
-            style={{ width: 58, height: 58, borderRadius: RADIUS.pill }}
-          >
-            <View
-              style={[
-                styles.channelAvatar,
-                {
-                  backgroundColor: channelFilter ? theme.colors.surfaceAlt : theme.colors.primarySoft,
-                  borderColor: channelFilter ? 'transparent' : theme.colors.borderStrong,
-                },
-              ]}
-            >
-              <Ionicons
-                name="apps-outline"
-                size={22}
-                color={channelFilter ? theme.colors.textTertiary : theme.colors.primary}
-              />
-            </View>
-          </AppPressable>
-          <Text
-            style={{
-              color: channelFilter ? theme.colors.textSecondary : theme.colors.primary,
-              fontSize: 10,
-              marginTop: 5,
-            }}
-            numberOfLines={1}
-          >
-            全部
-          </Text>
-        </View>
         {subscriptions.map((sub) => {
           const active = channelFilter === sub.channelId;
           return (
-            <View key={sub.channelId} style={{ alignItems: 'center', width: 58 }}>
+            <View
+              key={sub.channelId}
+              style={{
+                width: SUB_AVATAR_SIZE,
+                height: showChannelNickname ? SUB_AVATAR_SIZE + SUB_NICKNAME_SPACE : SUB_AVATAR_SIZE,
+              }}
+            >
               <AppPressable
                 onPress={() => handleSubPress(sub, active)}
                 onLongPress={() => handleSubLongPress(sub)}
@@ -440,144 +479,118 @@ export default function HomeScreen() {
                 radius={RADIUS.pill}
                 accessibilityLabel={sub.title}
                 accessibilityHint="长按查看频道详情"
-                style={{ width: 58, height: 58, borderRadius: RADIUS.pill }}
+                style={{ width: SUB_AVATAR_SIZE, height: SUB_AVATAR_SIZE, borderRadius: RADIUS.pill }}
               >
                 <View
                   style={[
                     styles.channelAvatar,
                     {
-                      borderColor: active ? theme.colors.primary : 'transparent',
-                      backgroundColor: theme.colors.surfaceAlt,
+                      width: SUB_AVATAR_SIZE,
+                      height: SUB_AVATAR_SIZE,
+                      backgroundColor: sub.avatar ? 'transparent' : theme.colors.surfaceAlt,
                     },
                   ]}
                 >
                   {sub.avatar ? (
                     <Image
                       source={{ uri: sub.avatar }}
-                      style={{ width: 54, height: 54, borderRadius: RADIUS.pill }}
+                      style={{
+                        width: SUB_AVATAR_SIZE,
+                        height: SUB_AVATAR_SIZE,
+                        borderRadius: RADIUS.pill,
+                      }}
                       contentFit="cover"
                       transition={140}
                     />
                   ) : (
-                    <Text style={{ color: theme.colors.primary, fontSize: 17, fontWeight: '900' }}>
+                    <Text style={{ color: theme.colors.primary, fontSize: 20, fontWeight: '900' }}>
                       {(sub.title || '?').slice(0, 1).toUpperCase()}
                     </Text>
                   )}
                 </View>
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.avatarRing,
+                    { borderColor: active ? theme.colors.primary : 'transparent' },
+                  ]}
+                />
               </AppPressable>
-              <Text
-                style={{
-                  color: active ? theme.colors.primary : theme.colors.textSecondary,
-                  fontSize: 9.5,
-                  marginTop: 5,
-                }}
-                numberOfLines={1}
-              >
-                {sub.title}
-              </Text>
+              {showChannelNickname ? (
+                <Text
+                  style={{
+                    position: 'absolute',
+                    top: SUB_AVATAR_SIZE + 5,
+                    left: -4,
+                    right: -4,
+                    textAlign: 'center',
+                    color: active ? theme.colors.primary : theme.colors.textSecondary,
+                    fontSize: 9.5,
+                    lineHeight: 13,
+                  }}
+                  numberOfLines={1}
+                >
+                  {sub.title}
+                </Text>
+              ) : null}
             </View>
           );
         })}
-        <View style={{ alignItems: 'center', width: 58 }}>
+        <View
+          style={{
+            width: SUB_AVATAR_SIZE,
+            height: showChannelNickname ? SUB_AVATAR_SIZE + SUB_NICKNAME_SPACE : SUB_AVATAR_SIZE,
+          }}
+        >
           <Link href="/add-subscription" asChild>
             <AppPressable
               radius={RADIUS.pill}
               accessibilityLabel="添加频道"
-              style={{ width: 58, height: 58, borderRadius: RADIUS.pill }}
+              style={{ width: SUB_AVATAR_SIZE, height: SUB_AVATAR_SIZE, borderRadius: RADIUS.pill }}
             >
               <View
                 style={[
                   styles.channelAvatar,
                   {
+                    width: SUB_AVATAR_SIZE,
+                    height: SUB_AVATAR_SIZE,
+                    borderWidth: SUB_AVATAR_RING_WIDTH,
                     borderColor: theme.colors.borderStrong,
                     borderStyle: 'solid',
                     backgroundColor: 'transparent',
                   },
                 ]}
               >
-                <Ionicons name="add" size={24} color={theme.colors.primary} />
+                <Ionicons name="add" size={28} color={theme.colors.primary} />
               </View>
             </AppPressable>
           </Link>
-          <Text
-            style={{
-              color: theme.colors.textSecondary,
-              fontSize: 9.5,
-              marginTop: 5,
-            }}
-            numberOfLines={1}
-          >
-            添加
-          </Text>
+          {showChannelNickname ? (
+            <Text
+              style={{
+                position: 'absolute',
+                top: SUB_AVATAR_SIZE + 5,
+                left: -4,
+                right: -4,
+                textAlign: 'center',
+                color: theme.colors.textSecondary,
+                fontSize: 9.5,
+                lineHeight: 13,
+              }}
+              numberOfLines={1}
+            >
+              添加
+            </Text>
+          ) : null}
         </View>
       </ScrollView>
 
-      {continueItem ? (
-        <AppPressable
-          onPress={() =>
-            router.push({
-              pathname: '/player',
-              params: {
-                videoId: continueItem.videoId,
-                title: continueItem.title,
-                author: continueItem.author,
-                ...(continueResume > 0 ? { startAt: String(continueResume) } : {}),
-              },            } as any)
-          }
-          feedback="ripple"
-          radius={RADIUS.card}
-          accessibilityLabel={`继续观看 ${continueItem.title}`}
-          style={[
-            styles.continueCard,
-            {
-              backgroundColor: theme.colors.card,
-              borderColor: theme.colors.border,
-            },
-          ]}
-        >
-          <Image
-            source={{ uri: continueItem.thumbnail || `https://i.ytimg.com/vi/${continueItem.videoId}/hqdefault.jpg` }}
-            style={styles.continueThumb as any}
-            contentFit="cover"
-            transition={140}
-          />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ color: theme.colors.text, fontSize: 13.5, fontWeight: '800', lineHeight: 18 }} numberOfLines={2}>
-              {continueItem.title}
-            </Text>
-            <View
-              style={{
-                alignSelf: 'flex-start',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                backgroundColor: theme.colors.surfaceAlt,
-                borderRadius: RADIUS.pill,
-                height: 27,
-                paddingHorizontal: 9,
-                marginTop: 8,
-              }}
-            >
-              <Ionicons name="play" size={11} color={theme.colors.textSecondary} />
-              <View style={{ width: 48, height: 3, borderRadius: RADIUS.pill, backgroundColor: theme.colors.borderStrong }}>
-                <View
-                  style={{
-                    width: `${Math.max(6, Math.round(continueFraction * 100))}%` as any,
-                    height: 3,
-                    borderRadius: RADIUS.pill,
-                    backgroundColor: theme.colors.primary,
-                  }}
-                />
-              </View>
-              <Text style={{ color: theme.colors.textSecondary, fontSize: 9.5 }}>
-                {continueRemaining == null
-                  ? '继续观看'
-                  : `剩 ${Math.max(1, Math.round(continueRemaining / 60))} 分钟`}
-              </Text>
-            </View>
-          </View>
-        </AppPressable>
-      ) : null}
+      <ContinueWatchingDeck
+        items={watching}
+        onOpen={openHistoryItem}
+        onLongPress={handleContinueLongPress}
+        marginTop={showChannelNickname ? 14 : 16}
+      />
 
       <View style={styles.filterRow}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -591,8 +604,8 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 style={{
-                  paddingHorizontal: 18,
-                  height: 36,
+                  paddingHorizontal: 16,
+                  height: 35,
                   borderRadius: RADIUS.pill,
                   ...CONTINUOUS_CORNER,
                   alignItems: 'center',
@@ -605,8 +618,8 @@ export default function HomeScreen() {
                 <Text
                   style={{
                     color: active ? '#FFFFFF' : theme.colors.textSecondary,
-                    fontSize: 12.5,
-                    fontWeight: active ? '800' : '600',
+                    fontSize: 14,
+                    fontWeight: active ? '700' : '500',
                   }}
                 >
                   {item.label}
@@ -650,7 +663,7 @@ export default function HomeScreen() {
         windowSize={7}
         contentContainerStyle={{
           paddingTop: insets.top + 14,
-          paddingHorizontal: 18,
+          paddingHorizontal: 20,
           paddingBottom: 96,
           flexGrow: 1,
         }}
@@ -675,7 +688,7 @@ export default function HomeScreen() {
                 <VideoCard
                   item={{ ...item, channelAvatar: item.channelAvatar }}
                   variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
-                  bleed={layout === 'list' ? 18 : 0}
+                  bleed={layout === 'list' ? 20 : 0}
                   onPress={() => openPlayer(item)}
                   onLongPress={(event) => handleVideoLongPress(item, event)}
                 />
@@ -770,7 +783,7 @@ export default function HomeScreen() {
                       total > visible.length
                         ? ` / ${Math.max(total, visible.length)}`
                         : ''
-                    } 条 · 上滑自动加载更多`
+                    } 条${showExplainerCopy ? ' · 上滑自动加载更多' : ''}`
                   : `已加载全部 ${visible.length} 条`}
                 {updatedAt ? ` · ${relativeTime(updatedAt)}更新` : ''}
               </Text>
@@ -896,6 +909,8 @@ export default function HomeScreen() {
         onMarkWatched={handleMenuMarkWatched}
         onChannel={handleMenuChannel}
         onFavorite={handleMenuFavorite}
+        showRemoveFromContinue={actionTarget?.fromContinue === true}
+        onRemoveFromContinue={handleMenuRemoveFromContinue}
       />
     </View>
   );
@@ -918,36 +933,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   channelAvatar: {
-    width: 58,
-    height: 58,
     borderRadius: RADIUS.pill,
-    borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  continueCard: {
-    flexDirection: 'row',
-    gap: 12,
-    borderRadius: RADIUS.card,
-    ...CONTINUOUS_CORNER,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 10,
-    marginTop: 10,
-  },
-  continueThumb: {
-    width: 112,
-    aspectRatio: 16 / 9,
-    borderRadius: innerRadius(RADIUS.card, 10),
-    ...CONTINUOUS_CORNER,
-    backgroundColor: '#1B1B19',
+  avatarRing: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: RADIUS.pill,
+    borderWidth: SUB_AVATAR_RING_WIDTH,
   },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginTop: 18,
-    marginBottom: 8,
+    marginBottom: 17.5,
   },
   layoutPopover: {
     position: 'absolute',

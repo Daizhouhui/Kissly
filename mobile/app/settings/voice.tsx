@@ -8,6 +8,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { NavHeader } from '../../src/ui/components';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -60,6 +61,7 @@ export default function VoiceSettingsScreen() {
   const theme = useAppTheme();
   const settings = useAppStore((state) => state.settings);
   const patchSettings = useAppStore((state) => state.patchSettings);
+  const showExplainer = useShowExplainerCopy();
 
   const preview = async () => {
     try {
@@ -97,9 +99,11 @@ export default function VoiceSettingsScreen() {
               <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>
                 语速
               </Text>
-              <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                0.50x – 1.50x，默认 0.90x
-              </Text>
+              {showExplainer ? (
+                <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+                  0.50x – 1.50x，默认 0.90x
+                </Text>
+              ) : null}
             </View>
             <Stepper
               value={settings.speechRate}
@@ -118,9 +122,11 @@ export default function VoiceSettingsScreen() {
               <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>
                 音高
               </Text>
-              <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                0.80 – 1.30，默认 1.00
-              </Text>
+              {showExplainer ? (
+                <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+                  0.80 – 1.30，默认 1.00
+                </Text>
+              ) : null}
             </View>
             <Stepper
               value={settings.speechPitch}
@@ -146,9 +152,11 @@ export default function VoiceSettingsScreen() {
               <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>
                 英语口音
               </Text>
-              <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 3 }}>
-                用于朗读和视频配音轨；有原始英语音轨时优先保留原声
-              </Text>
+              {showExplainer ? (
+                <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 3 }}>
+                  用于朗读和视频配音轨；有原始英语音轨时优先保留原声
+                </Text>
+              ) : null}
             </View>
           </View>
           <View style={styles.accentOptions}>
@@ -178,15 +186,17 @@ export default function VoiceSettingsScreen() {
                   >
                     {accent.label}
                   </Text>
-                  <Text
-                    style={{
-                      color: theme.colors.textTertiary,
-                      fontSize: 10.5,
-                      marginTop: 2,
-                    }}
-                  >
-                    {accent.hint}
-                  </Text>
+                  {showExplainer ? (
+                    <Text
+                      style={{
+                        color: theme.colors.textTertiary,
+                        fontSize: 10.5,
+                        marginTop: 2,
+                      }}
+                    >
+                      {accent.hint}
+                    </Text>
+                  ) : null}
                   {active ? (
                     <Ionicons
                       name="checkmark-circle"
@@ -215,9 +225,11 @@ export default function VoiceSettingsScreen() {
               <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>
                 发音人
               </Text>
-              <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                使用手机系统自带的英文语音
-              </Text>
+              {showExplainer ? (
+                <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+                  使用手机系统自带的英文语音
+                </Text>
+              ) : null}
             </View>
             <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>系统默认</Text>
           </View>
@@ -235,9 +247,11 @@ export default function VoiceSettingsScreen() {
           <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' }}>试听</Text>
         </Pressable>
 
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 16 }}>
-          该设置用于系统朗读试听、单词发音和视频音轨。视频本身有原始英语音轨时优先保留原声，不会强行切换成美式或英式。部分安卓机型需要在系统设置里安装对应口音的语音包。
-        </Text>
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 16 }}>
+            该设置用于系统朗读试听、单词发音和视频音轨。视频本身有原始英语音轨时优先保留原声，不会强行切换成美式或英式。部分安卓机型需要在系统设置里安装对应口音的语音包。
+          </Text>
+        ) : null}
       </ScrollView>
     </View>
   );

@@ -17,11 +17,12 @@ import { useAppTheme } from './theme';
 import { usePopoverTransition } from './use-popover-transition';
 
 const MENU_WIDTH = 130;
+const MENU_WIDTH_WITH_REMOVE = 196;
 const ROW_HEIGHT = 42;
 const ROW_GAP = 3;
 const MENU_TOP_PADDING = 6;
 const MENU_BOTTOM_PADDING = 6;
-const MENU_HEIGHT =
+const BASE_MENU_HEIGHT =
   MENU_TOP_PADDING + MENU_BOTTOM_PADDING + ROW_HEIGHT * 4 + ROW_GAP * 3;
 const SCREEN_MARGIN = 12;
 const POINTER_GAP = 22;
@@ -49,6 +50,8 @@ export function VideoActionMenu({
   onMarkWatched,
   onChannel,
   onFavorite,
+  showRemoveFromContinue = false,
+  onRemoveFromContinue,
 }: {
   anchor: VideoMenuAnchor | null;
   favorited: boolean;
@@ -57,23 +60,34 @@ export function VideoActionMenu({
   onMarkWatched: () => void;
   onChannel: () => void;
   onFavorite: () => void;
+  /** 继续观看卡片长按菜单额外显示「从继续观看中移除」。 */
+  showRemoveFromContinue?: boolean;
+  onRemoveFromContinue?: () => void;
 }) {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const lastAnchorRef = useRef<VideoMenuAnchor | null>(anchor);
-  if (anchor) lastAnchorRef.current = anchor;
+  const lastShowRemoveRef = useRef(showRemoveFromContinue);
+  if (anchor) {
+    lastAnchorRef.current = anchor;
+    lastShowRemoveRef.current = showRemoveFromContinue;
+  }
   // 退场动画期间 anchor 会变为 null，用最后一次锚点保持菜单位置不跳动。
   const shownAnchor = anchor ?? lastAnchorRef.current;
+  const shownShowRemove = anchor ? showRemoveFromContinue : lastShowRemoveRef.current;
+  const menuWidth = shownShowRemove ? MENU_WIDTH_WITH_REMOVE : MENU_WIDTH;
+  const menuHeight =
+    BASE_MENU_HEIGHT + (shownShowRemove ? ROW_HEIGHT + ROW_GAP : 0);
 
   let left = 0;
   let top = 0;
   if (shownAnchor) {
     const safeTop = insets.top + SCREEN_MARGIN;
     const safeBottom = height - Math.max(insets.bottom, 12) - BOTTOM_BAR_CLEARANCE - 8;
-    const maxLeft = Math.max(SCREEN_MARGIN, width - MENU_WIDTH - SCREEN_MARGIN);
-    const maxTop = Math.max(safeTop, safeBottom - MENU_HEIGHT);
-    const leftCandidate = shownAnchor.x - POINTER_GAP - MENU_WIDTH;
+    const maxLeft = Math.max(SCREEN_MARGIN, width - menuWidth - SCREEN_MARGIN);
+    const maxTop = Math.max(safeTop, safeBottom - menuHeight);
+    const leftCandidate = shownAnchor.x - POINTER_GAP - menuWidth;
     const rightCandidate = shownAnchor.x + POINTER_GAP;
     const canOpenLeft = leftCandidate >= SCREEN_MARGIN;
     const canOpenRight = rightCandidate <= maxLeft;
@@ -81,13 +95,13 @@ export function VideoActionMenu({
     // Pick the corner toward the screen center: left half opens right, right
     // half opens left, so the menu never lands centered on the finger.
     if (shownAnchor.x <= width / 2) {
-      left = canOpenRight ? rightCandidate : canOpenLeft ? leftCandidate : shownAnchor.x - MENU_WIDTH / 2;
+      left = canOpenRight ? rightCandidate : canOpenLeft ? leftCandidate : shownAnchor.x - menuWidth / 2;
     } else {
-      left = canOpenLeft ? leftCandidate : canOpenRight ? rightCandidate : shownAnchor.x - MENU_WIDTH / 2;
+      left = canOpenLeft ? leftCandidate : canOpenRight ? rightCandidate : shownAnchor.x - menuWidth / 2;
     }
     left = Math.max(SCREEN_MARGIN, Math.min(left, maxLeft));
 
-    const aboveTop = shownAnchor.y - POINTER_GAP - MENU_HEIGHT;
+    const aboveTop = shownAnchor.y - POINTER_GAP - menuHeight;
     const belowTop = shownAnchor.y + POINTER_GAP;
     const canOpenAbove = aboveTop >= safeTop;
     const canOpenBelow = belowTop <= maxTop;
@@ -109,6 +123,7 @@ export function VideoActionMenu({
     icon: IconName;
     label: string;
     onPress: () => void;
+    danger?: boolean;
   }> = [
     { key: 'play', icon: 'play-outline', label: '立即观看', onPress: onPlay },
     {
@@ -125,6 +140,15 @@ export function VideoActionMenu({
       onPress: onFavorite,
     },
   ];
+  if (shownShowRemove && onRemoveFromContinue) {
+    items.push({
+      key: 'remove-continue',
+      icon: 'close-circle-outline',
+      label: '从继续观看中移除',
+      onPress: onRemoveFromContinue,
+      danger: true,
+    });
+  }
 
   return (
     <Modal
@@ -143,6 +167,7 @@ export function VideoActionMenu({
             {
               left,
               top,
+              width: menuWidth,
               backgroundColor: theme.colors.card,
               borderColor: theme.colors.border,
             },
@@ -160,8 +185,17 @@ export function VideoActionMenu({
               accessibilityLabel={item.label}
               style={styles.row}
             >
-              <Ionicons name={item.icon} size={20} color={theme.colors.text} />
-              <Text style={[styles.label, { color: theme.colors.text }]}>
+              <Ionicons
+                name={item.icon}
+                size={20}
+                color={item.danger ? theme.colors.danger : theme.colors.text}
+              />
+              <Text
+                style={[
+                  styles.label,
+                  { color: item.danger ? theme.colors.danger : theme.colors.text },
+                ]}
+              >
                 {item.label}
               </Text>
             </AppPressable>
@@ -175,7 +209,6 @@ export function VideoActionMenu({
 const styles = StyleSheet.create({
   menu: {
     position: 'absolute',
-    width: MENU_WIDTH,
     borderRadius: 19,
     ...CONTINUOUS_CORNER,
     paddingTop: MENU_TOP_PADDING,

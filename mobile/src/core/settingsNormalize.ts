@@ -152,6 +152,9 @@ export function normalizeSettings(settings: Settings): Settings {
     deepseekModel: deepseekModelOf(settings.deepseekModel),
     // Only a real `true` turns thinking on; corrupted strings fall back to off.
     deepseekThinking: settings.deepseekThinking === true,
+    showExplainerCopy: settings.showExplainerCopy === true,
+    showChannelNickname: settings.showChannelNickname === true,
+    showTranslationBadge: settings.showTranslationBadge === true,
     siliconflowModel:
       settings.siliconflowModel || DEFAULT_SETTINGS.siliconflowModel,
     openrouterModel:

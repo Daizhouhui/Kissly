@@ -10,6 +10,7 @@ import { relativeTime } from '../../src/core/utils';
 import { resumeTarget } from '../../src/core/watchProgress';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -17,6 +18,7 @@ const Pressable = AppPressable;
 export default function LearningScreen() {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
+  const showExplainer = useShowExplainerCopy();
   const favorites = useAppStore((state) => state.favorites);
   const removeFavorite = useAppStore((state) => state.removeFavorite);
   const history = useAppStore((state) => state.history);
@@ -41,9 +43,11 @@ export default function LearningScreen() {
         <View style={styles.titleRow}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: theme.colors.text, fontSize: 30, fontWeight: '900', letterSpacing: -0.8 }}>学习</Text>
-            <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, marginTop: 4 }}>
-              把收藏的视频集中到这里，随时接着看
-            </Text>
+            {showExplainer ? (
+              <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, marginTop: 4 }}>
+                把收藏的视频集中到这里，随时接着看
+              </Text>
+            ) : null}
           </View>
           <Pressable
             onPress={() => router.push('/favorites' as any)}
@@ -102,12 +106,14 @@ export default function LearningScreen() {
             <View style={styles.statsCopy}>
               <Text style={{ color: theme.colors.textSecondary, fontSize: 11, fontWeight: '600' }}>最近观看</Text>
               <Text style={{ color: theme.colors.text, fontSize: 26, fontWeight: '900', marginTop: 2 }}>{history.length}</Text>
-              <Text
-                style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 2 }}
-                numberOfLines={1}
-              >
-                按打开时间排序
-              </Text>
+              {showExplainer ? (
+                <Text
+                  style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 2 }}
+                  numberOfLines={1}
+                >
+                  按打开时间排序
+                </Text>
+              ) : null}
             </View>
             <View style={[styles.statsAction, { backgroundColor: theme.colors.primarySoft }]}>
               <Ionicons name="play-circle" size={21} color={theme.colors.primary} />
@@ -157,18 +163,20 @@ export default function LearningScreen() {
               <Ionicons name="bookmark-outline" size={34} color={theme.colors.primary} />
             </View>
             <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: '800' }}>还没有收藏</Text>
-            <Text
-              style={{
-                color: theme.colors.textSecondary,
-                fontSize: 12.5,
-                lineHeight: 19,
-                textAlign: 'center',
-                marginTop: 6,
-                marginBottom: 18,
-              }}
-            >
-              在播放器里点“收藏”，视频会出现在这里；不用再翻订阅流去找。
-            </Text>
+            {showExplainer ? (
+              <Text
+                style={{
+                  color: theme.colors.textSecondary,
+                  fontSize: 12.5,
+                  lineHeight: 19,
+                  textAlign: 'center',
+                  marginTop: 6,
+                  marginBottom: 18,
+                }}
+              >
+                在播放器里点“收藏”，视频会出现在这里；不用再翻订阅流去找。
+              </Text>
+            ) : null}
             <Pressable
               tone="onColor"
               style={{

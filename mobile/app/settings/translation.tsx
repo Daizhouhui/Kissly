@@ -36,6 +36,7 @@ import { appAlert as Alert } from '../../src/ui/app-alert';
 import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -131,6 +132,7 @@ export default function TranslationSettingsScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const settings = useAppStore((state) => state.settings);
+  const showExplainer = useShowExplainerCopy();
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [provider, setProvider] = useState<ProviderId>(settings.provider);
   const [deepseekKey, setDeepseekKey] = useState('');
@@ -474,9 +476,11 @@ export default function TranslationSettingsScreen() {
               </View>
             ) : null}
           </View>
-          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }} numberOfLines={1}>
-            {engine.desc}
-          </Text>
+          {showExplainer ? (
+            <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }} numberOfLines={1}>
+              {engine.desc}
+            </Text>
+          ) : null}
         </View>
         <View
           style={{
@@ -558,9 +562,11 @@ export default function TranslationSettingsScreen() {
         <SectionTitle title="高级引擎" />
         {engineGroup(AI)}
 
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 10, paddingHorizontal: 4 }}>
-          {PROVIDER_HINTS[provider]}
-        </Text>
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 10, paddingHorizontal: 4 }}>
+            {PROVIDER_HINTS[provider]}
+          </Text>
+        ) : null}
 
         {provider === 'deepseek' || provider === 'siliconflow' || provider === 'openrouter' || provider === 'openai' ? (
           <View style={{ marginTop: 18 }}>
@@ -776,18 +782,20 @@ export default function TranslationSettingsScreen() {
         ) : null}
 
         <SectionTitle title="自动模式顺序" />
-        <Text
-          style={{
-            color: theme.colors.textTertiary,
-            fontSize: 11.5,
-            lineHeight: 18,
-            marginTop: -2,
-            marginBottom: 10,
-            paddingHorizontal: 4,
-          }}
-        >
-          自动模式会先查已缓存字幕；没有缓存时按下面顺序尝试，未填 Key 的引擎自动跳过。用箭头调整优先级。
-        </Text>
+        {showExplainer ? (
+          <Text
+            style={{
+              color: theme.colors.textTertiary,
+              fontSize: 11.5,
+              lineHeight: 18,
+              marginTop: -2,
+              marginBottom: 10,
+              paddingHorizontal: 4,
+            }}
+          >
+            自动模式会先查已缓存字幕；没有缓存时按下面顺序尝试，未填 Key 的引擎自动跳过。用箭头调整优先级。
+          </Text>
+        ) : null}
         <Card style={{ paddingVertical: 6, paddingHorizontal: 10 }}>
           <Text
             style={{
@@ -1136,6 +1144,7 @@ function SettingRow({
   last?: boolean;
 }) {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   return (
     <View
       style={{
@@ -1149,7 +1158,9 @@ function SettingRow({
     >
       <View style={{ flex: 1 }}>
         <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>{title}</Text>
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>{desc}</Text>
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>{desc}</Text>
+        ) : null}
       </View>
       <SettingSwitch value={value} onValueChange={onChange} />
     </View>

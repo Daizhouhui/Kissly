@@ -7,6 +7,7 @@ import { useAppStore } from '../../src/core/store';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { NavHeader } from '../../src/ui/components';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -24,6 +25,7 @@ export default function LanguageSettingsScreen() {
   const theme = useAppTheme();
   const settings = useAppStore((state) => state.settings);
   const patchSettings = useAppStore((state) => state.patchSettings);
+  const showExplainer = useShowExplainerCopy();
   const [panel, setPanel] = useState<'learning' | 'target' | null>(null);
 
   const learning =
@@ -124,7 +126,7 @@ export default function LanguageSettingsScreen() {
               );
             })}
           </View>
-        ) : (
+        ) : showExplainer ? (
           <Text
             style={{
               color: theme.colors.textTertiary,
@@ -136,7 +138,7 @@ export default function LanguageSettingsScreen() {
           >
             学习语言用于选择 YouTube 字幕轨道；翻译语言是字幕译成的目标语言。当前界面仅提供简体中文。
           </Text>
-        )}
+        ) : null}
       </ScrollView>
     </View>
   );

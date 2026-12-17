@@ -38,6 +38,7 @@ import { appAlert } from '../src/ui/app-alert';
 import { toast } from '../src/ui/app-toast';
 import { AppPressable } from '../src/ui/app-pressable';
 import { EmptyState, PrimaryButton } from '../src/ui/components';
+import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { RipplePressable } from '../src/ui/ripple-pressable';
 import { useAppTheme } from '../src/ui/theme';
 
@@ -609,6 +610,7 @@ function SortableRow({
 
 export default function SubscriptionsScreen() {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const subscriptions = useAppStore((state) => state.subscriptions);
@@ -1238,7 +1240,7 @@ export default function SubscriptionsScreen() {
               <EmptyState
                 icon="albums-outline"
                 title="还没有订阅"
-                desc="添加频道，或用 YouTube Takeout 的 CSV 一次性导入。"
+                desc={showExplainer ? '添加频道，或用 YouTube Takeout 的 CSV 一次性导入。' : ''}
                 action={
                   <PrimaryButton
                     label="添加第一个频道"

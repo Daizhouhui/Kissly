@@ -6,6 +6,7 @@ import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { Card, NavHeader, Row, SectionTitle } from '../../src/ui/components';
 import { AppPressable } from '../../src/ui/app-pressable';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -16,6 +17,7 @@ function cleanVersion(value: string) {
 
 export default function AboutScreen() {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   const currentVersion = cleanVersion(Constants.expoConfig?.version ?? '1.2.11');
   const currentBuild =
     Platform.OS === 'android'
@@ -48,18 +50,20 @@ export default function AboutScreen() {
             v{currentVersion}
             {currentBuild ? ` · ${currentBuild}` : ''}
           </Text>
-          <Text
-            style={{
-              color: theme.colors.textSecondary,
-              fontSize: 12.5,
-              lineHeight: 19,
-              textAlign: 'center',
-              marginTop: 14,
-              maxWidth: 300,
-            }}
-          >
-            把 YouTube 的双语字幕做成一个安静的阅读器：竖屏逐句跟读，横屏沉浸观看，订阅、收藏与播放进度随 WebDAV 走。
-          </Text>
+          {showExplainer ? (
+            <Text
+              style={{
+                color: theme.colors.textSecondary,
+                fontSize: 12.5,
+                lineHeight: 19,
+                textAlign: 'center',
+                marginTop: 14,
+                maxWidth: 300,
+              }}
+            >
+              把 YouTube 的双语字幕做成一个安静的阅读器：竖屏逐句跟读，横屏沉浸观看，订阅、收藏与播放进度随 WebDAV 走。
+            </Text>
+          ) : null}
         </View>
 
         <SectionTitle title="链接" />
@@ -84,17 +88,21 @@ export default function AboutScreen() {
           />
         </Card>
 
-        <SectionTitle title="说明" />
-        <Card>
-          <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 20 }}>
-            本应用是 Kiss Translator 的移动端独立实现，不是浏览器套壳。视频播放通过应用内加载
-            YouTube 观看页完成，字幕由本应用抓取、翻译并绘制。字幕与翻译内容仅供个人学习使用，请尊重原视频版权。
-          </Text>
-          <View style={{ height: 12 }} />
-          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18 }}>
-            没有广告、没有账号体系、不上传观看记录。API Key 与 WebDAV 密码保存在系统安全存储中。
-          </Text>
-        </Card>
+        {showExplainer ? (
+          <>
+            <SectionTitle title="说明" />
+            <Card>
+              <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 20 }}>
+                本应用是 Kiss Translator 的移动端独立实现，不是浏览器套壳。视频播放通过应用内加载
+                YouTube 观看页完成，字幕由本应用抓取、翻译并绘制。字幕与翻译内容仅供个人学习使用，请尊重原视频版权。
+              </Text>
+              <View style={{ height: 12 }} />
+              <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18 }}>
+                没有广告、没有账号体系、不上传观看记录。API Key 与 WebDAV 密码保存在系统安全存储中。
+              </Text>
+            </Card>
+          </>
+        ) : null}
 
         <Pressable
           onPress={() => Linking.openURL('https://github.com/Daizhouhui/Kissly/releases')}

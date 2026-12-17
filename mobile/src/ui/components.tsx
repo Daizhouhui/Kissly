@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
+import { useShowExplainerCopy } from './explainer-copy';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from './motion';
 import { useAppTheme } from './theme';
 
@@ -48,6 +49,7 @@ export function Header({
   large?: boolean;
 }) {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   return (
     <View style={styles.header}>
       <View style={{ flex: 1 }}>
@@ -61,7 +63,7 @@ export function Header({
         >
           {title}
         </Text>
-        {subtitle ? (
+        {subtitle && showExplainer ? (
           <Text
             style={{
               color: theme.colors.textSecondary,
@@ -91,6 +93,7 @@ export function NavHeader({
   const theme = useAppTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const showExplainer = useShowExplainerCopy();
   return (
     <View
       style={{
@@ -116,7 +119,7 @@ export function NavHeader({
         <Text style={{ color: theme.colors.text, fontSize: 19, fontWeight: '800', letterSpacing: -0.3 }} numberOfLines={1}>
           {title}
         </Text>
-        {subtitle ? (
+        {subtitle && showExplainer ? (
           <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 1 }} numberOfLines={1}>
             {subtitle}
           </Text>
@@ -231,6 +234,7 @@ export function Row({
   onPress,
   danger,
   last,
+  keepSubtitle,
 }: {
   icon?: any;
   title: string;
@@ -239,8 +243,11 @@ export function Row({
   onPress?: () => void;
   danger?: boolean;
   last?: boolean;
+  /** 状态类说明（如下次同步时间），不受“冗余说明文案”开关影响。 */
+  keepSubtitle?: boolean;
 }) {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   const inner = (
     <View
       style={[
@@ -264,7 +271,7 @@ export function Row({
         >
           {title}
         </Text>
-        {subtitle ? (
+        {subtitle && (showExplainer || keepSubtitle) ? (
           <Text
             style={{ color: theme.colors.textTertiary, fontSize: 12, marginTop: 2, lineHeight: 16 }}
             numberOfLines={1}
@@ -443,9 +450,11 @@ export function EmptyState({
         <Ionicons name={icon} size={30} color={theme.colors.primary} />
       </View>
       <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: '700', marginBottom: 6 }}>{title}</Text>
-      <Text style={{ color: theme.colors.textSecondary, fontSize: 13, lineHeight: 20, textAlign: 'center', marginBottom: 18 }}>
-        {desc}
-      </Text>
+      {desc ? (
+        <Text style={{ color: theme.colors.textSecondary, fontSize: 13, lineHeight: 20, textAlign: 'center', marginBottom: 18 }}>
+          {desc}
+        </Text>
+      ) : null}
       {action}
     </View>
   );
@@ -466,6 +475,7 @@ export function Sheet({
 }) {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
+  const showExplainer = useShowExplainerCopy();
   const { mounted, opacity, translateY } = useSheetTransition(visible, {
     fallbackDistance: 40,
     ...SHEET_TRANSITIONS.generic,
@@ -506,7 +516,7 @@ export function Sheet({
           >
             <View style={{ alignSelf: 'center', width: 38, height: 4, borderRadius: RADIUS.pill, backgroundColor: theme.colors.border, marginBottom: 14 }} />
             <Text style={{ color: theme.colors.text, fontSize: 19, fontWeight: '800', marginBottom: 4 }}>{title}</Text>
-            {desc ? (
+            {desc && showExplainer ? (
               <Text style={{ color: theme.colors.textTertiary, fontSize: 12, lineHeight: 18, marginBottom: 14 }}>{desc}</Text>
             ) : null}
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">

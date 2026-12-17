@@ -30,6 +30,7 @@ export type Theme = {
     playerBg: string;
     playerSurface: string;
     tabBar: string;
+    tabIconActive: string;
   };
   radius: typeof RADIUS;
   space: (n: number) => number;
@@ -60,6 +61,7 @@ const lightBase: Theme['colors'] = {
   playerBg: '#F2F2F5',
   playerSurface: '#FFFFFF',
   tabBar: '#E6E5EA',
+  tabIconActive: '#261067',
 };
 
 const darkBase: Theme['colors'] = {
@@ -83,6 +85,7 @@ const darkBase: Theme['colors'] = {
   playerBg: '#050506',
   playerSurface: '#09090B',
   tabBar: '#050506',
+  tabIconActive: '#8358E5',
 };
 
 type AccentColors = Pick<Theme['colors'], 'primary' | 'primarySoft' | 'primaryDeep'>;
@@ -211,9 +214,99 @@ function accentTint(accentPrimary: string, targetS: number, targetL: number): st
 }
 
 /**
- * 预设三档经过校验的背景风格：
- * subtle 更轻柔；soft 柔和（默认）；tinted 主题染（比之前更浅，但仍保持可读）。
+ * 浅色背景风格配方：统一以「紫罗兰 + 柔和」对齐 Trancy 的实测色为基准，
+ * 只通过饱和度和亮度定义层级，再按当前主题色的色相自动生成。
+ *
+ * - subtle 更轻柔：底色更接近白、色偏更轻、层级对比更弱
+ * - soft 柔和（默认）：完全复现 Trancy 参考组
+ * - tinted 主题染：底色、搜索框、底栏与选中胶囊承载更明显的主题色
  */
+type LightToneRecipe = {
+  bg: [number, number];
+  surface: [number, number];
+  surfaceAlt: [number, number];
+  tabBar: [number, number];
+  primarySoft: [number, number];
+  tabIconActive: [number, number];
+  text: [number, number];
+  textSecondary: [number, number];
+  textTertiary: [number, number];
+  border: [number, number];
+  borderStrong: [number, number];
+};
+
+const LIGHT_TONE_RECIPES: Record<BackgroundStyle, LightToneRecipe> = {
+  subtle: {
+    bg: [0.18, 0.981],
+    surface: [0.12, 0.995],
+    surfaceAlt: [0.055, 0.938],
+    tabBar: [0.14, 0.964],
+    primarySoft: [0.58, 0.948],
+    tabIconActive: [0.66, 0.25],
+    text: [0.07, 0.11],
+    textSecondary: [0.03, 0.355],
+    textTertiary: [0.018, 0.435],
+    border: [0.075, 0.925],
+    borderStrong: [0.08, 0.875],
+  },
+  soft: {
+    bg: [0.286, 0.973],
+    surface: [0.2, 0.99],
+    surfaceAlt: [0.08, 0.902],
+    tabBar: [0.2, 0.951],
+    primarySoft: [0.692, 0.924],
+    tabIconActive: [0.731, 0.233],
+    text: [0.111, 0.106],
+    textSecondary: [0.046, 0.341],
+    textTertiary: [0.028, 0.42],
+    border: [0.118, 0.912],
+    borderStrong: [0.102, 0.865],
+  },
+  tinted: {
+    bg: [0.52, 0.953],
+    surface: [0.35, 0.977],
+    surfaceAlt: [0.24, 0.885],
+    tabBar: [0.42, 0.93],
+    primarySoft: [0.72, 0.88],
+    tabIconActive: [0.76, 0.215],
+    text: [0.18, 0.102],
+    textSecondary: [0.085, 0.3],
+    textTertiary: [0.05, 0.385],
+    border: [0.2, 0.855],
+    borderStrong: [0.26, 0.79],
+  },
+};
+
+function applyLightBgStyle(
+  colors: Theme['colors'],
+  style: BackgroundStyle
+): Theme['colors'] {
+  const recipe = LIGHT_TONE_RECIPES[style] ?? LIGHT_TONE_RECIPES.soft;
+  const tone = (key: keyof LightToneRecipe) =>
+    accentTint(colors.primary, recipe[key][0], recipe[key][1]);
+  const bg = tone('bg');
+  const surface = tone('surface');
+  return {
+    ...colors,
+    bg,
+    bgElevated: surface,
+    surface,
+    surfaceAlt: tone('surfaceAlt'),
+    card: surface,
+    text: tone('text'),
+    textSecondary: tone('textSecondary'),
+    textTertiary: tone('textTertiary'),
+    primarySoft: tone('primarySoft'),
+    border: tone('border'),
+    borderStrong: tone('borderStrong'),
+    playerBg: bg,
+    playerSurface: surface,
+    tabBar: tone('tabBar'),
+    tabIconActive: tone('tabIconActive'),
+  };
+}
+
+/** 三档背景风格共用：浅色走统一配方，深色沿用深色层级推导。 */
 function applyBgStyle(
   colors: Theme['colors'],
   dark: boolean,
@@ -221,58 +314,28 @@ function applyBgStyle(
 ): Theme['colors'] {
   const resolved: BackgroundStyle =
     style === 'subtle' || style === 'tinted' ? style : 'soft';
+  if (!dark) return applyLightBgStyle(colors, resolved);
   const tinted = resolved === 'tinted';
   const subtle = resolved === 'subtle';
-
-  if (dark) {
-    const target = accentTint(
-      colors.primary,
-      tinted ? 0.26 : subtle ? 0.2 : 0.22,
-      tinted ? 0.115 : subtle ? 0.08 : 0.09
-    );
-    const bgMix = tinted ? 0.6 : subtle ? 0.2 : 0.45;
-    const surfaceMix = tinted ? 0.46 : subtle ? 0.18 : 0.5;
-    const borderMix = tinted ? 0.32 : subtle ? 0.15 : 0.32;
-    return {
-      ...colors,
-      bg: mixHex(colors.bg, target, bgMix),
-      bgElevated: mixHex(colors.bgElevated, target, surfaceMix),
-      surface: mixHex(colors.surface, target, surfaceMix),
-      surfaceAlt: mixHex(colors.surfaceAlt, target, surfaceMix * 0.9),
-      card: mixHex(colors.card, target, surfaceMix),
-      playerBg: mixHex(colors.playerBg, target, bgMix),
-      playerSurface: mixHex(colors.playerSurface, target, surfaceMix),
-      border: mixHex(colors.border, target, borderMix),
-      borderStrong: mixHex(colors.borderStrong, target, borderMix),
-    };
-  }
-
   const target = accentTint(
     colors.primary,
-    tinted ? 0.22 : 0.2,
-    tinted ? 0.89 : subtle ? 0.94 : 0.93
+    tinted ? 0.26 : subtle ? 0.2 : 0.22,
+    tinted ? 0.115 : subtle ? 0.08 : 0.09
   );
-  const bgMix = tinted ? 0.72 : subtle ? 0.3 : 0.6;
-  const surfaceMix = tinted ? 0.42 : subtle ? 0.12 : 0.28;
-  const altMix = tinted ? 0.72 : subtle ? 0.3 : 0.62;
-  const borderMix = tinted ? 0.42 : subtle ? 0.14 : 0.3;
+  const bgMix = tinted ? 0.6 : subtle ? 0.2 : 0.45;
+  const surfaceMix = tinted ? 0.46 : subtle ? 0.18 : 0.5;
+  const borderMix = tinted ? 0.32 : subtle ? 0.15 : 0.32;
   return {
     ...colors,
     bg: mixHex(colors.bg, target, bgMix),
     bgElevated: mixHex(colors.bgElevated, target, surfaceMix),
     surface: mixHex(colors.surface, target, surfaceMix),
-    surfaceAlt: mixHex(colors.surfaceAlt, target, altMix),
+    surfaceAlt: mixHex(colors.surfaceAlt, target, surfaceMix * 0.9),
     card: mixHex(colors.card, target, surfaceMix),
-    playerBg: mixHex(colors.playerBg, target, tinted ? 0.68 : subtle ? 0.28 : 0.58),
+    playerBg: mixHex(colors.playerBg, target, bgMix),
     playerSurface: mixHex(colors.playerSurface, target, surfaceMix),
     border: mixHex(colors.border, target, borderMix),
     borderStrong: mixHex(colors.borderStrong, target, borderMix),
-    ...(tinted
-      ? {
-          textSecondary: mixHex(colors.textSecondary, colors.text, 0.08),
-          textTertiary: mixHex(colors.textTertiary, colors.text, 0.1),
-        }
-      : {}),
   };
 }
 
@@ -285,13 +348,15 @@ export function getTheme(
   const base = dark ? darkBase : lightBase;
   const accentColors = accents[mode][accent] ?? accents[mode].violet;
   const merged = { ...base, ...accentColors };
-  const styled = applyBgStyle(merged, dark, bgStyle);
+  const resolvedBgStyle: BackgroundStyle =
+    bgStyle === 'subtle' || bgStyle === 'tinted' ? bgStyle : 'soft';
+  const styled = applyBgStyle(merged, dark, resolvedBgStyle);
   const colors: Theme['colors'] = {
     ...styled,
-    // 浅色模式比内容区更深，深色模式比内容区略浅、稍微发白，形成稳定的层级关系。
-    tabBar: dark
-      ? mixHex(styled.bg, '#FFFFFF', 0.06)
-      : mixHex(styled.bg, '#000000', 0.04),
+    // 浅色由风格配方统一生成；深色选中图标沿用主题主色。
+    tabIconActive: dark ? styled.primary : styled.tabIconActive,
+    // 深色底栏比内容区略浅、稍微发白；浅色底栏已由风格配方生成。
+    tabBar: dark ? mixHex(styled.bg, '#FFFFFF', 0.06) : styled.tabBar,
   };
   return {
     mode,

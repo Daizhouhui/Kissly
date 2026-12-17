@@ -32,6 +32,7 @@ import { appAlert as Alert } from '../../src/ui/app-alert';
 import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -142,6 +143,7 @@ function profileNameFor(url: string) {
 export default function WebdavSettingsScreen() {
   const theme = useAppTheme();
   const settings = useAppStore((state) => state.settings);
+  const showExplainer = useShowExplainerCopy();
   const hydrated = useAppStore((state) => state.hydrated);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const lastSyncAt = useAppStore((state) => state.lastSyncAt);
@@ -538,7 +540,7 @@ export default function WebdavSettingsScreen() {
             );
           })}
         </View>
-        {activeProvider?.note ? (
+        {activeProvider?.note && showExplainer ? (
           <Text
             style={{
               color: theme.colors.textTertiary,
@@ -732,9 +734,11 @@ export default function WebdavSettingsScreen() {
           >
             <View style={{ flex: 1 }}>
               <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>启用自动同步</Text>
-              <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>
-                启动 App 时自动合并，10 分钟内不重复请求；手动同步会自动开启
-              </Text>
+              {showExplainer ? (
+                <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>
+                  启动 App 时自动合并，10 分钟内不重复请求；手动同步会自动开启
+                </Text>
+              ) : null}
             </View>
             <SettingSwitch
               value={enabled}
@@ -773,9 +777,11 @@ export default function WebdavSettingsScreen() {
           </View>
         </Card>
 
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 16, paddingHorizontal: 4 }}>
-          同步订阅、视频收藏、句子收藏和播放进度。模型、API Key、字幕样式与主题不上传；进度最多每 3 分钟写入一次。密码保存在系统安全存储里。
-        </Text>
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 16, paddingHorizontal: 4 }}>
+            同步订阅、视频收藏、句子收藏和播放进度。模型、API Key、字幕样式与主题不上传；进度最多每 3 分钟写入一次。密码保存在系统安全存储里。
+          </Text>
+        ) : null}
       </ScrollView>
     </View>
   );

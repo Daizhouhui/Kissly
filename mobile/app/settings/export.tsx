@@ -8,6 +8,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { NavHeader } from '../../src/ui/components';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -51,6 +52,7 @@ function ExportRow({
   onPress: () => void;
 }) {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   return (
     <Pressable
       onPress={onPress}
@@ -64,9 +66,11 @@ function ExportRow({
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>{title}</Text>
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-          {subtitle}
-        </Text>
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
       <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginRight: 7 }}>{count}</Text>
       <Ionicons name="share-outline" size={18} color={theme.colors.textTertiary} />
@@ -80,6 +84,7 @@ export default function ExportScreen() {
   const subscriptions = useAppStore((state) => state.subscriptions);
   const favorites = useAppStore((state) => state.favorites);
   const history = useAppStore((state) => state.history);
+  const showExplainer = useShowExplainerCopy();
 
   const exportHistory = async () => {
     const rows = [
@@ -203,9 +208,11 @@ export default function ExportScreen() {
             onPress={() => exportSettings().catch(reportExportError)}
           />
         </View>
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 18 }}>
-          CSV 使用 UTF-8 BOM 编码，可直接用 Excel 打开。订阅导入仍可在“订阅管理”里选择 CSV 文件。
-        </Text>
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 18 }}>
+            CSV 使用 UTF-8 BOM 编码，可直接用 Excel 打开。订阅导入仍可在“订阅管理”里选择 CSV 文件。
+          </Text>
+        ) : null}
       </ScrollView>
     </View>
   );

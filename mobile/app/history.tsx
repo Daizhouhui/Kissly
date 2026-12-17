@@ -12,6 +12,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { appAlert as Alert } from '../src/ui/app-alert';
 import { AppPressable } from '../src/ui/app-pressable';
 import { ManageBar, NavHeader, SelectionCircle } from '../src/ui/components';
+import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { useAppTheme } from '../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -19,6 +20,7 @@ const Pressable = AppPressable;
 export default function HistoryScreen() {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
+  const showExplainer = useShowExplainerCopy();
   const history = useAppStore((state) => state.history);
   const removeHistory = useAppStore((state) => state.removeHistory);
   const [manage, setManage] = useState(false);
@@ -76,9 +78,11 @@ export default function HistoryScreen() {
         subtitle={
           manage
             ? `已选 ${selectedIds.size} 项`
-            : history.length >= HISTORY_LIMIT
-              ? `最近 ${HISTORY_LIMIT} 个视频 · 更早的记录会自动清理`
-              : `${history.length} 个最近打开的视频`
+            : showExplainer
+              ? history.length >= HISTORY_LIMIT
+                ? `最近 ${HISTORY_LIMIT} 个视频 · 更早的记录会自动清理`
+                : `${history.length} 个最近打开的视频`
+              : undefined
         }
         right={
           history.length ? (
@@ -121,9 +125,11 @@ export default function HistoryScreen() {
             <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: '800', marginTop: 12 }}>
               还没有观看记录
             </Text>
-            <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 6, textAlign: 'center' }}>
-              打开过的视频会自动出现在这里，方便继续学习。
-            </Text>
+            {showExplainer ? (
+              <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 6, textAlign: 'center' }}>
+                打开过的视频会自动出现在这里，方便继续学习。
+              </Text>
+            ) : null}
           </View>
         ) : (
           history.map((item) => {

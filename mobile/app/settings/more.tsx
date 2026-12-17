@@ -22,6 +22,7 @@ import {
 import { Card, NavHeader, Row, SectionTitle } from '../../src/ui/components';
 import { appAlert as Alert } from '../../src/ui/app-alert';
 import { toast } from '../../src/ui/app-toast';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 type AppRelease = {
@@ -203,6 +204,7 @@ export default function MoreSettingsScreen() {
     Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? '1.2.11'
   );
   const resetSettings = useAppStore((state) => state.resetSettings);
+  const showExplainer = useShowExplainerCopy();
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('idle');
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [maintenance, setMaintenance] = useState<'cache' | 'reset' | null>(null);
@@ -493,20 +495,22 @@ export default function MoreSettingsScreen() {
           />
         </Card>
 
-        <View
-          style={{
-            marginTop: 26,
-            alignItems: 'center',
-            flexDirection: 'row',
-            justifyContent: 'center',
-            gap: 6,
-          }}
-        >
-          <Ionicons name="shield-checkmark-outline" size={14} color={theme.colors.textTertiary} />
-          <Text style={{ color: theme.colors.textTertiary, fontSize: 11 }}>
-            API Key 与 WebDAV 密码保存在系统安全存储
-          </Text>
-        </View>
+        {showExplainer ? (
+          <View
+            style={{
+              marginTop: 26,
+              alignItems: 'center',
+              flexDirection: 'row',
+              justifyContent: 'center',
+              gap: 6,
+            }}
+          >
+            <Ionicons name="shield-checkmark-outline" size={14} color={theme.colors.textTertiary} />
+            <Text style={{ color: theme.colors.textTertiary, fontSize: 11 }}>
+              API Key 与 WebDAV 密码保存在系统安全存储
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );

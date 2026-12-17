@@ -271,13 +271,26 @@ const CHANNEL_BRIDGE = `
       debug:{ data:dataCount, dom:domCount, domLinks:domLinks, unresolved:unresolved, path:location.pathname }
     });
   }
+  function isErrorPage(){
+    try{
+      var href=String(location.href||'');
+      if(href.indexOf('chrome-error://')===0 || href.indexOf('about:')===0 || href.indexOf('data:')===0) return true;
+      var text=(document.body&&document.body.innerText||'').toLowerCase();
+      if(text.indexOf('error loading page')>=0) return true;
+      if(text.indexOf('err_connection')>=0 || text.indexOf('err_name_not_resolved')>=0 ||
+         text.indexOf('err_internet_disconnected')>=0 || text.indexOf('err_timed_out')>=0) return true;
+      if(text.indexOf('网页无法打开')>=0 || text.indexOf('无法访问此网站')>=0 || text.indexOf('无法打开页面')>=0) return true;
+      return false;
+    }catch(e){ return false; }
+  }
   function detectLogin(){
     try{
+      if(isErrorPage()) return null;
       if(document.querySelector('a[href*="SignOutOptions"], #avatar-btn, ytm-account-button')) return true;
       var text=(document.body&&document.body.innerText||'').toLowerCase();
       if(text.indexOf('sign in')>=0 || text.indexOf('登录')>=0) return false;
-      return true;
-    }catch(e){ return false; }
+      return null;
+    }catch(e){ return null; }
   }
   function avatarOf(){
     try{
@@ -428,6 +441,7 @@ export default function YoutubeAccountScreen() {
     setProgress(0.06);
     setProgressVisible(true);
     setFailed(false);
+    setLoggedIn(false);
     setLoginChecked(false);
     timeoutRef.current = setTimeout(() => {
       // Never cover the WebView. Google's consent/login redirect chain can

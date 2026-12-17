@@ -5,7 +5,7 @@ import { useAppStore } from '../../src/core/store';
 import { BackgroundStyle, ThemePreference } from '../../src/core/types';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
-import { NavHeader, SectionTitle } from '../../src/ui/components';
+import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
 import { useAppTheme } from '../../src/ui/theme';
 import { getTheme, THEME_ACCENTS } from '../../src/theme';
 
@@ -69,6 +69,7 @@ export default function AppearanceSettingsScreen() {
   const theme = useAppTheme();
   const settings = useAppStore((state) => state.settings);
   const patchSettings = useAppStore((state) => state.patchSettings);
+  const showExplainerCopy = settings.showExplainerCopy === true;
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
@@ -89,9 +90,11 @@ export default function AppearanceSettingsScreen() {
             />
           ))}
         </View>
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 8 }}>
-          跟随系统会随手机的浅色/深色设置自动切换；主题设置只保存在本机，不通过 WebDAV 同步。
-        </Text>
+        {showExplainerCopy ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 8 }}>
+            跟随系统会随手机的浅色/深色设置自动切换；主题设置只保存在本机，不通过 WebDAV 同步。
+          </Text>
+        ) : null}
 
         <SectionTitle title="主题色" />
         <View style={styles.accentGrid}>
@@ -186,24 +189,85 @@ export default function AppearanceSettingsScreen() {
                 >
                   {item.label}
                 </Text>
-                <Text style={{ color: theme.colors.textTertiary, fontSize: 10, marginTop: 1 }}>
-                  {item.hint}
-                </Text>
+                {showExplainerCopy ? (
+                    <Text style={{ color: theme.colors.textTertiary, fontSize: 10, marginTop: 1 }}>
+                      {item.hint}
+                    </Text>
+                  ) : null}
               </Pressable>
             );
           })}
         </View>
-        <Text
-          style={{
-            color: theme.colors.textTertiary,
-            fontSize: 11.5,
-            lineHeight: 18,
-            marginTop: 8,
-          }}
-        >
-          背景会自动跟随当前主题色生成同色系配色：更轻柔最接近底色，柔和为默认低对比层次，主题染为浅主题色；浅色与深色模式都适用。
-        </Text>
+        {showExplainerCopy ? (
+          <Text
+            style={{
+              color: theme.colors.textTertiary,
+              fontSize: 11.5,
+              lineHeight: 18,
+              marginTop: 8,
+            }}
+          >
+            背景会自动跟随当前主题色生成同色系配色：更轻柔最接近底色，柔和为默认低对比层次，主题染为浅主题色；浅色与深色模式都适用。
+          </Text>
+        ) : null}
+
+        <SectionTitle title="界面显示" />
+        <Card style={{ paddingVertical: 4 }}>
+          <ToggleRow
+            title="显示冗余说明文案"
+            desc="把一眼能懂或界面已表达的内容再解释一遍"
+            value={settings.showExplainerCopy === true}
+            onChange={(value) => patchSettings({ showExplainerCopy: value })}
+          />
+          <ToggleRow
+            title="显示首页订阅昵称"
+            desc="视频首页订阅头像下方显示频道名"
+            value={settings.showChannelNickname === true}
+            onChange={(value) => patchSettings({ showChannelNickname: value })}
+          />
+          <ToggleRow
+            title="显示播放页翻译说明"
+            desc="播放页顶部显示“译 · 微软翻译”等来源"
+            value={settings.showTranslationBadge === true}
+            onChange={(value) => patchSettings({ showTranslationBadge: value })}
+            last
+          />
+        </Card>
       </ScrollView>
+    </View>
+  );
+}
+
+function ToggleRow({
+  title,
+  desc,
+  value,
+  onChange,
+  last,
+}: {
+  title: string;
+  desc: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  last?: boolean;
+}) {
+  const theme = useAppTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 13,
+        gap: 12,
+        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
+        borderBottomColor: theme.colors.border,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>{title}</Text>
+        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>{desc}</Text>
+      </View>
+      <SettingSwitch value={value} onValueChange={onChange} />
     </View>
   );
 }

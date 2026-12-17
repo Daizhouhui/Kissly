@@ -20,6 +20,7 @@ import { relativeTime } from '../../src/core/utils';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 
 const Pressable = AppPressable;
@@ -35,6 +36,7 @@ function MeRow({
   last,
   disabled,
   roomy,
+  keepSubtitle,
 }: {
   icon: any;
   leading?: ReactNode;
@@ -46,8 +48,10 @@ function MeRow({
   last?: boolean;
   disabled?: boolean;
   roomy?: boolean;
+  keepSubtitle?: boolean;
 }) {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   return (
     <Pressable
       onPress={onPress}
@@ -72,7 +76,7 @@ function MeRow({
         <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
           {title}
         </Text>
-        {subtitle ? (
+        {subtitle && (showExplainer || keepSubtitle) ? (
           <Text
             style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}
             numberOfLines={1}
@@ -149,6 +153,7 @@ export default function MeScreen() {
   const lastSyncAt = useAppStore((state) => state.lastSyncAt);
   const syncState = useAppStore((state) => state.syncState);
   const youtubeLoginStatus = useAppStore((state) => state.youtubeLoginStatus);
+  const showExplainer = useShowExplainerCopy();
   const youtubeAvatar = useAppStore((state) => state.youtubeAvatar);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [syncing, setSyncing] = useState(false);
@@ -292,6 +297,7 @@ export default function MeScreen() {
             icon="cloud-outline"
             title="WebDAV 同步"
             subtitle={lastSyncAt ? `上次同步 ${relativeTime(lastSyncAt)}` : '与网盘同步订阅、收藏与进度'}
+            keepSubtitle={Boolean(lastSyncAt)}
             value={settings.webdav.enabled ? (syncState === 'error' ? '异常' : '已开启') : '未配置'}
             onPress={() => router.push('/settings/webdav' as any)}
           />
@@ -329,7 +335,8 @@ export default function MeScreen() {
             marginTop: 24,
           }}
         >
-          Kissly {version} · 把 YouTube 变成你的双语课堂
+          Kissly {version}
+          {showExplainer ? ' · 把 YouTube 变成你的双语课堂' : ''}
         </Text>
       </ScrollView>
 
@@ -378,9 +385,11 @@ export default function MeScreen() {
                     <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '600' }}>
                       {option.label}
                     </Text>
-                    <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                      {option.desc}
-                    </Text>
+                    {showExplainer ? (
+                      <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+                        {option.desc}
+                      </Text>
+                    ) : null}
                   </View>
                 </Pressable>
               );

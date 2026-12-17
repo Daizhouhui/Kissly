@@ -16,6 +16,7 @@ import { SubtitleFont, SubtitleMode, SubtitlePosition } from '../../src/core/typ
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
+import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import {
   ORIGINAL_FONT_OPTIONS,
   TRANSLATION_FONT_OPTIONS,
@@ -49,6 +50,7 @@ export default function SubtitleSettingsScreen() {
   const theme = useAppTheme();
   const subtitles = useAppStore((state) => state.settings.subtitle);
   const patchSettings = useAppStore((state) => state.patchSettings);
+  const showExplainer = useShowExplainerCopy();
   const [previewMode, setPreviewMode] = useState<PreviewMode>('portrait');
   const [fullPreview, setFullPreview] = useState(false);
   const insets = useSafeAreaInsets();
@@ -242,9 +244,11 @@ export default function SubtitleSettingsScreen() {
                 >
                   {mode.label}
                 </Text>
-                <Text style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 3 }}>
-                  {mode.hint}
-                </Text>
+                {showExplainer ? (
+                  <Text style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 3 }}>
+                    {mode.hint}
+                  </Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -355,9 +359,11 @@ export default function SubtitleSettingsScreen() {
               value={subtitles.originalFont}
               onChange={(value) => setSubtitle({ originalFont: value })}
             />
-            <Text style={[styles.fieldHint, { color: theme.colors.textTertiary }]}>
-              {ORIGINAL_FONT_OPTIONS.find((option) => option.id === subtitles.originalFont)?.description}
-            </Text>
+            {showExplainer ? (
+              <Text style={[styles.fieldHint, { color: theme.colors.textTertiary }]}>
+                {ORIGINAL_FONT_OPTIONS.find((option) => option.id === subtitles.originalFont)?.description}
+              </Text>
+            ) : null}
           </View>
           <View>
             <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>原文粗细</Text>
@@ -374,9 +380,11 @@ export default function SubtitleSettingsScreen() {
               value={subtitles.translationFont}
               onChange={(value) => setSubtitle({ translationFont: value })}
             />
-            <Text style={[styles.fieldHint, { color: theme.colors.textTertiary }]}>
-              {TRANSLATION_FONT_OPTIONS.find((option) => option.id === subtitles.translationFont)?.description}
-            </Text>
+            {showExplainer ? (
+              <Text style={[styles.fieldHint, { color: theme.colors.textTertiary }]}>
+                {TRANSLATION_FONT_OPTIONS.find((option) => option.id === subtitles.translationFont)?.description}
+              </Text>
+            ) : null}
           </View>
           <View>
             <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>翻译粗细</Text>
@@ -530,7 +538,9 @@ export default function SubtitleSettingsScreen() {
               maxWidth="88%"
             />
           </View>
-          <Text style={styles.fullScreenHint}>1:1 真实横屏字号 · 关闭后恢复竖屏</Text>
+          {showExplainer ? (
+            <Text style={styles.fullScreenHint}>1:1 真实横屏字号 · 关闭后恢复竖屏</Text>
+          ) : null}
         </LinearGradient>
       </Modal>
     </View>
@@ -751,6 +761,7 @@ function SettingRow({
   last?: boolean;
 }) {
   const theme = useAppTheme();
+  const showExplainer = useShowExplainerCopy();
   return (
     <View
       style={{
@@ -764,7 +775,9 @@ function SettingRow({
     >
       <View style={{ flex: 1 }}>
         <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>{title}</Text>
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>{desc}</Text>
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>{desc}</Text>
+        ) : null}
       </View>
       <SettingSwitch value={value} onValueChange={onChange} />
     </View>
