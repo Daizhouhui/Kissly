@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ReactNode, useEffect, useRef } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -465,21 +466,94 @@ export function Sheet({
 }) {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
+  const [mounted, setMounted] = useState(false);
+  const mountedRef = useRef(false);
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
   const translateY = useRef(new Animated.Value(40)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
+  // 关闭时保留挂载直到退场动画结束，再卸载。
   useEffect(() => {
     if (visible) {
-      Animated.parallel([
-        Animated.spring(translateY, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 180 }),
-        Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-      ]).start();
+      if (!mountedRef.current) {
+        mountedRef.current = true;
+        translateY.setValue(40);
+        opacity.setValue(0);
+        setMounted(true);
+      }
+      return;
     }
-  }, [visible, opacity, translateY]);
+    if (!mountedRef.current) return;
+    animRef.current?.stop();
+    const anim = Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: 40,
+        duration: 180,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 160,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]);
+    animRef.current = anim;
+    anim.start(({ finished }) => {
+      if (!finished) return;
+      mountedRef.current = false;
+      setMounted(false);
+    });
+    return () => anim.stop();
+  }, [visible, translateY, opacity]);
+
+  useEffect(() => {
+    if (!mounted || !visible) return;
+    animRef.current?.stop();
+    let cancelled = false;
+    let rafFirst = 0;
+    let rafSecond = 0;
+    rafFirst = requestAnimationFrame(() => {
+      rafSecond = requestAnimationFrame(() => {
+        if (cancelled) return;
+        const anim = Animated.parallel([
+          Animated.spring(translateY, {
+            toValue: 0,
+            damping: 18,
+            stiffness: 180,
+            useNativeDriver: true,
+          }),
+          Animated.timing(opacity, {
+            toValue: 1,
+            duration: 180,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ]);
+        animRef.current = anim;
+        anim.start();
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafFirst);
+      cancelAnimationFrame(rafSecond);
+      animRef.current?.stop();
+    };
+  }, [visible, mounted, translateY, opacity]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(8,6,14,.55)' }} onPress={onClose}>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
+      <View style={{ flex: 1 }}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: 'rgba(8,6,14,.55)', opacity },
+          ]}
+        />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <Animated.View
           style={{
             position: 'absolute',
@@ -487,7 +561,6 @@ export function Sheet({
             right: 0,
             bottom: 0,
             transform: [{ translateY }],
-            opacity,
           }}
         >
           <Pressable
@@ -513,7 +586,7 @@ export function Sheet({
             </ScrollView>
           </Pressable>
         </Animated.View>
-      </Pressable>
+      </View>
     </Modal>
   );
 }
@@ -531,6 +604,15 @@ export function SettingSwitch({
   onValueChange: (value: boolean) => void;
 }) {
   const theme = useAppTheme();
+  const knob = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(knob, {
+      toValue: value ? 1 : 0,
+      duration: 160,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [value, knob]);
   return (
     <AppPressable
       onPress={() => onValueChange(!value)}
@@ -546,13 +628,17 @@ export function SettingSwitch({
         paddingHorizontal: 3,
       }}
     >
-      <View
+      <Animated.View
         style={{
           width: 22,
           height: 22,
           borderRadius: RADIUS.pill,
           backgroundColor: '#fff',
-          alignSelf: value ? 'flex-end' : 'flex-start',
+          transform: [
+            {
+              translateX: knob.interpolate({ inputRange: [0, 1], outputRange: [0, 18] }),
+            },
+          ],
           shadowColor: '#000',
           shadowOpacity: 0.18,
           shadowRadius: 4,

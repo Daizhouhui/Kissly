@@ -85,6 +85,7 @@ import { RipplePressable } from '@/src/ui/ripple-pressable';
 import { CollapseIcon, LoopIcon, SpeedIcon } from '@/src/ui/player-icons';
 import { CONTINUOUS_CORNER, RADIUS } from '@/src/tokens';
 import { useAppTheme } from '@/src/ui/theme';
+import { usePopoverTransition } from '@/src/ui/use-popover-transition';
 
 const PlayerPressable = forwardRef<any, AppPressableProps>((props, ref) => (
   <AppPressable {...props} pressableRef={ref} tone="onColor" />
@@ -1727,7 +1728,172 @@ export default function PlayerScreen() {
     | 'analysis'
   >('main');
   const [sheetParent, setSheetParent] = useState<'main' | 'listening'>('main');
+  const [sheetMounted, setSheetMounted] = useState(false);
+  const sheetMountedRef = useRef(false);
+  const sheetAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const sheetOpacity = useRef(new Animated.Value(0)).current;
+  const sheetTranslateY = useRef(new Animated.Value(0)).current;
+  const sheetScale = useRef(new Animated.Value(1)).current;
+  const sheetHeightRef = useRef(0);
+  const sheetPanelOffset = useRef(new Animated.Value(0)).current;
+  const sheetPanelOpacity = useRef(new Animated.Value(1)).current;
+  const sheetPanelAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const sheetPanelDirectionRef = useRef<1 | -1>(1);
+  const sheetPanelPrevRef = useRef<typeof sheetPanel>('main');
+
+  // 「更多设置」弹层：退场动画结束前保持挂载，避免关闭时瞬间消失。
+  useEffect(() => {
+    if (sheet) {
+      if (!sheetMountedRef.current) {
+        sheetMountedRef.current = true;
+        sheetOpacity.setValue(0);
+        sheetTranslateY.setValue(Math.max(windowSize.height, 320));
+        sheetScale.setValue(landscape ? 0.96 : 1);
+        sheetPanelPrevRef.current = sheetPanel;
+        sheetPanelAnimRef.current?.stop();
+        sheetPanelOffset.setValue(0);
+        sheetPanelOpacity.setValue(1);
+        setSheetMounted(true);
+      }
+      return;
+    }
+    if (!sheetMountedRef.current) return;
+    sheetAnimRef.current?.stop();
+    const closeDistance =
+      sheetHeightRef.current > 0
+        ? sheetHeightRef.current
+        : Math.max(windowSize.height, 320);
+    const closeAnimations: Animated.CompositeAnimation[] = [
+      Animated.timing(sheetOpacity, {
+        toValue: 0,
+        duration: 200,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(sheetTranslateY, {
+        toValue: closeDistance,
+        duration: 240,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ];
+    if (landscape) {
+      closeAnimations.push(
+        Animated.timing(sheetScale, {
+          toValue: 0.96,
+          duration: 200,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        })
+      );
+    }
+    const anim = Animated.parallel(closeAnimations);
+    sheetAnimRef.current = anim;
+    anim.start(({ finished }) => {
+      if (!finished) return;
+      sheetMountedRef.current = false;
+      setSheetMounted(false);
+    });
+    return () => anim.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet]);
+
+  useEffect(() => {
+    if (!sheetMounted || !sheet) return;
+    sheetAnimRef.current?.stop();
+    let cancelled = false;
+    let rafFirst = 0;
+    let rafSecond = 0;
+    // 等弹层挂载、布局完成并过一帧后再启动原生动画，避免首帧和挂载/布局抢线程造成开弹层卡顿。
+    rafFirst = requestAnimationFrame(() => {
+      rafSecond = requestAnimationFrame(() => {
+        if (cancelled) return;
+        const startDistance =
+          sheetHeightRef.current > 0
+            ? sheetHeightRef.current
+            : Math.max(windowSize.height, 320);
+        sheetTranslateY.setValue(startDistance);
+        const openAnimations: Animated.CompositeAnimation[] = [
+          Animated.timing(sheetOpacity, {
+            toValue: 1,
+            duration: 220,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(sheetTranslateY, {
+            toValue: 0,
+            duration: 280,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ];
+        if (landscape) {
+          openAnimations.push(
+            Animated.timing(sheetScale, {
+              toValue: 1,
+              duration: 220,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            })
+          );
+        }
+        const anim = Animated.parallel(openAnimations);
+        sheetAnimRef.current = anim;
+        anim.start();
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafFirst);
+      cancelAnimationFrame(rafSecond);
+      sheetAnimRef.current?.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet, sheetMounted]);
+
+  // 弹层内二级面板切换：按进入/返回方向做一次横向轻移 + 淡入，避免内容瞬间硬切。
+  useEffect(() => {
+    if (!sheetMounted || !sheet) return;
+    if (sheetPanelPrevRef.current === sheetPanel) return;
+    sheetPanelPrevRef.current = sheetPanel;
+    sheetPanelAnimRef.current?.stop();
+    const direction = sheetPanelDirectionRef.current;
+    sheetPanelOffset.setValue(direction * 14);
+    sheetPanelOpacity.setValue(0.72);
+    const anim = Animated.parallel([
+      Animated.timing(sheetPanelOffset, {
+        toValue: 0,
+        duration: 170,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(sheetPanelOpacity, {
+        toValue: 1,
+        duration: 150,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]);
+    sheetPanelAnimRef.current = anim;
+    anim.start();
+    return () => anim.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetPanel, sheet, sheetMounted]);
+
   const [controlsVisible, setControlsVisible] = useState(true);
+  const controlsAnim = useRef(new Animated.Value(1)).current;
+
+  // 横屏控制层显隐：淡入淡出并带轻微位移，避免瞬间出现/消失。
+  useEffect(() => {
+    const anim = Animated.timing(controlsAnim, {
+      toValue: controlsVisible ? 1 : 0,
+      duration: controlsVisible ? 170 : 200,
+      easing: controlsVisible ? Easing.out(Easing.cubic) : Easing.in(Easing.quad),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [controlsVisible, controlsAnim]);
   const [controlsActivity, setControlsActivity] = useState(0);
   const [videoStageSize, setVideoStageSize] = useState({ width: 0, height: 0 });
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
@@ -1780,6 +1946,118 @@ export default function PlayerScreen() {
   const [trackKey, setTrackKey] = useState('');
   const [rate, setRate] = useState(1);
   const [rateSheet, setRateSheet] = useState(false);
+  const [rateSheetMounted, setRateSheetMounted] = useState(false);
+  const rateSheetMountedRef = useRef(false);
+  const rateSheetAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const rateSheetOpacity = useRef(new Animated.Value(0)).current;
+  const rateSheetTranslateY = useRef(new Animated.Value(0)).current;
+  const rateSheetScale = useRef(new Animated.Value(1)).current;
+  const rateSheetHeightRef = useRef(0);
+
+  // 播放速度面板：同样等挂载完成后再播原生动画，退场结束后再卸载。
+  useEffect(() => {
+    if (rateSheet) {
+      if (!rateSheetMountedRef.current) {
+        rateSheetMountedRef.current = true;
+        rateSheetOpacity.setValue(0);
+        rateSheetTranslateY.setValue(Math.max(windowSize.height, 320));
+        rateSheetScale.setValue(landscape ? 0.96 : 1);
+        setRateSheetMounted(true);
+      }
+      return;
+    }
+    if (!rateSheetMountedRef.current) return;
+    rateSheetAnimRef.current?.stop();
+    const closeDistance =
+      rateSheetHeightRef.current > 0
+        ? rateSheetHeightRef.current
+        : Math.max(windowSize.height, 320);
+    const animations: Animated.CompositeAnimation[] = [
+      Animated.timing(rateSheetOpacity, {
+        toValue: 0,
+        duration: 170,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(rateSheetTranslateY, {
+        toValue: closeDistance,
+        duration: 220,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ];
+    if (landscape) {
+      animations.push(
+        Animated.timing(rateSheetScale, {
+          toValue: 0.96,
+          duration: 190,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        })
+      );
+    }
+    const anim = Animated.parallel(animations);
+    rateSheetAnimRef.current = anim;
+    anim.start(({ finished }) => {
+      if (!finished) return;
+      rateSheetMountedRef.current = false;
+      setRateSheetMounted(false);
+    });
+    return () => anim.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rateSheet]);
+
+  useEffect(() => {
+    if (!rateSheetMounted || !rateSheet) return;
+    rateSheetAnimRef.current?.stop();
+    let cancelled = false;
+    let rafFirst = 0;
+    let rafSecond = 0;
+    rafFirst = requestAnimationFrame(() => {
+      rafSecond = requestAnimationFrame(() => {
+        if (cancelled) return;
+        const startDistance =
+          rateSheetHeightRef.current > 0
+            ? rateSheetHeightRef.current
+            : Math.max(windowSize.height, 320);
+        rateSheetTranslateY.setValue(startDistance);
+        const animations: Animated.CompositeAnimation[] = [
+          Animated.timing(rateSheetOpacity, {
+            toValue: 1,
+            duration: 200,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(rateSheetTranslateY, {
+            toValue: 0,
+            duration: 270,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ];
+        if (landscape) {
+          animations.push(
+            Animated.timing(rateSheetScale, {
+              toValue: 1,
+              duration: 210,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            })
+          );
+        }
+        const anim = Animated.parallel(animations);
+        rateSheetAnimRef.current = anim;
+        anim.start();
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafFirst);
+      cancelAnimationFrame(rafSecond);
+      rateSheetAnimRef.current?.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rateSheet, rateSheetMounted]);
   const [loopSentence, setLoopSentence] = useState(false);
   const [blindMode, setBlindMode] = useState(false);
   const [blindReveal, setBlindReveal] = useState(false);
@@ -1801,6 +2079,10 @@ export default function PlayerScreen() {
     top?: number;
     bottom?: number;
   }>({ left: 16, bottom: 100 });
+  const modeMenuTransition = usePopoverTransition(
+    modeMenu,
+    modeAnchor.top !== undefined ? 'below' : 'above'
+  );
   const subtitleButtonRef = useRef<any>(null);
   const landscapeCcButtonRef = useRef<any>(null);
   const [providerLabel, setProviderLabel] = useState('');
@@ -2100,6 +2382,7 @@ export default function PlayerScreen() {
   const openMainSettings = () => {
     setRateSheet(false);
     setSheetParent('main');
+    sheetPanelDirectionRef.current = -1;
     setSheetPanel('main');
     setSheet(true);
   };
@@ -2107,6 +2390,7 @@ export default function PlayerScreen() {
   const openListeningSettings = () => {
     setRateSheet(false);
     setSheetParent('listening');
+    sheetPanelDirectionRef.current = -1;
     setSheetPanel('listening');
     setSheet(true);
   };
@@ -2123,6 +2407,7 @@ export default function PlayerScreen() {
       | 'listeningInterval',
     parent: 'main' | 'listening'
   ) => {
+    sheetPanelDirectionRef.current = 1;
     setSheetParent(parent);
     setSheetPanel(panel);
   };
@@ -4003,6 +4288,7 @@ export default function PlayerScreen() {
     setAnalysisError('');
     setAnalysisLoading(true);
     setSheetParent('listening');
+    sheetPanelDirectionRef.current = 1;
     setSheetPanel('analysis');
     setSheet(true);
     try {
@@ -4590,10 +4876,13 @@ export default function PlayerScreen() {
             onPress={() => precisionCue && toggleCueFavorite(precisionCue)}
             accessibilityLabel="收藏当前句"
           >
-            <Ionicons
-              name={precisionCueSaved ? 'heart' : 'heart-outline'}
+            <PopIcon
+              active={precisionCueSaved}
+              iconOn="heart"
+              iconOff="heart-outline"
               size={24}
-              color={precisionCueSaved ? theme.colors.primary : theme.colors.textSecondary}
+              colorOn={theme.colors.primary}
+              colorOff={theme.colors.textSecondary}
             />
           </Pressable>
         </View>
@@ -4617,10 +4906,13 @@ export default function PlayerScreen() {
             onPress={saveFavorite}
             accessibilityLabel={isFavorite ? '取消收藏' : '收藏'}
           >
-            <Ionicons
-              name={isFavorite ? 'bookmark' : 'bookmark-outline'}
+            <PopIcon
+              active={isFavorite}
+              iconOn="bookmark"
+              iconOff="bookmark-outline"
               size={24}
-              color={isFavorite ? theme.colors.primary : theme.colors.text}
+              colorOn={theme.colors.primary}
+              colorOff={theme.colors.text}
             />
           </Pressable>
           <Pressable
@@ -4663,7 +4955,24 @@ export default function PlayerScreen() {
           handleVideoStageTap(event, windowSize.width, windowSize.height)
         }
       />
-      {controlsVisible ? (
+      <Animated.View
+        pointerEvents={controlsVisible ? 'box-none' : 'none'}
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            zIndex: 10,
+            opacity: controlsAnim,
+            transform: [
+              {
+                translateY: controlsAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-6, 0],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
         <>
           <View style={[styles.landTop, { paddingTop: Math.max(8, insets.top) }]}>
             <View
@@ -4845,7 +5154,7 @@ export default function PlayerScreen() {
             </Pressable>
           </View>
         </>
-      ) : null}
+      </Animated.View>
 
       {showOnVideo && activeCue ? (
         <View
@@ -5020,10 +5329,13 @@ export default function PlayerScreen() {
                 accessibilityLabel={saved ? '取消收藏这句' : '收藏这句'}
                 style={styles.cueHeart}
               >
-                <Ionicons
-                  name={saved ? 'heart' : 'heart-outline'}
+                <PopIcon
+                  active={saved}
+                  iconOn="heart"
+                  iconOff="heart-outline"
                   size={19}
-                  color={saved ? theme.colors.primary : theme.colors.textSecondary}
+                  colorOn={theme.colors.primary}
+                  colorOff={theme.colors.textSecondary}
                 />
               </Pressable>
             </>
@@ -5367,8 +5679,16 @@ export default function PlayerScreen() {
 
   const rateSheetOverlay = () => (
     <View style={[styles.rateSheetMask, landscape && styles.rateSheetMaskLandscape]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: rateSheetOpacity }]}
+      />
       <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setRateSheet(false)} />
-      <View
+      <Animated.View
+        onLayout={(event) => {
+          const nextHeight = event.nativeEvent.layout.height;
+          if (nextHeight > 0) rateSheetHeightRef.current = nextHeight;
+          }}
         style={[
           styles.rateSheetCard,
           landscape && styles.rateSheetCardLandscape,
@@ -5376,6 +5696,9 @@ export default function PlayerScreen() {
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
             paddingBottom: Math.max(18, insets.bottom + 10),
+            transform: landscape
+              ? [{ scale: rateSheetScale }]
+              : [{ translateY: rateSheetTranslateY }],
           },
         ]}
       >
@@ -5477,7 +5800,7 @@ export default function PlayerScreen() {
           <Text style={[styles.rateEndLabel, { color: theme.colors.textSecondary }]}>2x</Text>
         </View>
         <Text style={[styles.rateValueLabel, { color: theme.colors.text }]}>{rateLabel}</Text>
-      </View>
+      </Animated.View>
     </View>
   );
 
@@ -5644,10 +5967,10 @@ export default function PlayerScreen() {
         </>
       )}
 
-      {rateSheet ? rateSheetOverlay() : null}
+      {rateSheetMounted ? rateSheetOverlay() : null}
 
-      {modeMenu ? modeMenuOverlay() : null}
-      {sheet ? sheetOverlay() : null}
+      {modeMenuTransition.mounted ? modeMenuOverlay() : null}
+      {sheetMounted ? sheetOverlay() : null}
     </View>
   );
 
@@ -5655,8 +5978,12 @@ export default function PlayerScreen() {
     const menuWidth = 168;
     return (
       <View style={styles.modeMask}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.modeBackdrop, { opacity: modeMenuTransition.opacity }]}
+        />
         <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setModeMenu(false)} />
-        <View
+        <Animated.View
           style={[
             styles.modePopover,
             {
@@ -5668,6 +5995,7 @@ export default function PlayerScreen() {
             modeAnchor.top !== undefined
               ? { top: modeAnchor.top }
               : { bottom: modeAnchor.bottom ?? 100 },
+            modeMenuTransition.animatedStyle,
           ]}
         >
           {SUBTITLE_MODE_OPTIONS.map((option) => {
@@ -5699,12 +6027,12 @@ export default function PlayerScreen() {
                   {option.label}
                 </Text>
                 {active ? (
-                  <Ionicons name="checkmark" size={17} color={theme.colors.primary} />
+                  <SheetCheck size={17} color={theme.colors.primary} />
                 ) : null}
               </Pressable>
             );
           })}
-        </View>
+        </Animated.View>
       </View>
     );
   }
@@ -5742,8 +6070,16 @@ export default function PlayerScreen() {
         ]}
         pointerEvents="box-none"
       >
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: sheetOpacity }]}
+        />
         <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setSheet(false)} />
-        <View
+        <Animated.View
+          onLayout={(event) => {
+            const nextHeight = event.nativeEvent.layout.height;
+            if (nextHeight > 0) sheetHeightRef.current = nextHeight;
+          }}
           style={[
             styles.sheetCard,
             { backgroundColor: theme.colors.card },
@@ -5755,10 +6091,12 @@ export default function PlayerScreen() {
                   ...radiusStyle(RADIUS.modal),
                   paddingTop: 14,
                   paddingBottom: Math.max(14, insets.bottom),
+                  transform: [{ scale: sheetScale }],
                 }
               : {
                   maxHeight: listeningSheet ? '80%' : '92%',
                   paddingBottom: Math.max(24, insets.bottom),
+                  transform: [{ translateY: sheetTranslateY }],
                 },
           ]}
         >
@@ -5766,7 +6104,10 @@ export default function PlayerScreen() {
             <Pressable
               onPress={() => {
                 if (rootPanel) setSheet(false);
-                else setSheetPanel(sheetParent);
+                else {
+                  sheetPanelDirectionRef.current = -1;
+                  setSheetPanel(sheetParent);
+                }
               }}
               style={[styles.sheetHeaderButton, { backgroundColor: theme.colors.surfaceAlt }]}
             >
@@ -5776,14 +6117,23 @@ export default function PlayerScreen() {
                 color={theme.colors.text}
               />
             </Pressable>
-            <Text style={[styles.sheetHeaderTitle, { color: theme.colors.text }]}>
+            <Animated.Text
+              style={[
+                styles.sheetHeaderTitle,
+                { color: theme.colors.text, opacity: sheetPanelOpacity },
+              ]}
+            >
               {titles[sheetPanel]}
-            </Text>
+            </Animated.Text>
             <View style={{ width: 40 }} />
           </View>
 
-          <ScrollView
-            style={{ flexShrink: 1 }}
+          <Animated.ScrollView
+            style={{
+              flexShrink: 1,
+              transform: [{ translateX: sheetPanelOffset }],
+              opacity: sheetPanelOpacity,
+            }}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 8 }}
             keyboardShouldPersistTaps="handled"
@@ -6080,7 +6430,7 @@ export default function PlayerScreen() {
                         </Text>
                       </View>
                       {active ? (
-                        <Ionicons name="checkmark" size={22} color={theme.colors.primary} />
+                        <SheetCheck size={22} color={theme.colors.primary} />
                       ) : null}
                     </Pressable>
                   );
@@ -6132,7 +6482,7 @@ export default function PlayerScreen() {
                         </Text>
                       </View>
                       {active ? (
-                        <Ionicons name="checkmark" size={22} color={theme.colors.primary} />
+                        <SheetCheck size={22} color={theme.colors.primary} />
                       ) : null}
                     </Pressable>
                   );
@@ -6168,7 +6518,7 @@ export default function PlayerScreen() {
                           {option.description}
                         </Text>
                       </View>
-                      {active ? <Ionicons name="checkmark" size={20} color={theme.colors.primary} /> : null}
+                      {active ? <SheetCheck size={20} color={theme.colors.primary} /> : null}
                     </Pressable>
                   );
                 })}
@@ -6210,7 +6560,7 @@ export default function PlayerScreen() {
                           {option.description}
                         </Text>
                       </View>
-                      {active ? <Ionicons name="checkmark" size={20} color={theme.colors.primary} /> : null}
+                      {active ? <SheetCheck size={20} color={theme.colors.primary} /> : null}
                     </Pressable>
                   );
                 })}
@@ -6425,7 +6775,7 @@ export default function PlayerScreen() {
                         </Text>
                       </View>
                       {active ? (
-                        <Ionicons name="checkmark" size={22} color={theme.colors.primary} />
+                        <SheetCheck size={22} color={theme.colors.primary} />
                       ) : null}
                     </Pressable>
                   );
@@ -6480,7 +6830,7 @@ export default function PlayerScreen() {
                         </Text>
                       </View>
                       {active ? (
-                        <Ionicons name="checkmark" size={22} color={theme.colors.primary} />
+                        <SheetCheck size={22} color={theme.colors.primary} />
                       ) : null}
                     </Pressable>
                   );
@@ -6516,7 +6866,7 @@ export default function PlayerScreen() {
                         {count}
                       </Text>
                       {active ? (
-                        <Ionicons name="checkmark" size={22} color={theme.colors.primary} />
+                        <SheetCheck size={22} color={theme.colors.primary} />
                       ) : null}
                     </Pressable>
                   );
@@ -6555,7 +6905,7 @@ export default function PlayerScreen() {
                         {seconds === 0 ? '不停顿' : `${seconds} 秒`}
                       </Text>
                       {active ? (
-                        <Ionicons name="checkmark" size={22} color={theme.colors.primary} />
+                        <SheetCheck size={22} color={theme.colors.primary} />
                       ) : null}
                     </Pressable>
                   );
@@ -6652,8 +7002,8 @@ export default function PlayerScreen() {
                 ) : null}
               </View>
             ) : null}
-          </ScrollView>
-        </View>
+          </Animated.ScrollView>
+        </Animated.View>
       </View>
     );
   }
@@ -6934,8 +7284,115 @@ function SheetRow({
   return <Pressable onPress={onPress}>{content}</Pressable>;
 }
 
+function SheetCheck({ size, color }: { size: number; color: string }) {
+  const progress = useRef(new Animated.Value(0.45)).current;
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: 1,
+      damping: 12,
+      stiffness: 300,
+      mass: 0.6,
+      useNativeDriver: true,
+    }).start();
+  }, [progress]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        opacity: progress.interpolate({ inputRange: [0.45, 1], outputRange: [0, 1] }),
+        transform: [
+          { scale: progress.interpolate({ inputRange: [0.45, 1], outputRange: [0.6, 1] }) },
+        ],
+      }}
+    >
+      <Ionicons name="checkmark" size={size} color={color} />
+    </Animated.View>
+  );
+}
+
+function PopIcon({
+  active,
+  iconOn,
+  iconOff,
+  size,
+  colorOn,
+  colorOff,
+}: {
+  active: boolean;
+  iconOn: any;
+  iconOff: any;
+  size: number;
+  colorOn: string;
+  colorOff: string;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const prevActiveRef = useRef(active);
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+  useEffect(() => {
+    if (prevActiveRef.current === active) return;
+    prevActiveRef.current = active;
+    animRef.current?.stop();
+    if (active) {
+      scale.setValue(0.72);
+      animRef.current = Animated.sequence([
+        Animated.spring(scale, {
+          toValue: 1.22,
+          damping: 7,
+          stiffness: 360,
+          mass: 0.5,
+          useNativeDriver: true,
+        }),
+        Animated.spring(scale, {
+          toValue: 1,
+          damping: 10,
+          stiffness: 280,
+          mass: 0.55,
+          useNativeDriver: true,
+        }),
+      ]);
+    } else {
+      scale.setValue(1);
+      animRef.current = Animated.sequence([
+        Animated.timing(scale, {
+          toValue: 0.85,
+          duration: 70,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.spring(scale, {
+          toValue: 1,
+          damping: 12,
+          stiffness: 300,
+          mass: 0.55,
+          useNativeDriver: true,
+        }),
+      ]);
+    }
+    animRef.current.start();
+    return () => animRef.current?.stop();
+  }, [active, scale]);
+  return (
+    <Animated.View pointerEvents="none" style={{ transform: [{ scale }] }}>
+      <Ionicons
+        name={active ? iconOn : iconOff}
+        size={size}
+        color={active ? colorOn : colorOff}
+      />
+    </Animated.View>
+  );
+}
+
 function SwitchPill({ value, onPress }: { value: boolean; onPress: () => void }) {
   const theme = useAppTheme();
+  const knob = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(knob, {
+      toValue: value ? 1 : 0,
+      duration: 160,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [value, knob]);
   return (
     <Pressable
       onPress={onPress}
@@ -6945,7 +7402,18 @@ function SwitchPill({ value, onPress }: { value: boolean; onPress: () => void })
         { backgroundColor: value ? theme.colors.primary : theme.colors.surfaceAlt },
       ]}
     >
-      <View style={[styles.switchKnob, value && { alignSelf: 'flex-end' }]} />
+      <Animated.View
+        style={[
+          styles.switchKnob,
+          {
+            transform: [
+              {
+                translateX: knob.interpolate({ inputRange: [0, 1], outputRange: [0, 19] }),
+              },
+            ],
+          },
+        ]}
+      />
     </Pressable>
   );
 }
@@ -7432,8 +7900,10 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(10,8,16,0.14)',
     zIndex: 90,
+  },
+  modeBackdrop: {
+    backgroundColor: 'rgba(10,8,16,0.14)',
   },
   modePopover: {
     position: 'absolute',
@@ -7461,9 +7931,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(4,2,8,0.6)',
     justifyContent: 'flex-end',
     zIndex: 100,
+  },
+  sheetBackdrop: {
+    backgroundColor: 'rgba(4,2,8,0.6)',
   },
   sheetCard: {
     borderTopLeftRadius: RADIUS.modal,
@@ -7478,9 +7950,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(5,3,9,0.30)',
     justifyContent: 'flex-end',
     zIndex: 90,
+  },
+  rateSheetBackdrop: {
+    backgroundColor: 'rgba(5,3,9,0.30)',
   },
   rateSheetMaskLandscape: {
     justifyContent: 'center',

@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ComponentProps, useEffect, useRef } from 'react';
+import { ComponentProps, useRef } from 'react';
 import {
   Animated,
-  Easing,
   Modal,
   Pressable,
   StyleSheet,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
 import { useAppTheme } from './theme';
+import { usePopoverTransition } from './use-popover-transition';
 
 const MENU_WIDTH = 130;
 const ROW_HEIGHT = 42;
@@ -61,65 +61,48 @@ export function VideoActionMenu({
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const opacity = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(0.94)).current;
-
-  useEffect(() => {
-    if (!anchor) return;
-    opacity.setValue(0);
-    scale.setValue(0.94);
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 80,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-        isInteraction: false,
-      }),
-      Animated.timing(scale, {
-        toValue: 1,
-        duration: 100,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-        isInteraction: false,
-      }),
-    ]).start();
-  }, [anchor, opacity, scale]);
+  const lastAnchorRef = useRef<VideoMenuAnchor | null>(anchor);
+  if (anchor) lastAnchorRef.current = anchor;
+  // 退场动画期间 anchor 会变为 null，用最后一次锚点保持菜单位置不跳动。
+  const shownAnchor = anchor ?? lastAnchorRef.current;
 
   let left = 0;
   let top = 0;
-  if (anchor) {
+  if (shownAnchor) {
     const safeTop = insets.top + SCREEN_MARGIN;
     const safeBottom = height - Math.max(insets.bottom, 12) - BOTTOM_BAR_CLEARANCE - 8;
     const maxLeft = Math.max(SCREEN_MARGIN, width - MENU_WIDTH - SCREEN_MARGIN);
     const maxTop = Math.max(safeTop, safeBottom - MENU_HEIGHT);
-    const leftCandidate = anchor.x - POINTER_GAP - MENU_WIDTH;
-    const rightCandidate = anchor.x + POINTER_GAP;
+    const leftCandidate = shownAnchor.x - POINTER_GAP - MENU_WIDTH;
+    const rightCandidate = shownAnchor.x + POINTER_GAP;
     const canOpenLeft = leftCandidate >= SCREEN_MARGIN;
     const canOpenRight = rightCandidate <= maxLeft;
 
     // Pick the corner toward the screen center: left half opens right, right
     // half opens left, so the menu never lands centered on the finger.
-    if (anchor.x <= width / 2) {
-      left = canOpenRight ? rightCandidate : canOpenLeft ? leftCandidate : anchor.x - MENU_WIDTH / 2;
+    if (shownAnchor.x <= width / 2) {
+      left = canOpenRight ? rightCandidate : canOpenLeft ? leftCandidate : shownAnchor.x - MENU_WIDTH / 2;
     } else {
-      left = canOpenLeft ? leftCandidate : canOpenRight ? rightCandidate : anchor.x - MENU_WIDTH / 2;
+      left = canOpenLeft ? leftCandidate : canOpenRight ? rightCandidate : shownAnchor.x - MENU_WIDTH / 2;
     }
     left = Math.max(SCREEN_MARGIN, Math.min(left, maxLeft));
 
-    const aboveTop = anchor.y - POINTER_GAP - MENU_HEIGHT;
-    const belowTop = anchor.y + POINTER_GAP;
+    const aboveTop = shownAnchor.y - POINTER_GAP - MENU_HEIGHT;
+    const belowTop = shownAnchor.y + POINTER_GAP;
     const canOpenAbove = aboveTop >= safeTop;
     const canOpenBelow = belowTop <= maxTop;
     // Upper half opens downward, lower half opens upward, forming the four
     // corner positions around the finger instead of sitting beside its middle.
-    if (anchor.y <= height / 2) {
+    if (shownAnchor.y <= height / 2) {
       top = canOpenBelow ? belowTop : canOpenAbove ? aboveTop : maxTop;
     } else {
       top = canOpenAbove ? aboveTop : canOpenBelow ? belowTop : safeTop;
     }
     top = Math.max(safeTop, Math.min(top, maxTop));
   }
+
+  const menuBelowAnchor = Boolean(shownAnchor && top > shownAnchor.y);
+  const transition = usePopoverTransition(Boolean(anchor), menuBelowAnchor ? 'below' : 'above');
 
   const items: Array<{
     key: string;
@@ -145,7 +128,7 @@ export function VideoActionMenu({
 
   return (
     <Modal
-      visible={Boolean(anchor)}
+      visible={transition.mounted}
       transparent
       animationType="none"
       hardwareAccelerated
@@ -162,10 +145,9 @@ export function VideoActionMenu({
               top,
               backgroundColor: theme.colors.card,
               borderColor: theme.colors.border,
-              opacity,
-              transform: [{ scale }],
             },
             theme.shadow.floating,
+            transition.animatedStyle,
           ]}
         >
           {items.map((item) => (

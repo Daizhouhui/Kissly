@@ -4,6 +4,7 @@ import { Link, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Dimensions,
   FlatList,
   GestureResponderEvent,
@@ -31,6 +32,7 @@ import { CONTINUOUS_CORNER, innerRadius, RADIUS } from '../../src/tokens';
 import { AppPressable, triggerHaptic } from '../../src/ui/app-pressable';
 import { toast } from '../../src/ui/app-toast';
 import { useAppTheme } from '../../src/ui/theme';
+import { usePopoverTransition } from '../../src/ui/use-popover-transition';
 import {
   VideoActionMenu,
   VideoMenuAnchor,
@@ -87,6 +89,7 @@ export default function HomeScreen() {
   const [channelFilter, setChannelFilter] = useState('');
   const [layoutMenu, setLayoutMenu] = useState(false);
   const [layoutAnchor, setLayoutAnchor] = useState({ top: 0, right: 16 });
+  const layoutMenuTransition = usePopoverTransition(layoutMenu, 'below');
   const [actionTarget, setActionTarget] = useState<{
     item: VideoItem;
     anchor: VideoMenuAnchor;
@@ -802,7 +805,7 @@ export default function HomeScreen() {
       ) : null}
 
       <Modal
-        visible={layoutMenu}
+        visible={layoutMenuTransition.mounted}
         transparent
         animationType="none"
         hardwareAccelerated
@@ -811,7 +814,7 @@ export default function HomeScreen() {
       >
         <View style={{ flex: 1 }}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setLayoutMenu(false)} />
-          <View
+          <Animated.View
             style={[
               styles.layoutPopover,
               {
@@ -820,6 +823,7 @@ export default function HomeScreen() {
                 backgroundColor: theme.colors.card,
                 borderColor: theme.colors.border,
               },
+              layoutMenuTransition.animatedStyle,
             ]}
           >
             {LAYOUTS.map((option) => {
@@ -867,7 +871,7 @@ export default function HomeScreen() {
                 </AppPressable>
               );
             })}
-          </View>
+          </Animated.View>
         </View>
       </Modal>
 
