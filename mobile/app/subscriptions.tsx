@@ -37,6 +37,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { appAlert } from '../src/ui/app-alert';
 import { toast } from '../src/ui/app-toast';
 import { AppPressable } from '../src/ui/app-pressable';
+import { SubscriptionListSkeleton } from '../src/ui/ChannelListSkeleton';
 import { EmptyState, PrimaryButton } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { RipplePressable } from '../src/ui/ripple-pressable';
@@ -118,16 +119,12 @@ function CheckCircle({ checked }: { checked: boolean }) {
 }
 
 function subscriptionSubtitle(item: Subscription) {
-  return (
-    [
-      item.subscriberCount ? `${item.subscriberCount} 订阅者` : null,
-      item.videoCount ? `${item.videoCount} 视频` : null,
-    ]
-      .filter(Boolean)
-      .join('  ·  ') ||
-    item.handle ||
-    '已订阅频道'
-  );
+  const handle = item.handle?.trim();
+  // 旧版本曾把 @handle 存进 subscriberCount，这里一并兼容。
+  const legacyHandle = item.subscriberCount?.trim().startsWith('@')
+    ? item.subscriberCount.trim()
+    : '';
+  return handle || legacyHandle || '已订阅频道';
 }
 
 function DragGhost({
@@ -1222,7 +1219,11 @@ export default function SubscriptionsScreen() {
         }}
         renderItem={renderSubscription}
           ListEmptyComponent={
-            !listReady ? undefined : subscriptions.length ? (
+            !listReady ? (
+              <SubscriptionListSkeleton
+                count={Math.min(Math.max(subscriptions.length, 6), 9)}
+              />
+            ) : subscriptions.length ? (
               <EmptyState
                 icon="search-outline"
                 title="没有找到频道"
@@ -1253,7 +1254,7 @@ export default function SubscriptionsScreen() {
             )
           }
           ListFooterComponent={
-            subscriptions.length && !searchActive ? (
+            listReady && subscriptions.length && !searchActive ? (
               <View style={{ alignItems: 'center', paddingTop: 20, gap: 8 }}>
                 <Pressable onPress={importCsv} hitSlop={8} radius={RADIUS.pill} style={{ paddingHorizontal: 10, height: 28, borderRadius: RADIUS.pill, justifyContent: 'center' }}>
                   <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5 }}>

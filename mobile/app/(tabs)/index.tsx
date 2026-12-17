@@ -52,7 +52,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 ];
 
 // 订阅头像行：Trancy 风格——默认无描边，选中后才显示细主题色圆环。
-const SUB_AVATAR_SIZE = 70;
+const SUB_AVATAR_SIZE = 68;
 const SUB_AVATAR_RING_WIDTH = 2;
 const SUB_AVATAR_GAP = 12;
 const SUB_NICKNAME_SPACE = 18;

@@ -88,6 +88,7 @@ import { useAppTheme } from '@/src/ui/theme';
 import { usePopoverTransition } from '@/src/ui/use-popover-transition';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from '@/src/ui/motion';
 import { PopIcon } from '@/src/ui/PopIcon';
+import { SkeletonBlock } from '@/src/ui/Skeleton';
 
 const PlayerPressable = forwardRef<any, AppPressableProps>((props, ref) => (
   <AppPressable {...props} pressableRef={ref} tone={props.tone ?? 'surface'} />
@@ -239,7 +240,6 @@ function CueTranslationSkeleton({
   marginTop,
   opacity,
   lines = 1,
-  pulse,
 }: {
   text: string;
   color: string;
@@ -248,7 +248,6 @@ function CueTranslationSkeleton({
   marginTop: number;
   opacity: number;
   lines?: number;
-  pulse?: Animated.Value;
 }) {
   const width = Math.max(70, Math.min(280, 30 + text.length * 3.4));
   const ratios = [1, 0.72, 0.55];
@@ -257,20 +256,18 @@ function CueTranslationSkeleton({
       style={{ marginTop, height: lines * lineHeight, opacity }}
       pointerEvents="none"
     >
-      <Animated.View style={{ opacity: pulse ?? 1 }}>
-        {Array.from({ length: lines }, (_value, index) => (
-          <View
-            key={`bar-${index}`}
-            style={{
-              width: Math.max(46, Math.round(width * ratios[index % ratios.length])),
-              height,
-              borderRadius: height / 2,
-              backgroundColor: color,
-              marginTop: index === 0 ? 0 : lineHeight - height,
-            }}
-          />
-        ))}
-      </Animated.View>
+      {Array.from({ length: lines }, (_value, index) => (
+        <SkeletonBlock
+          key={`bar-${index}`}
+          baseColor={color}
+          style={{
+            width: Math.max(46, Math.round(width * ratios[index % ratios.length])),
+            height,
+            borderRadius: height / 2,
+            marginTop: index === 0 ? 0 : lineHeight - height,
+          }}
+        />
+      ))}
     </View>
   );
 }
@@ -279,12 +276,10 @@ function TranscriptSkeleton({
   originalHeight,
   translationHeight,
   color,
-  pulse,
 }: {
   originalHeight: number;
   translationHeight: number;
   color: string;
-  pulse: Animated.Value;
 }) {
   const translationGap = 8;
   const pairGap = 22;
@@ -310,21 +305,19 @@ function TranscriptSkeleton({
       pointerEvents="none"
       accessibilityLabel="正在加载字幕"
     >
-      <Animated.View style={{ opacity: pulse }}>
-        {rows.map((row, index) => (
-          <View
-            key={`transcript-skeleton-${index}`}
-            style={{
-              width: row.width,
-              height: Math.max(8, Math.round(row.height)),
-              marginTop: row.marginTop,
-              borderRadius: Math.max(8, Math.round(row.height)) / 2,
-              backgroundColor: color,
-              opacity: row.opacity,
-            }}
-          />
-        ))}
-      </Animated.View>
+      {rows.map((row, index) => (
+        <SkeletonBlock
+          key={`transcript-skeleton-${index}`}
+          baseColor={color}
+          style={{
+            width: row.width,
+            height: Math.max(8, Math.round(row.height)),
+            marginTop: row.marginTop,
+            borderRadius: Math.max(8, Math.round(row.height)) / 2,
+            opacity: row.opacity,
+          }}
+        />
+      ))}
     </View>
   );
 }
@@ -1877,8 +1870,7 @@ export default function PlayerScreen() {
   const [precisionCueIndex, setPrecisionCueIndex] = useState(-1);
   const precisionStartedAtRef = useRef<number | null>(null);
   const precisionContentOpacity = useRef(new Animated.Value(1)).current;
-  const skeletonPulse = useRef(new Animated.Value(0.35)).current;
-  const precisionContentFadeRef = useRef<any>(null);
+    const precisionContentFadeRef = useRef<any>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisText, setAnalysisText] = useState('');
   const [analysisError, setAnalysisError] = useState('');
@@ -2067,42 +2059,7 @@ export default function PlayerScreen() {
       : /^(翻译失败|字幕读取失败|重新加载失败|部分字幕翻译失败)/.test(status)
         ? '翻译失败'
         : '';
-  const skeletonActive =
-    captionLoading ||
-    (showTranslation &&
-      cues.length > 0 &&
-      (translationPending || /^正在/.test(status)));
-
-  useEffect(() => {
-    let loop: Animated.CompositeAnimation | null = null;
-    if (skeletonActive) {
-      skeletonPulse.setValue(0.35);
-      loop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(skeletonPulse, {
-            toValue: 0.85,
-            duration: 900,
-            easing: Easing.inOut(Easing.quad),
-            useNativeDriver: true,
-            isInteraction: false,
-          }),
-          Animated.timing(skeletonPulse, {
-            toValue: 0.35,
-            duration: 900,
-            easing: Easing.inOut(Easing.quad),
-            useNativeDriver: true,
-            isInteraction: false,
-          }),
-        ])
-      );
-      loop.start();
-    } else {
-      skeletonPulse.stopAnimation();
-      skeletonPulse.setValue(0.35);
-    }
-    return () => loop?.stop();
-  }, [skeletonActive, skeletonPulse]);
-
+  
   useEffect(() => {
     setPosterFailed(false);
     captionErrorToastRef.current = '';
@@ -5234,7 +5191,6 @@ export default function PlayerScreen() {
                     lines={chineseTarget ? translationReserveLines : 1}
                     marginTop={0}
                     opacity={active ? 1 : past ? 0.85 : 0.7}
-                    pulse={skeletonActive ? skeletonPulse : undefined}
                   />
                 )}
               </View>
@@ -5311,7 +5267,6 @@ export default function PlayerScreen() {
               originalHeight={transcriptOriginalStyle.fontSize}
               translationHeight={transcriptTranslationStyle.fontSize}
               color={skeletonColor}
-              pulse={skeletonPulse}
             />
           ) : undefined
         }
