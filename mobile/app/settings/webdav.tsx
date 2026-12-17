@@ -402,8 +402,15 @@ export default function WebdavSettingsScreen() {
         subtitle="订阅、收藏与进度跨设备漫游"
         right={
           <Pressable
-            feedback="opacity"
+            feedback="ripple"
             disabled={!passwordLoaded}
+            style={{
+              height: 34,
+              paddingHorizontal: 10,
+              borderRadius: RADIUS.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
             onPress={async () => {
               try {
                 await persist();
@@ -461,7 +468,7 @@ export default function WebdavSettingsScreen() {
             return (
               <Pressable
                 key={provider.id}
-                feedback="opacity"
+                feedback="ripple"
                 accessibilityRole="button"
                 accessibilityLabel={
                   savedProfiles.length
@@ -551,10 +558,17 @@ export default function WebdavSettingsScreen() {
           action={
             currentSavedProfile ? (
               <Pressable
-                feedback="opacity"
+                feedback="ripple"
                 accessibilityRole="button"
                 hitSlop={8}
                 onPress={clearSaved}
+                style={{
+                  height: 28,
+                  paddingHorizontal: 8,
+                  borderRadius: RADIUS.pill,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
                 <View
                   style={{
@@ -686,14 +700,17 @@ export default function WebdavSettingsScreen() {
 
         {activeProvider?.helpUrl ? (
           <Pressable
-            feedback="opacity"
+            feedback="ripple"
             onPress={() => Linking.openURL(activeProvider.helpUrl!)}
             style={{
               flexDirection: 'row',
               alignItems: 'center',
               gap: 5,
+              alignSelf: 'flex-start',
+               height: 30,
               marginTop: 10,
-              paddingHorizontal: 4,
+              paddingHorizontal: 8,
+              borderRadius: RADIUS.pill,
             }}
           >
             <Ionicons name="open-outline" size={14} color={theme.colors.textTertiary} />

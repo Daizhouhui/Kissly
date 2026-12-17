@@ -5,7 +5,6 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -19,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
+import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from './motion';
 import { useAppTheme } from './theme';
 
 export function Screen({
@@ -466,82 +466,10 @@ export function Sheet({
 }) {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
-  const [mounted, setMounted] = useState(false);
-  const mountedRef = useRef(false);
-  const animRef = useRef<Animated.CompositeAnimation | null>(null);
-  const translateY = useRef(new Animated.Value(40)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-
-  // 关闭时保留挂载直到退场动画结束，再卸载。
-  useEffect(() => {
-    if (visible) {
-      if (!mountedRef.current) {
-        mountedRef.current = true;
-        translateY.setValue(40);
-        opacity.setValue(0);
-        setMounted(true);
-      }
-      return;
-    }
-    if (!mountedRef.current) return;
-    animRef.current?.stop();
-    const anim = Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: 40,
-        duration: 180,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 160,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]);
-    animRef.current = anim;
-    anim.start(({ finished }) => {
-      if (!finished) return;
-      mountedRef.current = false;
-      setMounted(false);
-    });
-    return () => anim.stop();
-  }, [visible, translateY, opacity]);
-
-  useEffect(() => {
-    if (!mounted || !visible) return;
-    animRef.current?.stop();
-    let cancelled = false;
-    let rafFirst = 0;
-    let rafSecond = 0;
-    rafFirst = requestAnimationFrame(() => {
-      rafSecond = requestAnimationFrame(() => {
-        if (cancelled) return;
-        const anim = Animated.parallel([
-          Animated.spring(translateY, {
-            toValue: 0,
-            damping: 18,
-            stiffness: 180,
-            useNativeDriver: true,
-          }),
-          Animated.timing(opacity, {
-            toValue: 1,
-            duration: 180,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-        ]);
-        animRef.current = anim;
-        anim.start();
-      });
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafFirst);
-      cancelAnimationFrame(rafSecond);
-      animRef.current?.stop();
-    };
-  }, [visible, mounted, translateY, opacity]);
+  const { mounted, opacity, translateY } = useSheetTransition(visible, {
+    fallbackDistance: 40,
+    ...SHEET_TRANSITIONS.generic,
+  });
 
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
@@ -604,19 +532,11 @@ export function SettingSwitch({
   onValueChange: (value: boolean) => void;
 }) {
   const theme = useAppTheme();
-  const knob = useRef(new Animated.Value(value ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(knob, {
-      toValue: value ? 1 : 0,
-      duration: 160,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [value, knob]);
+  const knob = useSwitchKnob(value);
   return (
     <AppPressable
       onPress={() => onValueChange(!value)}
-      feedback="opacity"
+      feedback="ripple"
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
       style={{
@@ -694,7 +614,7 @@ export function ManageBar({
       <AppPressable
         onPress={onToggleAll}
         hitSlop={8}
-        feedback="opacity"
+        feedback="ripple"
         accessibilityRole="checkbox"
         accessibilityState={{ checked: allSelected }}
         style={styles.manageSelectAll}
@@ -844,8 +764,12 @@ const styles = StyleSheet.create({
   manageSelectAll: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    height: 42,
+    height: 40,
+    minWidth: 104,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.pill,
   },
   manageDelete: {
     height: 42,

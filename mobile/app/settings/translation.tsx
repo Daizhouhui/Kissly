@@ -418,7 +418,7 @@ export default function TranslationSettingsScreen() {
     return (
       <Pressable
         key={engine.id}
-        feedback="opacity"
+        feedback="ripple"
         radius={0}
         onPress={() => selectProvider(engine.id)}
         disabled={preparing}
@@ -525,7 +525,14 @@ export default function TranslationSettingsScreen() {
             onPress={saveKeys}
             disabled={!secretsLoaded || saving}
             hitSlop={8}
-            feedback="opacity"
+            feedback="ripple"
+            style={{
+              height: 34,
+              paddingHorizontal: 10,
+              borderRadius: RADIUS.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
             <Text
               style={{
@@ -565,8 +572,15 @@ export default function TranslationSettingsScreen() {
                     <Pressable
                       onPress={addOpenAiProfile}
                       hitSlop={8}
-                      feedback="opacity"
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                      feedback="ripple"
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        height: 28,
+                        paddingHorizontal: 8,
+                        borderRadius: RADIUS.pill,
+                      }}
                     >
                       <Ionicons name="add" size={16} color={theme.colors.primary} />
                       <Text style={{ color: theme.colors.primary, fontSize: 12, fontWeight: '700' }}>
@@ -707,6 +721,7 @@ export default function TranslationSettingsScreen() {
                 <Pressable
                   onPress={saveAndExit}
                   disabled={saving || !secretsLoaded}
+                  tone="onColor"
                   style={{
                     flex: 1,
                     height: 44,
@@ -922,7 +937,8 @@ function OpenAiProfileRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`使用 ${profile.name || '未命名配置'}`}
-        feedback="opacity"
+        feedback="ripple"
+        radius={RADIUS.control}
         onPress={onSelect}
         style={{
           flex: 1,
@@ -977,12 +993,12 @@ function OpenAiProfileRow({
         accessibilityLabel={`删除 ${profile.name || '未命名配置'}`}
         disabled={!canDelete}
         hitSlop={6}
-        feedback="opacity"
+        feedback="ripple"
         onPress={onDelete}
         style={{
           width: 30,
           height: 30,
-          borderRadius: RADIUS.control,
+          borderRadius: RADIUS.pill,
           alignItems: 'center',
           justifyContent: 'center',
           opacity: canDelete ? 1 : 0.3,
@@ -1085,12 +1101,12 @@ function OrderArrow({
       accessibilityLabel={label}
       disabled={disabled}
       hitSlop={6}
-      feedback="opacity"
+      feedback="ripple"
       onPress={onPress}
       style={{
         width: 30,
         height: 30,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         backgroundColor: theme.colors.surfaceAlt,
         alignItems: 'center',
         justifyContent: 'center',

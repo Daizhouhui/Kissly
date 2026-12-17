@@ -85,7 +85,15 @@ export default function HistoryScreen() {
             <Pressable
               hitSlop={8}
               onPress={toggleManage}
-              feedback="opacity"
+              feedback="ripple"
+              radius={RADIUS.pill}
+              style={{
+                height: 34,
+                paddingHorizontal: 10,
+                borderRadius: RADIUS.pill,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
               <Text
                 style={{
@@ -124,7 +132,7 @@ export default function HistoryScreen() {
               <Pressable
                 key={item.videoId}
                 accessibilityState={manage ? { selected } : undefined}
-                feedback={manage ? 'opacity' : 'ripple'}
+                feedback="ripple"
                 radius={0}
                 onPress={() => {
                   if (manage) {

@@ -26,10 +26,16 @@ export const CONTINUOUS_CORNER: ViewStyle =
   Platform.OS === 'ios' ? { borderCurve: 'continuous' } : {};
 
 export const RIPPLE = {
-  surfaceLight: 'rgba(0,0,0,0.06)',
-  surfaceDark: 'rgba(255,255,255,0.15)',
-  onColor: 'rgba(255,255,255,0.15)',
-  duration: 240,
+  /** 浅色界面：灰色水波纹（黑色半透明） */
+  surfaceLight: 'rgba(0,0,0,0.12)',
+  /** 深色界面：浅色水波纹（白色半透明） */
+  surfaceDark: 'rgba(255,255,255,0.20)',
+  /** 彩色实心按钮上：浅色水波纹 */
+  onColor: 'rgba(255,255,255,0.25)',
+  /** 扩散到全尺寸的时长（长按时保持完整波纹，松手后淡出） */
+  duration: 420,
+  /** 松手后的淡出时长 */
+  fadeDuration: 260,
 } as const;
 
 /**

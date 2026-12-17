@@ -515,7 +515,7 @@ function SortableRow({
         }}
       >
         <Pressable
-          feedback="opacity"
+          feedback="ripple"
           onPress={() => {
             if (openSwipe) {
               onSwipeClose();
@@ -1020,7 +1020,13 @@ export default function SubscriptionsScreen() {
           <Pressable
             onPress={() => (manageMode ? setManageMode(false) : router.back())}
             hitSlop={10}
-            style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: RADIUS.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
             <Ionicons name="arrow-back" size={23} color={theme.colors.text} />
           </Pressable>
@@ -1134,7 +1140,13 @@ export default function SubscriptionsScreen() {
               ]}
             />
             {query ? (
-              <Pressable onPress={() => setQuery('')} hitSlop={8} feedback="opacity">
+              <Pressable
+                onPress={() => setQuery('')}
+                hitSlop={8}
+                radius={RADIUS.pill}
+                accessibilityLabel="清空搜索内容"
+                style={{ width: 28, height: 28, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' }}
+              >
                 <Ionicons name="close-circle" size={18} color={theme.colors.textTertiary} />
               </Pressable>
             ) : null}
@@ -1150,7 +1162,12 @@ export default function SubscriptionsScreen() {
               marginTop: 12,
             }}
           >
-            <Pressable onPress={toggleSelectAll} hitSlop={8} feedback="opacity">
+            <Pressable
+              onPress={toggleSelectAll}
+              hitSlop={8}
+              radius={RADIUS.pill}
+              style={{ paddingHorizontal: 10, height: 28, borderRadius: RADIUS.pill, justifyContent: 'center' }}
+            >
               <Text style={{ color: theme.colors.primary, fontSize: 12.5, fontWeight: '700' }}>
                 {selected.size === filteredSubscriptions.length ? '取消全选' : '全选'}
               </Text>
@@ -1236,12 +1253,12 @@ export default function SubscriptionsScreen() {
           ListFooterComponent={
             subscriptions.length && !searchActive ? (
               <View style={{ alignItems: 'center', paddingTop: 20, gap: 8 }}>
-                <Pressable onPress={importCsv} hitSlop={8} feedback="opacity">
+                <Pressable onPress={importCsv} hitSlop={8} radius={RADIUS.pill} style={{ paddingHorizontal: 10, height: 28, borderRadius: RADIUS.pill, justifyContent: 'center' }}>
                   <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5 }}>
                     从 CSV 导入
                   </Text>
                 </Pressable>
-                <Pressable onPress={exportCsv} hitSlop={8} feedback="opacity">
+                <Pressable onPress={exportCsv} hitSlop={8} radius={RADIUS.pill} style={{ paddingHorizontal: 10, height: 28, borderRadius: RADIUS.pill, justifyContent: 'center' }}>
                   <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5 }}>
                     导出 CSV{busy ? '（处理中…）' : ''}
                   </Text>

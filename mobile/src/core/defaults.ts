@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultTab: 'video',
   discoverLayout: 'list',
   theme: 'system',
-  themeAccent: 'youtube',
+  themeAccent: 'violet',
   keepAwake: true,
   speechRate: 0.9,
   speechPitch: 1,

@@ -92,7 +92,7 @@ export default function LanguageSettingsScreen() {
               return (
                 <Pressable
                   key={language.code}
-                  feedback="opacity"
+                  feedback="ripple"
                   onPress={() => {
                     if (panel === 'learning') {
                       patchSettings({ learningLang: language.code });

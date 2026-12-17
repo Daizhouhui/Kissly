@@ -157,7 +157,7 @@ export default function VoiceSettingsScreen() {
               return (
                 <Pressable
                   key={accent.value}
-                  feedback="opacity"
+                  feedback="ripple"
                   onPress={() => patchSettings({ speechAccent: accent.value })}
                   style={[
                     styles.accentOption,
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     paddingHorizontal: 2,
   },
-  stepButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  stepButton: { width: 30, height: 30, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 50, textAlign: 'center', fontSize: 12.5, fontWeight: '800' },
   accentHeader: {
     flexDirection: 'row',

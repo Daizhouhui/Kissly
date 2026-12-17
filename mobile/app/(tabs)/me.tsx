@@ -351,7 +351,8 @@ export default function MeScreen() {
               return (
                 <Pressable
                   key={option.id}
-                  feedback="opacity"
+                  feedback="ripple"
+                  radius={RADIUS.control}
                   onPress={() => {
                     if (dialog === 'title') {
                       patchSettings({
@@ -384,7 +385,12 @@ export default function MeScreen() {
                 </Pressable>
               );
             })}
-            <Pressable onPress={() => setDialog(null)} feedback="opacity" style={styles.dialogCancel}>
+            <Pressable
+              onPress={() => setDialog(null)}
+              feedback="ripple"
+              radius={RADIUS.pill}
+              style={styles.dialogCancel}
+            >
               <Text style={{ color: theme.colors.primary, fontSize: 13, fontWeight: '700' }}>
                 取消
               </Text>
@@ -439,5 +445,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   radioInner: { width: 8, height: 8, borderRadius: RADIUS.pill, backgroundColor: '#FFFFFF' },
-  dialogCancel: { alignSelf: 'flex-end', paddingVertical: 12, paddingHorizontal: 4 },
+  dialogCancel: {
+    alignSelf: 'flex-end',
+    marginTop: 4,
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

@@ -394,27 +394,29 @@ export default function HomeScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 14, paddingRight: 8, paddingTop: 18, paddingBottom: 8 }}
       >
-        <AppPressable
-          onPress={() => setChannelFilter('')}
-          feedback="opacity"
-          accessibilityLabel="全部频道"
-          style={{ alignItems: 'center', width: 58 }}
-        >
-          <View
-            style={[
-              styles.channelAvatar,
-              {
-                backgroundColor: channelFilter ? theme.colors.surfaceAlt : theme.colors.primarySoft,
-                borderColor: channelFilter ? 'transparent' : theme.colors.borderStrong,
-              },
-            ]}
+        <View style={{ alignItems: 'center', width: 58 }}>
+          <AppPressable
+            onPress={() => setChannelFilter('')}
+            radius={RADIUS.pill}
+            accessibilityLabel="全部频道"
+            style={{ width: 58, height: 58, borderRadius: RADIUS.pill }}
           >
-            <Ionicons
-              name="apps-outline"
-              size={22}
-              color={channelFilter ? theme.colors.textTertiary : theme.colors.primary}
-            />
-          </View>
+            <View
+              style={[
+                styles.channelAvatar,
+                {
+                  backgroundColor: channelFilter ? theme.colors.surfaceAlt : theme.colors.primarySoft,
+                  borderColor: channelFilter ? 'transparent' : theme.colors.borderStrong,
+                },
+              ]}
+            >
+              <Ionicons
+                name="apps-outline"
+                size={22}
+                color={channelFilter ? theme.colors.textTertiary : theme.colors.primary}
+              />
+            </View>
+          </AppPressable>
           <Text
             style={{
               color: channelFilter ? theme.colors.textSecondary : theme.colors.primary,
@@ -425,43 +427,44 @@ export default function HomeScreen() {
           >
             全部
           </Text>
-        </AppPressable>
+        </View>
         {subscriptions.map((sub) => {
           const active = channelFilter === sub.channelId;
           return (
-            <AppPressable
-              key={sub.channelId}
-              onPress={() => handleSubPress(sub, active)}
-              onLongPress={() => handleSubLongPress(sub)}
-              onPressOut={handleSubPressOut}
-              delayLongPress={320}
-              feedback="opacity"
-              accessibilityLabel={sub.title}
-              accessibilityHint="长按查看频道详情"
-              style={{ alignItems: 'center', width: 58 }}
-            >
-              <View
-                style={[
-                  styles.channelAvatar,
-                  {
-                    borderColor: active ? theme.colors.primary : 'transparent',
-                    backgroundColor: theme.colors.surfaceAlt,
-                  },
-                ]}
+            <View key={sub.channelId} style={{ alignItems: 'center', width: 58 }}>
+              <AppPressable
+                onPress={() => handleSubPress(sub, active)}
+                onLongPress={() => handleSubLongPress(sub)}
+                onPressOut={handleSubPressOut}
+                delayLongPress={320}
+                radius={RADIUS.pill}
+                accessibilityLabel={sub.title}
+                accessibilityHint="长按查看频道详情"
+                style={{ width: 58, height: 58, borderRadius: RADIUS.pill }}
               >
-                {sub.avatar ? (
-                  <Image
-                    source={{ uri: sub.avatar }}
-                    style={{ width: 54, height: 54, borderRadius: RADIUS.pill }}
-                    contentFit="cover"
-                    transition={140}
-                  />
-                ) : (
-                  <Text style={{ color: theme.colors.primary, fontSize: 17, fontWeight: '900' }}>
-                    {(sub.title || '?').slice(0, 1).toUpperCase()}
-                  </Text>
-                )}
-              </View>
+                <View
+                  style={[
+                    styles.channelAvatar,
+                    {
+                      borderColor: active ? theme.colors.primary : 'transparent',
+                      backgroundColor: theme.colors.surfaceAlt,
+                    },
+                  ]}
+                >
+                  {sub.avatar ? (
+                    <Image
+                      source={{ uri: sub.avatar }}
+                      style={{ width: 54, height: 54, borderRadius: RADIUS.pill }}
+                      contentFit="cover"
+                      transition={140}
+                    />
+                  ) : (
+                    <Text style={{ color: theme.colors.primary, fontSize: 17, fontWeight: '900' }}>
+                      {(sub.title || '?').slice(0, 1).toUpperCase()}
+                    </Text>
+                  )}
+                </View>
+              </AppPressable>
               <Text
                 style={{
                   color: active ? theme.colors.primary : theme.colors.textSecondary,
@@ -472,35 +475,41 @@ export default function HomeScreen() {
               >
                 {sub.title}
               </Text>
-            </AppPressable>
+            </View>
           );
         })}
-        <Link href="/add-subscription" asChild>
-          <AppPressable feedback="opacity" accessibilityLabel="添加频道" style={{ alignItems: 'center', width: 58 }}>
-            <View
-              style={[
-                styles.channelAvatar,
-                {
-                  borderColor: theme.colors.borderStrong,
-                  borderStyle: 'solid',
-                  backgroundColor: 'transparent',
-                },
-              ]}
+        <View style={{ alignItems: 'center', width: 58 }}>
+          <Link href="/add-subscription" asChild>
+            <AppPressable
+              radius={RADIUS.pill}
+              accessibilityLabel="添加频道"
+              style={{ width: 58, height: 58, borderRadius: RADIUS.pill }}
             >
-              <Ionicons name="add" size={24} color={theme.colors.primary} />
-            </View>
-            <Text
-              style={{
-                color: theme.colors.textSecondary,
-                fontSize: 9.5,
-                marginTop: 5,
-              }}
-              numberOfLines={1}
-            >
-              添加
-            </Text>
-          </AppPressable>
-        </Link>
+              <View
+                style={[
+                  styles.channelAvatar,
+                  {
+                    borderColor: theme.colors.borderStrong,
+                    borderStyle: 'solid',
+                    backgroundColor: 'transparent',
+                  },
+                ]}
+              >
+                <Ionicons name="add" size={24} color={theme.colors.primary} />
+              </View>
+            </AppPressable>
+          </Link>
+          <Text
+            style={{
+              color: theme.colors.textSecondary,
+              fontSize: 9.5,
+              marginTop: 5,
+            }}
+            numberOfLines={1}
+          >
+            添加
+          </Text>
+        </View>
       </ScrollView>
 
       {continueItem ? (
@@ -578,7 +587,6 @@ export default function HomeScreen() {
               <AppPressable
                 key={item.id}
                 onPress={() => setFilter(item.id)}
-                feedback="opacity"
                 radius={RADIUS.pill}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}

@@ -88,6 +88,22 @@ function hasCorner(style: PressableProps['style']) {
 }
 
 /**
+ * 容器没有显式圆角时，按实际尺寸自动匹配波纹形状：
+ * 近似方形 → 圆形；矮条/小号文字按钮 → 胶囊形；大面积区域 → 保持直角矩形。
+ * 容器本身已有圆角（圆角矩形/胶囊/圆形）时始终跟随容器自身圆角。
+ */
+function autoRippleRadius(layout: { width: number; height: number }) {
+  const { width, height } = layout;
+  if (width <= 0 || height <= 0) return undefined;
+  const min = Math.min(width, height);
+  const max = Math.max(width, height);
+  const ratio = (max - min) / max;
+  if (ratio <= 0.25) return min / 2;
+  if (height <= 48) return min / 2;
+  return undefined;
+}
+
+/**
  * The single press surface for Kissly.
  *
  * Ripple geometry is clipped by the same rounded surface that receives the
@@ -113,6 +129,10 @@ export function AppPressable({
 }: AppPressableProps) {
   const theme = useAppTheme();
   const progress = useRef(new Animated.Value(0)).current;
+  const rippleOpacity = useRef(new Animated.Value(1)).current;
+  const fadeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const rippleActiveRef = useRef(false);
+  const pressStartedAtRef = useRef(0);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const [ripple, setRipple] = useState<{ x: number; y: number; size: number } | null>(
     null
@@ -121,8 +141,10 @@ export function AppPressable({
   useEffect(() => {
     return () => {
       progress.stopAnimation();
+      rippleOpacity.stopAnimation();
+      fadeAnimRef.current?.stop();
     };
-  }, [progress]);
+  }, [progress, rippleOpacity]);
 
   const resolvedColor =
     rippleColor ??
@@ -146,19 +168,46 @@ export function AppPressable({
         Math.hypot(Math.max(0, width - x), Math.max(0, height - y))
       );
       const size = rippleSize ?? Math.max(24, maxDistance * 2);
+      fadeAnimRef.current?.stop();
+      rippleActiveRef.current = true;
+      pressStartedAtRef.current = Date.now();
+      rippleOpacity.stopAnimation();
+      rippleOpacity.setValue(1);
       setRipple({ x, y, size });
       progress.stopAnimation();
       progress.setValue(0);
+      // 只负责扩散：长按时扩散完成后保持完整波纹，松手后再淡出。
       Animated.timing(progress, {
         toValue: 1,
         duration: RIPPLE.duration,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
-      }).start(({ finished }) => {
-        if (finished) setRipple(null);
-      });
+      }).start();
     }
     onPressIn?.(event);
+  };
+
+  const handlePressOut = (event: GestureResponderEvent) => {
+    if (feedback === 'ripple' && rippleActiveRef.current) {
+      rippleActiveRef.current = false;
+      const elapsed = Date.now() - pressStartedAtRef.current;
+      const remaining = Math.max(0, RIPPLE.duration - elapsed);
+      fadeAnimRef.current?.stop();
+      const anim = Animated.sequence([
+        Animated.delay(remaining),
+        Animated.timing(rippleOpacity, {
+          toValue: 0,
+          duration: RIPPLE.fadeDuration,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]);
+      fadeAnimRef.current = anim;
+      anim.start(({ finished }) => {
+        if (finished && !rippleActiveRef.current) setRipple(null);
+      });
+    }
+    onPressOut?.(event);
   };
 
   const handleLayout = (event: LayoutChangeEvent) => {
@@ -171,9 +220,13 @@ export function AppPressable({
     onLayout?.(event);
   };
 
+  const explicitRadius = resolvedRadius(style, radius);
   const baseRadius =
-    resolvedRadius(style, radius) ??
-    (feedback === 'ripple' ? RADIUS.control : undefined);
+    explicitRadius !== undefined
+      ? explicitRadius
+      : feedback === 'ripple' && !hasCorner(style)
+        ? autoRippleRadius(layout)
+        : undefined;
 
   return (
     <Pressable
@@ -182,7 +235,7 @@ export function AppPressable({
       collapsable={collapsable}
       disabled={disabled}
       onPressIn={handlePressIn}
-      onPressOut={onPressOut}
+      onPressOut={handlePressOut}
       onLayout={handleLayout}
       style={(state) => {
         const base = typeof style === 'function' ? style(state) : style;
@@ -214,10 +267,7 @@ export function AppPressable({
               left: ripple.x - ripple.size / 2,
               top: ripple.y - ripple.size / 2,
               backgroundColor: resolvedColor,
-              opacity: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.18, 0],
-              }),
+              opacity: rippleOpacity,
               transform: [
                 {
                   scale: progress.interpolate({

@@ -86,9 +86,11 @@ import { CollapseIcon, LoopIcon, SpeedIcon } from '@/src/ui/player-icons';
 import { CONTINUOUS_CORNER, RADIUS } from '@/src/tokens';
 import { useAppTheme } from '@/src/ui/theme';
 import { usePopoverTransition } from '@/src/ui/use-popover-transition';
+import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from '@/src/ui/motion';
+import { PopIcon } from '@/src/ui/PopIcon';
 
 const PlayerPressable = forwardRef<any, AppPressableProps>((props, ref) => (
-  <AppPressable {...props} pressableRef={ref} tone="onColor" />
+  <AppPressable {...props} pressableRef={ref} tone={props.tone ?? 'surface'} />
 ));
 PlayerPressable.displayName = 'PlayerPressable';
 const Pressable = PlayerPressable;
@@ -1728,128 +1730,34 @@ export default function PlayerScreen() {
     | 'analysis'
   >('main');
   const [sheetParent, setSheetParent] = useState<'main' | 'listening'>('main');
-  const [sheetMounted, setSheetMounted] = useState(false);
-  const sheetMountedRef = useRef(false);
-  const sheetAnimRef = useRef<Animated.CompositeAnimation | null>(null);
-  const sheetOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(0)).current;
-  const sheetScale = useRef(new Animated.Value(1)).current;
-  const sheetHeightRef = useRef(0);
+  // 「更多设置」弹层：退场动画结束前保持挂载，避免关闭时瞬间消失。
+  const {
+    mounted: sheetMounted,
+    opacity: sheetOpacity,
+    translateY: sheetTranslateY,
+    scale: sheetScale,
+    onLayout: handleSheetLayout,
+  } = useSheetTransition(sheet, {
+    landscape,
+    fallbackDistance: Math.max(windowSize.height, 320),
+    measureHeight: true,
+    ...SHEET_TRANSITIONS.player,
+  });
   const sheetPanelOffset = useRef(new Animated.Value(0)).current;
   const sheetPanelOpacity = useRef(new Animated.Value(1)).current;
   const sheetPanelAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const sheetPanelDirectionRef = useRef<1 | -1>(1);
   const sheetPanelPrevRef = useRef<typeof sheetPanel>('main');
 
-  // 「更多设置」弹层：退场动画结束前保持挂载，避免关闭时瞬间消失。
+  // 打开弹层时复位二级面板的过渡状态。
   useEffect(() => {
-    if (sheet) {
-      if (!sheetMountedRef.current) {
-        sheetMountedRef.current = true;
-        sheetOpacity.setValue(0);
-        sheetTranslateY.setValue(Math.max(windowSize.height, 320));
-        sheetScale.setValue(landscape ? 0.96 : 1);
-        sheetPanelPrevRef.current = sheetPanel;
-        sheetPanelAnimRef.current?.stop();
-        sheetPanelOffset.setValue(0);
-        sheetPanelOpacity.setValue(1);
-        setSheetMounted(true);
-      }
-      return;
-    }
-    if (!sheetMountedRef.current) return;
-    sheetAnimRef.current?.stop();
-    const closeDistance =
-      sheetHeightRef.current > 0
-        ? sheetHeightRef.current
-        : Math.max(windowSize.height, 320);
-    const closeAnimations: Animated.CompositeAnimation[] = [
-      Animated.timing(sheetOpacity, {
-        toValue: 0,
-        duration: 200,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(sheetTranslateY, {
-        toValue: closeDistance,
-        duration: 240,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ];
-    if (landscape) {
-      closeAnimations.push(
-        Animated.timing(sheetScale, {
-          toValue: 0.96,
-          duration: 200,
-          easing: Easing.in(Easing.quad),
-          useNativeDriver: true,
-        })
-      );
-    }
-    const anim = Animated.parallel(closeAnimations);
-    sheetAnimRef.current = anim;
-    anim.start(({ finished }) => {
-      if (!finished) return;
-      sheetMountedRef.current = false;
-      setSheetMounted(false);
-    });
-    return () => anim.stop();
+    if (!sheet) return;
+    sheetPanelPrevRef.current = sheetPanel;
+    sheetPanelAnimRef.current?.stop();
+    sheetPanelOffset.setValue(0);
+    sheetPanelOpacity.setValue(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
-
-  useEffect(() => {
-    if (!sheetMounted || !sheet) return;
-    sheetAnimRef.current?.stop();
-    let cancelled = false;
-    let rafFirst = 0;
-    let rafSecond = 0;
-    // 等弹层挂载、布局完成并过一帧后再启动原生动画，避免首帧和挂载/布局抢线程造成开弹层卡顿。
-    rafFirst = requestAnimationFrame(() => {
-      rafSecond = requestAnimationFrame(() => {
-        if (cancelled) return;
-        const startDistance =
-          sheetHeightRef.current > 0
-            ? sheetHeightRef.current
-            : Math.max(windowSize.height, 320);
-        sheetTranslateY.setValue(startDistance);
-        const openAnimations: Animated.CompositeAnimation[] = [
-          Animated.timing(sheetOpacity, {
-            toValue: 1,
-            duration: 220,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-          Animated.timing(sheetTranslateY, {
-            toValue: 0,
-            duration: 280,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ];
-        if (landscape) {
-          openAnimations.push(
-            Animated.timing(sheetScale, {
-              toValue: 1,
-              duration: 220,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            })
-          );
-        }
-        const anim = Animated.parallel(openAnimations);
-        sheetAnimRef.current = anim;
-        anim.start();
-      });
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafFirst);
-      cancelAnimationFrame(rafSecond);
-      sheetAnimRef.current?.stop();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet, sheetMounted]);
 
   // 弹层内二级面板切换：按进入/返回方向做一次横向轻移 + 淡入，避免内容瞬间硬切。
   useEffect(() => {
@@ -1946,118 +1854,19 @@ export default function PlayerScreen() {
   const [trackKey, setTrackKey] = useState('');
   const [rate, setRate] = useState(1);
   const [rateSheet, setRateSheet] = useState(false);
-  const [rateSheetMounted, setRateSheetMounted] = useState(false);
-  const rateSheetMountedRef = useRef(false);
-  const rateSheetAnimRef = useRef<Animated.CompositeAnimation | null>(null);
-  const rateSheetOpacity = useRef(new Animated.Value(0)).current;
-  const rateSheetTranslateY = useRef(new Animated.Value(0)).current;
-  const rateSheetScale = useRef(new Animated.Value(1)).current;
-  const rateSheetHeightRef = useRef(0);
-
   // 播放速度面板：同样等挂载完成后再播原生动画，退场结束后再卸载。
-  useEffect(() => {
-    if (rateSheet) {
-      if (!rateSheetMountedRef.current) {
-        rateSheetMountedRef.current = true;
-        rateSheetOpacity.setValue(0);
-        rateSheetTranslateY.setValue(Math.max(windowSize.height, 320));
-        rateSheetScale.setValue(landscape ? 0.96 : 1);
-        setRateSheetMounted(true);
-      }
-      return;
-    }
-    if (!rateSheetMountedRef.current) return;
-    rateSheetAnimRef.current?.stop();
-    const closeDistance =
-      rateSheetHeightRef.current > 0
-        ? rateSheetHeightRef.current
-        : Math.max(windowSize.height, 320);
-    const animations: Animated.CompositeAnimation[] = [
-      Animated.timing(rateSheetOpacity, {
-        toValue: 0,
-        duration: 170,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(rateSheetTranslateY, {
-        toValue: closeDistance,
-        duration: 220,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ];
-    if (landscape) {
-      animations.push(
-        Animated.timing(rateSheetScale, {
-          toValue: 0.96,
-          duration: 190,
-          easing: Easing.in(Easing.quad),
-          useNativeDriver: true,
-        })
-      );
-    }
-    const anim = Animated.parallel(animations);
-    rateSheetAnimRef.current = anim;
-    anim.start(({ finished }) => {
-      if (!finished) return;
-      rateSheetMountedRef.current = false;
-      setRateSheetMounted(false);
-    });
-    return () => anim.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rateSheet]);
-
-  useEffect(() => {
-    if (!rateSheetMounted || !rateSheet) return;
-    rateSheetAnimRef.current?.stop();
-    let cancelled = false;
-    let rafFirst = 0;
-    let rafSecond = 0;
-    rafFirst = requestAnimationFrame(() => {
-      rafSecond = requestAnimationFrame(() => {
-        if (cancelled) return;
-        const startDistance =
-          rateSheetHeightRef.current > 0
-            ? rateSheetHeightRef.current
-            : Math.max(windowSize.height, 320);
-        rateSheetTranslateY.setValue(startDistance);
-        const animations: Animated.CompositeAnimation[] = [
-          Animated.timing(rateSheetOpacity, {
-            toValue: 1,
-            duration: 200,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-          Animated.timing(rateSheetTranslateY, {
-            toValue: 0,
-            duration: 270,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ];
-        if (landscape) {
-          animations.push(
-            Animated.timing(rateSheetScale, {
-              toValue: 1,
-              duration: 210,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            })
-          );
-        }
-        const anim = Animated.parallel(animations);
-        rateSheetAnimRef.current = anim;
-        anim.start();
-      });
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafFirst);
-      cancelAnimationFrame(rafSecond);
-      rateSheetAnimRef.current?.stop();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rateSheet, rateSheetMounted]);
+  const {
+    mounted: rateSheetMounted,
+    opacity: rateSheetOpacity,
+    translateY: rateSheetTranslateY,
+    scale: rateSheetScale,
+    onLayout: handleRateSheetLayout,
+  } = useSheetTransition(rateSheet, {
+    landscape,
+    fallbackDistance: Math.max(windowSize.height, 320),
+    measureHeight: true,
+    ...SHEET_TRANSITIONS.rate,
+  });
   const [loopSentence, setLoopSentence] = useState(false);
   const [blindMode, setBlindMode] = useState(false);
   const [blindReveal, setBlindReveal] = useState(false);
@@ -4571,6 +4380,7 @@ export default function PlayerScreen() {
       {!landscape && videoTappable && (controlsVisible || showVideoBuffering) ? (
         <Pressable
           style={styles.centerPlay}
+          tone="onColor"
           onPress={togglePlay}
           accessibilityRole="button"
           accessibilityLabel={showVideoBuffering ? '正在缓冲' : playing ? '暂停' : '播放'}
@@ -4600,6 +4410,7 @@ export default function PlayerScreen() {
           onPress={handleFullscreen}
           hitSlop={10}
           style={styles.videoFullscreen}
+          tone="onColor"
         >
           <Ionicons name="resize-outline" size={20} color="#FFFFFF" />
         </Pressable>
@@ -4610,11 +4421,12 @@ export default function PlayerScreen() {
           <Text style={styles.problemTitle}>YouTube 未能播放这个视频</Text>
           <Text style={styles.problemText}>{videoProblem}</Text>
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-            <Pressable style={styles.problemButton} onPress={retry}>
+            <Pressable style={styles.problemButton} tone="onColor" onPress={retry}>
               <Text style={styles.problemButtonText}>重试</Text>
             </Pressable>
             <Pressable
               style={[styles.problemButton, styles.problemButtonGhost]}
+              tone="onColor"
               onPress={() => router.push('/youtube-account' as any)}
             >
               <Text style={styles.problemButtonText}>登录 YouTube</Text>
@@ -4774,6 +4586,7 @@ export default function PlayerScreen() {
       <RipplePressable
         onPress={blindMode ? togglePrecisionPlay : togglePlay}
         haptic="tiny"
+        tone="onColor"
         style={[styles.playButton, { backgroundColor: theme.colors.primary }]}
       >
         <PlayPauseIcon playing={playing} size={24} />
@@ -5074,6 +4887,7 @@ export default function PlayerScreen() {
               pressableRef={landscapeCcButtonRef}
               collapsable={false}
               haptic={false}
+              tone="onColor"
               onPress={() => {
                 keepControlsVisible();
                 openLandscapeModeMenu();
@@ -5088,6 +4902,7 @@ export default function PlayerScreen() {
             </RipplePressable>
             <RipplePressable
               haptic={false}
+              tone="onColor"
               onPress={() => {
                 keepControlsVisible();
                 openRateSheet();
@@ -5098,6 +4913,7 @@ export default function PlayerScreen() {
             </RipplePressable>
             <RipplePressable
               haptic={false}
+              tone="onColor"
               onPress={exitFullscreen}
               accessibilityLabel="退出全屏"
               style={styles.landIconButton}
@@ -5106,6 +4922,7 @@ export default function PlayerScreen() {
             </RipplePressable>
             <RipplePressable
               haptic={false}
+              tone="onColor"
               onPress={() => {
                 keepControlsVisible();
                 if (blindMode) openListeningSettings();
@@ -5119,6 +4936,7 @@ export default function PlayerScreen() {
 
           <View style={styles.landCenter}>
             <Pressable
+              tone="onColor"
               onPress={() => {
                 keepControlsVisible();
                 jumpCue(-1);
@@ -5129,6 +4947,7 @@ export default function PlayerScreen() {
               <Ionicons name="play-skip-back" size={18} color="#FFFFFF" />
             </Pressable>
             <Pressable
+              tone="onColor"
               onPress={() => {
                 keepControlsVisible();
                 togglePlay();
@@ -5143,6 +4962,7 @@ export default function PlayerScreen() {
               )}
             </Pressable>
             <Pressable
+              tone="onColor"
               onPress={() => {
                 keepControlsVisible();
                 jumpCue(1);
@@ -5685,10 +5505,7 @@ export default function PlayerScreen() {
       />
       <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setRateSheet(false)} />
       <Animated.View
-        onLayout={(event) => {
-          const nextHeight = event.nativeEvent.layout.height;
-          if (nextHeight > 0) rateSheetHeightRef.current = nextHeight;
-          }}
+        onLayout={handleRateSheetLayout}
         style={[
           styles.rateSheetCard,
           landscape && styles.rateSheetCardLandscape,
@@ -5711,6 +5528,7 @@ export default function PlayerScreen() {
               <Pressable
                 key={preset}
                 onPress={() => applyRate(preset)}
+                tone={active ? 'onColor' : 'surface'}
                 style={[
                   styles.ratePreset,
                   {
@@ -6076,10 +5894,7 @@ export default function PlayerScreen() {
         />
         <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setSheet(false)} />
         <Animated.View
-          onLayout={(event) => {
-            const nextHeight = event.nativeEvent.layout.height;
-            if (nextHeight > 0) sheetHeightRef.current = nextHeight;
-          }}
+          onLayout={handleSheetLayout}
           style={[
             styles.sheetCard,
             { backgroundColor: theme.colors.card },
@@ -6607,6 +6422,7 @@ export default function PlayerScreen() {
                       <Pressable
                         key={size}
                         onPress={() => setFontSizeForTarget(fontTarget, size)}
+                        tone={active ? 'onColor' : 'surface'}
                         style={[
                           styles.fontSizePreset,
                           {
@@ -7310,93 +7126,14 @@ function SheetCheck({ size, color }: { size: number; color: string }) {
   );
 }
 
-function PopIcon({
-  active,
-  iconOn,
-  iconOff,
-  size,
-  colorOn,
-  colorOff,
-}: {
-  active: boolean;
-  iconOn: any;
-  iconOff: any;
-  size: number;
-  colorOn: string;
-  colorOff: string;
-}) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const prevActiveRef = useRef(active);
-  const animRef = useRef<Animated.CompositeAnimation | null>(null);
-  useEffect(() => {
-    if (prevActiveRef.current === active) return;
-    prevActiveRef.current = active;
-    animRef.current?.stop();
-    if (active) {
-      scale.setValue(0.72);
-      animRef.current = Animated.sequence([
-        Animated.spring(scale, {
-          toValue: 1.22,
-          damping: 7,
-          stiffness: 360,
-          mass: 0.5,
-          useNativeDriver: true,
-        }),
-        Animated.spring(scale, {
-          toValue: 1,
-          damping: 10,
-          stiffness: 280,
-          mass: 0.55,
-          useNativeDriver: true,
-        }),
-      ]);
-    } else {
-      scale.setValue(1);
-      animRef.current = Animated.sequence([
-        Animated.timing(scale, {
-          toValue: 0.85,
-          duration: 70,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.spring(scale, {
-          toValue: 1,
-          damping: 12,
-          stiffness: 300,
-          mass: 0.55,
-          useNativeDriver: true,
-        }),
-      ]);
-    }
-    animRef.current.start();
-    return () => animRef.current?.stop();
-  }, [active, scale]);
-  return (
-    <Animated.View pointerEvents="none" style={{ transform: [{ scale }] }}>
-      <Ionicons
-        name={active ? iconOn : iconOff}
-        size={size}
-        color={active ? colorOn : colorOff}
-      />
-    </Animated.View>
-  );
-}
-
 function SwitchPill({ value, onPress }: { value: boolean; onPress: () => void }) {
   const theme = useAppTheme();
-  const knob = useRef(new Animated.Value(value ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(knob, {
-      toValue: value ? 1 : 0,
-      duration: 160,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [value, knob]);
+  const knob = useSwitchKnob(value);
   return (
     <Pressable
       onPress={onPress}
-      feedback="opacity"
+      feedback="ripple"
+      tone={value ? 'onColor' : 'surface'}
       style={[
         styles.switchPill,
         { backgroundColor: value ? theme.colors.primary : theme.colors.surfaceAlt },
@@ -7431,6 +7168,7 @@ const styles = StyleSheet.create({
   headerPlain: {
     width: 40,
     height: 40,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -7623,7 +7361,7 @@ const styles = StyleSheet.create({
   },
   cueHeart: {
     width: 32,
-    height: 28,
+    height: 32,
     ...radiusStyle(RADIUS.pill),
     alignItems: 'center',
     justifyContent: 'center',
@@ -7653,10 +7391,17 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
   },
-  transportSmall: { width: 42, height: 38, alignItems: 'center', justifyContent: 'center' },
+  transportSmall: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   speedButton: {
     width: 44,
-    height: 34,
+    height: 44,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -7679,7 +7424,7 @@ const styles = StyleSheet.create({
   },
   loopButton: {
     width: 44,
-    height: 34,
+    height: 44,
     ...radiusStyle(RADIUS.pill),
     alignItems: 'center',
     justifyContent: 'center',
@@ -7708,14 +7453,15 @@ const styles = StyleSheet.create({
   action: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 56,
-    height: 46,
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.pill,
     position: 'relative',
   },
   precisionActiveBadge: {
     position: 'absolute',
-    left: 5,
-    top: 0,
+    left: 1,
+    top: 1,
     width: 46,
     height: 46,
     ...radiusStyle(RADIUS.pill),
@@ -8152,7 +7898,6 @@ const styles = StyleSheet.create({
   sheetGroup: {
     backgroundColor: '#1C1628',
     ...radiusStyle(RADIUS.card),
-    paddingHorizontal: 12,
     marginBottom: 12,
     overflow: 'hidden',
   },
@@ -8161,6 +7906,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 54,
     gap: 10,
+    paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#2A2138',
     paddingVertical: 6,
@@ -8174,7 +7920,7 @@ const styles = StyleSheet.create({
   switchKnob: { width: 21, height: 21, ...radiusStyle(RADIUS.pill), backgroundColor: '#FFFFFF' },
   switchKnobOn: { alignSelf: 'flex-end' },
   fontStepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2A2238', ...radiusStyle(RADIUS.control), height: 32 },
-  stepButton: { width: 34, height: 32, alignItems: 'center', justifyContent: 'center' },
+  stepButton: { width: 32, height: 32, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   fontStepValue: { color: '#D9D0EB', fontSize: 11, width: 36, textAlign: 'center' },
   errorTitle: { color: '#fff', fontSize: 18, fontWeight: '700' },
 });

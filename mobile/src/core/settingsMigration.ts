@@ -1,6 +1,6 @@
 import type { Settings, SubtitleWeight } from './types';
 
-export const DESIGN_VERSION = 10;
+export const DESIGN_VERSION = 11;
 
 function upgradeWeight(
   weight: SubtitleWeight,
@@ -69,6 +69,12 @@ export function migrateSettingsForDesign(previousDesign: number, settings: Setti
   // installs still carrying the old bilingual preference once.
   if (previousDesign < 8 && next.titleTranslationMode === 'bilingual') {
     next.titleTranslationMode = 'none';
+  }
+  // Design v11 changes the default accent from YouTube red to violet.
+  // Installs still on the old default follow the new default once; other
+  // explicit accent choices are preserved.
+  if (previousDesign < 11 && next.themeAccent === 'youtube') {
+    next.themeAccent = 'violet';
   }
   next.designVersion = DESIGN_VERSION;
   return next;

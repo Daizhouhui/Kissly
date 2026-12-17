@@ -125,11 +125,11 @@ export const THEME_ACCENTS: Array<{
 
 export function getTheme(
   mode: ThemeMode,
-  accent: ThemeAccent = 'youtube'
+  accent: ThemeAccent = 'violet'
 ): Theme {
   const dark = mode === 'dark';
   const base = dark ? darkBase : lightBase;
-  const accentColors = accents[mode][accent] ?? accents[mode].sage;
+  const accentColors = accents[mode][accent] ?? accents[mode].violet;
   return {
     mode,
     dark,

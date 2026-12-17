@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
 
+import { POPOVER_MOTION } from './motion';
+
 export type PopoverOrigin = 'below' | 'above' | 'center';
 
-const IN_OPACITY_MS = 90;
-const IN_TRANSFORM_MS = 110;
-const OUT_MS = 85;
-const INITIAL_SCALE = 0.95;
-const EXIT_SCALE = 0.96;
-const SHIFT = 3;
+const {
+  inOpacityMs: IN_OPACITY_MS,
+  inTransformMs: IN_TRANSFORM_MS,
+  outMs: OUT_MS,
+  initialScale: INITIAL_SCALE,
+  exitScale: EXIT_SCALE,
+  shift: SHIFT,
+} = POPOVER_MOTION;
 
 function shiftFor(origin: PopoverOrigin) {
   if (origin === 'below') return -SHIFT;

@@ -708,7 +708,7 @@ function SizeRow({
         style={{
           width: 42,
           height: 42,
-          borderRadius: RADIUS.control,
+          borderRadius: RADIUS.pill,
           backgroundColor: theme.colors.surfaceAlt,
           alignItems: 'center',
           justifyContent: 'center',
@@ -725,7 +725,7 @@ function SizeRow({
         style={{
           width: 42,
           height: 42,
-          borderRadius: RADIUS.control,
+          borderRadius: RADIUS.pill,
           backgroundColor: theme.colors.surfaceAlt,
           alignItems: 'center',
           justifyContent: 'center',

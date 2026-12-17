@@ -336,7 +336,7 @@ export default function SearchChannelsScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backButton}>
+            <Pressable onPress={() => router.back()} hitSlop={10} radius={RADIUS.pill} style={styles.backButton}>
               <Ionicons name="arrow-back" size={23} color={theme.colors.text} />
             </Pressable>
             <View
@@ -369,7 +369,13 @@ export default function SearchChannelsScreen() {
                 style={{ flex: 1, color: theme.colors.text, fontSize: 14.5, height: '100%' }}
               />
               {query ? (
-                <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                <Pressable
+                  onPress={() => setQuery('')}
+                  hitSlop={8}
+                  radius={RADIUS.pill}
+                  accessibilityLabel="清空搜索内容"
+                  style={{ width: 28, height: 28, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' }}
+                >
                   <Ionicons name="close-circle" size={18} color={theme.colors.textTertiary} />
                 </Pressable>
               ) : null}
@@ -381,12 +387,13 @@ export default function SearchChannelsScreen() {
               }}
               accessibilityLabel="搜索历史"
               hitSlop={8}
+              radius={RADIUS.pill}
               style={{
-                width: 38,
-                height: 48,
+                width: 44,
+                height: 44,
                 alignItems: 'center',
                 justifyContent: 'center',
-                borderRadius: RADIUS.control,
+                borderRadius: RADIUS.pill,
                 backgroundColor: historyOpen ? theme.colors.primarySoft : 'transparent',
               }}
             >
@@ -424,7 +431,12 @@ export default function SearchChannelsScreen() {
                   搜索历史
                 </Text>
                 {history.length ? (
-                  <Pressable onPress={clearHistory} hitSlop={8} feedback="opacity">
+                  <Pressable
+                    onPress={clearHistory}
+                    hitSlop={8}
+                    radius={RADIUS.pill}
+                    style={{ paddingHorizontal: 10, height: 28, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' }}
+                  >
                     <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>清空</Text>
                   </Pressable>
                 ) : null}
@@ -482,7 +494,6 @@ export default function SearchChannelsScreen() {
                 <Pressable
                   key={item.id}
                   onPress={() => chooseCategory(item.id)}
-                  feedback="opacity"
                   style={{
                     height: 38,
                     paddingHorizontal: 18,
@@ -635,8 +646,8 @@ export default function SearchChannelsScreen() {
 
           <Pressable
             onPress={() => setShowImport((value) => !value)}
-            feedback="opacity"
-            style={{ marginTop: 22, alignSelf: 'center', paddingVertical: 8 }}
+            radius={RADIUS.pill}
+            style={{ marginTop: 22, alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: RADIUS.pill }}
           >
             <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>
               {showImport ? '收起链接导入' : '通过频道链接 / @handle 添加'}
@@ -732,8 +743,9 @@ export default function SearchChannelsScreen() {
 
 const styles = StyleSheet.create({
   backButton: {
-    width: 38,
+    width: 44,
     height: 44,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },

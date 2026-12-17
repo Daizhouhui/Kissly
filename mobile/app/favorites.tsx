@@ -122,7 +122,15 @@ export default function FavoritesScreen() {
             <Pressable
               hitSlop={8}
               onPress={toggleManage}
-              feedback="opacity"
+              feedback="ripple"
+              radius={RADIUS.pill}
+              style={{
+                height: 34,
+                paddingHorizontal: 10,
+                borderRadius: RADIUS.pill,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
               <Text
                 style={{
@@ -182,8 +190,14 @@ export default function FavoritesScreen() {
             return (
               <Pressable
                 accessibilityState={manage ? { selected } : undefined}
-                feedback={manage ? 'opacity' : 'ripple'}
-                radius={RADIUS.card}
+                feedback="ripple"
+                style={[
+                  styles.videoCard,
+                  {
+                    backgroundColor: theme.colors.card,
+                    borderColor: selected ? theme.colors.primary : theme.colors.border,
+                  },
+                ]}
                 onPress={() => {
                   if (manage) {
                     toggleSelection(item.videoId);
@@ -195,15 +209,6 @@ export default function FavoritesScreen() {
                   } as any);
                 }}
               >
-                <View
-                  style={[
-                    styles.videoCard,
-                    {
-                      backgroundColor: theme.colors.card,
-                      borderColor: selected ? theme.colors.primary : theme.colors.border,
-                    },
-                  ]}
-                >
                   <View
                     style={[
                       styles.thumb,
@@ -249,7 +254,6 @@ export default function FavoritesScreen() {
                       <Ionicons name="bookmark" size={17} color={theme.colors.primary} />
                     </Pressable>
                   )}
-                </View>
               </Pressable>
             );
           }}
@@ -276,8 +280,14 @@ export default function FavoritesScreen() {
             return (
               <Pressable
                 accessibilityState={manage ? { selected } : undefined}
-                feedback={manage ? 'opacity' : 'ripple'}
-                radius={RADIUS.card}
+                feedback="ripple"
+                style={[
+                  styles.sentenceCard,
+                  {
+                    backgroundColor: theme.colors.card,
+                    borderColor: selected ? theme.colors.primary : theme.colors.border,
+                  },
+                ]}
                 onPress={() => {
                   if (manage) {
                     toggleSelection(item.id);
@@ -295,15 +305,6 @@ export default function FavoritesScreen() {
                   } as any);
                 }}
               >
-                <View
-                  style={[
-                    styles.sentenceCard,
-                    {
-                      backgroundColor: theme.colors.card,
-                      borderColor: selected ? theme.colors.primary : theme.colors.border,
-                    },
-                  ]}
-                >
                   <View
                     style={[styles.sentenceIcon, { backgroundColor: theme.colors.primarySoft }]}
                   >
@@ -347,7 +348,6 @@ export default function FavoritesScreen() {
                       <Ionicons name="heart-dislike-outline" size={17} color={theme.colors.primary} />
                     </Pressable>
                   )}
-                </View>
               </Pressable>
             );
           }}

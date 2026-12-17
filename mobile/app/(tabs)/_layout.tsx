@@ -87,8 +87,9 @@ export default function TabLayout() {
           return (
             <AppPressable
               {...rest}
-              feedback="ripple"
-              radius={RADIUS.control}
+              // Tab 沿用导航自带的 Android 原生无边界圆形水波纹，
+              // 关闭自绘水波纹，避免叠加出第二层圆角矩形波纹。
+              feedback="none"
               accessibilityRole="tab"
               style={[style, styles.tabButton]}
             >

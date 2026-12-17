@@ -337,8 +337,13 @@ export default function ChannelScreen() {
         {descriptionText ? (
           <AppPressable
             onPress={() => setExpandDescription((value) => !value)}
-            feedback="opacity"
-            style={{ marginTop: 10, paddingHorizontal: 8 }}
+            feedback="ripple"
+            style={{
+              marginTop: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: RADIUS.control,
+            }}
           >
             <Text
               style={{ color: theme.colors.textSecondary, fontSize: 11.5, lineHeight: 17, textAlign: 'center' }}
@@ -483,7 +488,7 @@ export default function ChannelScreen() {
   const renderPlaylistRow = (playlist: ChannelPlaylist) => (
     <AppPressable
       onPress={() => void openPlaylist(playlist)}
-      feedback="opacity"
+      feedback="ripple"
       accessibilityRole="button"
       accessibilityLabel={`打开播放列表 ${playlist.title}`}
       style={[styles.playlistRow, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}

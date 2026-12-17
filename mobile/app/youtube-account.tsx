@@ -858,7 +858,19 @@ export default function YoutubeAccountScreen() {
                 已选 {selectedIds.size} 个
               </Text>
               {importableItems.length ? (
-                <Pressable onPress={toggleAllReviewItems} hitSlop={8} feedback="opacity">
+                <Pressable
+                  onPress={toggleAllReviewItems}
+                  hitSlop={8}
+                  feedback="ripple"
+                  radius={RADIUS.pill}
+                  style={{
+                    height: 28,
+                    paddingHorizontal: 8,
+                    borderRadius: RADIUS.pill,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <Text style={{ color: theme.colors.primary, fontSize: 12, fontWeight: '700' }}>
                     {selectedIds.size >= importableItems.length ? '取消全选' : '全选'}
                   </Text>
@@ -882,7 +894,7 @@ export default function YoutubeAccountScreen() {
                   <Pressable
                     key={`${item.channelId}-${index}`}
                     disabled={exists}
-                    feedback="opacity"
+                    feedback="ripple"
                     radius={0}
                     onPress={() => toggleReviewItem(item.channelId)}
                     style={{

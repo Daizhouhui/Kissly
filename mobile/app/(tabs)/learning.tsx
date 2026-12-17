@@ -121,8 +121,9 @@ export default function LearningScreen() {
             <Pressable
               onPress={() => router.push('/favorites' as any)}
               hitSlop={8}
-              feedback="opacity"
+              radius={RADIUS.pill}
               accessibilityLabel="查看全部收藏视频"
+              style={styles.viewAll}
             >
               <Text style={{ color: theme.colors.primary, fontSize: 12, fontWeight: '700' }}>全部</Text>
             </Pressable>
@@ -249,7 +250,7 @@ export default function LearningScreen() {
           <>
             <View style={styles.sectionRow}>
               <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: '800' }}>最近观看</Text>
-              <Pressable onPress={() => router.push('/history' as any)} feedback="opacity">
+              <Pressable onPress={() => router.push('/history' as any)} radius={RADIUS.pill} style={styles.viewAll}>
                 <Text style={{ color: theme.colors.primary, fontSize: 12, fontWeight: '700' }}>全部</Text>
               </Pressable>
             </View>
@@ -341,6 +342,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 24,
     marginBottom: 12,
+  },
+  viewAll: {
+    paddingHorizontal: 12,
+    height: 32,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   card: {
     flexDirection: 'row',
