@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../src/core/store';
 import { pruneExpiredCaches } from '../src/core/storage';
+import { scheduleDeferredStartupTask } from '../src/core/startupTasks';
 import {
   flushProgressNow,
   markProgressDirty,
@@ -44,21 +45,49 @@ export default function RootLayout() {
     if (bootstrapped.current) return;
     bootstrapped.current = true;
     const day = 24 * 60 * 60 * 1000;
-    pruneExpiredCaches([
-      { prefix: 'captions:v2:', ttlMs: 30 * day },
-      { prefix: 'captions:v3:', ttlMs: 30 * day },
-      { prefix: 'cues:v3:', ttlMs: 30 * day },
-      { prefix: 'cues:v4:', ttlMs: 30 * day },
-      { prefix: 'ai-seg:v1:', ttlMs: 30 * day },
-      {
-        prefix: 'feed:',
-        ttlMs: FEED_STORE_TTL,
-        excludePrefixes: [HOME_POOL_CACHE_KEY],
+    // O-4: 过期缓存清理不在首帧同步启动——先等 2.5s 让首屏/路由过渡完成，
+    // 再在交互空闲时批量 multiGet/删键，避免冷启动后 IO 与内存尖峰。
+    scheduleDeferredStartupTask(
+      2500,
+      () => {
+        pruneExpiredCaches([
+          { prefix: 'captions:v2:', ttlMs: 30 * day },
+          { prefix: 'captions:v3:', ttlMs: 30 * day },
+          { prefix: 'cues:v3:', ttlMs: 30 * day },
+          { prefix: 'cues:v4:', ttlMs: 30 * day },
+          { prefix: 'ai-seg:v1:', ttlMs: 30 * day },
+          {
+            prefix: 'feed:',
+            ttlMs: FEED_STORE_TTL,
+            excludePrefixes: [HOME_POOL_CACHE_KEY],
+          },
+          { prefix: HOME_POOL_CACHE_KEY, ttlMs: FEED_STORE_TTL },
+          { prefix: CHANNEL_FIRST_CACHE_PREFIX, ttlMs: FEED_STORE_TTL },
+          { prefix: 'video-meta:', ttlMs: 7 * day },
+        ]).catch(() => {});
       },
-      { prefix: HOME_POOL_CACHE_KEY, ttlMs: FEED_STORE_TTL },
-      { prefix: CHANNEL_FIRST_CACHE_PREFIX, ttlMs: FEED_STORE_TTL },
-      { prefix: 'video-meta:', ttlMs: 7 * day },
-    ]).catch(() => {});
+      {
+        setTimeout: (callback, delay) => setTimeout(callback, delay),
+        clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+        runWhenIdle: (callback) => {
+          // RN 0.88 已移除旧交互调度器，官方建议改用 requestIdleCallback；
+          // 老引擎没有该全局时退回下一轮宏任务。
+          const idle = (
+            globalThis as {
+              requestIdleCallback?: (
+                cb: () => void,
+                options?: { timeout?: number }
+              ) => unknown;
+            }
+          ).requestIdleCallback;
+          if (typeof idle === 'function') {
+            idle(callback, { timeout: 2000 });
+          } else {
+            setTimeout(callback, 0);
+          }
+        },
+      }
+    );
     maybeAutoSync().catch(() => {});
   }, [hydrated]);
 
