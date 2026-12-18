@@ -687,9 +687,9 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 | BUG-P2-5 | WebView 来源收紧 + bridge 来源校验 | Bug/安全 | P2 | 待真机验收 | ee4e35f7 | tsc + 55 tests 通过（新增 test-player-webview-hardening 5 项：白名单 origin/主框架注入/来源校验在分发前/导航复用/URL 放行与拒绝用例）；Android 真机播放 jNQXAC9IVRw 进度 0:03→0:15→结束，字幕与翻译正常；iOS 未真机验证 | 抽出 `WATCH_ALLOWED_HOSTS`/`WATCH_ORIGIN_WHITELIST`/`allowedWatchHost`；`originWhitelist` 收紧为白名单 https 来源并开启 `injectedJavaScriptForMainFrameOnly`；`handleMessage` 在消息分发前校验 `nativeEvent.url` 主机；`onShouldStartLoadWithRequest` 复用同一白名单 |
 | BUG-P2-6 | `saveJson` 失败记录 | Bug | P2 | 待真机验收 | aa8ed8d5 | tsc + 56 tests 通过（新增 test-storage-write-failure 3 项：失败不抛/按 key 计数/只告警一次/恢复写入/关于页接线）；Android 真机打开关于页正常；iOS 未真机验证 | `storage.ts` 新增 `recordStorageWriteFailure`/`getStorageWriteFailureStats`/`resetStorageWriteFailureStats`，`saveJson` 失败按 key 累计并仅 `console.warn` 一次；`about.tsx` 聚焦时读取统计，有失败时显示「诊断」卡片 |
 | BUG-P2-7 | 实体解码补全（hex / astral） | Bug | P2 | 待真机验收 | 8b8ba392 | tsc + 57 tests 通过（新增 test-html-entities 5 项：hex/astral/非法码点保留/单次解码不二次解码/VTT 正文实体）；逻辑层纯函数，未单独真机触发含实体字幕；iOS 未真机验证 | `utils.ts` 新增 `decodeHtmlEntities`（命名实体 + 十进制/十六进制数字实体，`String.fromCodePoint`，非法/孤立代理码点保留原文，`&amp;` 最后单次解码）并由 `stripHtml` 调用；`parse.ts` `decodeEntities` 移除 `fromCharCode` 逻辑 |
-| OPT-O1 | 播放器时间回传节流 | 性能 | P2 | 待确认 | — | — | `player.tsx:961-968` |
+| OPT-O1 | 播放器时间回传节流 | 性能 | P2 | 待真机验收 | 7a61ded6 | tsc + 58 tests 通过（新增 test-player-time-throttle 3 项：850ms 节流与 force 行为/事件分类无裸 report()/RN 去重守卫）；Android 真机播放、暂停立即停住、恢复 1 秒内推进正常；iOS 未真机验证 | 桥 `report(force)` 非强制 850ms 节流（timeupdate/心跳共用 `lastReportAt`），关键事件与用户操作延时全部 `force=true`；RN time 消息逐字段比对后仅变化时 setState |
 | OPT-O2 | 拆分 player.tsx | 性能/结构 | P2 | 待确认 | — | — | 8,815 行，需分批 |
-| OPT-A1 | handleMessage 抽纯函数 | 结构 | P2 | 待确认 | — | — | 可测性 |
+| OPT-A1 | handleMessage 抽纯函数 | 结构 | P2 | 待真机验收 | 48655762 | tsc + 59 tests 通过（新增 test-player-bridge 7 项：消息解析/进度合并与变化标记/非法字段忽略/广告切换/字幕归一化与回退/源码接线）；Android 真机重开播放页视频字幕翻译进度正常；iOS 未真机验证 | 新增 `src/core/playerBridge.ts`：`parsePlayerBridgeMessage` / `applyTimeBridgeMessage` / `parseCaptionPayloadCues`；`handleMessage` 改用纯函数，UI 副作用仍留在组件内 |
 | F-01 | 字幕长按取词卡片 | 功能 | P1 | 候选（待确认） | — | — | 用户示例；详见 5.1 |
 | F-02 | 生词本与复习队列 | 功能 | P1 | 候选 | — | — | 依赖 F-01 |
 | F-03 | 字幕导出 SRT/VTT | 功能 | P1 | 候选 | — | — | — |
