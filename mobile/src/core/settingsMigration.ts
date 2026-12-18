@@ -1,6 +1,6 @@
 import type { Settings, SubtitleWeight } from './types';
 
-export const DESIGN_VERSION = 11;
+export const DESIGN_VERSION = 12;
 
 function upgradeWeight(
   weight: SubtitleWeight,
@@ -75,6 +75,12 @@ export function migrateSettingsForDesign(previousDesign: number, settings: Setti
   // explicit accent choices are preserved.
   if (previousDesign < 11 && next.themeAccent === 'youtube') {
     next.themeAccent = 'violet';
+  }
+  // Design v12 moves the default accent from violet to blue. Installs still
+  // carrying the old violet default follow it once; after this migration a
+  // manual violet pick is kept.
+  if (previousDesign < 12 && next.themeAccent === 'violet') {
+    next.themeAccent = 'blue';
   }
   next.designVersion = DESIGN_VERSION;
   return next;

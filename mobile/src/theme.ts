@@ -133,7 +133,7 @@ export const THEME_ACCENTS: Array<{
   light: string;
   dark: string;
 }> = [
-  // 按常见主流 App 的主题色使用频率排序，默认紫罗兰置顶。
+  // 按常见主流 App 的主题色使用频率排序；默认使用青蓝。
   { id: 'violet', label: '紫罗兰', light: '#6339D8', dark: '#8358E5' },
   { id: 'blue', label: '青蓝', light: '#2F6FED', dark: '#5289F6' },
   { id: 'green', label: '森绿', light: '#2E9B63', dark: '#31C579' },
@@ -341,12 +341,12 @@ function applyBgStyle(
 
 export function getTheme(
   mode: ThemeMode,
-  accent: ThemeAccent = 'violet',
+  accent: ThemeAccent = 'blue',
   bgStyle: BackgroundStyle = 'soft'
 ): Theme {
   const dark = mode === 'dark';
   const base = dark ? darkBase : lightBase;
-  const accentColors = accents[mode][accent] ?? accents[mode].violet;
+  const accentColors = accents[mode][accent] ?? accents[mode].blue;
   const merged = { ...base, ...accentColors };
   const resolvedBgStyle: BackgroundStyle =
     bgStyle === 'subtle' || bgStyle === 'tinted' ? bgStyle : 'soft';

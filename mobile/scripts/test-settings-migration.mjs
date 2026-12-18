@@ -11,8 +11,8 @@ function settings(patch = {}) {
 const oldGrid = migrateSettingsForDesign(3, settings({ discoverLayout: 'grid' }));
 assert.equal(oldGrid.discoverLayout, 'list');
 assert.equal(oldGrid.designVersion, DESIGN_VERSION);
-assert.equal(DESIGN_VERSION, 11);
-assert.equal(settings().themeAccent, 'violet');
+assert.equal(DESIGN_VERSION, 12);
+assert.equal(settings().themeAccent, 'blue');
 assert.equal(settings().designVersion, DESIGN_VERSION);
 
 // 2. 旧版本已经停在列表：保持列表
@@ -63,7 +63,9 @@ assert.equal(titleMasterOff.titleTranslationMode, 'none');
 // 9. 历史主题色迁移仍然只做一次
 assert.equal(migrateSettingsForDesign(2, settings({ themeAccent: 'violet' })).themeAccent, 'sage');
 assert.equal(migrateSettingsForDesign(0, settings({ themeAccent: 'blue' })).themeAccent, 'sage');
-assert.equal(migrateSettingsForDesign(4, settings({ themeAccent: 'violet' })).themeAccent, 'violet');
+assert.equal(migrateSettingsForDesign(4, settings({ themeAccent: 'violet' })).themeAccent, 'blue');
+assert.equal(migrateSettingsForDesign(12, settings({ themeAccent: 'violet' })).themeAccent, 'violet');
+assert.equal(migrateSettingsForDesign(10, settings({ themeAccent: 'youtube' })).themeAccent, 'blue');
 
 function withAutoNext(value) {
   const next = settings();
