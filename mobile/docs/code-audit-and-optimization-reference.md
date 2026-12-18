@@ -690,6 +690,13 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 | OPT-O1 | 播放器时间回传节流 | 性能 | P2 | 待真机验收 | 7a61ded6 | tsc + 58 tests 通过（新增 test-player-time-throttle 3 项：850ms 节流与 force 行为/事件分类无裸 report()/RN 去重守卫）；Android 真机播放、暂停立即停住、恢复 1 秒内推进正常；iOS 未真机验证 | 桥 `report(force)` 非强制 850ms 节流（timeupdate/心跳共用 `lastReportAt`），关键事件与用户操作延时全部 `force=true`；RN time 消息逐字段比对后仅变化时 setState |
 | OPT-O2 | 拆分 player.tsx | 性能/结构 | P2 | 待确认 | — | — | 8,815 行，需分批 |
 | OPT-A1 | handleMessage 抽纯函数 | 结构 | P2 | 待真机验收 | 48655762 | tsc + 59 tests 通过（新增 test-player-bridge 7 项：消息解析/进度合并与变化标记/非法字段忽略/广告切换/字幕归一化与回退/源码接线）；Android 真机重开播放页视频字幕翻译进度正常；iOS 未真机验证 | 新增 `src/core/playerBridge.ts`：`parsePlayerBridgeMessage` / `applyTimeBridgeMessage` / `parseCaptionPayloadCues`；`handleMessage` 改用纯函数，UI 副作用仍留在组件内 |
+| OPT-O3 | winkNLP 懒加载 | 性能 | P2 | 待真机验收 | 7d51f282 | tsc + 60 tests 通过（新增 test-sentence-segmentation-lazy 3 项：无顶层静态加载/中文不触发/英文首次加载一次并复用）；Android 真机冷启动深链打开播放页字幕翻译正常、无报错；iOS 未真机验证 | 移除顶层静态 import 与 `winkNLP(winkModel)`；`getWinkRuntime()` 首次英文分析时 `require` 并缓存，CJK/标点路径不触发 |
+| OPT-O4 | 启动清理缓存延迟空闲执行 | 性能 | P2 | 待真机验收 | 7c988098 | tsc + 61 tests 通过（新增 test-startup-deferred-task 4 项：延迟/空闲调度/取消/只执行一次）；Android 真机冷启动首页正常、logcat 无报错；iOS 未真机验证 | RN 0.88.1 已移除 `InteractionManager`，新增 `src/core/startupTasks.ts` 的 `scheduleDeferredStartupTask`（2.5s 后 `requestIdleCallback`，缺失时 `setTimeout(0)` 兜底）；`_layout.tsx` 仅将 `pruneExpiredCaches` 延后，`maybeAutoSync()` 仍立即调用 |
+| OPT-O6 | 标题缓存写盘 debounce | 性能 | P2 | 待真机验收 | 0a9156c9 | tsc + 62 tests 通过（新增 test-title-cache-debounce 4 项：合并写盘/重新计时/flush/退后台接线）；Android 真机冷启动首页正常；系统标题翻译默认关闭未真机触发批量翻译；iOS 未真机验证 | `translate/index.ts` 新增 1.5s trailing debounce `scheduleTitleCacheSave()` 与 `flushTitleCacheSave()`；`_layout.tsx` AppState 退后台先 flush 再 flushProgress；reset 丢弃脏数据 |
+| OPT-O7 | 字幕分段/分析缓存改 LRU | 性能 | P2 | 待真机验收 | 2bf47081 | tsc + 63 tests 通过（新增 test-lru-cache 4 项：淘汰顺序/命中刷新/覆盖与非法 limit/源码接入）；Android 真机冷启动深链播放页字幕与翻译正常、无报错；iOS 未真机验证 | 新增 `src/core/lruMap.ts`（`touchLru`/`setLru`），`sentenceSegmentation.ts` 的 `analysisCache` 与 `cueSegmentCache` 满员仅淘汰最久未使用条目，移除 `clear()` |
+| OPT-A3 | session 停止后在途结果入缓存契约测试 | 结构 | P2 | 完成 | 49a7d4e2 | 已由 BUG-P1-2 的 `test-session-stop-cache.mjs` 覆盖并通过 | 不重复改动代码，仅登记覆盖关系 |
+| OPT-S4 | 安装权限用途说明 | 合规 | P2 | 待真机验收 | 73b6b372 | tsc 通过；新增 test-about-compliance-copy 通过；Android 真机关于页底部文案完整可见；iOS 未真机验证 | `about.tsx` 底部常驻说明「Android 安装权限仅用于安装 Kissly 更新包」，不依赖 showExplainer 开关 |
+| OPT-S5 | 内置浏览器复用登录态隐私说明 | 合规 | P2 | 待真机验收 | 73b6b372 | 同上；iOS 未真机验证 | `about.tsx` 底部常驻说明「内置浏览器会复用你的 YouTube 登录态用于播放与字幕抓取」 |
 | F-01 | 字幕长按取词卡片 | 功能 | P1 | 候选（待确认） | — | — | 用户示例；详见 5.1 |
 | F-02 | 生词本与复习队列 | 功能 | P1 | 候选 | — | — | 依赖 F-01 |
 | F-03 | 字幕导出 SRT/VTT | 功能 | P1 | 候选 | — | — | — |
