@@ -518,6 +518,7 @@ function playerBridgeScript(
     bridge.qualityChangedOnceForVideo = false;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
     bridge.lastAvailableCheckAt = 0;
+    bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
     function injectCss(){
       try {
         var old = document.getElementById('kiss-watch-css');
@@ -823,7 +824,7 @@ function playerBridgeScript(
           v.currentTime = target;
         }
         bridge.startApplied = true;
-        report();
+        report(true);
       } catch(e) {}
     }
     function bufferedRange(v){
@@ -922,10 +923,15 @@ function playerBridgeScript(
         return rawPause.apply(v, arguments);
       };
     }
-    function report(){
+    function report(force){
       var v = getVideo();
       var p = getPlayer();
       if (!v) return;
+      var nowReport = Date.now();
+      // O-1: timeupdate 约 4Hz，非强制调用最多约 1Hz 发送一次；
+      // seeking/seeked/play/pause/ended 等关键事件传 force=true 立即上报。
+      if (!force && bridge.lastReportAt && nowReport - bridge.lastReportAt < 850) return;
+      bridge.lastReportAt = nowReport;
       installPauseGuard(v);
       var quality = '';
       try { quality = p && p.getPlaybackQuality ? p.getPlaybackQuality() : ''; } catch(e) {}
@@ -987,20 +993,20 @@ function playerBridgeScript(
             if (name === 'playing' || name === 'pause' || name === 'ended' || name === 'seeked') {
               bridge.buffering = false;
             }
-            report();
+            report(name !== 'timeupdate');
           });
         });
         v.addEventListener('waiting', function(){
           bridge.buffering = true;
-          report();
+          report(true);
         });
         v.addEventListener('stalled', function(){
           bridge.buffering = true;
-          report();
+          report(true);
         });
         v.addEventListener('canplay', function(){
           bridge.buffering = false;
-          report();
+          report(true);
         });
         v.addEventListener('playing', function(){
           bridge.buffering = false;
@@ -1025,7 +1031,7 @@ function playerBridgeScript(
         });
         try { v.playsInline = true; } catch(e) {}
         try { v.preload = 'auto'; } catch(e) {}
-        report();
+        report(true);
       }
       bridge.userPaused = bridge.userPaused || !!v.__kissUserPaused;
       if (v.__kissReadyBridge !== bridge) {
@@ -1043,7 +1049,8 @@ function playerBridgeScript(
         maybeStart(v);
       }
       if (!bridge.timer) {
-        bridge.timer = setInterval(report, 900);
+        // 周期心跳同样走节流（约 1Hz），与 timeupdate 共用 lastReportAt。
+        bridge.timer = setInterval(function(){ report(false); }, 900);
       }
     }
     function isCaptionUrl(url){
@@ -1819,7 +1826,7 @@ function playerBridgeScript(
         if (!v) return true;
         maybeStart(v);
         scheduleAudio(180);
-        setTimeout(report, 80);
+        setTimeout(function(){ report(true); }, 80);
         return true;
       },
       toggle: function(){
@@ -1830,7 +1837,7 @@ function playerBridgeScript(
         } else {
           window.__kiss.pause();
         }
-        setTimeout(report, 80);
+        setTimeout(function(){ report(true); }, 80);
         return true;
       },
       seek: function(seconds){
@@ -1856,7 +1863,7 @@ function playerBridgeScript(
           if (!v) return;
           if (v.ended) {
             clearPauseAt();
-            report();
+            report(true);
             return;
           }
           var now = Number(v.currentTime) || 0;
@@ -1878,7 +1885,7 @@ function playerBridgeScript(
         bridge.qualityPref = String(pref || 'auto');
         bridge.lastQualityApplyAt = 0;
         applyQuality(true);
-        setTimeout(report, 150);
+        setTimeout(function(){ report(true); }, 150);
         return true;
       },
       qualityOptions: function(opts){
@@ -1893,7 +1900,7 @@ function playerBridgeScript(
         bridge.qualityCandidateKey = '';
         bridge.lastQualityApplyAt = 0;
         applyQuality(true);
-        setTimeout(report, 150);
+        setTimeout(function(){ report(true); }, 150);
         return true;
       },
       mute: function(muted){ var v=getVideo(); try{ if(v)v.muted=!!muted; }catch(e){}; return true; },
@@ -4552,8 +4559,10 @@ export default function PlayerScreen() {
       const isAd = message.ad === true;
       if (typeof message.ad === 'boolean') {
         const wasAd = progressRef.current.ad;
-        progressRef.current.ad = message.ad;
-        setAdShowing(message.ad);
+        if (wasAd !== message.ad) {
+          progressRef.current.ad = message.ad;
+          setAdShowing(message.ad);
+        }
         if (message.ad && !wasAd) {
           cancelSeekDrag();
           resetVideoBuffering();
@@ -4562,22 +4571,32 @@ export default function PlayerScreen() {
       if (isAd) resetVideoBuffering();
       if (!isAd) {
         if (typeof message.current === 'number') {
-          if (message.current >= 1) hasReachedPlaybackRef.current = true;
-          progressRef.current.current = message.current;
-          setCurrent(message.current);
-          sessionRef.current?.setAnchor(message.current);
+          const nextCurrent = message.current;
+          if (nextCurrent >= 1) hasReachedPlaybackRef.current = true;
+          const currentChanged = nextCurrent !== progressRef.current.current;
+          progressRef.current.current = nextCurrent;
+          if (currentChanged) {
+            setCurrent(nextCurrent);
+            sessionRef.current?.setAnchor(nextCurrent);
+          }
         }
         if (typeof message.duration === 'number' && message.duration > 0) {
-          progressRef.current.duration = message.duration;
-          setDuration(message.duration);
+          if (message.duration !== progressRef.current.duration) {
+            progressRef.current.duration = message.duration;
+            setDuration(message.duration);
+          }
         }
         if (typeof message.bufferedStart === 'number') {
-          progressRef.current.bufferedStart = message.bufferedStart;
-          setBufferedStart(message.bufferedStart);
+          if (message.bufferedStart !== progressRef.current.bufferedStart) {
+            progressRef.current.bufferedStart = message.bufferedStart;
+            setBufferedStart(message.bufferedStart);
+          }
         }
         if (typeof message.bufferedEnd === 'number') {
-          progressRef.current.bufferedEnd = message.bufferedEnd;
-          setBufferedEnd(message.bufferedEnd);
+          if (message.bufferedEnd !== progressRef.current.bufferedEnd) {
+            progressRef.current.bufferedEnd = message.bufferedEnd;
+            setBufferedEnd(message.bufferedEnd);
+          }
         }
         if (typeof message.buffering === 'boolean') {
           applyVideoBuffering(message.buffering);
@@ -4599,8 +4618,13 @@ export default function PlayerScreen() {
           setSeekPreview(null);
         }
       }
-      if (typeof message.playing === 'boolean') setPlaying(message.playing);
-      if (message.quality) setQuality(String(message.quality));
+      if (typeof message.playing === 'boolean' && message.playing !== playing) {
+        setPlaying(message.playing);
+      }
+      if (message.quality) {
+        const nextQuality = String(message.quality);
+        if (nextQuality !== quality) setQuality(nextQuality);
+      }
       if (message.ready || message.playing) {
         setReady(true);
         webReadyRef.current = true;
