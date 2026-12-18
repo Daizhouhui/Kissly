@@ -110,6 +110,8 @@ export function useFeed(channelFilter = '') {
   const visibleRef = useRef(HOME_PAGE_SIZE);
   const cursorsRef = useRef<Map<string, ChannelCursor>>(new Map());
   const moreLock = useRef(false);
+  /** Cancels the in-flight initial/refresh load on unmount or a newer load. */
+  const loadControllerRef = useRef<AbortController | null>(null);
   const translatedTitles = useRef(new Set<string>());
   const updatedAtRef = useRef(0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -273,6 +275,11 @@ export function useFeed(channelFilter = '') {
       if (channelFilter) return;
       const subs = useAppStore.getState().subscriptions;
       const requestId = ++requestRef.current;
+      // A newer load supersedes the previous one; stop its request instead of
+      // letting it keep downloading in the background.
+      loadControllerRef.current?.abort();
+      const controller = new AbortController();
+      loadControllerRef.current = controller;
       moreLock.current = false;
       setLoadingMore(false);
       translatedTitles.current = new Set();
@@ -374,16 +381,15 @@ export function useFeed(channelFilter = '') {
       setHasMore(true);
 
       try {
-        const refreshController = force ? new AbortController() : null;
-        const refreshTimer = refreshController
-          ? setTimeout(() => refreshController.abort(), HOME_REFRESH_BUDGET_MS)
+        const refreshTimer = force
+          ? setTimeout(() => controller.abort(), HOME_REFRESH_BUDGET_MS)
           : null;
         let result: Awaited<ReturnType<typeof fetchHomeFeed>>;
         try {
           result = await fetchHomeFeed(targets, {
             force,
             timeoutMs: force ? HOME_REFRESH_TIMEOUT_MS : undefined,
-            signal: refreshController?.signal,
+            signal: controller.signal,
             onBatch: (batch) => applyHomeBatch(batch, requestId),
           });
         } finally {
@@ -475,6 +481,8 @@ export function useFeed(channelFilter = '') {
     void load(false);
     return () => {
       requestRef.current += 1;
+      loadControllerRef.current?.abort();
+      loadControllerRef.current = null;
     };
   }, [subsKey, channelFilter, load]);
 

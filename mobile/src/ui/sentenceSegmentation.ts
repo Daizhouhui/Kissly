@@ -5,7 +5,7 @@ import type { Cue, CueToken, CueTimingPrecision } from '../core/types';
 const winkClient = winkNLP(winkModel);
 const winkIts = winkClient.its;
 
-const ANALYSIS_CACHE_LIMIT = 80;
+const ANALYSIS_CACHE_LIMIT = 512;
 const analysisCache = new Map<string, TextAnalysis | null>();
 
 type AnalyzedToken = {
@@ -1426,12 +1426,45 @@ function toDisplayCues(segments: Segment[]): Cue[] {
   return displayCues;
 }
 
+/**
+ * Translation progress rewrites the cue array every ~300ms while only a dozen
+ * lines actually changed. Re-splitting all 1400 cues (winkNLP tokenizing each
+ * one) on every tick froze the player, so per-cue segments are memoized by the
+ * exact fields the splitter reads. Only the cues whose translation just
+ * arrived are recomputed.
+ */
+const CUE_SEGMENT_CACHE_LIMIT = 2400;
+const cueSegmentCache = new Map<string, Segment[]>();
+
+function cueSegmentKey(cue: Cue): string {
+  return [
+    cue.start,
+    cue.end,
+    cue.text,
+    cue.translation ?? '',
+    cue.timingPrecision ?? '',
+    cue.tokens?.length ?? 0,
+    cue.tokens?.[0]?.start ?? '',
+    cue.tokens?.[cue.tokens.length - 1]?.end ?? '',
+  ].join('\u0001');
+}
+
+function segmentsForCue(cue: Cue): Segment[] {
+  const key = cueSegmentKey(cue);
+  const cached = cueSegmentCache.get(key);
+  if (cached) return cached;
+  const segments = splitCue(cue);
+  if (cueSegmentCache.size >= CUE_SEGMENT_CACHE_LIMIT) cueSegmentCache.clear();
+  cueSegmentCache.set(key, segments);
+  return segments;
+}
+
 export function segmentSubtitleCues(
   cues: Cue[],
   mode: 'smart' | 'whole'
 ): Cue[] {
   if (!cues.length) return [];
-  const segments = cues.flatMap(splitCue);
+  const segments = cues.flatMap(segmentsForCue);
   const sentences = groupSentences(segments);
   const output =
     mode === 'smart'

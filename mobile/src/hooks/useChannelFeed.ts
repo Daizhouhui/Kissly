@@ -306,25 +306,25 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
 
     let pageOk = false;
     let rssOk = false;
-    const pageTask = (async () => {
-      try {
-        const page = await fetchChannelVideosPage(channelId, {
-          channelTitle,
-          channelAvatar,
-        });
-        pageOk = true;
-        if (generation !== generationRef.current) return;
-        applyFirstPage(page, false);
-        setLoading(false);
-        setError('');
-        void saveChannelFirstPage(channelId, page);
-        void prefetchNext();
-      } catch {
-        // RSS below may still satisfy the first paint.
-      }
-    })();
+    // Innertube first, RSS only as a fallback. Firing both at once doubled the
+    // request count on every cold channel open for the same result.
+    try {
+      const page = await fetchChannelVideosPage(channelId, {
+        channelTitle,
+        channelAvatar,
+      });
+      pageOk = true;
+      if (generation !== generationRef.current) return;
+      applyFirstPage(page, false);
+      setLoading(false);
+      setError('');
+      void saveChannelFirstPage(channelId, page);
+      void prefetchNext();
+    } catch {
+      // RSS below may still satisfy the first paint.
+    }
 
-    const rssTask = (async () => {
+    if (!pageOk || !itemsRef.current.length) {
       try {
         const feed = await fetchChannelFeed(channelId, false);
         rssOk = true;
@@ -334,9 +334,8 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
       } catch {
         // innertube remains the primary path.
       }
-    })();
+    }
 
-    await Promise.allSettled([pageTask, rssTask]);
     if (generation !== generationRef.current) return;
     setLoading(false);
     if (!pageOk && !rssOk && !itemsRef.current.length) {

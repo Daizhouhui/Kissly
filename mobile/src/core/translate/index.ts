@@ -286,7 +286,7 @@ export async function translateCueList(
   trackKey: string,
   options: TranslateOptions = {},
   onProgress?: CueTranslationProgress
-): Promise<{ cues: Cue[]; provider: ProviderId }> {
+): Promise<{ cues: Cue[]; provider: ProviderId; untranslated: number }> {
   const settings = getSettings();
   const from = options.from ?? settings.sourceLang;
   const to = options.to ?? settings.targetLang;
@@ -361,7 +361,7 @@ export async function translateCueList(
     const complete = build(translations);
     const completeProvider = provider ?? settings.provider;
     onProgress?.(complete, completeProvider);
-    return { cues: complete, provider: completeProvider };
+    return { cues: complete, provider: completeProvider, untranslated: 0 };
   }
 
   const saveCueCache = async (
@@ -535,7 +535,19 @@ export async function translateCueList(
   const complete = build(translations);
   const finalProvider = provider ?? settings.provider;
   onProgress?.(complete, finalProvider);
-  return { cues: complete, provider: finalProvider };
+  // Lines a provider kept failing on stay in the source language. Report the
+  // count so a partial result is not mistaken for a fully translated one.
+  const untranslated = cues.reduce(
+    (count, _cue, index) =>
+      count + (sourceNeedsTranslation(index) && !translations[index] ? 1 : 0),
+    0
+  );
+  if (untranslated > 0) {
+    console.warn(
+      `[translate] ${untranslated}/${cues.length} 行未能翻译，已保留原文`
+    );
+  }
+  return { cues: complete, provider: finalProvider, untranslated };
 }
 
 export async function translateTitles(

@@ -439,9 +439,15 @@ async function runSyncNow(): Promise<string> {
     const client = new WebdavClient(config);
     await client.ensureFolder();
 
-    const subscriptions = await syncSubscriptions(client);
-    const favorites = await syncFavoriteCollection(client);
-    const sentences = await syncSentenceCollection(client);
+    // subscriptions / favorites / sentences live in three unrelated remote
+    // files and touch different store slices, so a slow one no longer holds
+    // the other two hostage. Progress and settings stay sequential: progress
+    // is a best-effort snapshot, and the settings merge must be the last write.
+    const [subscriptions, favorites, sentences] = await Promise.all([
+      syncSubscriptions(client),
+      syncFavoriteCollection(client),
+      syncSentenceCollection(client),
+    ]);
     let progress = 0;
     const progressRevisionAtStart = progressRevision;
     try {
