@@ -175,7 +175,9 @@ export class WebdavClient {
         etag: response.headers.get('etag') ?? '',
       };
     } catch {
-      return { data: null, etag: response.headers.get('etag') ?? '' };
+      // 200 + non-JSON (e.g. an HTML login/error page) must not look like a
+      // missing file, otherwise the next save would overwrite remote data.
+      throw new Error('WebDAV 文件内容不是有效的 JSON');
     }
   }
 

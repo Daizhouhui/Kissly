@@ -248,10 +248,7 @@ export default function WebdavSettingsScreen() {
       folder: folder.trim() || 'Kissly',
       enabled: enabledOverride ?? enabled,
     };
-    const existing =
-      (selectedProfileId
-        ? profiles.find((profile) => profile.id === selectedProfileId)
-        : undefined) ?? findMatchingWebdavProfile(profiles, nextConfig);
+    const existing = findMatchingWebdavProfile(profiles, nextConfig);
     const profile: WebdavSavedProfile = {
       id: existing?.id ?? newWebdavProfileId(),
       name: profileNameFor(nextConfig.url),

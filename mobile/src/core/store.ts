@@ -470,10 +470,16 @@ export const useAppStore = create<AppState>()(
             (saved?.settings as { designVersion?: number } | undefined)
               ?.designVersion ?? 0
           ) || 0;
-        const mergedSettings = migrateSettingsForDesign(
-          previousDesign,
-          normalizeSettings(deepMerge(DEFAULT_SETTINGS, saved?.settings))
+        const savedSettings = saved?.settings;
+        const normalizedSettings = normalizeSettings(
+          deepMerge(DEFAULT_SETTINGS, savedSettings)
         );
+        // A fresh install has nothing persisted: keep the new defaults instead
+        // of running legacy migrations with previousDesign = 0.
+        const mergedSettings =
+          savedSettings && typeof savedSettings === 'object'
+            ? migrateSettingsForDesign(previousDesign, normalizedSettings)
+            : normalizedSettings;
         const settingsUpdatedAt = saved?.settingsUpdatedAt ?? 0;
         const savedStamps = saved?.settingsStamps;
         return {

@@ -11,7 +11,9 @@ function settings(patch = {}) {
 const oldGrid = migrateSettingsForDesign(3, settings({ discoverLayout: 'grid' }));
 assert.equal(oldGrid.discoverLayout, 'list');
 assert.equal(oldGrid.designVersion, DESIGN_VERSION);
-assert.equal(DESIGN_VERSION, 10);
+assert.equal(DESIGN_VERSION, 11);
+assert.equal(settings().themeAccent, 'violet');
+assert.equal(settings().designVersion, DESIGN_VERSION);
 
 // 2. 旧版本已经停在列表：保持列表
 assert.equal(

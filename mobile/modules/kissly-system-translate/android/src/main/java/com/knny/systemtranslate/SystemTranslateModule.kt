@@ -59,19 +59,29 @@ class SystemTranslateModule : Module() {
       }
     }
 
-    AsyncFunction("translate") { texts: List<String>, from: String, to: String ->
+    AsyncFunction("translate") { texts: List<String>, from: String, to: String, timeoutMs: Double ->
       val source = normalizeLanguage(from)
       val target = normalizeLanguage(to)
       if (source == target) {
         return@AsyncFunction texts
       }
+      val deadline = System.currentTimeMillis() + timeoutMs.toLong().coerceAtLeast(1L)
       val translator = translatorFor(from, to)
       try {
         // Do not silently download a ~30 MB model from the automatic fallback
         // chain. The model is prepared explicitly from the translation settings.
         texts.map { text ->
           if (text.isBlank()) text
-          else Tasks.await(translator.translate(text), 15, TimeUnit.SECONDS)
+          else {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0L) throw Exception("系统翻译超时")
+            val slice = minOf(15_000L, remaining)
+            try {
+              Tasks.await(translator.translate(text), slice, TimeUnit.MILLISECONDS)
+            } catch (timeout: java.util.concurrent.TimeoutException) {
+              throw Exception("系统翻译超时", timeout)
+            }
+          }
         }
       } finally {
         translator.close()

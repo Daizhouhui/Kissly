@@ -1802,6 +1802,7 @@ export default function PlayerScreen() {
   const [controlsActivity, setControlsActivity] = useState(0);
   const [videoStageSize, setVideoStageSize] = useState({ width: 0, height: 0 });
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
+  const sourceVideoIdRef = useRef('');
   const [translatedCues, setTranslatedCues] = useState<Cue[] | null>(null);
   const [aiSegmentationPlan, setAiSegmentationPlan] =
     useState<AiSegmentationPlan | null>(null);
@@ -2365,6 +2366,12 @@ export default function PlayerScreen() {
   useEffect(() => {
     if (!videoId) return;
     let cancelled = false;
+    if (sourceVideoIdRef.current !== videoId) {
+      sourceVideoIdRef.current = videoId;
+      setSourceCues([]);
+      setTrackKey('');
+      setAiSegmentationPlan(null);
+    }
     setTranslatedCues(null);
     setTranslationPending(false);
     setProviderLabel('');

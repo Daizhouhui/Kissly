@@ -63,13 +63,28 @@ const TRANSLATE_RETRY_DELAY_MS = 2000;
 const memoryTitles = new Map<string, string>();
 let titleCacheLoaded = false;
 let titleCache: Record<string, string> = {};
+let titleCacheLoad: Promise<void> | null = null;
+let titleCacheGeneration = 0;
+const titleInflight = new Map<string, Promise<string>>();
 /** Keep the permanent title cache bounded so AsyncStorage does not grow forever. */
 const TITLE_CACHE_LIMIT = 3000;
 
-async function ensureTitleCache() {
+async function ensureTitleCache(): Promise<void> {
   if (titleCacheLoaded) return;
-  titleCacheLoaded = true;
-  titleCache = await loadJson<Record<string, string>>('title-cache', {});
+  if (!titleCacheLoad) {
+    const generation = titleCacheGeneration;
+    const load = loadJson<Record<string, string>>('title-cache', {})
+      .then((loaded) => {
+        if (generation !== titleCacheGeneration) return;
+        titleCache = loaded;
+        titleCacheLoaded = true;
+      })
+      .finally(() => {
+        if (titleCacheLoad === load) titleCacheLoad = null;
+      });
+    titleCacheLoad = load;
+  }
+  await titleCacheLoad;
 }
 
 /** Drop the in-memory title cache after a global cache wipe. */
@@ -77,6 +92,8 @@ export function resetTranslationCacheMemory() {
   memoryTitles.clear();
   titleCache = {};
   titleCacheLoaded = false;
+  titleCacheGeneration += 1;
+  titleCacheLoad = null;
 }
 
 function trimTitleCache() {
@@ -525,30 +542,80 @@ export async function translateTitles(
   await ensureTitleCache();
   const settings = getSettings();
   const to = options.to ?? settings.targetLang;
-  const missing: { index: number; text: string; key: string }[] = [];
+  const missing: {
+    index: number;
+    text: string;
+    key: string;
+    resolve: (value: string) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+  const waiters: { index: number; promise: Promise<string> }[] = [];
+  const newPromises = new Map<string, Promise<string>>();
   const output = new Array<string>(titles.length);
 
   titles.forEach((text, index) => {
     const key = titleCacheKey(hashString(text), to, settings);
     const hit = memoryTitles.get(key) ?? titleCache[key];
-    if (hit) output[index] = hit;
-    else missing.push({ index, text, key });
+    if (hit) {
+      output[index] = hit;
+      return;
+    }
+    const inflight = titleInflight.get(key) ?? newPromises.get(key);
+    if (inflight) {
+      waiters.push({ index, promise: inflight });
+      return;
+    }
+    let resolvePromise!: (value: string) => void;
+    let rejectPromise!: (error: Error) => void;
+    const promise = new Promise<string>((resolve, reject) => {
+      resolvePromise = resolve;
+      rejectPromise = reject;
+    });
+    // A concurrent owner may fail before this waiter awaits it.
+    void promise.catch(() => {});
+    titleInflight.set(key, promise);
+    newPromises.set(key, promise);
+    missing.push({
+      index,
+      text,
+      key,
+      resolve: resolvePromise,
+      reject: rejectPromise,
+    });
   });
 
-  if (!missing.length) return output;
+  if (missing.length) {
+    try {
+      const result = await translateTexts(
+        missing.map((item) => item.text),
+        options
+      );
+      missing.forEach((item, index) => {
+        const translated = result.texts[index] ?? item.text;
+        output[item.index] = translated;
+        memoryTitles.set(item.key, translated);
+        titleCache[item.key] = translated;
+        titleInflight.delete(item.key);
+        item.resolve(translated);
+      });
+      trimTitleCache();
+      await saveJson('title-cache', titleCache);
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error(String(error));
+      missing.forEach((item) => {
+        titleInflight.delete(item.key);
+        item.reject(failure);
+      });
+      throw failure;
+    }
+  }
 
-  const result = await translateTexts(
-    missing.map((item) => item.text),
-    options
-  );
-  missing.forEach((item, index) => {
-    const translated = result.texts[index] ?? item.text;
-    output[item.index] = translated;
-    memoryTitles.set(item.key, translated);
-    titleCache[item.key] = translated;
-  });
-  trimTitleCache();
-  await saveJson('title-cache', titleCache);
+  if (waiters.length) {
+    const values = await Promise.all(waiters.map((waiter) => waiter.promise));
+    waiters.forEach((waiter, index) => {
+      output[waiter.index] = values[index];
+    });
+  }
   return output;
 }
 

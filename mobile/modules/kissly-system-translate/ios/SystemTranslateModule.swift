@@ -70,27 +70,37 @@ public class SystemTranslateModule: Module {
     _ texts: [String],
     _ index: Int,
     _ output: [String],
-    _ promise: Promise
+    _ isCancelled: @escaping () -> Bool,
+    _ completion: @escaping (Result<[String], Error>) -> Void
   ) {
+    if isCancelled() { return }
     if index >= texts.count {
-      promise.resolve(output)
+      completion(.success(output))
       return
     }
     let text = texts[index]
     if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       var next = output
       next.append(text)
-      translateSequentially(translator, texts, index + 1, next, promise)
+      translateSequentially(translator, texts, index + 1, next, isCancelled, completion)
       return
     }
     translator.translate(text) { translated, error in
+      if isCancelled() { return }
       if let error = error {
-        promise.reject("ERR_SYSTEM_TRANSLATE", error.localizedDescription)
+        completion(.failure(error))
         return
       }
       var next = output
       next.append(translated ?? text)
-      self.translateSequentially(translator, texts, index + 1, next, promise)
+      self.translateSequentially(
+        translator,
+        texts,
+        index + 1,
+        next,
+        isCancelled,
+        completion
+      )
     }
   }
 
@@ -103,6 +113,7 @@ public class SystemTranslateModule: Module {
       do {
         let translator = try self.makeTranslator(from: from, to: to)
         translator.downloadModelIfNeeded { error in
+          translator.close()
           if let error = error {
             promise.reject("ERR_SYSTEM_MODEL", error.localizedDescription)
           } else {
@@ -114,7 +125,7 @@ public class SystemTranslateModule: Module {
       }
     }
 
-    AsyncFunction("translate") { (texts: [String], from: String, to: String, promise: Promise) in
+    AsyncFunction("translate") { (texts: [String], from: String, to: String, timeoutMs: Double, promise: Promise) in
       do {
         let source = try self.normalizeLanguage(from, field: "源")
         let target = try self.normalizeLanguage(to, field: "目标")
@@ -125,7 +136,50 @@ public class SystemTranslateModule: Module {
         let translator = try self.makeTranslator(from: from, to: to)
         // The explicit prepare call owns downloading the model. Auto fallback
         // must fail fast instead of silently pulling a large language pack.
-        self.translateSequentially(translator, texts, 0, [], promise)
+        let lock = NSLock()
+        var settled = false
+        var cancelled = false
+        let finish: (Result<[String], Error>) -> Void = { result in
+          lock.lock()
+          if settled {
+            lock.unlock()
+            return
+          }
+          settled = true
+          lock.unlock()
+          translator.close()
+          switch result {
+          case .success(let translated):
+            promise.resolve(translated)
+          case .failure(let error):
+            promise.reject("ERR_SYSTEM_TRANSLATE", error.localizedDescription)
+          }
+        }
+        let timer = DispatchWorkItem {
+          lock.lock()
+          if settled {
+            lock.unlock()
+            return
+          }
+          cancelled = true
+          settled = true
+          lock.unlock()
+          translator.close()
+          promise.reject("ERR_SYSTEM_TRANSLATE_TIMEOUT", "系统翻译超时")
+        }
+        DispatchQueue.global().asyncAfter(
+          deadline: .now() + max(0.001, timeoutMs / 1000.0),
+          execute: timer
+        )
+        self.translateSequentially(translator, texts, 0, [], {
+          lock.lock()
+          let done = cancelled || settled
+          lock.unlock()
+          return done
+        }) { result in
+          timer.cancel()
+          finish(result)
+        }
       } catch {
         promise.reject("ERR_SYSTEM_LANGUAGE", error.localizedDescription)
       }

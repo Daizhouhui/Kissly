@@ -36,7 +36,7 @@ export async function systemTranslateTexts(
     '系统翻译模型准备超时'
   );
   return withTimeout(
-    systemTranslate(texts, source, target),
+    systemTranslate(texts, source, target, timeoutMs),
     timeoutMs,
     '系统翻译超时'
   );

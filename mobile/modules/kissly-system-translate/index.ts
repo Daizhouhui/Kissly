@@ -3,7 +3,7 @@ import { requireNativeModule } from 'expo-modules-core';
 type NativeSystemTranslate = {
   isAvailable(): Promise<boolean>;
   prepare(from: string, to: string): Promise<boolean>;
-  translate(texts: string[], from: string, to: string): Promise<string[]>;
+  translate(texts: string[], from: string, to: string, timeoutMs: number): Promise<string[]>;
 };
 
 let native: NativeSystemTranslate | null = null;
@@ -34,8 +34,9 @@ export async function prepareSystemTranslation(from: string, to: string) {
 export async function systemTranslate(
   texts: string[],
   from: string,
-  to: string
+  to: string,
+  timeoutMs: number
 ) {
   if (!native) throw new Error('系统内置翻译暂不可用');
-  return native.translate(texts, from, to);
+  return native.translate(texts, from, to, timeoutMs);
 }
