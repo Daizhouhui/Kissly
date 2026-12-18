@@ -16,6 +16,11 @@ import {
   Text,
   View,
 } from 'react-native';
+import Reanimated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../../src/core/store';
@@ -62,6 +67,15 @@ const LAYOUTS: Array<{ id: DiscoverLayout; label: string }> = [
   { id: 'grid', label: '网格' },
   { id: 'large', label: '大图' },
 ];
+
+// 页面结构：顶部标题行随视频流滚动向上折叠消失，搜索栏吸顶在状态栏下方，
+// 视频流在搜索栏下方的独立列表里滚动。
+const TOP_GAP = 8;
+const TITLE_SEARCH_GAP = 12;
+const SEARCH_HEIGHT = 48;
+const SEARCH_BOTTOM_SPACE = 8;
+const DEFAULT_TITLE_HEIGHT = 50;
+const LIST_HEADER_GAP = 20;
 
 function LayoutGlyph({
   id,
@@ -117,6 +131,23 @@ export default function HomeScreen() {
   const layoutButtonRef = useRef<any>(null);
   const subLongPressedRef = useRef(false);
   const subResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [titleHeight, setTitleHeight] = useState(DEFAULT_TITLE_HEIGHT);
+  const scrollY = useSharedValue(0);
+
+  const titleTop = insets.top + TOP_GAP;
+  // 标题行完全滑出需要的滚动距离：自身高度 + 与搜索栏的间距。
+  const collapseDistance = titleHeight + TITLE_SEARCH_GAP;
+  // 展开状态时搜索栏的落点；滚过 collapseDistance 后停在 titleTop（吸顶）。
+  const searchTop = titleTop + collapseDistance;
+  const fixedHeaderBottom = searchTop + SEARCH_HEIGHT + SEARCH_BOTTOM_SPACE;
+  const listTopPadding = fixedHeaderBottom + LIST_HEADER_GAP;
+
+  const handleFeedScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = Math.max(0, event.contentOffset.y);
+  });
+  const collapseShiftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.min(scrollY.value, collapseDistance) }],
+  }));
   const { items, loading, refreshing, loadingMore, hasMore, total, updatedAt, refreshWithResult, loadMore } =
     useFeed(channelFilter);
 
@@ -399,55 +430,64 @@ export default function HomeScreen() {
     });
   };
 
-  const header = (
-    <View>
-      <View style={styles.titleRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: theme.colors.text, fontSize: 34, fontWeight: '300', letterSpacing: -1.1 }}>
-            YouTube
-          </Text>
-        </View>
-        <AppPressable
-          onPress={() => router.push('/subscriptions' as any)}
-          hitSlop={8}
-          feedback="ripple"
-          radius={RADIUS.pill}
-          accessibilityLabel="管理全部频道"
-          style={[
-            styles.allChannelsButton,
-            {
-              backgroundColor: theme.colors.surfaceAlt,
-              borderColor: theme.colors.border,
-            },
-          ]}
-        >
-          <Ionicons name="albums-outline" size={24} color={theme.colors.textSecondary} />
-        </AppPressable>
+  const titleHeader = (
+    <View
+      style={[styles.titleRow, { paddingHorizontal: 20 }]}
+      onLayout={(event) => {
+        const next = Math.round(event.nativeEvent.layout.height);
+        if (next > 0 && next !== titleHeight) setTitleHeight(next);
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: theme.colors.text, fontSize: 34, fontWeight: '300', letterSpacing: -1.1 }}>
+          YouTube
+        </Text>
       </View>
-
       <AppPressable
-        onPress={openSearch}
+        onPress={() => router.push('/subscriptions' as any)}
+        hitSlop={8}
         feedback="ripple"
         radius={RADIUS.pill}
-        accessibilityLabel="搜索 YouTube"
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 18,
-          backgroundColor: theme.colors.surfaceAlt,
-          borderRadius: RADIUS.pill,
-          ...CONTINUOUS_CORNER,
-          paddingHorizontal: 13,
-          height: 48,
-          marginTop: 16,
-        }}
+        accessibilityLabel="管理全部频道"
+        style={[
+          styles.allChannelsButton,
+          {
+            backgroundColor: theme.colors.surfaceAlt,
+            borderColor: theme.colors.border,
+          },
+        ]}
       >
-        <Ionicons name="search" size={21} color={theme.colors.textSecondary} />
-        <Text style={{ flex: 1, color: theme.colors.textSecondary, fontSize: 16 }}>
-          搜索 YouTube
-        </Text>
+        <Ionicons name="albums-outline" size={24} color={theme.colors.textSecondary} />
       </AppPressable>
+    </View>
+  );
 
+  const searchHeader = (
+    <AppPressable
+      onPress={openSearch}
+      feedback="ripple"
+      radius={RADIUS.pill}
+      accessibilityLabel="搜索 YouTube"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 18,
+        backgroundColor: theme.colors.surfaceAlt,
+        borderRadius: RADIUS.pill,
+        ...CONTINUOUS_CORNER,
+        paddingHorizontal: 13,
+        height: SEARCH_HEIGHT,
+      }}
+    >
+      <Ionicons name="search" size={21} color={theme.colors.textSecondary} />
+      <Text style={{ flex: 1, color: theme.colors.textSecondary, fontSize: 16 }}>
+        搜索 YouTube
+      </Text>
+    </AppPressable>
+  );
+
+  const listHeader = (
+    <View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -456,7 +496,7 @@ export default function HomeScreen() {
           gap: SUB_AVATAR_GAP,
           paddingLeft: 20,
           paddingRight: 20,
-          paddingTop: 28,
+          paddingTop: 0,
           paddingBottom: 4,
           alignItems: 'flex-start',
         }}
@@ -654,20 +694,24 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <FlatList
+      <Reanimated.FlatList
         ref={listRef}
         data={feedRows}
         keyExtractor={(row) => row.key}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
         windowSize={7}
+        // 视频流是独立滚动区：内容从展开态顶部区域（标题 + 搜索栏）下方开始，
+        // 向上滑时穿过吸顶搜索栏下方。
         contentContainerStyle={{
-          paddingTop: insets.top + 14,
+          paddingTop: listTopPadding,
           paddingHorizontal: 20,
           paddingBottom: 96,
           flexGrow: 1,
         }}
-        ListHeaderComponent={header}
+        ListHeaderComponent={listHeader}
+        onScroll={handleFeedScroll}
+        scrollEventThrottle={16}
         renderItem={({ item: row }: { item: FeedRow }) => (
           <View style={layout === 'grid' ? { flexDirection: 'row', gap: 12 } : undefined}>
             {row.items.map((item) => (
@@ -702,7 +746,7 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            progressViewOffset={40}
+            progressViewOffset={fixedHeaderBottom}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
           />
@@ -795,6 +839,65 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       />
+
+      {/* 顶部可折叠标题 + 吸顶搜索栏：覆盖在视频流上方，随列表滚动平移。 */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: fixedHeaderBottom,
+          zIndex: 20,
+        }}
+      >
+        {/* 状态栏区域的不透明底：挡住向上滚入屏幕顶部的视频流内容。 */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: titleTop,
+            backgroundColor: theme.colors.bg,
+            zIndex: 3,
+          }}
+        />
+        <Reanimated.View
+          style={{
+            position: 'absolute',
+            top: titleTop,
+            left: 0,
+            right: 0,
+            height: titleHeight,
+            overflow: 'hidden',
+          }}
+        >
+          <Reanimated.View style={collapseShiftStyle}>{titleHeader}</Reanimated.View>
+        </Reanimated.View>
+        <Reanimated.View
+          style={[
+            {
+              position: 'absolute',
+              // 背景向上多盖住标题与搜索栏之间的间距（再多 4dp 防取整），
+              // 折叠过程中标题下缘与搜索栏之间不会漏出滚动内容。
+              top: searchTop - (TITLE_SEARCH_GAP + 4),
+              left: 0,
+              right: 0,
+              paddingTop: TITLE_SEARCH_GAP + 4,
+              paddingHorizontal: 20,
+              paddingBottom: SEARCH_BOTTOM_SPACE,
+              backgroundColor: theme.colors.bg,
+              zIndex: 4,
+            },
+            collapseShiftStyle,
+          ]}
+        >
+          {searchHeader}
+        </Reanimated.View>
+      </View>
 
       {refreshToast ? (
         <View

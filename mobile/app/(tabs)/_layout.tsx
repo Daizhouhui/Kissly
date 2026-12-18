@@ -324,13 +324,15 @@ export default function TabLayout() {
           position: 'absolute',
           left: 0,
           right: 0,
-          bottom: 0,
-          height: 64 + insets.bottom,
+          // 向下多伸 2dp，避免高度取整导致底栏与屏幕最底部之间露出 1px 缝隙；
+          // 高度与 paddingBottom 同步 +2，内容位置保持不变。
+          bottom: -2,
+          height: 64 + insets.bottom + 2,
           borderRadius: 0,
           backgroundColor: theme.colors.tabBar,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: theme.colors.border,
-          paddingBottom: insets.bottom,
+          paddingBottom: insets.bottom + 2,
           paddingTop: 0,
           elevation: 0,
           shadowOpacity: 0,
