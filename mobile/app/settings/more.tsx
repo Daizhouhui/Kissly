@@ -333,10 +333,26 @@ export default function MoreSettingsScreen() {
         return;
       }
       if (!isNewerVersion(release.version, currentVersion)) {
-        toast.info(`已是最新版本 v${currentVersion}`);
+        toast.info('当前已是最新版本');
         return;
       }
-      await Linking.openURL(release.downloadUrl);
+      Alert.alert(
+        '发现新版本',
+        `v${release.version}（当前 v${currentVersion}）\n\n是否立即前往下载新版本？`,
+        [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '立即更新',
+            onPress: () => {
+              Linking.openURL(release.downloadUrl).catch((error) => {
+                toast.error(
+                  `打开下载链接失败：${error instanceof Error ? error.message : String(error)}`
+                );
+              });
+            },
+          },
+        ]
+      );
     } catch (error) {
       toast.error(
         `打开下载链接失败：${error instanceof Error ? error.message : String(error)}`
