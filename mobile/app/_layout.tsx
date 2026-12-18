@@ -14,6 +14,7 @@ import {
   markProgressDirty,
   maybeAutoSync,
 } from '../src/core/sync';
+import { flushTitleCacheSave } from '../src/core/translate';
 import { clearUpdateCache } from '../src/core/updateCache';
 import {
   CHANNEL_FIRST_CACHE_PREFIX,
@@ -105,7 +106,10 @@ export default function RootLayout() {
     });
     const appState = AppState.addEventListener('change', (next) => {
       // A pending timer may never fire once iOS suspends the app.
-      if (next === 'background') flushProgressNow().catch(() => {});
+      if (next === 'background') {
+        flushTitleCacheSave();
+        flushProgressNow().catch(() => {});
+      }
     });
     return () => {
       unsubscribe();

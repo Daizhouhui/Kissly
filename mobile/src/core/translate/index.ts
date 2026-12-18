@@ -72,6 +72,32 @@ let titleCacheGeneration = 0;
 const titleInflight = new Map<string, Promise<string>>();
 /** Keep the permanent title cache bounded so AsyncStorage does not grow forever. */
 const TITLE_CACHE_LIMIT = 3000;
+/** O-6: 多条标题陆续翻译完成时合并写盘，安静 1.5s 后再整表保存一次。 */
+const TITLE_CACHE_SAVE_DELAY_MS = 1500;
+let titleCacheSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let titleCacheSaveDirty = false;
+
+function scheduleTitleCacheSave() {
+  titleCacheSaveDirty = true;
+  if (titleCacheSaveTimer) clearTimeout(titleCacheSaveTimer);
+  titleCacheSaveTimer = setTimeout(() => {
+    titleCacheSaveTimer = null;
+    if (!titleCacheSaveDirty || !titleCacheLoaded) return;
+    titleCacheSaveDirty = false;
+    saveJson('title-cache', { ...titleCache }).catch(() => {});
+  }, TITLE_CACHE_SAVE_DELAY_MS);
+}
+
+/** 立即落盘尚未保存的标题缓存（可在应用退后台时调用）。 */
+export function flushTitleCacheSave(): void {
+  if (titleCacheSaveTimer) {
+    clearTimeout(titleCacheSaveTimer);
+    titleCacheSaveTimer = null;
+  }
+  if (!titleCacheSaveDirty || !titleCacheLoaded) return;
+  titleCacheSaveDirty = false;
+  saveJson('title-cache', { ...titleCache }).catch(() => {});
+}
 
 async function ensureTitleCache(): Promise<void> {
   if (titleCacheLoaded) return;
@@ -98,6 +124,11 @@ export function resetTranslationCacheMemory() {
   titleCacheLoaded = false;
   titleCacheGeneration += 1;
   titleCacheLoad = null;
+  if (titleCacheSaveTimer) {
+    clearTimeout(titleCacheSaveTimer);
+    titleCacheSaveTimer = null;
+  }
+  titleCacheSaveDirty = false;
 }
 
 function trimTitleCache() {
@@ -634,7 +665,7 @@ export async function translateTitles(
         item.resolve(translated);
       });
       trimTitleCache();
-      await saveJson('title-cache', titleCache);
+      scheduleTitleCacheSave();
     } catch (error) {
       const failure = error instanceof Error ? error : new Error(String(error));
       missing.forEach((item) => {
