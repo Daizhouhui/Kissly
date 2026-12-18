@@ -415,6 +415,29 @@ const WATCH_UA =
     ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1'
     : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
 
+// 观看页 WebView 只允许停留在 YouTube 播放/登录相关域名，避免被广告或跳转带离。
+const WATCH_ALLOWED_HOSTS = [
+  'www.youtube.com',
+  'youtube.com',
+  'm.youtube.com',
+  'consent.youtube.com',
+  'accounts.youtube.com',
+  'accounts.google.com',
+  'www.google.com',
+  'google.com',
+  'consent.google.com',
+];
+const WATCH_ALLOWED_HOST_SET: ReadonlySet<string> = new Set(WATCH_ALLOWED_HOSTS);
+const WATCH_ORIGIN_WHITELIST = WATCH_ALLOWED_HOSTS.map((host) => `https://${host}`);
+
+// 取白名单内的 https 主机名（小写、去端口）；非 https、非法地址或不在白名单返回空串。
+function allowedWatchHost(url: string): string {
+  const match = /^https:\/\/([^/?#]+)/i.exec(String(url || ''));
+  if (!match) return '';
+  const host = match[1].toLowerCase().replace(/:\d+$/, '');
+  return WATCH_ALLOWED_HOST_SET.has(host) ? host : '';
+}
+
 
 const WATCH_CSS = `
 html,body,ytm-app,ytm-app-root,#page-container,#content{background:#000!important;margin:0!important;padding:0!important;overflow:hidden!important;height:100%!important;width:100%!important;}
@@ -4391,6 +4414,10 @@ export default function PlayerScreen() {
       return;
     }
     if (!message || typeof message.type !== 'string') return;
+    // 只接受来自观看页白名单主机的 bridge 消息，防止页面被跳到第三方后伪造
+    // ready / caption-payload / cue-ended 等事件。
+    const sourceHost = allowedWatchHost(String(event.nativeEvent?.url || ''));
+    if (!sourceHost) return;
     if (message.type === 'cue-ended') {
       if (typeof message.current === 'number') {
         if (message.current >= 1) hasReachedPlaybackRef.current = true;
@@ -5075,7 +5102,7 @@ export default function PlayerScreen() {
                   ]
                 : styles.webview
             }
-            originWhitelist={['*']}
+            originWhitelist={WATCH_ORIGIN_WHITELIST}
             javaScriptEnabled
             domStorageEnabled
             allowsInlineMediaPlayback
@@ -5092,6 +5119,7 @@ export default function PlayerScreen() {
             qualityPrefRef.current,
             qualityOptionsRef.current
           )}
+          injectedJavaScriptForMainFrameOnly
           onMessage={handleMessage}
           onLoadStart={() => {
             webReadyRef.current = false;
@@ -5138,24 +5166,8 @@ export default function PlayerScreen() {
                 url
               );
             if (adRedirect) return false;
-            try {
-              const hostMatch = url.match(/^https:\/\/([^/?#]+)/i);
-              const host = hostMatch
-                ? hostMatch[1].toLowerCase().replace(/:\d+$/, '')
-                : '';
-              const allowedHosts = new Set([
-                'www.youtube.com',
-                'youtube.com',
-                'm.youtube.com',
-                'consent.youtube.com',
-                'accounts.youtube.com',
-                'accounts.google.com',
-                'www.google.com',
-                'google.com',
-                'consent.google.com',
-              ]);
-              if (host && allowedHosts.has(host)) return true;
-            } catch {}
+            // 与 originWhitelist / handleMessage 共用同一份白名单主机。
+            if (allowedWatchHost(url)) return true;
             // Never hand off ad redirects (googlesyndication.com,
             // doubleclick.net, googleadservices.com, custom schemes, etc.)
             // to the system browser. Returning false drops the navigation.

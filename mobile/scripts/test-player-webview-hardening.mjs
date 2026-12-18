@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const source = readFileSync(
+  new URL('../app/player.tsx', import.meta.url),
+  'utf8'
+);
+
+let count = 0;
+function check(name, fn) {
+  fn();
+  count += 1;
+  console.log(`  ok ${count}. ${name}`);
+}
+
+// 从 player.tsx 原样抽出白名单常量与 allowedWatchHost 纯函数做行为验证。
+function loadWhitelist() {
+  const start = source.indexOf('const WATCH_ALLOWED_HOSTS = [');
+  const fnStart = source.indexOf('function allowedWatchHost');
+  assert.ok(start >= 0 && fnStart > start, 'player.tsx 应包含 WATCH_ALLOWED_HOSTS 与 allowedWatchHost');
+  const fnEnd = source.indexOf('\n}\n', fnStart);
+  assert.ok(fnEnd > fnStart, 'allowedWatchHost 函数应闭合');
+  // 仅剥离两处 TS 类型标注，其余逻辑原样执行。
+  const js = source
+    .slice(start, fnEnd + 3)
+    .replace(': ReadonlySet<string> =', ' =')
+    .replace('function allowedWatchHost(url: string): string {', 'function allowedWatchHost(url) {');
+  const code = js + '\n({ WATCH_ALLOWED_HOSTS, WATCH_ALLOWED_HOST_SET, WATCH_ORIGIN_WHITELIST, allowedWatchHost });';
+  return vm.runInNewContext(code, {});
+}
+
+const { WATCH_ALLOWED_HOSTS, WATCH_ORIGIN_WHITELIST, allowedWatchHost } = loadWhitelist();
+
+check('BUG-P2-5: originWhitelist 收紧为白名单 https 来源，不再使用 *', () => {
+  assert.ok(!/originWhitelist=\{\[\s*['"]\*['"]\s*\]\}/.test(source), '不能保留 originWhitelist={[\'*\']}');
+  assert.ok(
+    source.includes('originWhitelist={WATCH_ORIGIN_WHITELIST}'),
+    '应传入基于白名单生成的 originWhitelist'
+  );
+  assert.equal(WATCH_ORIGIN_WHITELIST.length, WATCH_ALLOWED_HOSTS.length);
+  for (const origin of WATCH_ORIGIN_WHITELIST) {
+    assert.match(origin, /^https:\/\/[a-z.]+$/, `来源必须为 https 主机：${origin}`);
+  }
+  assert.ok(WATCH_ORIGIN_WHITELIST.includes('https://m.youtube.com'));
+});
+
+check('BUG-P2-5: injectedJavaScript 仅注入主框架', () => {
+  assert.ok(
+    /<AnyWebView[\s\S]{0,3000}?injectedJavaScriptForMainFrameOnly/.test(source),
+    '观看页 WebView 应显式开启 injectedJavaScriptForMainFrameOnly'
+  );
+});
+
+check('BUG-P2-5: handleMessage 校验 nativeEvent.url 来源主机', () => {
+  const start = source.indexOf('const handleMessage = (event: WebViewMessageEvent) => {');
+  assert.ok(start >= 0, '应找到 handleMessage');
+  const head = source.slice(start, start + 1200);
+  const guardIndex = head.indexOf('allowedWatchHost(String(event.nativeEvent?.url');
+  assert.ok(guardIndex > 0, 'handleMessage 应基于事件 url 校验来源');
+  const firstTypeBranch = head.indexOf("message.type === 'cue-ended'");
+  assert.ok(firstTypeBranch > guardIndex, '来源校验必须先于任何消息类型分发');
+  assert.ok(
+    /if \(!sourceHost\) return;/.test(head),
+    '非白名单来源应直接丢弃'
+  );
+});
+
+check('BUG-P2-5: onShouldStartLoadWithRequest 复用同一白名单', () => {
+  const start = source.indexOf('onShouldStartLoadWithRequest=');
+  const end = source.indexOf('/>', start);
+  const block = source.slice(start, end);
+  assert.ok(block.includes('allowedWatchHost(url)'), '导航拦截应复用 allowedWatchHost');
+  assert.ok(!block.includes('const allowedHosts = new Set'), '不应再维护重复的本地白名单');
+});
+
+check('BUG-P2-5: allowedWatchHost 仅放行白名单 https 主机', () => {
+  assert.equal(allowedWatchHost('https://m.youtube.com/watch?v=abc&hl=zh-CN'), 'm.youtube.com');
+  assert.equal(allowedWatchHost('https://www.youtube.com/watch?v=abc'), 'www.youtube.com');
+  assert.equal(allowedWatchHost('https://consent.youtube.com/m?continue=1'), 'consent.youtube.com');
+  assert.equal(allowedWatchHost('https://M.YouTube.com:443/watch?v=1'), 'm.youtube.com');
+  // 拒绝项
+  for (const url of [
+    'http://m.youtube.com/watch?v=abc',
+    'https://evil.example/watch',
+    'https://evil.example/?next=https://m.youtube.com/watch',
+    'https://m.youtube.com.evil.example/watch',
+    'https://m.youtube.com@evil.example/watch',
+    'javascript:alert(1)//https://m.youtube.com',
+    'about:blank',
+    'data:text/html,<script>1</script>',
+    '',
+    null,
+    undefined,
+  ]) {
+    assert.equal(allowedWatchHost(url), '', `应拒绝：${String(url)}`);
+  }
+});
+
+console.log(`player-webview-hardening: ${count} checks passed`);
