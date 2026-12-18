@@ -2,7 +2,7 @@
 
 > 体检日期：2026-12-19　范围：`mobile/app`、`mobile/src`、`mobile/modules`、`mobile/plugins`、`mobile/app.json`、`.github/workflows/mobile.yml`、`mobile/scripts/test-*.mjs`（47 个）。体检结论来自静态阅读（只读扫描，未运行测试、未连真机），行号对应当前工作区代码。
 >
-> **文档版本**：v3（2026-12-19，追加用户个人新发现 BUG-U-1 ~ BUG-U-4）　**开发分支**：`dev1219`（基于 `dev` 的 `0e61bd3e` 创建）　**面向读者**：接手 Kissly 持续开发的 AI 与真人开发者
+> **文档版本**：v4（2026-12-19，补充强制 Git 提交规范：commit 必须写明 BUG/F/O/A 编号；v3 追加用户个人新发现 BUG-U-1 ~ BUG-U-4）　**开发分支**：`dev1219`（基于 `dev` 的 `0e61bd3e` 创建）　**面向读者**：接手 Kissly 持续开发的 AI 与真人开发者
 >
 > 本文档分两部分：**第 1–4 节**是体检结论与修复清单；**第 5–7 节**是新功能提案库、AI 持续开发协作规范（必读）、参考手册与记录模板。AI 开工前必须完整阅读第 6 节，并按第 7.1 节进度看板持续更新状态。
 
@@ -520,7 +520,7 @@
 8. **代码复用**：涉及相同内容的功能必须复用共享模块/组件/工具（例如查词走统一 `wordLookup` + 翻译链，不直接 fetch；列表卡片用 `VideoCard`/`VideoListCard`；弹层走统一 sheet 模式；同步走 `sync/collection.ts`）；发现重复逻辑抽公共函数并补单测。
 9. **成熟产品思维 + 参考 Trancy/大厂产品**（见 6.1），不照抄、可有自己的理解与差异。
 10. **开工边界**：AI 只能修第 1 节的 Bug/优化项和开发第 5 节中**被用户明确点名**（状态改为「已确认」）的新功能；候选功能不得擅自开工；需要扩大改动范围时先在进度看板/回复中提出等确认。
-11. **Git 纪律**：只在 `dev1219` 分支开发与提交；不推送远程、不改写历史、不 force push（除非用户明确要求）；**不 commit 与当前任务无关的已有改动**（例如工作区里用户自己的 `mobile/docs/local-debug.md` 未提交修改）；不提交密钥/cookie/keystore/`.env`；不删除用户文件。
+11. **Git 纪律**：只在 `dev1219` 分支开发与提交；不推送远程、不改写历史、不 force push（除非用户明确要求）；**不 commit 与当前任务无关的已有改动**（例如工作区里用户自己的 `mobile/docs/local-debug.md` 未提交修改）；不提交密钥/cookie/keystore/`.env`；不删除用户文件。**无论 Bug 修复、新功能还是优化项，每一处改动都必须有 Git 提交，且 commit 标题与正文必须写明对应编号（如 `BUG-U-1` / `BUG-P1-1` / `F-01` / `O-1` / `A-1`），便于后期按编号定位与回滚——详见 6.7。**
 12. **安全与隐私**：日志/文档/提交里不出现 API Key、WebDAV 密码、Cookie；不把 debug 包当发布包；不引入第三方统计/广告 SDK。
 
 ### 6.3 每轮迭代 SOP（按序执行）
@@ -540,7 +540,7 @@
 - **Step 3　实现**：按最小改动原则；同步补纯逻辑与新单测（脚本命名 `scripts/test-<topic>.mjs`）。
 - **Step 4　静态验证（必做）**：`npx tsc --noEmit` + 全部 `scripts/test-*.mjs`（命令见 7.2）。失败就修到绿，不带病提交。
 - **Step 5　真机验证（按需/相关页面）**：只打开相关界面；截图/logs/CDP 留证（见 6.4/6.6）。改到 `playerBridgeScript` 必须 `node scripts/dev/cdp.mjs reload`。
-- **Step 6　提交**：`git add <只加本次相关文件>`；`git commit -m "<type>(<scope>): 中文摘要"`；更新进度看板（状态/提交号/验证结果）一起提交。
+- **Step 6　提交（强制）**：`git add <只加本次相关文件>`；`git commit -m "<type>(<scope>): <编号> <中文摘要>"`（标题必须带 `BUG-xx` / `F-xx` / `O-x` / `A-x` 编号，正文写关联/改动/验证/回退，格式见 6.7）；把提交号填入 7.1 进度看板并更新状态，看板更新一并提交。
 - **Step 7　交付回复**：结论先行 → 改动点（文件:行）→ 验证结果（命令与状态：已通过/失败已修复/未执行及原因）→ 未验证项 → 回退方式。
 
 ### 6.4 热更新与真机命令速查（Windows PowerShell）
@@ -621,8 +621,36 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 ### 6.7 Git 分支与提交规范
 
 - 分支：`dev1219`（已创建，基于 `dev@0e61bd3e`）。**AI 所有开发/文档提交都在此分支**；不要切回 `dev` 提交，不要 push（除非用户明确要求）。
-- 提交信息沿用仓库历史风格：`feat(player): ...`、`fix(translate): ...`、`fix(ios): ...`、`style(channel): ...`、`docs(docs): ...`、`test(subtitle): ...`。
-- 常用 scope：`player` `translate` `subtitle` `sync` `home` `channel` `settings` `learning` `podcast` `ui` `build` `docs` `vocab`。
+- **每次任务必须有 Git 提交（强制，用户明确要求）**：无论是**修复 Bug**（`BUG-U-x` / `P1-x` / `P2-x`）、**新增功能**（`F-xx`）、**优化项**（`O-x` / `A-x`），还是文档/测试改动，完成后都必须在 `dev1219` 上提交；禁止只改文件不提交；禁止把多个无关任务揉进同一个 commit（一个任务 = 一个或多个可独立回退的小提交）。提交记录就是后期「改错了要改回来」的定位依据。
+- **Commit 标题必须写明编号**（用户明确要求，方便按编号搜索与回滚）：
+  - 格式：`<type>(<scope>): <编号> <中文摘要>`；涉及多个编号用逗号并列。
+  - 示例：
+    - `fix(player): BUG-U-2b 自动画质不再固定 360P`
+    - `fix(settings): BUG-U-1 iOS 检查更新改为弹窗确认，无新版 Toast「当前已是最新版本」`
+    - `fix(ui): BUG-U-4 水波纹从手指按下点扩散`
+    - `fix(player): BUG-U-3 iOS 横屏退出后主页方向恢复竖屏`
+    - `fix(subscriptions): BUG-U-2a iOS 全部频道拖动结束不再闪烁`
+    - `fix(translate): BUG-P1-1 自动链跳过冷却中的引擎`
+    - `feat(vocab): F-01 字幕长按取词卡片`
+    - `perf(player): O-1 播放器时间回传节流`
+    - `refactor(player): A-1 handleMessage 抽纯函数`
+    - `test(translate): 补充冷却链集成测试（BUG-P1-1）`
+  - 没有对应编号的杂项才用 `chore(...)`，并在正文写明原因。
+  - 编号必须与本文档 1 / 2 / 5 / 7.1 节中的编号一致，不得自造新编号（新增项先写进 7.1 看板再开工）。
+- **Commit 正文写清四件事**（`-m` 写多段即可）：
+  ```
+  <type>(<scope>): <编号> <中文摘要>
+
+  关联：BUG-U-2b（用户个人新发现）
+  改动：<关键文件:行> — <一句话>
+  验证：tsc 通过；全部 test-*.mjs 通过；真机验证（页面/截图路径）或「iOS 未真机验证」
+  回退：git revert <本次提交哈希>（或 git checkout <上一提交> -- <file>）
+  ```
+- **可检索**：任何编号都能用 `git log --oneline --grep="BUG-U-2b"` 或 `git log --oneline --grep="F-01"` 秒查；`git show <hash>` 可看本次全部改动。
+- **提交后登记**：把 commit hash 填入 7.1 进度看板对应行的「提交」列，并把状态改为「待验收/待真机验收/完成」（看板更新随本次提交或紧邻的下一次文档提交落库）。
+- **提交前自检**：`git diff --cached --stat` 只包含本任务相关文件；`git status --short` 中用户自己的未提交改动（如 `mobile/docs/local-debug.md`）绝不能被 `git add`；`git branch --show-current` 必须是 `dev1219`。
+- 常用 type：`feat` 新功能｜`fix` 修 Bug｜`perf` 性能优化｜`refactor` 结构优化｜`style` 纯样式｜`test` 测试｜`docs` 文档｜`chore` 杂项。
+- 常用 scope：`player` `translate` `subtitle` `sync` `home` `channel` `subscriptions` `settings` `learning` `podcast` `ui` `vocab` `build` `docs`。
 - 每次 commit 只包含本任务相关文件：`git add <file1> <file2>`（不要 `git add -A`，除非确认工作区只有你的改动）。
 - 不跟踪：密钥、`.env`、keystore、导出的 cookie、`android/` 下构建产物（按仓库既有 `.gitignore`）。
 
