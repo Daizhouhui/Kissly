@@ -925,9 +925,10 @@ function playerBridgeScript(startAt = 0) {
     bridge.captionDeliver = function(payload){
       if (!payload) return;
       var videoId = bridge.captionVideoId || pageVideoId();
-      if (videoId && payload.url && String(payload.url).indexOf(videoId) < 0) {
+      if (payload.url && videoId && String(payload.url).indexOf(videoId) < 0) {
         return;
       }
+      if (videoId) payload.videoId = videoId;
       if (typeof bridge.captionFinish === 'function') {
         bridge.captionFinish(payload);
         return;
@@ -1391,6 +1392,7 @@ function playerBridgeScript(startAt = 0) {
           bridge.captionBusy = false;
           bridge.captionFinish = null;
           bridge.captionVideoId = '';
+          if (payload && requestedId) payload.videoId = requestedId;
           send(payload);
         }
         function fail(reason){
@@ -1631,6 +1633,7 @@ export default function PlayerScreen() {
   const audioTracksAttemptRef = useRef(0);
   const audioTracksRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const webCaptionRequestRef = useRef<{
+    videoId: string;
     resolve: (cues: Cue[]) => void;
     reject: (error: Error) => void;
     timer: ReturnType<typeof setTimeout>;
@@ -1813,6 +1816,18 @@ export default function PlayerScreen() {
   const [progressWidth, setProgressWidth] = useState(0);
   const [seekPreview, setSeekPreview] = useState<number | null>(null);
   const [seeking, setSeeking] = useState(false);
+  const playbackStateRef = useRef({
+    playing,
+    foreground: appActive,
+    ad: adShowing,
+    seeking,
+  });
+  playbackStateRef.current = {
+    playing,
+    foreground: appActive,
+    ad: adShowing,
+    seeking,
+  };
   const seekPreviewRef = useRef<number | null>(null);
   const seekDragRef = useRef<{
     mode: 'relative' | 'absolute';
@@ -2289,20 +2304,21 @@ export default function PlayerScreen() {
     }
     clearWebCaptionRequest(new Error('字幕请求被新的视频替换'));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (
-          !webCaptionRequestRef.current ||
-          webCaptionRequestRef.current.timer !== timer
-        ) {
-          return;
-        }
+      const pending = {
+        videoId,
+        resolve,
+        reject,
+        timer: null as unknown as ReturnType<typeof setTimeout>,
+      };
+      pending.timer = setTimeout(() => {
+        if (webCaptionRequestRef.current !== pending) return;
         webCaptionRequestRef.current = null;
         reject(new Error('播放器字幕读取超时'));
       }, 40000);
-      webCaptionRequestRef.current = { resolve, reject, timer };
+      webCaptionRequestRef.current = pending;
       let attempts = 0;
       const invoke = () => {
-        if (!webCaptionRequestRef.current) return;
+        if (webCaptionRequestRef.current !== pending) return;
         if (!webReadyRef.current || !webRef.current) {
           attempts += 1;
           if (attempts >= 80) {
@@ -2439,12 +2455,7 @@ export default function PlayerScreen() {
         },
       });
       sessionRef.current = session;
-      session.setPlaybackState({
-        playing,
-        foreground: appActive,
-        ad: adShowing,
-        seeking,
-      });
+      session.setPlaybackState(playbackStateRef.current);
       session.start();
     };
 
@@ -3675,6 +3686,15 @@ export default function PlayerScreen() {
       return;
     }
     if (message.type === 'caption-payload') {
+      const pending = webCaptionRequestRef.current;
+      if (!pending) return;
+      if (
+        typeof message.videoId !== 'string' ||
+        !pending.videoId ||
+        message.videoId !== pending.videoId
+      ) {
+        return;
+      }
       let cues: Cue[] = [];
       if (Array.isArray(message.cues)) {
         cues = message.cues
@@ -3701,17 +3721,25 @@ export default function PlayerScreen() {
           cues = [];
         }
       }
-      const pending = webCaptionRequestRef.current;
-      if (pending && cues.length) {
-        clearTimeout(pending.timer);
-        webCaptionRequestRef.current = null;
-        pending.resolve(cues);
+      if (!cues.length) {
+        clearWebCaptionRequest(new Error('播放器没有返回可用字幕'));
+        return;
       }
+      clearTimeout(pending.timer);
+      webCaptionRequestRef.current = null;
+      pending.resolve(cues);
       return;
     }
     if (message.type === 'caption-error') {
       const pending = webCaptionRequestRef.current;
       if (pending) {
+        if (
+          typeof message.videoId === 'string' &&
+          pending.videoId &&
+          message.videoId !== pending.videoId
+        ) {
+          return;
+        }
         clearTimeout(pending.timer);
         webCaptionRequestRef.current = null;
         pending.reject(

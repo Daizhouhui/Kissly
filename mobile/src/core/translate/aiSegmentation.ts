@@ -159,6 +159,26 @@ async function requestBatch(
   return parseSegmentationResponse(content, originals);
 }
 
+/**
+ * Only request-specific failures are worth retrying with a smaller batch.
+ * Auth, rate-limit and network failures would otherwise multiply into a burst
+ * of doomed requests as the recursive split walks every sentence.
+ */
+function shouldSplitSegmentationError(error: unknown): boolean {
+  const status = (error as { status?: unknown })?.status;
+  if (typeof status === 'number') {
+    return status === 408 || status === 413 || status >= 500;
+  }
+  const name = (error as { name?: unknown })?.name;
+  if (name === 'HttpTimeoutError' || name === 'TimeoutError' || name === 'AbortError') {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  if (/timeout|timed out|aborted|超时/i.test(message)) return true;
+  if (error instanceof SyntaxError) return true;
+  return /返回格式无效|条数不匹配|返回空内容/.test(message);
+}
+
 async function segmentBatch(
   config: AiConfig,
   originals: string[],
@@ -167,23 +187,26 @@ async function segmentBatch(
   try {
     return await requestBatch(config, originals, contextTitle);
   } catch (error) {
+    if (originals.length > 1 && shouldSplitSegmentationError(error)) {
+      // A malformed or oversized batch is split in half once per level, so a
+      // single bad sentence cannot force the whole video back to local mode.
+      const middle = Math.ceil(originals.length / 2);
+      const head = await segmentBatch(
+        config,
+        originals.slice(0, middle),
+        contextTitle
+      );
+      const tail = await segmentBatch(
+        config,
+        originals.slice(middle),
+        contextTitle
+      );
+      return [...head, ...tail];
+    }
     if (originals.length <= 1) {
       return originals.map(() => null);
     }
-    // A malformed or oversized batch is split in half once per level, so a
-    // single bad sentence cannot force the whole video back to local mode.
-    const middle = Math.ceil(originals.length / 2);
-    const head = await segmentBatch(
-      config,
-      originals.slice(0, middle),
-      contextTitle
-    );
-    const tail = await segmentBatch(
-      config,
-      originals.slice(middle),
-      contextTitle
-    );
-    return [...head, ...tail];
+    throw error;
   }
 }
 

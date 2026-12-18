@@ -22,6 +22,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '@/src/tokens';
 import { AppPressable } from '@/src/ui/app-pressable';
 import { useAppTheme } from '@/src/ui/theme';
 import { normalizeYoutubeAvatarUrl } from '@/src/ui/youtube-avatar-url';
+import { isAllowedYoutubeProbeUrl } from '@/src/ui/youtube-login-probe-url';
 
 const Pressable = AppPressable;
 
@@ -737,7 +738,7 @@ export default function YoutubeAccountScreen() {
               setProgress(Math.max(0.06, Math.min(0.98, next)));
             }
           }}
-          onLoadEnd={() => {
+          onLoadEnd={(event: any) => {
             hasLoadedRef.current = true;
             clearTimer();
             clearProgressHide();
@@ -751,7 +752,9 @@ export default function YoutubeAccountScreen() {
                 ? '请在上方网页中登录 YouTube 账号'
                 : current
             );
-            webRef.current?.injectJavaScript(CHANNEL_BRIDGE);
+            if (isAllowedYoutubeProbeUrl(String(event?.nativeEvent?.url || ''))) {
+              webRef.current?.injectJavaScript(CHANNEL_BRIDGE);
+            }
           }}
           onError={() => {
             clearTimer();
@@ -763,13 +766,7 @@ export default function YoutubeAccountScreen() {
           onMessage={onMessage}
           onShouldStartLoadWithRequest={(request: any) => {
             const url = String(request.url || '');
-            if (
-              url.startsWith('about:') ||
-              url.includes('youtube.com') ||
-              url.includes('google.com') ||
-              url.includes('gstatic.com') ||
-              url.includes('googleusercontent.com')
-            ) {
+            if (isAllowedYoutubeProbeUrl(url)) {
               return true;
             }
             Linking.openURL(url).catch(() => {});
