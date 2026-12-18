@@ -1,17 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useMemo, useEffect, useRef } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  continueListeningList,
+  filterPodcastByChannel,
+  isPodcastEpisode,
+  podcastChannelOptions,
+} from '../../src/core/podcastPolicy';
 import { useAppStore } from '../../src/core/store';
 import { formatTime, relativeTime } from '../../src/core/utils';
 import { resumeTarget, watchedFraction } from '../../src/core/watchProgress';
@@ -34,11 +41,12 @@ export default function PodcastScreen() {
   const { items, loading, refreshing, loadingMore, hasMore, refresh, loadMore } = useFeed();
   const autoPageCount = useRef(0);
   const autoPaginationStopped = useRef(false);
+  const [activeChannel, setActiveChannel] = useState<string | null>(null);
 
   const episodes = useMemo(() => {
     const savedById = new Map(history.map((item) => [item.videoId, item]));
     return items
-      .filter((item) => !item.isShort && (item.duration ?? 0) >= 12 * 60)
+      .filter((item) => isPodcastEpisode(item))
       .map((item) => {
         const saved = savedById.get(item.videoId);
         return {
@@ -48,6 +56,19 @@ export default function PodcastScreen() {
         };
       });
   }, [history, items]);
+
+  const channelOptions = useMemo(() => podcastChannelOptions(episodes), [episodes]);
+  const visibleEpisodes = useMemo(
+    () => filterPodcastByChannel(episodes, activeChannel),
+    [episodes, activeChannel]
+  );
+  const continueItems = useMemo(() => continueListeningList(history), [history]);
+
+  useEffect(() => {
+    if (activeChannel && !channelOptions.some((item) => item.id === activeChannel)) {
+      setActiveChannel(null);
+    }
+  }, [channelOptions, activeChannel]);
 
   useEffect(() => {
     autoPageCount.current = 0;
@@ -68,7 +89,7 @@ export default function PodcastScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <FlatList
-        data={episodes}
+        data={visibleEpisodes}
         keyExtractor={(item) => item.videoId}
         contentContainerStyle={{
           paddingTop: insets.top + 18,
@@ -110,6 +131,55 @@ export default function PodcastScreen() {
               </View>
             </View>
 
+            {continueItems.length > 0 ? (
+              <View style={{ marginTop: 18 }}>
+                <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '800', marginBottom: 8 }}>
+                  继续收听
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                  {continueItems.map((item) => {
+                    const fraction = watchedFraction(item);
+                    return (
+                      <Pressable
+                        key={`continue-${item.videoId}`}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/player',
+                            params: {
+                              videoId: item.videoId,
+                              title: item.title,
+                              author: item.author,
+                              startAt: String(resumeTarget(item)),
+                            },
+                          } as any)
+                        }
+                        style={[
+                          styles.continueCard,
+                          { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+                        ]}
+                      >
+                        <View style={styles.continueThumb}>
+                          <Image source={{ uri: item.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                          <View style={styles.playBadge}>
+                            <Ionicons name="play" size={13} color="#FFFFFF" />
+                          </View>
+                        </View>
+                        <Text style={{ color: theme.colors.text, fontSize: 12.5, fontWeight: '800', marginTop: 8 }} numberOfLines={2}>
+                          {item.title}
+                        </Text>
+                        <View style={{ height: 3, borderRadius: RADIUS.pill, backgroundColor: theme.colors.surfaceAlt, marginTop: 7 }}>
+                          <View style={{ width: `${Math.round(fraction * 100)}%` as any, height: 3, borderRadius: RADIUS.pill, backgroundColor: theme.colors.primary }} />
+                        </View>
+                        <Text style={{ color: theme.colors.textTertiary, fontSize: 10, marginTop: 4 }}>
+                          {formatTime(item.resumeAt ?? 0)} / {formatTime(item.duration ?? 0)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
+
             {showExplainer ? (
               <View
                 style={{
@@ -132,15 +202,69 @@ export default function PodcastScreen() {
               </View>
             ) : null}
 
+            {channelOptions.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 16 }}>
+                <Pressable
+                  onPress={() => setActiveChannel(null)}
+                  style={[
+                    styles.channelChip,
+                    {
+                      backgroundColor: activeChannel === null ? theme.colors.primary : theme.colors.card,
+                      borderColor: activeChannel === null ? theme.colors.primary : theme.colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: activeChannel === null ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                    全部频道
+                  </Text>
+                </Pressable>
+                {channelOptions.map((channel) => {
+                  const active = activeChannel === channel.id;
+                  return (
+                    <Pressable
+                      key={channel.id}
+                      onPress={() => setActiveChannel(active ? null : channel.id)}
+                      style={[
+                        styles.channelChip,
+                        {
+                          backgroundColor: active ? theme.colors.primary : theme.colors.card,
+                          borderColor: active ? theme.colors.primary : theme.colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+                        {channel.title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
+
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 4 }}>
               <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: '800' }}>待听节目</Text>
               <Text style={{ color: theme.colors.textTertiary, fontSize: 11 }}>
-                {loading ? '正在整理…' : `${episodes.length} 个`}
+                {loading ? '正在整理…' : `${visibleEpisodes.length} 个`}
               </Text>
             </View>
-            {loading && !episodes.length ? (
-              <ActivityIndicator color={theme.colors.primary} style={{ marginTop: 28 }} />
-            ) : null}
+            {loading && !episodes.length
+              ? [0, 1, 2].map((key) => (
+                  <View
+                    key={`skeleton-${key}`}
+                    style={[
+                      styles.card,
+                      { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+                    ]}
+                  >
+                    <View style={{ width: 94, height: 94, borderRadius: RADIUS.control, backgroundColor: theme.colors.surfaceAlt }} />
+                    <View style={{ flex: 1, gap: 9, paddingTop: 4 }}>
+                      <View style={{ height: 14, width: '88%', borderRadius: 6, backgroundColor: theme.colors.surfaceAlt }} />
+                      <View style={{ height: 12, width: '66%', borderRadius: 6, backgroundColor: theme.colors.surfaceAlt }} />
+                      <View style={{ height: 10, width: '48%', borderRadius: 6, backgroundColor: theme.colors.surfaceAlt }} />
+                    </View>
+                  </View>
+                ))
+              : null}
           </View>
         }
         renderItem={({ item }) => (
@@ -175,6 +299,11 @@ export default function PodcastScreen() {
               />
               <View style={styles.playBadge}>
                 <Ionicons name="play" size={14} color="#FFFFFF" />
+              </View>
+              <View style={styles.durationBadge}>
+                <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '700' }}>
+                  {formatTime(item.duration ?? 0)}
+                </Text>
               </View>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -226,32 +355,36 @@ export default function PodcastScreen() {
                 <Ionicons name="mic-outline" size={34} color={theme.colors.primary} />
               </View>
               <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: '800', marginTop: 16 }}>
-                暂时没有长节目
+                {episodes.length ? '该频道暂无节目' : '暂时没有长节目'}
               </Text>
               {showExplainer ? (
                 <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 19, marginTop: 7, textAlign: 'center' }}>
-                  订阅更多访谈、播客或课程频道，12 分钟以上的内容会自动出现在这里。
+                  {episodes.length
+                    ? '切换到其他频道，或查看全部节目。'
+                    : '订阅更多访谈、播客或课程频道，12 分钟以上的内容会自动出现在这里。'}
                 </Text>
               ) : null}
-              <Pressable
-                tone="onColor"
-                onPress={() => router.push('/add-subscription' as any)}
-                style={{
-                  marginTop: 18,
-                  height: 42,
-                  paddingHorizontal: 18,
-                  borderRadius: RADIUS.control,
-                  ...CONTINUOUS_CORNER,
-                  backgroundColor: theme.colors.primary,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexDirection: 'row',
-                  gap: 7,
-                }}
-              >
-                <Ionicons name="search" size={16} color="#FFFFFF" />
-                <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>去搜索频道</Text>
-              </Pressable>
+              {!episodes.length ? (
+                <Pressable
+                  tone="onColor"
+                  onPress={() => router.push('/add-subscription' as any)}
+                  style={{
+                    marginTop: 18,
+                    height: 42,
+                    paddingHorizontal: 18,
+                    borderRadius: RADIUS.control,
+                    ...CONTINUOUS_CORNER,
+                    backgroundColor: theme.colors.primary,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexDirection: 'row',
+                    gap: 7,
+                  }}
+                >
+                  <Ionicons name="search" size={16} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>去搜索频道</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : undefined
         }
@@ -286,5 +419,37 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.66)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  durationBadge: {
+    position: 'absolute',
+    left: 5,
+    bottom: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 5,
+    backgroundColor: 'rgba(0,0,0,0.66)',
+  },
+  continueCard: {
+    width: 172,
+    padding: 9,
+    borderRadius: RADIUS.card,
+    ...CONTINUOUS_CORNER,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  continueThumb: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: RADIUS.control,
+    overflow: 'hidden',
+    backgroundColor: '#00000010',
+  },
+  channelChip: {
+    height: 32,
+    paddingHorizontal: 13,
+    borderRadius: RADIUS.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: 160,
   },
 });

@@ -493,6 +493,30 @@ export default function MoreSettingsScreen() {
         <SectionTitle title="存储与维护" />
         <Card style={{ paddingVertical: 2, paddingHorizontal: 16 }}>
           <Row
+            icon="calendar-outline"
+            title="学习计划"
+            subtitle="每日生词/句子目标与本地提醒时间"
+            onPress={() => router.push('/settings/study-plan' as any)}
+          />
+          <Row
+            icon="book-outline"
+            title="生词本"
+            subtitle="复习已收藏生词，导出 CSV 或 Anki"
+            onPress={() => router.push('/vocabulary' as any)}
+          />
+          <Row
+            icon="stats-chart-outline"
+            title="学习统计"
+            subtitle="连续学习天数、7 日趋势与学习概览"
+            onPress={() => router.push('/learning-stats' as any)}
+          />
+          <Row
+            icon="pie-chart-outline"
+            title="缓存管理"
+            subtitle="按分类查看占用并单独清理"
+            onPress={() => router.push('/settings/cache' as any)}
+          />
+          <Row
             icon="trash-outline"
             title="清理缓存"
             subtitle="字幕、翻译、订阅流、视频信息临时文件"

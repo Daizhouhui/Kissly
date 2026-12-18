@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { TARGET_LANGUAGES } from '../../src/core/defaults';
+import { INTERFACE_LANGUAGES, normalizeInterfaceLang } from '../../src/core/i18n';
 import { useAppStore } from '../../src/core/store';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { NavHeader } from '../../src/ui/components';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
+import { useI18n } from '../../src/ui/use-i18n';
 
 const Pressable = AppPressable;
 
@@ -23,10 +25,15 @@ const LEARNING_LANGUAGES = [
 
 export default function LanguageSettingsScreen() {
   const theme = useAppTheme();
+  const { t } = useI18n();
   const settings = useAppStore((state) => state.settings);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const showExplainer = useShowExplainerCopy();
-  const [panel, setPanel] = useState<'learning' | 'target' | null>(null);
+  const [panel, setPanel] = useState<'learning' | 'target' | 'interface' | null>(null);
+  const interfaceLang = normalizeInterfaceLang(settings.interfaceLang);
+  const currentInterface =
+    INTERFACE_LANGUAGES.find((item) => item.code === interfaceLang) ??
+    INTERFACE_LANGUAGES[0];
 
   const learning =
     LEARNING_LANGUAGES.find((language) => language.code === settings.learningLang) ??
@@ -37,7 +44,7 @@ export default function LanguageSettingsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <NavHeader title="语言" subtitle="学习语言、翻译语言与界面语言" />
+      <NavHeader title={t('settings.language.title')} subtitle={t('settings.language.subtitle')} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
@@ -68,27 +75,39 @@ export default function LanguageSettingsScreen() {
             </Text>
             <Ionicons name="chevron-forward" size={17} color={theme.colors.textTertiary} />
           </Pressable>
-          <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <Pressable onPress={() => setPanel('interface')} style={[styles.row, { borderBottomWidth: 0 }]}>
             <View style={[styles.iconBox, { backgroundColor: theme.colors.primarySoft }]}>
               <Ionicons name="globe-outline" size={20} color={theme.colors.primary} />
             </View>
-            <Text style={[styles.rowTitle, { color: theme.colors.text }]}>界面语言</Text>
+            <Text style={[styles.rowTitle, { color: theme.colors.text }]}>{t('settings.language.interface')}</Text>
             <Text style={[styles.rowValue, { color: theme.colors.textSecondary }]}>
-              中文（中国）
+              {currentInterface.label}
             </Text>
-          </View>
+            <Ionicons name="chevron-forward" size={17} color={theme.colors.textTertiary} />
+          </Pressable>
         </View>
 
         {panel ? (
           <View style={{ marginTop: 24 }}>
             <Text style={{ color: theme.colors.textSecondary, fontSize: 12, fontWeight: '700', marginBottom: 10, marginLeft: 4 }}>
-              {panel === 'learning' ? '选择学习语言' : '选择翻译语言'}
+              {panel === 'learning'
+                ? t('settings.language.chooseLearning')
+                : panel === 'target'
+                  ? t('settings.language.chooseTarget')
+                  : t('settings.language.chooseInterface')}
             </Text>
-            {(panel === 'learning' ? LEARNING_LANGUAGES : TARGET_LANGUAGES).map((language) => {
+            {(panel === 'learning'
+              ? LEARNING_LANGUAGES
+              : panel === 'target'
+                ? TARGET_LANGUAGES
+                : INTERFACE_LANGUAGES
+            ).map((language) => {
               const current =
                 panel === 'learning'
                   ? settings.learningLang === language.code
-                  : settings.targetLang === language.code;
+                  : panel === 'target'
+                    ? settings.targetLang === language.code
+                    : interfaceLang === language.code;
               const native =
                 'native' in language ? language.native : undefined;
               return (
@@ -99,8 +118,11 @@ export default function LanguageSettingsScreen() {
                     if (panel === 'learning') {
                       patchSettings({ learningLang: language.code });
                       setPanel(null);
-                    } else {
+                    } else if (panel === 'target') {
                       patchSettings({ targetLang: language.code });
+                      setPanel(null);
+                    } else {
+                      patchSettings({ interfaceLang: language.code as any });
                       setPanel(null);
                     }
                   }}
@@ -136,7 +158,7 @@ export default function LanguageSettingsScreen() {
               paddingHorizontal: 4,
             }}
           >
-            学习语言用于选择 YouTube 字幕轨道；翻译语言是字幕译成的目标语言。当前界面仅提供简体中文。
+            {t('settings.language.explainer')}
           </Text>
         ) : null}
       </ScrollView>

@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../../src/core/store';
+import { dueWordCount } from '../../src/core/srs';
 import { favoriteToVideoItem, historyToVideoItem } from '../../src/core/videoAdapters';
 import { resumeTarget } from '../../src/core/watchProgress';
 import { useTranslatedTitles } from '../../src/hooks/useTranslatedTitles';
@@ -23,6 +24,10 @@ export default function LearningScreen() {
   const showExplainer = useShowExplainerCopy();
   const favorites = useAppStore((state) => state.favorites);
   const history = useAppStore((state) => state.history);
+  const vocabulary = useAppStore((state) => state.vocabulary);
+  const sentenceFavorites = useAppStore((state) => state.sentenceFavorites);
+  const dueWords = useMemo(() => dueWordCount(vocabulary), [vocabulary]);
+  const lastWatched = history[0];
 
   const favoritePreview = useMemo(
     () => favorites.slice(0, 2).map(favoriteToVideoItem),
@@ -139,6 +144,52 @@ export default function LearningScreen() {
               <Ionicons name="play-circle" size={21} color={theme.colors.primary} />
             </View>
           </Pressable>
+        </View>
+
+        <View style={[styles.todayCard, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, fontWeight: '700' }}>今日待学</Text>
+            <Text style={{ color: theme.colors.text, fontSize: 20, fontWeight: '900', marginTop: 4 }}>
+              {dueWords > 0 ? `${dueWords} 个生词待复习` : sentenceFavorites.length > 0 ? `${sentenceFavorites.length} 条句收藏` : '今天还没有学习任务'}
+            </Text>
+            <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 4 }} numberOfLines={1}>
+              {lastWatched
+                ? `上次看到：${lastWatched.title ?? '未命名视频'}`
+                : '长按字幕单词或收藏好句，这里会汇总待学内容'}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => router.push((dueWords > 0 ? '/vocabulary' : lastWatched ? `/player?videoId=${lastWatched.videoId}` : '/vocabulary') as any)}
+            style={[styles.todayAction, { backgroundColor: theme.colors.primary }]}
+          >
+            <Ionicons name={dueWords > 0 ? 'albums-outline' : 'play'} size={15} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+              {dueWords > 0 ? '去复习' : lastWatched ? '继续看' : '生词本'}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.entryRow}>
+          {[
+            { icon: 'book-outline' as const, label: '生词本', sub: `${vocabulary.length} 词`, route: '/vocabulary' },
+            { icon: 'chatbubble-ellipses-outline' as const, label: '句收藏', sub: `${sentenceFavorites.length} 句`, route: '/vocabulary' },
+            { icon: 'stats-chart-outline' as const, label: '学习统计', sub: '近 7 天', route: '/learning-stats' },
+          ].map((entry) => (
+            <Pressable
+              key={entry.label}
+              onPress={() => router.push(entry.route as any)}
+              style={[
+                styles.entryCard,
+                { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+              ]}
+            >
+              <View style={[styles.entryIcon, { backgroundColor: theme.colors.primarySoft }]}>
+                <Ionicons name={entry.icon} size={19} color={theme.colors.primary} />
+              </View>
+              <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: '800', marginTop: 8 }}>{entry.label}</Text>
+              <Text style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 2 }}>{entry.sub}</Text>
+            </Pressable>
+          ))}
         </View>
 
         <View style={styles.sectionRow}>
@@ -357,4 +408,39 @@ const styles = StyleSheet.create({
   cardBody: { flex: 1, minWidth: 0 },
   removeButton: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   historyThumb: { width: 100, aspectRatio: 16 / 9, borderRadius: RADIUS.control, ...CONTINUOUS_CORNER },
+  todayCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 14,
+    padding: 14,
+    borderRadius: RADIUS.card,
+    ...CONTINUOUS_CORNER,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+  },
+  todayAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 36,
+    paddingHorizontal: 13,
+    borderRadius: RADIUS.pill,
+  },
+  entryRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  entryCard: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderRadius: RADIUS.card,
+    ...CONTINUOUS_CORNER,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  entryIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

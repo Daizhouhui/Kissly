@@ -16,6 +16,7 @@ import { useAppStore } from '../../src/core/store';
 import { RADIUS, RIPPLE } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { useAppTheme } from '../../src/ui/theme';
+import { useI18n } from '../../src/ui/use-i18n';
 
 type TabAnimValues = {
   pressScale: SharedValue<number>;
@@ -297,6 +298,7 @@ function TabBarButton(props: any) {
 
 export default function TabLayout() {
   const theme = useAppTheme();
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const hydrated = useAppStore((state) => state.hydrated);
   const defaultTab = useAppStore((state) => state.settings.defaultTab);
@@ -355,28 +357,28 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: '视频',
+          title: t('tab.videos'),
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="index" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="podcast"
         options={{
-          title: '播客',
+          title: t('tab.podcast'),
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="podcast" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="learning"
         options={{
-          title: '学习',
+          title: t('tab.learning'),
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="learning" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="me"
         options={{
-          title: '我的',
+          title: t('tab.me'),
           tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="me" focused={focused} />,
         }}
       />

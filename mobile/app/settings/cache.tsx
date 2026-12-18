@@ -1,0 +1,168 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import {
+  clearAllCacheCategories,
+  clearCacheCategory,
+  formatBytes,
+  getCacheStats,
+  type CacheCategoryStats,
+} from '../../src/core/cacheStats';
+import { RADIUS } from '../../src/tokens';
+import { appAlert as Alert } from '../../src/ui/app-alert';
+import { toast } from '../../src/ui/app-toast';
+import { AppPressable } from '../../src/ui/app-pressable';
+import { Card, NavHeader } from '../../src/ui/components';
+import { useAppTheme } from '../../src/ui/theme';
+
+const Pressable = AppPressable;
+
+export default function CacheSettingsScreen() {
+  const theme = useAppTheme();
+  const [stats, setStats] = useState<{ totalBytes: number; categories: CacheCategoryStats[] }>({
+    totalBytes: 0,
+    categories: [],
+  });
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    const next = await getCacheStats();
+    setStats(next);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const clearOne = (category: CacheCategoryStats) => {
+    if (category.keys === 0) {
+      toast.info('该分类暂无缓存');
+      return;
+    }
+    Alert.alert(
+      `清理「${category.label}」缓存？`,
+      '只清理可自动重建的临时缓存，不影响历史、收藏、生词本和设置。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '清理',
+          style: 'destructive',
+          onPress: async () => {
+            await clearCacheCategory(category.id);
+            await refresh();
+            toast.success(`已清理 ${category.label}`);
+          },
+        },
+      ]
+    );
+  };
+
+  const clearAll = () => {
+    if (stats.totalBytes === 0) {
+      toast.info('当前没有可清理的缓存');
+      return;
+    }
+    Alert.alert(
+      '清理全部缓存？',
+      '会清理字幕、AI 断句、订阅流、视频信息、标题翻译、查词等临时缓存，之后打开视频时会自动重新获取。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '全部清理',
+          style: 'destructive',
+          onPress: async () => {
+            await clearAllCacheCategories();
+            await refresh();
+            toast.success('缓存已全部清理');
+          },
+        },
+      ]
+    );
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+      <NavHeader title="缓存管理" subtitle="按分类查看占用并单独清理，不影响用户数据" />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
+        <Card style={{ padding: 18, alignItems: 'center' }}>
+          <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>可清理缓存总计</Text>
+          <Text style={{ color: theme.colors.text, fontSize: 30, fontWeight: '900', marginTop: 4 }}>
+            {loading ? '…' : formatBytes(stats.totalBytes)}
+          </Text>
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 4 }}>
+            历史、收藏、生词本、设置与密钥不计入
+          </Text>
+          <Pressable
+            onPress={clearAll}
+            style={[styles.clearAllBtn, { borderColor: theme.colors.danger }]}
+          >
+            <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
+            <Text style={{ color: theme.colors.danger, fontSize: 13.5, fontWeight: '800' }}>清理全部缓存</Text>
+          </Pressable>
+        </Card>
+
+        <View style={{ marginTop: 16, gap: 10 }}>
+          {stats.categories.map((category) => (
+            <Card key={category.id} style={{ padding: 14 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={[styles.iconBox, { backgroundColor: theme.colors.primarySoft }]}>
+                  <Ionicons name="layers-outline" size={19} color={theme.colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '800' }}>
+                    {category.label}
+                  </Text>
+                  <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                    {category.keys} 项 · {formatBytes(category.bytes)}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => clearOne(category)}
+                  style={[
+                    styles.clearBtn,
+                    {
+                      borderColor: theme.colors.border,
+                      opacity: category.keys === 0 ? 0.45 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: theme.colors.text, fontSize: 12.5, fontWeight: '700' }}>清理</Text>
+                </Pressable>
+              </View>
+            </Card>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  clearAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 14,
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.control,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  iconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearBtn: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
