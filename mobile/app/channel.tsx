@@ -369,7 +369,7 @@ export default function ChannelScreen() {
             style={{
               height: 48,
               minWidth: 176,
-              borderRadius: RADIUS.control,
+              borderRadius: RADIUS.pill,
               ...CONTINUOUS_CORNER,
               backgroundColor: theme.colors.primary,
               alignItems: 'center',
