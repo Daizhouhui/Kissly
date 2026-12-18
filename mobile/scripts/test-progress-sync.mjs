@@ -223,4 +223,49 @@ check('local history that already matches the merge is not replaced', () => {
   assert.equal(progressLocalChanged([], {}, merged), true);
 });
 
+check('BUG-P2-1: resumeAt=0 是合法恢复点，同步上传后不会被远端旧位置覆盖', () => {
+  const now = Date.now();
+  const localHistory = [entry('v1', now, { resumeAt: 0, progress: 0.4 })];
+  const uploaded = progressFromHistory(localHistory, now);
+  assert.equal(uploaded[0].resumeAt, 0, '本地回看到 0 必须保留为 0 而不是 undefined');
+
+  const remoteOlder = [progress('v1', now - 1000, { resumeAt: 600, progress: 0.5 })];
+  const merged = mergeProgress(localHistory, remoteOlder, {}, {});
+  assert.equal(merged.items[0].resumeAt, 0, '更新的本地 0 点应胜过远端旧的 600');
+
+  const next = applyProgressToHistory(localHistory, merged, now);
+  assert.equal(next[0].resumeAt, 0);
+});
+
+check('BUG-P2-1: 远端更新的 resumeAt=0 也能覆盖本地旧位置', () => {
+  const now = Date.now();
+  const localHistory = [entry('v1', now - 1000, { resumeAt: 600, progress: 0.5 })];
+  const merged = mergeProgress(
+    localHistory,
+    [progress('v1', now, { resumeAt: 0, progress: 0.4 })],
+    {},
+    {}
+  );
+  assert.equal(merged.items[0].resumeAt, 0);
+  const next = applyProgressToHistory(localHistory, merged, now);
+  assert.equal(next[0].resumeAt, 0);
+});
+
+check('BUG-P2-1: 缺失或非法 resumeAt 仍回退旧值，不会被当成 0', () => {
+  const merged = mergeProgress(
+    [progress('v1', 300, { resumeAt: 70 })],
+    [progress('v1', 200, { resumeAt: undefined })],
+    {},
+    {}
+  );
+  assert.equal(merged.items[0].resumeAt, 70);
+  const negative = mergeProgress(
+    [progress('v1', 200, { resumeAt: 12 })],
+    [progress('v1', 300, { resumeAt: -5 })],
+    {},
+    {}
+  );
+  assert.equal(negative.items[0].resumeAt, 12);
+});
+
 console.log(`progress-sync: ${count} assertions passed`);

@@ -43,6 +43,14 @@ function positive(value: unknown): number | undefined {
   return parsed;
 }
 
+/** 0 is a valid resume point (user rewound to the start); only <0/NaN/missing are invalid. */
+function nonNegative(value: unknown): number | undefined {
+  if (value == null || value === '') return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return parsed;
+}
+
 function mergeDeleted(
   local: CollectionTombstones = {},
   remote: CollectionTombstones = {}
@@ -71,7 +79,7 @@ export function normalizeProgressItem(value: unknown): ProgressItem | null {
       typeof raw.thumbnail === 'string' && raw.thumbnail
         ? raw.thumbnail
         : undefined,
-    resumeAt: positive(raw.resumeAt),
+    resumeAt: nonNegative(raw.resumeAt),
     duration: positive(raw.duration),
     progress: clamp01(raw.progress),
     lastWatchedAt,
@@ -106,7 +114,7 @@ export function progressFromHistory(
       title: item.title,
       author: item.author,
       thumbnail: item.thumbnail,
-      resumeAt: positive(item.resumeAt),
+      resumeAt: nonNegative(item.resumeAt),
       duration: positive(item.duration),
       progress: clamp01(item.progress),
       lastWatchedAt: Number(item.lastWatchedAt) || 0,
@@ -126,7 +134,7 @@ function mergeEntry(a: ProgressItem, b: ProgressItem): ProgressItem {
     title: newer.title || older.title,
     author: newer.author || older.author,
     thumbnail: newer.thumbnail || older.thumbnail,
-    resumeAt: newer.resumeAt ?? older.resumeAt,
+    resumeAt: newer.resumeAt !== undefined ? newer.resumeAt : older.resumeAt,
     duration: newer.duration ?? older.duration,
     progress: Math.max(clamp01(a.progress), clamp01(b.progress)),
     lastWatchedAt: Math.max(a.lastWatchedAt, b.lastWatchedAt),

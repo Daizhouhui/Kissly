@@ -679,8 +679,8 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 | BUG-U-3 | 【iOS】横屏退出播放页后视频主页仍为横屏 | Bug（用户新发现） | P1 | 待真机验收 | 0bba6ad2 | tsc + 50 tests 通过；Android 真机回归：全屏横屏→返回竖屏→回主页仍竖屏；iOS 未真机验证 | 根因：卸载时 `unlockAsync` 让 iOS 跟随设备方向；iOS 卸载/返回前显式 `lockAsync(PORTRAIT_UP)`，新增 `leavePlayer()` 与 `test-player-orientation.mjs` |
 | BUG-U-4 | 点击水波纹不从手指按下点扩散 | Bug（用户新发现） | P2 | 待真机验收 | 0c4f8c96 | tsc + 49 tests 通过；Android 真机左右落点 160ms 截图验证通过；iOS 未真机验证 | 根因：iOS locationX/Y 相对命中的子视图；改为 pageX/pageY − measureInWindow，`rippleGeometry.ts` |
 | BUG-P1-1 | 自动链跳过冷却中的引擎 | Bug | P1 | 待真机验收 | 3d350059 | tsc + 51 tests 通过（含新增 test-translate-cooldown-skip 集成断言） | `requestGate.ts` 新增 `isProviderCoolingDown` / `providerCooldownRemainingMs`；`translate/index.ts` 跳过冷却引擎，全部冷却时等最早恢复的 |
-| BUG-P1-2 | `session.stop()` 后在途结果入缓存 | Bug | P1 | 待修复 | — | — | `session.ts:440`、`player.tsx:3145-3173` |
-| BUG-P2-1 | resumeAt=0 同步回退 | Bug | P2 | 待修复 | — | — | `progress.ts:40-44/109/129` |
+| BUG-P1-2 | `session.stop()` 后在途结果入缓存 | Bug | P1 | 待真机验收 | 49a7d4e2 | tsc + 52 tests 通过（新增 test-session-stop-cache） | `session.ts` runTask：返回后先 applyResult，stopped 时 flush 后退出，仅跳过 emitProgress/pump/重试 |
+| BUG-P2-1 | resumeAt=0 同步回退 | Bug | P2 | 待真机验收 | 待提交 | tsc + 52 tests 通过（test-progress-sync 新增 3 项 resumeAt=0 断言） | `progress.ts` 新增 `nonNegative`（0 合法、负值/缺失仍回退）；`mergeEntry` 显式 `!== undefined` 判断 |
 | BUG-P2-2 | VTT 序号行幽灵字幕 | Bug | P2 | 待修复 | — | — | `parse.ts:451-476` |
 | BUG-P2-3 | WebDAV 强制 https 校验 | Bug/安全 | P2 | 待修复 | — | — | `webdavProfileModel.ts:17-19` |
 | BUG-P2-4 | APK 更新校验 SHA256 | Bug/安全 | P2 | 待修复 | — | — | `more.tsx:225-265` |
