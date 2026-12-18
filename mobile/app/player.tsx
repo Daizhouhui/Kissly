@@ -3803,7 +3803,13 @@ export default function PlayerScreen() {
       cancelTapScrollAnimation();
       orientationResumeTimers.current.forEach((timer) => clearTimeout(timer));
       orientationResumeTimers.current = [];
-      ScreenOrientation.unlockAsync().catch(() => {});
+      if (Platform.OS === 'ios') {
+        // iOS 上 unlockAsync 会让页面跟随设备物理方向；横屏退出播放页后
+        // 主页会以横屏渲染。Kissly 除播放页全屏外均为竖屏，离开时必须显式锁回竖屏。
+        ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+      } else {
+        ScreenOrientation.unlockAsync().catch(() => {});
+      }
     };
   }, []);
 
@@ -3870,6 +3876,20 @@ export default function PlayerScreen() {
         if (wasPlaying) scheduleOrientationResume();
       }
     } catch {}
+  };
+
+  // 返回上一页：iOS 在横屏/全屏态直接离开时先把方向锁回竖屏再 pop，
+  // 避免主页在转场中以横屏布局渲染（卸载清理里也有一层竖屏兜底）。
+  const leavePlayer = () => {
+    if (Platform.OS === 'ios' && (fullscreen || landscape)) {
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
+        .catch(() => {})
+        .finally(() => {
+          router.back();
+        });
+      return;
+    }
+    router.back();
   };
 
   useEffect(() => {
@@ -6592,7 +6612,7 @@ export default function PlayerScreen() {
           </>
         ) : (
           <>
-            <Pressable style={styles.headerPlain} onPress={() => router.back()} hitSlop={10}>
+            <Pressable style={styles.headerPlain} onPress={leavePlayer} hitSlop={10}>
               <Ionicons name="arrow-back" size={23} color={theme.colors.text} />
             </Pressable>
             <View style={{ flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 6 }}>
