@@ -124,13 +124,24 @@ check('OPT-O1: RN 侧 time 消息仅在值变化时 setState', () => {
   const start = source.indexOf("if (message.type === 'time') {");
   const end = source.indexOf("if (message.type === 'problem') {", start);
   const block = source.slice(start, end);
-  assert.ok(block.includes('nextCurrent !== progressRef.current.current'));
-  assert.ok(block.includes('message.duration !== progressRef.current.duration'));
-  assert.ok(block.includes('message.bufferedStart !== progressRef.current.bufferedStart'));
-  assert.ok(block.includes('message.bufferedEnd !== progressRef.current.bufferedEnd'));
+  assert.ok(block.includes('applyTimeBridgeMessage('), 'time 消息由纯函数合并进度');
+  assert.ok(block.includes('if (changed.current)'));
+  assert.ok(block.includes('if (changed.duration) setDuration(next.duration)'));
+  assert.ok(block.includes('if (changed.bufferedStart) setBufferedStart(next.bufferedStart)'));
+  assert.ok(block.includes('if (changed.bufferedEnd) setBufferedEnd(next.bufferedEnd)'));
+  assert.ok(block.includes('if (changed.ad) setAdShowing(next.ad)'));
   assert.ok(block.includes('message.playing !== playing'));
   assert.ok(block.includes('nextQuality !== quality'));
-  assert.ok(block.includes('wasAd !== message.ad'));
+  // 字段级变化检测在 playerBridge.ts 的纯函数中
+  const bridge = readFileSync(
+    new URL('../src/core/playerBridge.ts', import.meta.url),
+    'utf8'
+  );
+  assert.ok(bridge.includes('message.current !== previous.current'));
+  assert.ok(bridge.includes('message.duration !== previous.duration'));
+  assert.ok(bridge.includes('message.bufferedStart !== previous.bufferedStart'));
+  assert.ok(bridge.includes('message.bufferedEnd !== previous.bufferedEnd'));
+  assert.ok(bridge.includes('previous.ad !== message.ad'));
 });
 
 console.log(`player-time-throttle: ${count} checks passed`);

@@ -24,7 +24,7 @@ check('portrait progress draws a buffer segment behind the played segment', () =
 
 check('landscape progress draws the same buffer segment', () => {
   assert.match(player, /styles\.landProgressBuffer/);
-  assert.match(player, /setBufferedEnd\(message\.bufferedEnd\)/);
+  assert.match(player, /setBufferedEnd\(next\.bufferedEnd\)/);
 });
 
 console.log(`player-buffer: ${count} assertions passed`);

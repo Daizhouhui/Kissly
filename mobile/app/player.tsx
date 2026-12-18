@@ -73,7 +73,11 @@ import {
   loadCachedCaptions,
   saveCachedCaptions,
 } from '@/src/core/youtube/captionCache';
-import { parseCaptionText } from '@/src/core/youtube/parse';
+import {
+  applyTimeBridgeMessage,
+  parseCaptionPayloadCues,
+  parsePlayerBridgeMessage,
+} from '@/src/core/playerBridge';
 import {
   loadCachedVideoInfo,
   saveVideoInfo,
@@ -4414,13 +4418,9 @@ export default function PlayerScreen() {
   ]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
-    let message: any = null;
-    try {
-      message = JSON.parse(event.nativeEvent.data);
-    } catch {
-      return;
-    }
-    if (!message || typeof message.type !== 'string') return;
+    // 解析与字段校验在纯函数里完成（OPT-A1），便于单测。
+    const message = parsePlayerBridgeMessage(event.nativeEvent.data);
+    if (!message) return;
     // 只接受来自观看页白名单主机的 bridge 消息，防止页面被跳到第三方后伪造
     // ready / caption-payload / cue-ended 等事件。
     const sourceHost = allowedWatchHost(String(event.nativeEvent?.url || ''));
@@ -4487,32 +4487,7 @@ export default function PlayerScreen() {
       ) {
         return;
       }
-      let cues: Cue[] = [];
-      if (Array.isArray(message.cues)) {
-        cues = message.cues
-          .map((cue: any) => ({
-            start: Number(cue?.start),
-            end: Number(cue?.end),
-            text: String(cue?.text ?? '').trim(),
-          }))
-          .filter(
-            (cue: Cue) =>
-              Number.isFinite(cue.start) &&
-              Number.isFinite(cue.end) &&
-              cue.end > cue.start &&
-              !!cue.text
-          );
-      }
-      if (!cues.length && typeof message.text === 'string' && message.text.trim()) {
-        try {
-          cues = parseCaptionText(
-            message.text,
-            String(message.lang || message.languageCode || 'en')
-          );
-        } catch {
-          cues = [];
-        }
-      }
+      const cues: Cue[] = parseCaptionPayloadCues(message);
       if (!cues.length) {
         clearWebCaptionRequest(new Error('播放器没有返回可用字幕'));
         return;
@@ -4556,48 +4531,33 @@ export default function PlayerScreen() {
       return;
     }
     if (message.type === 'time') {
-      const isAd = message.ad === true;
-      if (typeof message.ad === 'boolean') {
-        const wasAd = progressRef.current.ad;
-        if (wasAd !== message.ad) {
-          progressRef.current.ad = message.ad;
-          setAdShowing(message.ad);
-        }
-        if (message.ad && !wasAd) {
-          cancelSeekDrag();
-          resetVideoBuffering();
-        }
+      // 进度合并与变化检测由纯函数完成（OPT-A1）。
+      const { next, changed, adStarted, isAd } = applyTimeBridgeMessage(
+        progressRef.current,
+        message
+      );
+      progressRef.current.ad = next.ad;
+      if (changed.ad) setAdShowing(next.ad);
+      if (adStarted) {
+        cancelSeekDrag();
+        resetVideoBuffering();
       }
       if (isAd) resetVideoBuffering();
+      progressRef.current.current = next.current;
+      progressRef.current.duration = next.duration;
+      progressRef.current.bufferedStart = next.bufferedStart;
+      progressRef.current.bufferedEnd = next.bufferedEnd;
       if (!isAd) {
-        if (typeof message.current === 'number') {
-          const nextCurrent = message.current;
-          if (nextCurrent >= 1) hasReachedPlaybackRef.current = true;
-          const currentChanged = nextCurrent !== progressRef.current.current;
-          progressRef.current.current = nextCurrent;
-          if (currentChanged) {
-            setCurrent(nextCurrent);
-            sessionRef.current?.setAnchor(nextCurrent);
-          }
+        if (typeof message.current === 'number' && message.current >= 1) {
+          hasReachedPlaybackRef.current = true;
         }
-        if (typeof message.duration === 'number' && message.duration > 0) {
-          if (message.duration !== progressRef.current.duration) {
-            progressRef.current.duration = message.duration;
-            setDuration(message.duration);
-          }
+        if (changed.current) {
+          setCurrent(next.current);
+          sessionRef.current?.setAnchor(next.current);
         }
-        if (typeof message.bufferedStart === 'number') {
-          if (message.bufferedStart !== progressRef.current.bufferedStart) {
-            progressRef.current.bufferedStart = message.bufferedStart;
-            setBufferedStart(message.bufferedStart);
-          }
-        }
-        if (typeof message.bufferedEnd === 'number') {
-          if (message.bufferedEnd !== progressRef.current.bufferedEnd) {
-            progressRef.current.bufferedEnd = message.bufferedEnd;
-            setBufferedEnd(message.bufferedEnd);
-          }
-        }
+        if (changed.duration) setDuration(next.duration);
+        if (changed.bufferedStart) setBufferedStart(next.bufferedStart);
+        if (changed.bufferedEnd) setBufferedEnd(next.bufferedEnd);
         if (typeof message.buffering === 'boolean') {
           applyVideoBuffering(message.buffering);
         } else if (message.ready === false) {
