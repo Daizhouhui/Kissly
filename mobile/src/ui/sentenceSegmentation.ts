@@ -1,4 +1,5 @@
 import type { Cue, CueToken, CueTimingPrecision } from '../core/types';
+import { setLru, touchLru } from '../core/lruMap';
 
 type WinkRuntime = {
   client: {
@@ -50,7 +51,11 @@ function analyzeEnglishText(text: string): TextAnalysis | null {
   // The bundled wink model is English. CJK and other scripts keep the
   // existing punctuation rules so this does not downgrade those languages.
   if (/[\u3000-\u9fff\u3040-\u30ff\uac00-\ud7af]/u.test(text)) return null;
-  if (analysisCache.has(text)) return analysisCache.get(text) ?? null;
+  if (analysisCache.has(text)) {
+    const cached = analysisCache.get(text) ?? null;
+    touchLru(analysisCache, text);
+    return cached;
+  }
 
   let result: TextAnalysis | null = null;
   try {
@@ -86,8 +91,8 @@ function analyzeEnglishText(text: string): TextAnalysis | null {
     result = null;
   }
 
-  if (analysisCache.size >= ANALYSIS_CACHE_LIMIT) analysisCache.clear();
-  analysisCache.set(text, result);
+  // O-7: 满员时按 LRU 淘汰最久未使用的句子，而不是整表清空导致重新分词。
+  setLru(analysisCache, text, result, ANALYSIS_CACHE_LIMIT);
   return result;
 }
 
@@ -1478,11 +1483,14 @@ function cueSegmentKey(cue: Cue): string {
 
 function segmentsForCue(cue: Cue): Segment[] {
   const key = cueSegmentKey(cue);
-  const cached = cueSegmentCache.get(key);
-  if (cached) return cached;
+  if (cueSegmentCache.has(key)) {
+    const cached = cueSegmentCache.get(key) as Segment[];
+    touchLru(cueSegmentCache, key);
+    return cached;
+  }
   const segments = splitCue(cue);
-  if (cueSegmentCache.size >= CUE_SEGMENT_CACHE_LIMIT) cueSegmentCache.clear();
-  cueSegmentCache.set(key, segments);
+  // O-7: 只淘汰最久未使用的 cue 分段，保留长视频滚动中的热数据。
+  setLru(cueSegmentCache, key, segments, CUE_SEGMENT_CACHE_LIMIT);
   return segments;
 }
 
