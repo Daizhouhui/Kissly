@@ -437,8 +437,13 @@ export function createSubtitleSession(
           contextTitle: options.contextTitle,
         });
       }
-      if (stopped) return;
+      // stop() 只停止后续调度，已发出的请求仍算付费结果：照常写回内存与缓存，
+      // 仅跳过进度回调 / pump / 重试（重试已在上面按 stopped 提前退出）。
       applyResult(indices, result.texts, result.provider);
+      if (stopped) {
+        await flush();
+        return;
+      }
       emitProgress(hasForegroundPending() !== wasPending);
     } catch (error) {
       if (stopped) return;
