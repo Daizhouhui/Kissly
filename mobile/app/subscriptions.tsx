@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   FlatList,
@@ -774,11 +774,22 @@ export default function SubscriptionsScreen() {
     setDragIndex(index);
   }, []);
 
+  // 松手后先让 dragIndex=null 与排序数据在同一次 React 提交里落地，提交完成后的
+  // layout effect 再把共享值归位。若在提交前就归位，UI 线程会先按旧顺序画一帧
+  // 「行回到原位/被拖行露出」的画面，再跳到新顺序，iOS 上表现为松手后闪一下。
+  const pendingDragCleanupRef = useRef(false);
   const clearDragShared = useCallback(() => {
+    pendingDragCleanupRef.current = true;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (dragIndex !== null || !pendingDragCleanupRef.current) return;
+    pendingDragCleanupRef.current = false;
     dragShared.from.value = -1;
     dragShared.to.value = -1;
     dragShared.pointerY.value = 0;
-  }, [dragShared]);
+    dragShared.ghostY.value = 0;
+  }, [dragIndex, dragShared]);
 
   const cancelDrag = useCallback(() => {
     clearDragShared();
