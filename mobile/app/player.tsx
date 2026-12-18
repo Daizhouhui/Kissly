@@ -89,6 +89,78 @@ import { usePopoverTransition } from '@/src/ui/use-popover-transition';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from '@/src/ui/motion';
 import { PopIcon } from '@/src/ui/PopIcon';
 import { SkeletonBlock } from '@/src/ui/Skeleton';
+import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
+import {
+  diagnoseLoadFailure,
+  type LoadFailureKind,
+} from '@/src/core/networkDiagnose';
+
+// 视频超过这个时间还没加载好就给出超时提示和重试按钮。
+const LOAD_TIMEOUT_MS = 10000;
+// 原文字幕没有缓存时，5 秒还没读出来就提示并给重试按钮。
+const CAPTION_LOAD_TIMEOUT_MS = 5000;
+
+function isNetworkLikeError(error: unknown): boolean {
+  const err = error as { name?: string; message?: string } | null;
+  const message = String(err?.message ?? error ?? '');
+  return (
+    err?.name === 'TypeError' ||
+    err?.name === 'HttpTimeoutError' ||
+    /network request failed|failed to fetch|load failed|timed out|timeout|超时|abort/i.test(
+      message
+    )
+  );
+}
+
+type LoadIssueCopy = {
+  icon: 'wifi-off' | 'timer-outline';
+  title: string;
+  message: string;
+};
+
+function videoIssueCopy(kind: LoadFailureKind): LoadIssueCopy {
+  if (kind === 'offline') {
+    return {
+      icon: 'wifi-off',
+      title: '网络未连接',
+      message: '请检查 Wi-Fi 或移动数据后重试。',
+    };
+  }
+  if (kind === 'blocked') {
+    return {
+      icon: 'wifi-off',
+      title: '视频加载超时',
+      message: '连不上 YouTube，请检查网络或 VPN 后重试。',
+    };
+  }
+  return {
+    icon: 'timer-outline',
+    title: '视频加载超时',
+    message: '网络较慢，视频还没加载出来，请稍后重试。',
+  };
+}
+
+function captionIssueCopy(kind: LoadFailureKind): LoadIssueCopy {
+  if (kind === 'offline') {
+    return {
+      icon: 'wifi-off',
+      title: '字幕加载失败',
+      message: '网络未连接',
+    };
+  }
+  if (kind === 'blocked') {
+    return {
+      icon: 'wifi-off',
+      title: '字幕加载失败',
+      message: '连不上 YouTube，请检查网络或 VPN',
+    };
+  }
+  return {
+    icon: 'timer-outline',
+    title: '字幕加载失败',
+    message: '网络较慢，请稍后重试',
+  };
+}
 
 const PlayerPressable = forwardRef<any, AppPressableProps>((props, ref) => (
   <AppPressable {...props} pressableRef={ref} tone={props.tone ?? 'surface'} />
@@ -1802,6 +1874,8 @@ export default function PlayerScreen() {
     []
   );
   const videoLoadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 断网不用干等 10 秒：加载后 1.2 秒做一次快速探测。
+  const videoFastCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [playing, setPlaying] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const mirrorPlaying = (value: boolean) => {
@@ -1815,6 +1889,16 @@ export default function PlayerScreen() {
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [quality, setQuality] = useState('');
   const [videoProblem, setVideoProblem] = useState('');
+  const [videoLoadIssue, setVideoLoadIssue] = useState<LoadFailureKind | null>(
+    null
+  );
+  const videoLoadTokenRef = useRef(0);
+  // 一旦确定加载失败/超时，就不再让后续 onLoadEnd 重置计时和提示，避免文案来回跳。
+  const videoLoadFailedRef = useRef(false);
+  const [captionLoadIssue, setCaptionLoadIssue] =
+    useState<LoadFailureKind | null>(null);
+  // 有原文字幕但本机没有网络时：只显示原文，不显示翻译骨架。
+  const [translationOffline, setTranslationOffline] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [sheetPanel, setSheetPanel] = useState<
@@ -2174,25 +2258,87 @@ export default function PlayerScreen() {
     ? 'rgba(255,255,255,0.18)'
     : 'rgba(0,0,0,0.10)';
   const captionErrorLabel =
-    /没有可用/.test(status)
-      ? '无字幕'
-      : /^(翻译失败|字幕读取失败|重新加载失败|部分字幕翻译失败)/.test(status)
-        ? '翻译失败'
-        : '';
+    captionLoadIssue
+      ? '加载超时'
+      : translationOffline
+        ? '离线'
+      : /没有可用/.test(status)
+        ? '无字幕'
+        : /^(翻译失败|字幕读取失败|重新加载失败|部分字幕翻译失败)/.test(status)
+          ? '翻译失败'
+          : '';
+  const translationPlaceholder =
+    translationPending && !translationOffline && !/翻译失败/.test(status);
+
+  // 原文字幕超过 5 秒还没加载出来：显示超时提示 + 重试，再探测具体原因。
+  useEffect(() => {
+    if (!captionLoading) {
+      setCaptionLoadIssue(null);
+      return;
+    }
+    let cancelled = false;
+    setCaptionLoadIssue(null);
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      // 先探测出唯一结论再显示，骨架保持到结论出来，避免文案跳变。
+      void diagnoseLoadFailure().then((kind) => {
+        if (cancelled) return;
+        setCaptionLoadIssue(kind);
+        if (kind === 'offline') setTranslationOffline(true);
+      });
+    }, CAPTION_LOAD_TIMEOUT_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [captionLoading, captionReloadToken]);
+
+  // 有原文字幕、正在翻译但还没出译文：探测一次是不是设备断网。
+  useEffect(() => {
+    if (!cues.length || !showTranslation) return;
+    if (!translationPending || translationOffline) return;
+    let cancelled = false;
+    void diagnoseLoadFailure(1800).then((kind) => {
+      if (cancelled) return;
+      setTranslationOffline(kind === 'offline');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cues.length, showTranslation, translationPending, translationOffline]);
+
+  // 断网后只显示原文字幕；每隔几秒探测一次，网络恢复后自动继续翻译。
+  useEffect(() => {
+    if (!translationOffline || !cues.length) return;
+    let cancelled = false;
+    const timer = setInterval(() => {
+      void diagnoseLoadFailure(1500).then((kind) => {
+        if (cancelled || kind === 'offline') return;
+        setTranslationOffline(false);
+        setCaptionReloadToken((value) => value + 1);
+      });
+    }, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [translationOffline, cues.length]);
   
   useEffect(() => {
     setPosterFailed(false);
     captionErrorToastRef.current = '';
+    setTranslationOffline(false);
   }, [videoId]);
 
   useEffect(() => {
     const feedback = captionStatusToast(status);
     if (!feedback) return;
+    if (translationOffline && feedback.tone === 'error') return;
     if (captionErrorToastRef.current === feedback.message) return;
     captionErrorToastRef.current = feedback.message;
     if (feedback.tone === 'error') playerToast.error(feedback.message);
     else playerToast.info(feedback.message);
-  }, [status]);
+  }, [status, translationOffline]);
 
   const activeIndex = useMemo(() => {
     const found = findCueIndexAt(cues, current, 0.12);
@@ -2629,6 +2775,7 @@ export default function PlayerScreen() {
         let bestTrack: CaptionTrack | null = null;
         let fetched: Cue[] = [];
         let bestScore = -1;
+        let trackError: unknown = null;
         for (const track of tracks) {
           try {
             const candidate = await fetchCaptionCues(
@@ -2665,7 +2812,8 @@ export default function PlayerScreen() {
                   gapSeconds <= 5
                 : score >= 100;
             if (fullEnough) break;
-          } catch {
+          } catch (error) {
+            trackError = trackError ?? error;
             // Try the next caption track.
           }
         }
@@ -2687,8 +2835,21 @@ export default function PlayerScreen() {
             if (cancelled) return;
           }
         }
+        // 无网络时，如果是"已经有原文字幕、只差翻译"，就只显示原文；这里判断字幕轨拉取失败是否属于网络问题。
         if (!bestTrack || !fetched.length) {
           setSourceCues([]);
+          // 字幕轨道存在但一条都没拉到：先探测网络。断网 / 连不上 YouTube
+          // 给出和超时一致的提示与重试，网络正常才判为“没有可用字幕”。
+          if (trackError) {
+            const kind = await diagnoseLoadFailure();
+            if (cancelled) return;
+            if (kind !== 'slow' || isNetworkLikeError(trackError)) {
+              setCaptionLoadIssue(kind);
+              setStatus('正在读取字幕…');
+              if (kind === 'offline') setTranslationOffline(true);
+              return;
+            }
+          }
           setStatus('这个视频没有可用字幕，换一个视频试试。');
           return;
         }
@@ -2704,9 +2865,18 @@ export default function PlayerScreen() {
           captionForceReload
         );
       } catch (error) {
-        if (!cancelled) {
-          setStatus(`字幕读取失败：${error instanceof Error ? error.message : String(error)}`);
+        if (cancelled) return;
+        // 读取视频信息失败时，错误文案可能是“无法读取该视频的信息”，
+        // 不一定带网络字样；统一探测一次，断网 / 连不上 YouTube 就按网络提示处理。
+        const kind = await diagnoseLoadFailure();
+        if (cancelled) return;
+        if (kind === 'offline' || kind === 'blocked' || isNetworkLikeError(error)) {
+          setCaptionLoadIssue(kind);
+          setStatus('正在读取字幕…');
+          if (kind === 'offline') setTranslationOffline(true);
+          return;
         }
+        setStatus(`字幕读取失败：${error instanceof Error ? error.message : String(error)}`);
       }
     };
     load()
@@ -3377,16 +3547,59 @@ export default function PlayerScreen() {
   const clearVideoLoadingTimer = () => {
     if (videoLoadingTimer.current) clearTimeout(videoLoadingTimer.current);
     videoLoadingTimer.current = null;
+    if (videoFastCheckTimer.current) clearTimeout(videoFastCheckTimer.current);
+    videoFastCheckTimer.current = null;
+  };
+
+  const clearVideoLoadIssue = () => {
+    videoLoadFailedRef.current = false;
+    videoLoadTokenRef.current += 1;
+    clearVideoLoadingTimer();
+    setVideoLoadIssue(null);
+  };
+
+  // 先探测网络原因，拿到唯一结论后再显示提示，不再先显示“网络较慢”再改口。
+  const failVideoLoad = (token: number) => {
+    void diagnoseLoadFailure().then((kind) => {
+      if (token !== videoLoadTokenRef.current || webReadyRef.current) return;
+      setVideoLoading(false);
+      setVideoLoadIssue(kind);
+      if (kind === 'offline') setTranslationOffline(true);
+    });
   };
 
   const armVideoLoadingFallback = () => {
+    if (videoLoadFailedRef.current) return;
     clearVideoLoadingTimer();
+    const token = ++videoLoadTokenRef.current;
+    // 断网时不必干等 10 秒：加载 0.8 秒后快速探测一次，确认没网就立刻提示。
+    videoFastCheckTimer.current = setTimeout(() => {
+      videoFastCheckTimer.current = null;
+      if (webReadyRef.current || token !== videoLoadTokenRef.current) return;
+      void diagnoseLoadFailure(1200, { fresh: true }).then((kind) => {
+        if (kind !== 'offline') return;
+        if (
+          webReadyRef.current ||
+          token !== videoLoadTokenRef.current ||
+          videoLoadFailedRef.current
+        ) {
+          return;
+        }
+        videoLoadFailedRef.current = true;
+        clearVideoLoadingTimer();
+        setVideoLoading(false);
+        setVideoLoadIssue('offline');
+        setTranslationOffline(true);
+      });
+    }, 800);
     videoLoadingTimer.current = setTimeout(() => {
-      // Never leave a permanent black overlay on top of YouTube. If the page
-      // loaded but the player did not report ready (consent, login, error
-      // page), reveal the actual web page so the user can see and act on it.
-      setVideoLoading(false);
-    }, 9000);
+      // 10 秒还没加载好：先探测原因，再一次性给出超时提示 + 重试按钮。
+      videoLoadingTimer.current = null;
+      if (webReadyRef.current || token !== videoLoadTokenRef.current) return;
+      videoLoadFailedRef.current = true;
+      clearVideoLoadingTimer();
+      failVideoLoad(token);
+    }, LOAD_TIMEOUT_MS);
   };
 
   useEffect(() => {
@@ -3760,7 +3973,7 @@ export default function PlayerScreen() {
     }
     if (message.type === 'ready') {
       webReadyRef.current = true;
-      clearVideoLoadingTimer();
+      clearVideoLoadIssue();
       setReady(true);
       resetVideoBuffering();
       setVideoLoading(false);
@@ -3920,29 +4133,56 @@ export default function PlayerScreen() {
       }
       if (typeof message.playing === 'boolean') setPlaying(message.playing);
       if (message.quality) setQuality(String(message.quality));
-      if (message.ready) {
+      if (message.ready || message.playing) {
         setReady(true);
         webReadyRef.current = true;
-        // The frame is decodable, so reveal the player now even if the one-shot
-        // `ready` message was missed while the WebView was reloading.
-        clearVideoLoadingTimer();
+        // 视频已经能播了，说明网络没问题：收起任何加载提示（包括提前探测
+        // 万一误判的“未连接”），保证不会出现“实际能播却一直提示没网”。
+        clearVideoLoadIssue();
         setVideoLoading(false);
+        setTranslationOffline(false);
       }
       return;
     }
     if (message.type === 'problem') {
-      clearVideoLoadingTimer();
-      setVideoLoading(false);
+      clearVideoLoadIssue();
       setPlaying(false);
       setReady(false);
       setAdShowing(false);
       resetVideoBuffering();
-      setVideoProblem('这个视频限制了站内播放，可能需要登录、年龄验证或作者关闭了外站播放。');
+      const reason = String(message.reason || '');
+      const unavailableText = reason === 'unavailable-text';
+      // 页面明确写着“视频不可用 / Error 101/150/153”时才直接判为限制播放；
+      // 其余（找不到 <video>、播放器报错、连接被重置成错误页）可能是断网或
+      // VPN 不通，先探测网络，拿到结论后再显示，避免误报“限制了站内播放”。
+      if (unavailableText) {
+        setVideoLoading(false);
+        setVideoProblem(
+          '这个视频限制了站内播放，可能需要登录、年龄验证或作者关闭了外站播放。'
+        );
+        return;
+      }
+      const token = ++videoLoadTokenRef.current;
+      videoLoadFailedRef.current = true;
+      void diagnoseLoadFailure().then((kind) => {
+        if (token !== videoLoadTokenRef.current) return;
+        setVideoLoading(false);
+        if (kind === 'slow') {
+          // YouTube 能连上，说明是视频本身不可播放。
+          setVideoProblem(
+            '这个视频限制了站内播放，可能需要登录、年龄验证或作者关闭了外站播放。'
+          );
+          return;
+        }
+        setVideoLoadIssue(kind);
+        if (kind === 'offline') setTranslationOffline(true);
+      });
     }
   };
 
   const retry = () => {
     setVideoProblem('');
+    clearVideoLoadIssue();
     setReady(false);
     setAdShowing(false);
     resetVideoBuffering();
@@ -3950,6 +4190,7 @@ export default function PlayerScreen() {
     setCurrent(0);
     startAtRef.current = Math.max(0, progressRef.current.current);
     setVideoLoading(true);
+    if (captionLoadIssue) retryCaptions();
     armVideoLoadingFallback();
     webRef.current?.reload();
   };
@@ -4320,15 +4561,21 @@ export default function PlayerScreen() {
   const rateLabel = Number.isInteger(rate) ? `${rate}x` : `${rate.toFixed(1)}x`;
   const defaultRate = Math.abs(rate - 1) < 0.001;
   const nativeVideo = Platform.OS !== 'web';
+  const videoIssue = videoLoadIssue ? videoIssueCopy(videoLoadIssue) : null;
+  const captionIssue = captionLoadIssue
+    ? captionIssueCopy(captionLoadIssue)
+    : null;
   const videoTappable =
     nativeVideo &&
     ready &&
     !videoLoading &&
     !videoProblem &&
+    !videoLoadIssue &&
     !adShowing &&
     !blindMode &&
     !hideVideo;
-  const showVideoBuffering = videoBuffering && !adShowing && !videoProblem;
+  const showVideoBuffering =
+    videoBuffering && !adShowing && !videoProblem && !videoLoadIssue;
   const webUrl = `https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
 
   if (!videoId) {
@@ -4393,6 +4640,8 @@ export default function PlayerScreen() {
             setReady(false);
             setVideoProblem('');
             setVideoLoading(true);
+            // 新的一次加载：清掉上一次的超时提示并重新计时。
+            clearVideoLoadIssue();
             setBufferedStart(0);
             setBufferedEnd(0);
             progressRef.current.bufferedStart = 0;
@@ -4406,9 +4655,11 @@ export default function PlayerScreen() {
           onError={() => {
             webReadyRef.current = false;
             clearVideoLoadingTimer();
+            const token = ++videoLoadTokenRef.current;
+            videoLoadFailedRef.current = true;
             setReady(false);
-            setVideoLoading(false);
-            setVideoProblem('播放器加载失败，请检查网络后重试，或在浏览器中打开该视频。');
+            setVideoProblem('');
+            failVideoLoad(token);
           }}
           onOpenWindow={() => {
             // Ads frequently call window.open() for their landing page.
@@ -4508,6 +4759,7 @@ export default function PlayerScreen() {
       !blindMode &&
       !adShowing &&
       !videoProblem &&
+      !videoLoadIssue &&
       nativeVideo &&
       controlsVisible ? (
         <Pressable
@@ -4537,6 +4789,15 @@ export default function PlayerScreen() {
             </Pressable>
           </View>
         </View>
+      ) : null}
+      {videoIssue && !hideVideo && nativeVideo ? (
+        <LoadTimeoutNotice
+          variant="video"
+          icon={videoIssue.icon}
+          title={videoIssue.title}
+          message={videoIssue.message}
+          onRetry={retry}
+        />
       ) : null}
     </View>
   );
@@ -4866,14 +5127,14 @@ export default function PlayerScreen() {
         feedback="none"
         // YouTube's ad UI (including Skip Ad) lives in the WebView. Keep the
         // full-screen tap catcher out of the way while an ad is playing.
-        pointerEvents={adShowing ? 'none' : 'auto'}
+        pointerEvents={adShowing || videoLoadIssue ? 'none' : 'auto'}
         style={StyleSheet.absoluteFill}
         onPress={(event) =>
           handleVideoStageTap(event, windowSize.width, windowSize.height)
         }
       />
       <Animated.View
-        pointerEvents={controlsVisible ? 'box-none' : 'none'}
+        pointerEvents={controlsVisible && !videoLoadIssue ? 'box-none' : 'none'}
         style={[
           StyleSheet.absoluteFill,
           {
@@ -5139,7 +5400,7 @@ export default function PlayerScreen() {
                 {activeCue.translation}
               </Text>
             ) : null}
-            {showTranslation && !activeCue.translation && translationPending ? (
+            {showTranslation && !activeCue.translation && translationPlaceholder ? (
               <View
                 style={{
                   marginTop: 8,
@@ -5175,6 +5436,17 @@ export default function PlayerScreen() {
               </View>
             ) : null}
           </View>
+        </View>
+      ) : null}
+
+      {captionIssue && !activeCue ? (
+        <View style={styles.landCaptionTimeout} pointerEvents="box-none">
+          <LoadTimeoutNotice
+            variant="inline"
+            title={captionIssue.title}
+            message={captionIssue.message}
+            onRetry={retryCaptions}
+          />
         </View>
       ) : null}
     </View>
@@ -5297,7 +5569,7 @@ export default function PlayerScreen() {
                 {cue.text}
               </Text>
             ) : null}
-            {showTranslation ? (
+            {showTranslation && (cue.translation || translationPlaceholder) ? (
               <View
                 style={{
                   marginTop: showOriginal ? 10 : 0,
@@ -5406,7 +5678,7 @@ export default function PlayerScreen() {
         onViewableItemsChanged={onTranscriptViewableItemsChanged}
         viewabilityConfig={transcriptViewabilityConfig}
         ListEmptyComponent={
-          captionLoading ? (
+          captionLoading && !captionIssue ? (
             <TranscriptSkeleton
               originalHeight={transcriptOriginalStyle.fontSize}
               translationHeight={transcriptTranslationStyle.fontSize}
@@ -5415,6 +5687,16 @@ export default function PlayerScreen() {
           ) : undefined
         }
       />
+      {captionIssue ? (
+        <View style={styles.captionIssueOverlay} pointerEvents="box-none">
+          <LoadTimeoutNotice
+            variant="inline"
+            title={captionIssue.title}
+            message={captionIssue.message}
+            onRetry={retryCaptions}
+          />
+        </View>
+      ) : null}
       {!followingTranscript && activeCue ? (
         <Pressable
           onPress={resumeTranscriptFollow}
@@ -7007,6 +7289,14 @@ export default function PlayerScreen() {
     });
   }
 
+  // 字幕加载超时后的“重试”：跳过缓存重新拉一次字幕，不删除已有缓存。
+  function retryCaptions() {
+    setCaptionLoadIssue(null);
+    setStatus('正在读取字幕…');
+    setCaptionForceReload(true);
+    setCaptionReloadToken((value) => value + 1);
+  }
+
   async function retranslate() {
     if (!videoId) {
       playerToast.info('没有可重新翻译的字幕');
@@ -7455,6 +7745,25 @@ const styles = StyleSheet.create({
     borderRadius: 0,
   },
   transcriptWrap: { flex: 1 },
+  captionIssueOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  landCaptionTimeout: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 11,
+  },
   transcriptSkeleton: {
     width: '100%',
     paddingTop: 18,
