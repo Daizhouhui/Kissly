@@ -113,7 +113,6 @@ public class SystemTranslateModule: Module {
       do {
         let translator = try self.makeTranslator(from: from, to: to)
         translator.downloadModelIfNeeded { error in
-          translator.close()
           if let error = error {
             promise.reject("ERR_SYSTEM_MODEL", error.localizedDescription)
           } else {
@@ -147,7 +146,6 @@ public class SystemTranslateModule: Module {
           }
           settled = true
           lock.unlock()
-          translator.close()
           switch result {
           case .success(let translated):
             promise.resolve(translated)
@@ -164,7 +162,6 @@ public class SystemTranslateModule: Module {
           cancelled = true
           settled = true
           lock.unlock()
-          translator.close()
           promise.reject("ERR_SYSTEM_TRANSLATE_TIMEOUT", "系统翻译超时")
         }
         DispatchQueue.global().asyncAfter(
