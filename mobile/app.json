@@ -56,7 +56,8 @@
       "expo-secure-store",
       "expo-image",
       "expo-asset",
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/withAsyncStorageDbSize"
     ],
     "experiments": {
       "typedRoutes": true
