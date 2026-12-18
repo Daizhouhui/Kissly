@@ -152,6 +152,19 @@ export default function AboutScreen() {
           <Ionicons name="cloud-download-outline" size={17} color={theme.colors.text} />
           <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: '600' }}>查看最新构建</Text>
         </Pressable>
+
+        <Text
+          style={{
+            color: theme.colors.textTertiary,
+            fontSize: 11.5,
+            lineHeight: 18,
+            textAlign: 'center',
+            marginTop: 18,
+            paddingHorizontal: 8,
+          }}
+        >
+          内置浏览器会复用你的 YouTube 登录态用于播放与字幕抓取；Android 安装权限仅用于安装 Kissly 更新包。
+        </Text>
       </ScrollView>
     </View>
   );
