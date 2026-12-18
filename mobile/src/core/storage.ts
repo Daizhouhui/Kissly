@@ -14,11 +14,70 @@ export async function loadJson<T>(key: string, fallback: T): Promise<T> {
   }
 }
 
+export type StorageWriteFailureInfo = {
+  key: string;
+  count: number;
+  lastAt: number;
+  lastError: string;
+};
+
+const writeFailures = new Map<string, StorageWriteFailureInfo>();
+const warnedWriteFailureKeys = new Set<string>();
+let totalWriteFailures = 0;
+
+function describeStorageError(error: unknown): string {
+  if (error instanceof Error) return error.message || error.name;
+  return String(error);
+}
+
+/** 记录一次持久化写入失败：按 key 内存计数，同一 key 只告警一次。 */
+export function recordStorageWriteFailure(
+  key: string,
+  error: unknown,
+  now: number = Date.now()
+): void {
+  totalWriteFailures += 1;
+  const previous = writeFailures.get(key);
+  const message = describeStorageError(error);
+  writeFailures.set(key, {
+    key,
+    count: (previous?.count ?? 0) + 1,
+    lastAt: now,
+    lastError: message,
+  });
+  if (!warnedWriteFailureKeys.has(key)) {
+    warnedWriteFailureKeys.add(key);
+    console.warn(
+      `[storage] 写入失败（key=${key}），后续该 key 的失败只计数不再刷屏：${message}`
+    );
+  }
+}
+
+/** 供“关于/诊断”页展示的写入失败统计快照。 */
+export function getStorageWriteFailureStats(): {
+  total: number;
+  failures: StorageWriteFailureInfo[];
+} {
+  return {
+    total: totalWriteFailures,
+    failures: Array.from(writeFailures.values())
+      .map((item) => ({ ...item }))
+      .sort((a, b) => b.lastAt - a.lastAt),
+  };
+}
+
+export function resetStorageWriteFailureStats(): void {
+  writeFailures.clear();
+  warnedWriteFailureKeys.clear();
+  totalWriteFailures = 0;
+}
+
 export async function saveJson(key: string, value: unknown): Promise<void> {
   try {
     await AsyncStorage.setItem(NS + key, JSON.stringify(value));
-  } catch {
-    // Caching must never break the UI.
+  } catch (error) {
+    // Caching must never break the UI, but the failure must leave a trace.
+    recordStorageWriteFailure(key, error);
   }
 }
 

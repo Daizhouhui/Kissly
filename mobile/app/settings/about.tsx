@@ -1,8 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Image, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ImageStyle } from 'react-native';
 
+import { getStorageWriteFailureStats } from '../../src/core/storage';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { Card, NavHeader, Row, SectionTitle } from '../../src/ui/components';
 import { AppPressable } from '../../src/ui/app-pressable';
@@ -18,6 +21,15 @@ function cleanVersion(value: string) {
 export default function AboutScreen() {
   const theme = useAppTheme();
   const showExplainer = useShowExplainerCopy();
+  const [cacheFailures, setCacheFailures] = useState(() =>
+    getStorageWriteFailureStats()
+  );
+  // 每次进入“关于”页刷新一次本地缓存写入失败统计（仅内存计数，不上传）。
+  useFocusEffect(
+    useCallback(() => {
+      setCacheFailures(getStorageWriteFailureStats());
+    }, [])
+  );
   const iconTile = {
     width: 92,
     height: 92,
@@ -97,6 +109,26 @@ export default function AboutScreen() {
               <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18 }}>
                 没有广告、没有账号体系、不上传观看记录。API Key 与 WebDAV 密码保存在系统安全存储中。
               </Text>
+            </Card>
+          </>
+        ) : null}
+
+        {cacheFailures.total > 0 ? (
+          <>
+            <SectionTitle title="诊断" />
+            <Card>
+              <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 20 }}>
+                本地缓存写入失败 {cacheFailures.total} 次（仅本次运行期间统计）
+              </Text>
+              {cacheFailures.failures.slice(0, 3).map((item) => (
+                <Text
+                  key={item.key}
+                  style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 8 }}
+                  numberOfLines={2}
+                >
+                  {item.key} × {item.count}：{item.lastError}
+                </Text>
+              ))}
             </Card>
           </>
         ) : null}
