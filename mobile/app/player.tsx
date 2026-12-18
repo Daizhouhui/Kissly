@@ -2139,7 +2139,6 @@ export default function PlayerScreen() {
   const webRef = useRef<any>(null);
   const scrollRef = useRef<any>(null);
   const transcriptBounceClampRef = useRef(false);
-  const tapScrollFrameRef = useRef<number | null>(null);
   const activeCueRef = useRef<any>(null);
   const cueRowRefsRef = useRef(new Map<number, any>());
   const tapPinRef = useRef<{ index: number; at: number } | null>(null);
@@ -3420,38 +3419,16 @@ export default function PlayerScreen() {
     );
   };
 
-  const cancelTapScrollAnimation = () => {
-    if (tapScrollFrameRef.current != null) {
-      cancelAnimationFrame(tapScrollFrameRef.current);
-      tapScrollFrameRef.current = null;
-    }
-  };
-
-  const animateTranscriptTo = (targetOffset: number, duration = 300) => {
-    cancelTapScrollAnimation();
+  const animateTranscriptTo = (targetOffset: number) => {
     const from = transcriptOffsetRef.current;
     const to = Math.max(0, targetOffset);
     if (Math.abs(to - from) < 1) {
       scrollRef.current?.scrollToOffset({ offset: to, animated: false });
       return;
     }
-    let startedAt: number | null = null;
-    const step = (now: number) => {
-      if (startedAt == null) startedAt = now;
-      const progress = Math.min(1, (now - startedAt) / duration);
-      // Ease-out keeps the first half responsive and lets the row settle softly
-      // at the top instead of stopping abruptly.
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const offset = from + (to - from) * eased;
-      scrollRef.current?.scrollToOffset({ offset, animated: false });
-      if (progress < 1) {
-        tapScrollFrameRef.current = requestAnimationFrame(step);
-      } else {
-        tapScrollFrameRef.current = null;
-        scrollRef.current?.scrollToOffset({ offset: to, animated: false });
-      }
-    };
-    tapScrollFrameRef.current = requestAnimationFrame(step);
+    // O-5: 交给平台原生滚动动画（Android OverScroller / iOS setContentOffset），
+    // 不再用 JS requestAnimationFrame 每帧跨桥 scrollToOffset，中低端机更顺滑。
+    scrollRef.current?.scrollToOffset({ offset: to, animated: true });
   };
 
   const pinCueAtTop = (index: number) => {
@@ -3834,7 +3811,6 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     return () => {
-      cancelTapScrollAnimation();
       orientationResumeTimers.current.forEach((timer) => clearTimeout(timer));
       orientationResumeTimers.current = [];
       if (Platform.OS === 'ios') {
@@ -4132,7 +4108,6 @@ export default function PlayerScreen() {
     followingTranscriptRef.current = true;
     setFollowingTranscript(true);
     transcriptInitializedRef.current = true;
-    cancelTapScrollAnimation();
     if (scrollMode === 'top') {
       // Tap is a one-shot pinned scroll. Measure the tapped row once and
       // animate straight to its final top offset; the active-cue effect skips
@@ -6136,7 +6111,6 @@ export default function PlayerScreen() {
         }}
         scrollEventThrottle={16}
         onScrollBeginDrag={() => {
-          cancelTapScrollAnimation();
           pendingScrollRef.current = null;
           followingTranscriptRef.current = false;
           setFollowingTranscript(false);
