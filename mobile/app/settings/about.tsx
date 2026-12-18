@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ImageStyle } from 'react-native';
 
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { Card, NavHeader, Row, SectionTitle } from '../../src/ui/components';
@@ -18,6 +18,13 @@ function cleanVersion(value: string) {
 export default function AboutScreen() {
   const theme = useAppTheme();
   const showExplainer = useShowExplainerCopy();
+  const iconTile = {
+    width: 92,
+    height: 92,
+    borderRadius: RADIUS.modal,
+    ...CONTINUOUS_CORNER,
+    ...theme.shadow.floating,
+  } as ImageStyle;
   const currentVersion = cleanVersion(Constants.expoConfig?.version ?? '1.2.11');
   const currentBuild =
     Platform.OS === 'android'
@@ -29,20 +36,10 @@ export default function AboutScreen() {
       <NavHeader title="关于" subtitle="Kissly" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
         <View style={{ alignItems: 'center', marginTop: 14, marginBottom: 26 }}>
-          <LinearGradient
-            colors={['#8B72FF', '#6C4DF6', '#5336D9']}
-            style={{
-              width: 92,
-              height: 92,
-              borderRadius: RADIUS.modal,
-              ...CONTINUOUS_CORNER,
-              alignItems: 'center',
-              justifyContent: 'center',
-              ...theme.shadow.floating,
-            }}
-          >
-            <Text style={{ color: '#fff', fontSize: 40, fontWeight: '900' }}>K</Text>
-          </LinearGradient>
+          <Image
+            source={require('../../assets/images/icon.png')}
+            style={iconTile}
+          />
           <Text style={{ color: theme.colors.text, fontSize: 22, fontWeight: '800', marginTop: 16, letterSpacing: -0.4 }}>
             Kissly
           </Text>
