@@ -14,7 +14,9 @@ import {
 } from 'react-native';
 
 import { clearGlobalCaches } from '../../src/core/appCache';
+import { extractApkSha256 } from '../../src/core/sha256';
 import { useAppStore } from '../../src/core/store';
+import { verifyFileSha256 } from '../../src/core/updateIntegrity';
 import {
   ensureUpdateCacheDirectory,
   safeUpdateFileName,
@@ -30,9 +32,11 @@ type AppRelease = {
   downloadUrl: string;
   size: number;
   fileName?: string;
+  /** 发布说明/资产 digest 中的 APK SHA256（小写十六进制）。 */
+  sha256?: string;
 };
 
-type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'installing';
+type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'verifying' | 'installing';
 
 const RELEASES_API =
   'https://api.github.com/repos/Daizhouhui/Kissly/releases/latest';
@@ -69,7 +73,8 @@ function releaseFromAsset(
   platform: 'android' | 'ios',
   version: string,
   assetPath: string,
-  size = 0
+  size = 0,
+  sha256?: string
 ): AppRelease | null {
   const extension = platform === 'ios' ? '.ipa' : '.apk';
   if (!assetPath.toLowerCase().endsWith(extension)) return null;
@@ -81,6 +86,7 @@ function releaseFromAsset(
       : `https://github.com${assetPath}`,
     size,
     fileName: decodeURIComponent(fileName),
+    sha256,
   };
 }
 
@@ -103,10 +109,12 @@ async function fetchLatestReleaseFromApi(
     const release = (await response.json()) as {
       tag_name?: string;
       html_url?: string;
+      body?: string;
       assets?: Array<{
         name?: string;
         browser_download_url?: string;
         size?: number;
+        digest?: string;
       }>;
     };
     if (!release.tag_name) return null;
@@ -129,6 +137,11 @@ async function fetchLatestReleaseFromApi(
       downloadUrl: asset.browser_download_url,
       size: asset.size ?? 0,
       fileName: asset.name,
+      // GitHub API 的资产 digest 优先，其次解析 release notes 的校验值段落。
+      sha256:
+        (platform === 'android'
+          ? extractApkSha256(asset.digest) ?? extractApkSha256(release.body)
+          : undefined) ?? undefined,
     };
   } finally {
     clearTimeout(timeout);
@@ -180,7 +193,13 @@ async function fetchLatestReleaseFromHtml(
     }
     return null;
   }
-  return releaseFromAsset(platform, version, assetPath);
+  return releaseFromAsset(
+    platform,
+    version,
+    assetPath,
+    0,
+    platform === 'android' ? extractApkSha256(html) ?? undefined : undefined
+  );
 }
 
 async function fetchLatestRelease(
@@ -253,6 +272,25 @@ export default function MoreSettingsScreen() {
       );
       const result = await task.downloadAsync();
       if (!result?.uri) throw new Error('下载没有完成，请重试。');
+
+      if (release.sha256) {
+        setUpdatePhase('verifying');
+        setDownloadProgress(0);
+        try {
+          await verifyFileSha256(result.uri, release.sha256, {
+            onProgress: (fraction) => {
+              const percent = Math.min(99, Math.round(fraction * 100));
+              setDownloadProgress((value) => (value === percent ? value : percent));
+            },
+          });
+        } catch (error) {
+          // 校验失败或读取失败都删除安装包，绝不把可疑文件交给系统安装器。
+          await FileSystem.deleteAsync(result.uri, {
+            idempotent: true,
+          }).catch(() => {});
+          throw error;
+        }
+      }
 
       setUpdatePhase('installing');
       setDownloadProgress(100);
@@ -379,7 +417,9 @@ export default function MoreSettingsScreen() {
       ? '正在检查更新…'
       : updatePhase === 'downloading'
         ? `正在下载 ${downloadProgress}%`
-        : updatePhase === 'installing'
+        : updatePhase === 'verifying'
+          ? `正在校验安装包 ${downloadProgress}%`
+          : updatePhase === 'installing'
           ? '正在打开安装器…'
           : undefined;
 
