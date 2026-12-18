@@ -334,29 +334,6 @@ export default function ChannelScreen() {
           {handleText || 'YouTube 频道'}
         </Text>
 
-        {descriptionText ? (
-          <AppPressable
-            onPress={() => setExpandDescription((value) => !value)}
-            feedback="ripple"
-            style={{
-              marginTop: 10,
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: RADIUS.control,
-            }}
-          >
-            <Text
-              style={{ color: theme.colors.textSecondary, fontSize: 11.5, lineHeight: 17, textAlign: 'center' }}
-              numberOfLines={expandDescription ? undefined : 2}
-            >
-              {descriptionText}
-            </Text>
-            <Text style={{ color: theme.colors.primary, fontSize: 11, fontWeight: '700', marginTop: 3 }}>
-              {expandDescription ? '收起' : '更多'}
-            </Text>
-          </AppPressable>
-        ) : null}
-
         {videoTotal !== undefined || subscriberTotal !== undefined || items.length ? (
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
@@ -433,6 +410,29 @@ export default function ChannelScreen() {
             />
           </AppPressable>
         </View>
+
+        {descriptionText ? (
+          <AppPressable
+            onPress={() => setExpandDescription((value) => !value)}
+            feedback="ripple"
+            style={{
+              marginTop: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: RADIUS.control,
+            }}
+          >
+            <Text
+              style={{ color: theme.colors.textSecondary, fontSize: 11.5, lineHeight: 17, textAlign: 'center' }}
+              numberOfLines={expandDescription ? undefined : 2}
+            >
+              {descriptionText}
+            </Text>
+            <Text style={{ color: theme.colors.primary, fontSize: 11, fontWeight: '700', marginTop: 3 }}>
+              {expandDescription ? '收起' : '更多'}
+            </Text>
+          </AppPressable>
+        ) : null}
       </View>
 
       {/* 最新/热门是对整个频道排序，已加载条数不代表频道总数，显示会让人
