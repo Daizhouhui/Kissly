@@ -26,6 +26,7 @@ import {
   normalizeOpenAiProfiles,
 } from '../../src/core/translate/openaiProfiles';
 import { getOpenAiProfileKey } from '../../src/core/translate/credentials';
+import { listProviderHealth } from '../../src/core/translate/requestGate';
 import { UnsupportedSystemLanguageError } from '../../src/core/translate/language';
 import {
   isSystemTranslationAvailable,
@@ -144,7 +145,36 @@ export default function TranslationSettingsScreen() {
   const [preparing, setPreparing] = useState(false);
   const [systemAvailable, setSystemAvailable] = useState(false);
   const [secretsLoaded, setSecretsLoaded] = useState(false);
+  const [gateTick, setGateTick] = useState(0);
   const activeProfile = activeOpenAiProfile(settings);
+
+  useEffect(() => {
+    const timer = setInterval(() => setGateTick((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const healthByProvider = (() => {
+    void gateTick;
+    const list = listProviderHealth([
+      'google',
+      'google2',
+      'microsoft',
+      'deepseek',
+      'siliconflow',
+      'openrouter',
+      'openai',
+      'system',
+    ]);
+    return new Map(list.map((item) => [item.provider, item]));
+  })();
+
+  const hasKeyForEngine = (id: string): boolean => {
+    if (id === 'deepseek') return Boolean(deepseekKey);
+    if (id === 'siliconflow') return Boolean(siliconflowKey);
+    if (id === 'openrouter') return Boolean(openrouterKey);
+    if (id === 'openai') return Object.values(openaiKeys).some(Boolean);
+    return true;
+  };
 
   useEffect(() => {
     let active = true;
@@ -481,6 +511,24 @@ export default function TranslationSettingsScreen() {
               {engine.desc}
             </Text>
           ) : null}
+          {(() => {
+            const health = healthByProvider.get(engine.id);
+            if (health?.cooling) {
+              return (
+                <Text style={{ color: theme.colors.warning, fontSize: 11, fontWeight: '700', marginTop: 3 }}>
+                  冷却中 · {Math.ceil(health.cooldownRemainingMs / 1000)}s 后恢复
+                </Text>
+              );
+            }
+            if (secretsLoaded && !hasKeyForEngine(engine.id)) {
+              return (
+                <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 3 }}>
+                  未配置 Key
+                </Text>
+              );
+            }
+            return null;
+          })()}
         </View>
         <View
           style={{

@@ -2,7 +2,9 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReactNode, forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,11 +22,18 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   type HostInstance,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 
 import { getSettings, SENTENCE_FAVORITE_LIMIT, useAppStore } from '@/src/core/store';
@@ -40,6 +49,42 @@ import {
 } from '@/src/core/translate/ai';
 import { getActiveOpenAiKey } from '@/src/core/translate/credentials';
 import { providerDisplayName, translateCueList } from '@/src/core/translate';
+import { consumeProviderFallbackNotice } from '@/src/core/translate/engineHealth';
+import { lookupWord } from '@/src/core/wordLookup';
+import { explainWordWithAi } from '@/src/core/wordDetail';
+import {
+  createWordEntry,
+  normalizeWord,
+  vocabularyKey,
+} from '@/src/core/vocabulary';
+import {
+  buildVocabularyWordSet,
+  cueWordTokens,
+  tokenKaraokeState,
+} from '@/src/core/srs';
+import { searchCues } from '@/src/core/cueSearch';
+import {
+  buildSubtitleExport,
+  countExportableCues,
+  subtitleExportFilename,
+  type SubtitleExportFormat,
+  type SubtitleExportMode,
+} from '@/src/core/subtitleExport';
+import {
+  formatAbRange,
+  normalizeAbRange,
+  shouldLoopBack,
+} from '@/src/core/abLoop';
+import {
+  formatSleepRemaining,
+  shouldPauseForEndOfVideo,
+  sleepDeadline,
+  sleepTimerLabel,
+  type SleepTimerPreset,
+} from '@/src/core/sleepTimer';
+import { buildCloze, clozeAnswerStatus } from '@/src/core/cloze';
+import { WordLookupSheet } from '@/src/ui/WordLookupSheet';
+import { FollowReadRecorder } from '@/src/ui/FollowReadRecorder';
 import { LAZY_TRANSLATION_ENABLED } from '@/src/core/translate/config';
 import {
   createSubtitleSession,
@@ -465,12 +510,14 @@ video{object-fit:contain!important;background:#000!important;}
 function playerBridgeScript(
   startAt = 0,
   initialQuality = 'auto',
-  initialQualityOptions: QualityOptions = DEFAULT_QUALITY_OPTIONS
+  initialQualityOptions: QualityOptions = DEFAULT_QUALITY_OPTIONS,
+  gesturesEnabled = true
 ) {
   return `
 (function(){
   try {
     var requestedStart = ${JSON.stringify(Math.max(0, Number(startAt) || 0))};
+    window.__kissGesturesEnabled = ${gesturesEnabled ? 'true' : 'false'};
     var initialQuality = ${JSON.stringify(
       isQualityPref(initialQuality) ? initialQuality : 'auto'
     )};
@@ -947,6 +994,7 @@ function playerBridgeScript(
         bufferedStart: buffer.start,
         bufferedEnd: buffer.end,
         playing: !v.paused && !v.ended,
+        ended: !!v.ended,
         ready: isFrameReady(v),
         buffering: !!(!v.paused && !v.ended && (bridge.buffering || v.seeking || v.readyState < 3)),
         rate: v.playbackRate,
@@ -970,6 +1018,78 @@ function playerBridgeScript(
       enforceQualityIfNeeded();
     }
     var bindTries = 0;
+    function installGestures(v){
+      if (!v || window.__kissGesturesInstalled) return;
+      window.__kissGesturesInstalled = true;
+      var longTimer = null;
+      var prevRate = null;
+      var lastTapAt = 0;
+      var lastTapSide = '';
+      function clearLong(){
+        if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+      }
+      function endLong(){
+        clearLong();
+        if (prevRate != null && bridge.alive) {
+          var cur = getVideo();
+          try { if (cur) cur.playbackRate = prevRate; } catch(e) {}
+          prevRate = null;
+        }
+      }
+      function ignoreTarget(target){
+        try {
+          return !!(target && target.closest && target.closest('button,a,input,[role="button"],[role="slider"],.ytp-chrome-bottom'));
+        } catch(e) { return false; }
+      }
+      document.addEventListener('touchstart', function(e){
+        if (window.__kissGesturesEnabled === false) return;
+        if (!e.touches || e.touches.length !== 1 || ignoreTarget(e.target)) return;
+        var t = e.touches[0];
+        var startX = t.clientX, startY = t.clientY;
+        clearLong();
+        longTimer = setTimeout(function(){
+          longTimer = null;
+          var cur = getVideo();
+          if (!cur || cur.paused || cur.ended || isAdShowing()) return;
+          prevRate = cur.playbackRate || 1;
+          try { cur.playbackRate = 2; } catch(err) {}
+        }, 520);
+        function onMove(move){
+          if (!move.touches || !move.touches.length) return;
+          var m = move.touches[0];
+          if (Math.abs(m.clientX - startX) > 14 || Math.abs(m.clientY - startY) > 14) {
+            clearLong();
+          }
+        }
+        function onEnd(){
+          document.removeEventListener('touchmove', onMove, true);
+          document.removeEventListener('touchend', onEnd, true);
+          document.removeEventListener('touchcancel', onEnd, true);
+          var wasLong = prevRate != null;
+          endLong();
+          if (wasLong) return;
+          var cur = getVideo();
+          if (!cur || isAdShowing()) return;
+          var now = Date.now();
+          var side = startX < window.innerWidth / 3 ? 'left' : startX > window.innerWidth * 2 / 3 ? 'right' : 'center';
+          if (side !== 'center' && now - lastTapAt < 300 && side === lastTapSide) {
+            try {
+              var next = cur.currentTime + (side === 'right' ? 10 : -10);
+              cur.currentTime = Math.max(0, Math.min(cur.duration || next, next));
+              if (typeof send === 'function') send({ type: 'gesture-seek', side: side, current: cur.currentTime });
+            } catch(err2) {}
+            lastTapAt = 0;
+            lastTapSide = '';
+          } else {
+            lastTapAt = now;
+            lastTapSide = side;
+          }
+        }
+        document.addEventListener('touchmove', onMove, true);
+        document.addEventListener('touchend', onEnd, true);
+        document.addEventListener('touchcancel', onEnd, true);
+      }, { passive: true });
+    }
     function bind(){
       if (!bridge.alive) return;
       var v = getVideo();
@@ -979,6 +1099,7 @@ function playerBridgeScript(
         return;
       }
       installPauseGuard(v);
+      installGestures(v);
       if (bridge.videoRef !== v) {
         bridge.videoRef = v;
         bridge.frameReady = false;
@@ -2135,8 +2256,18 @@ export default function PlayerScreen() {
   const toggleFavorite = useAppStore((state) => state.toggleFavorite);
   const sentenceFavorites = useAppStore((state) => state.sentenceFavorites);
   const toggleSentenceFavorite = useAppStore((state) => state.toggleSentenceFavorite);
+  const vocabulary = useAppStore((state) => state.vocabulary);
+  const toggleVocabulary = useAppStore((state) => state.toggleVocabulary);
   const recordHistory = useAppStore((state) => state.recordHistory);
   const webRef = useRef<any>(null);
+
+  useEffect(() => {
+    try {
+      webRef.current?.injectJavaScript(
+        `window.__kissGesturesEnabled=${settings.playerGestures !== false ? 'true' : 'false'};true;`
+      );
+    } catch {}
+  }, [settings.playerGestures]);
   const scrollRef = useRef<any>(null);
   const transcriptBounceClampRef = useRef(false);
   const activeCueRef = useRef<any>(null);
@@ -2301,6 +2432,13 @@ export default function PlayerScreen() {
     | 'listeningRepeat'
     | 'listeningInterval'
     | 'analysis'
+    | 'search'
+    | 'export'
+    | 'sleep'
+    | 'abLoop'
+    | 'cloze'
+    | 'record'
+    | 'settingsMore'
   >('main');
   const [sheetParent, setSheetParent] = useState<'main' | 'listening'>('main');
   // 「更多设置」弹层：退场动画结束前保持挂载，避免关闭时瞬间消失。
@@ -2468,6 +2606,7 @@ export default function PlayerScreen() {
   const [loopSentence, setLoopSentence] = useState(false);
   const [blindMode, setBlindMode] = useState(false);
   const [blindReveal, setBlindReveal] = useState(false);
+  const [precisionClozeMode, setPrecisionClozeMode] = useState(false);
   const [precisionTranslationVisible, setPrecisionTranslationVisible] = useState(true);
   const [precisionPass, setPrecisionPass] = useState(1);
   const [precisionElapsed, setPrecisionElapsed] = useState(0);
@@ -2479,6 +2618,45 @@ export default function PlayerScreen() {
   const [analysisText, setAnalysisText] = useState('');
   const [analysisError, setAnalysisError] = useState('');
   const [analysisCue, setAnalysisCue] = useState<Cue | null>(null);
+  // F-01/F-13：长按取词卡片状态。
+  const [wordCard, setWordCard] = useState<{
+    cueIndex: number;
+    word: string;
+    sentence: string;
+    lemma?: string;
+    phoneticUs?: string;
+    phoneticUk?: string;
+    meaning?: string;
+    loading: boolean;
+    error?: string;
+    saving?: boolean;
+    aiDetail?: string;
+    aiLoading?: boolean;
+    aiError?: string;
+  } | null>(null);
+  const wordLookupSeqRef = useRef(0);
+  const wordPressGuardRef = useRef(0);
+  const [liveTime, setLiveTime] = useState(0);
+  const lastTimeReportAtRef = useRef(0);
+  const rateRef = useRef(1);
+  // F-10：A-B 片段循环。
+  const [abRange, setAbRange] = useState<{ a: number; b: number } | null>(null);
+  const [abStartPoint, setAbStartPoint] = useState<number | null>(null);
+  const abRangeRef = useRef<{ a: number; b: number } | null>(null);
+  // F-12：睡眠定时。
+  const [sleepPreset, setSleepPreset] = useState<SleepTimerPreset | null>(null);
+  const sleepPresetRef = useRef<SleepTimerPreset | null>(null);
+  const [sleepDeadlineAt, setSleepDeadlineAt] = useState<number | null>(null);
+  const [sleepNow, setSleepNow] = useState(Date.now());
+  // F-03：字幕导出。
+  const [exportFormat, setExportFormat] = useState<SubtitleExportFormat>('srt');
+  const [exportMode, setExportMode] = useState<SubtitleExportMode>('bilingual');
+  const [exporting, setExporting] = useState(false);
+  // F-06：字幕搜索。
+  const [cueSearchQuery, setCueSearchQuery] = useState('');
+  // F-17：精听挖空听写。
+  const [clozeAnswers, setClozeAnswers] = useState<Record<string, Record<number, string>>>({});
+  const [clozeReveal, setClozeReveal] = useState<Record<string, boolean>>({});
   const [modeMenu, setModeMenu] = useState(false);
   const [modeAnchor, setModeAnchor] = useState<{
     left: number;
@@ -2771,6 +2949,28 @@ export default function PlayerScreen() {
   ).current;
 
   const activeCue = activeIndex >= 0 ? cues[activeIndex] : null;
+
+  // F-18：当前字幕句切换时做一次轻量淡入 + 上移（worklet 在 UI 线程运行）。
+  const subEnterOpacity = useSharedValue(1);
+  const subEnterShift = useSharedValue(0);
+  const activeCueStart = activeCue?.start ?? -1;
+  useEffect(() => {
+    if (activeCueStart < 0) return;
+    subEnterOpacity.value = 0;
+    subEnterShift.value = 6;
+    subEnterOpacity.value = withTiming(1, {
+      duration: 180,
+      easing: ReanimatedEasing.out(ReanimatedEasing.quad),
+    });
+    subEnterShift.value = withTiming(0, {
+      duration: 180,
+      easing: ReanimatedEasing.out(ReanimatedEasing.quad),
+    });
+  }, [activeCueStart, subEnterOpacity, subEnterShift]);
+  const subtitleEnterStyle = useAnimatedStyle(() => ({
+    opacity: subEnterOpacity.value,
+    transform: [{ translateY: subEnterShift.value }],
+  }));
   const precisionCue =
     (precisionCueIndex >= 0 ? cues[precisionCueIndex] : null) ?? activeCue;
   const precisionTargetIndex =
@@ -2812,6 +3012,102 @@ export default function PlayerScreen() {
         ? 'tap'
         : 'together';
 
+  const vocabularyWordSet = useMemo(
+    () => buildVocabularyWordSet(vocabulary),
+    [vocabulary]
+  );
+  const cueSearchMatches = useMemo(
+    () => searchCues(cues, cueSearchQuery),
+    [cues, cueSearchQuery]
+  );
+  const exportCounts = useMemo(
+    () => countExportableCues(cues, exportMode),
+    [cues, exportMode]
+  );
+  const activeCueTokens = useMemo(
+    () => (activeCue ? cueWordTokens(activeCue) : []),
+    [activeCue]
+  );
+  const activeKaraokeStates = useMemo(() => {
+    if (!settings.karaokeHighlight || !activeCue) return [];
+    if (liveTime < activeCue.start - 0.2 || liveTime > activeCue.end + 0.6) {
+      return [];
+    }
+    return tokenKaraokeState(activeCueTokens, liveTime, true);
+  }, [settings.karaokeHighlight, activeCue, activeCueTokens, liveTime]);
+  const sleepRemainingMs =
+    sleepDeadlineAt == null ? 0 : Math.max(0, sleepDeadlineAt - sleepNow);
+
+  useEffect(() => {
+    rateRef.current = rate;
+  }, [rate]);
+  useEffect(() => {
+    abRangeRef.current = abRange;
+  }, [abRange]);
+  useEffect(() => {
+    sleepPresetRef.current = sleepPreset;
+  }, [sleepPreset]);
+
+  useEffect(() => {
+    if (!playing || !settings.karaokeHighlight) return;
+    const timer = setInterval(() => {
+      const base = progressRef.current.current;
+      const elapsed = Math.max(
+        0,
+        (Date.now() - lastTimeReportAtRef.current) / 1000
+      );
+      const drift = Math.min(1.5, elapsed * (rateRef.current || 1));
+      const durationCap = progressRef.current.duration || Number.MAX_SAFE_INTEGER;
+      setLiveTime(Math.min(durationCap, base + drift));
+    }, 100);
+    return () => clearInterval(timer);
+  }, [playing, settings.karaokeHighlight]);
+
+  useEffect(() => {
+    if (!playing) setLiveTime(current);
+  }, [playing, current]);
+
+  useEffect(() => {
+    if (sleepDeadlineAt == null) return;
+    const timer = setInterval(() => setSleepNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [sleepDeadlineAt]);
+
+  useEffect(() => {
+    if (sleepDeadlineAt == null || sleepNow < sleepDeadlineAt) return;
+    setSleepDeadlineAt(null);
+    setSleepPreset(null);
+    sleepPresetRef.current = null;
+    send('window.__kiss && window.__kiss.pause(); true;');
+    mirrorPlaying(false);
+    playerToast.info('睡眠定时已到，已暂停播放');
+  }, [sleepNow, sleepDeadlineAt]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        Speech.stop();
+      } catch {}
+    };
+  }, []);
+
+  useEffect(() => {
+    // 切换视频时清理仅属于当前视频的临时学习工具状态。
+    setWordCard(null);
+    wordLookupSeqRef.current += 1;
+    setAbRange(null);
+    abRangeRef.current = null;
+    setSleepPreset(null);
+    sleepPresetRef.current = null;
+    setSleepDeadlineAt(null);
+    setCueSearchQuery('');
+    setClozeAnswers({});
+    setClozeReveal({});
+    try {
+      Speech.stop();
+    } catch {}
+  }, [videoId]);
+
   const openMainSettings = () => {
     setRateSheet(false);
     setSheetParent('main');
@@ -2837,7 +3133,13 @@ export default function PlayerScreen() {
       | 'listeningOriginal'
       | 'listeningTranslation'
       | 'listeningRepeat'
-      | 'listeningInterval',
+      | 'listeningInterval'
+      | 'search'
+      | 'export'
+      | 'sleep'
+      | 'abLoop'
+      | 'cloze'
+      | 'record',
     parent: 'main' | 'listening'
   ) => {
     sheetPanelDirectionRef.current = 1;
@@ -3069,6 +3371,14 @@ export default function PlayerScreen() {
           if (cancelled) return;
           setTranslatedCues(translated.cues);
           setProviderLabel(providerDisplayName(translated.provider));
+          const fallback = consumeProviderFallbackNotice();
+          if (fallback) {
+            playerToast.info(
+              `${providerDisplayName(fallback.from)} ${
+                fallback.reason === 'cooling' ? '冷却中' : '不可用'
+              }，已自动切到 ${providerDisplayName(fallback.to)}`
+            );
+          }
           setStatus('');
         } catch (error) {
           if (!cancelled) {
@@ -3095,6 +3405,16 @@ export default function PlayerScreen() {
           if (cancelled) return;
           setTranslatedCues(progress.cues);
           setProviderLabel(providerDisplayName(progress.provider));
+          if (progress.translated > 0) {
+            const fallback = consumeProviderFallbackNotice();
+            if (fallback) {
+              playerToast.info(
+                `${providerDisplayName(fallback.from)} ${
+                  fallback.reason === 'cooling' ? '冷却中' : '不可用'
+                }，已自动切到 ${providerDisplayName(fallback.to)}`
+              );
+            }
+          }
           setTranslationPending(progress.pending);
           if (progress.pending) {
             setStatus('正在翻译当前字幕…');
@@ -4105,6 +4425,7 @@ export default function PlayerScreen() {
   };
 
   const seekFromTranscript = (cue: Cue, index: number) => {
+    if (Date.now() - wordPressGuardRef.current < 600) return;
     followingTranscriptRef.current = true;
     setFollowingTranscript(true);
     transcriptInitializedRef.current = true;
@@ -4522,7 +4843,27 @@ export default function PlayerScreen() {
       progressRef.current.duration = next.duration;
       progressRef.current.bufferedStart = next.bufferedStart;
       progressRef.current.bufferedEnd = next.bufferedEnd;
+      lastTimeReportAtRef.current = Date.now();
       if (!isAd) {
+        // F-10：A-B 片段循环到 B 点自动回跳 A 点。
+        if (message.playing !== false && abRangeRef.current) {
+          const loopTarget = shouldLoopBack(next.current, abRangeRef.current);
+          if (loopTarget != null) {
+            seekTo(loopTarget);
+          }
+        }
+        // F-12：播完当前视频时触发睡眠暂停。
+        if (
+          message.ended === true &&
+          shouldPauseForEndOfVideo(sleepPresetRef.current, true)
+        ) {
+          sleepPresetRef.current = null;
+          setSleepPreset(null);
+          setSleepDeadlineAt(null);
+          send('window.__kiss && window.__kiss.pause(); true;');
+          mirrorPlaying(false);
+          playerToast.info('本集播完，已按睡眠定时暂停');
+        }
         if (typeof message.current === 'number' && message.current >= 1) {
           hasReachedPlaybackRef.current = true;
         }
@@ -4670,6 +5011,7 @@ export default function PlayerScreen() {
     precisionContentOpacity.setValue(1);
     setBlindMode(false);
     setBlindReveal(false);
+    setPrecisionClozeMode(false);
     setPrecisionTranslationVisible(true);
     setPrecisionPass(1);
     setPrecisionCueIndex(-1);
@@ -4695,6 +5037,7 @@ export default function PlayerScreen() {
     setPrecisionElapsed(0);
     setPrecisionPass(1);
     blindGuardRef.current = '';
+    setPrecisionClozeMode(false);
     setBlindReveal(listeningOriginalMode === 'always');
     setPrecisionTranslationVisible(
       listeningTranslationMode === 'always' ||
@@ -4840,9 +5183,8 @@ export default function PlayerScreen() {
     return null;
   };
 
-  const analyzeCurrentCue = async () => {
+  const analyzeCue = async (cue: Cue | null) => {
     if (analysisLoading) return;
-    const cue = precisionCue ?? activeCue;
     if (!cue) {
       playerToast.info('当前还没有可分析的对话');
       return;
@@ -4885,6 +5227,131 @@ export default function PlayerScreen() {
     } finally {
       setAnalysisLoading(false);
     }
+  };
+
+  const analyzeCurrentCue = () => analyzeCue(precisionCue ?? activeCue);
+
+  const speakWord = (word: string) => {
+    try {
+      Speech.stop();
+      Speech.speak(word, {
+        language: settings.speechAccent,
+        rate: settings.speechRate,
+        pitch: settings.speechPitch,
+      });
+    } catch {
+      playerToast.info('当前设备不支持朗读');
+    }
+  };
+
+  const handleWordLongPress = async (cue: Cue, cueIndex: number, rawWord: string) => {
+    const word = normalizeWord(rawWord);
+    if (!word) return;
+    wordPressGuardRef.current = Date.now();
+    const seq = ++wordLookupSeqRef.current;
+    setWordCard({
+      cueIndex,
+      word: rawWord.replace(/[^A-Za-z'’-]/g, ''),
+      sentence: cue.text,
+      loading: true,
+    });
+    try {
+      const result = await lookupWord(rawWord, cue.text, {
+        targetLang: settings.targetLang,
+      });
+      if (seq !== wordLookupSeqRef.current) return;
+      setWordCard((prev) =>
+        prev && prev.word === rawWord.replace(/[^A-Za-z'’-]/g, '')
+          ? {
+              ...prev,
+              lemma: result.lemma,
+              phoneticUs: result.phoneticUs,
+              phoneticUk: result.phoneticUk,
+              meaning: result.meaning,
+              loading: false,
+              error: undefined,
+            }
+          : prev
+      );
+    } catch (error) {
+      if (seq !== wordLookupSeqRef.current) return;
+      setWordCard((prev) =>
+        prev
+          ? {
+              ...prev,
+              loading: false,
+              error: error instanceof Error ? error.message : '查询失败，请稍后重试',
+            }
+          : prev
+      );
+    }
+  };
+
+  const toggleWordSave = () => {
+    if (!wordCard || wordCard.loading || wordCard.error) return;
+    const existing = vocabulary.find(
+      (entry) => vocabularyKey(entry.word) === vocabularyKey(wordCard.word)
+    );
+    if (existing) {
+      const result = toggleVocabulary(existing);
+      if (result === 'removed') playerToast.info('已移出生词本');
+      setWordCard((prev) => (prev ? { ...prev } : prev));
+      return;
+    }
+    const entry = createWordEntry({
+      word: wordCard.word,
+      phoneticUs: wordCard.phoneticUs,
+      phoneticUk: wordCard.phoneticUk,
+      meaning: wordCard.meaning ?? '',
+      sentence: wordCard.sentence,
+      videoId,
+      videoTitle: metaTitle || initialTitle,
+      now: Date.now(),
+    });
+    const result = toggleVocabulary(entry);
+    if (result === 'limit') {
+      playerToast.error('生词本已满 2000 词，请先清理部分生词');
+      return;
+    }
+    if (result === 'added') playerToast.success('已收藏到生词本');
+  };
+
+  const requestAiWordDetail = async () => {
+    if (!wordCard || wordCard.aiLoading) return;
+    const target = wordCard;
+    setWordCard({ ...target, aiLoading: true, aiError: undefined });
+    try {
+      const result = await explainWordWithAi(
+        target.word,
+        target.sentence,
+        target.meaning ?? '',
+        { targetLang: settings.targetLang }
+      );
+      setWordCard((prev) =>
+        prev && prev.word === target.word
+          ? { ...prev, aiLoading: false, aiDetail: result.detail, aiError: undefined }
+          : prev
+      );
+    } catch (error) {
+      setWordCard((prev) =>
+        prev && prev.word === target.word
+          ? {
+              ...prev,
+              aiLoading: false,
+              aiError: error instanceof Error ? error.message : 'AI 详解失败',
+            }
+          : prev
+      );
+    }
+  };
+
+  const replayWordCardCue = () => {
+    if (!wordCard) return;
+    const cue = cues[wordCard.cueIndex];
+    if (!cue) return;
+    seekTo(cue.start);
+    send('window.__kiss && window.__kiss.play(); true;');
+    mirrorPlaying(true);
   };
 
   const placeModeMenuNear = (button: any) => {
@@ -4964,6 +5431,110 @@ export default function PlayerScreen() {
         `导出失败：${error instanceof Error ? error.message : String(error)}`
       );
     }
+  };
+
+  const exportSubtitleFile = async () => {
+    if (!cues.length) {
+      playerToast.info('当前没有可导出的字幕');
+      return;
+    }
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const content = buildSubtitleExport(cues, exportFormat, exportMode);
+      if (!content.trim() || exportCounts.total === 0) {
+        playerToast.info('所选模式下暂无可导出的内容');
+        return;
+      }
+      if (exportMode !== 'original' && exportCounts.missingTranslation > 0) {
+        playerToast.info(
+          `部分字幕尚未翻译，已仅导出已翻译内容（${exportCounts.total} 句）`
+        );
+      }
+      const available = await Sharing.isAvailableAsync();
+      if (!available) {
+        playerToast.error('当前设备不支持系统分享');
+        return;
+      }
+      const filename = subtitleExportFilename(
+        metaTitle || initialTitle || 'kissly-subtitle',
+        settings.targetLang,
+        exportFormat,
+        exportMode
+      );
+      const path = `${FileSystem.cacheDirectory}${filename}`;
+      await FileSystem.writeAsStringAsync(path, content);
+      await Sharing.shareAsync(path, {
+        mimeType: exportFormat === 'srt' ? 'text/plain' : 'text/vtt',
+        dialogTitle: '导出字幕',
+        UTI: 'public.plain-text',
+      });
+    } catch (error) {
+      playerToast.error(
+        `导出失败：${error instanceof Error ? error.message : String(error)}`
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const jumpToSearchMatch = (index: number) => {
+    const cue = cues[index];
+    if (!cue) return;
+    setSheet(false);
+    followingTranscriptRef.current = true;
+    setFollowingTranscript(true);
+    seekTo(cue.start);
+    setTimeout(() => scrollToCueIndex(index, true, 0.22), 80);
+  };
+
+  const startSleepTimer = (preset: SleepTimerPreset) => {
+    const deadline = sleepDeadline(preset, Date.now());
+    sleepPresetRef.current = preset;
+    setSleepPreset(preset);
+    setSleepDeadlineAt(deadline);
+    setSleepNow(Date.now());
+    if (preset === 'end-of-video') {
+      playerToast.success('将在本集播完后自动暂停');
+    } else {
+      playerToast.success(`已设置 ${sleepTimerLabel(preset)} 后暂停`);
+    }
+    setSheet(false);
+  };
+
+  const cancelSleepTimer = () => {
+    sleepPresetRef.current = null;
+    setSleepPreset(null);
+    setSleepDeadlineAt(null);
+    playerToast.info('已取消睡眠定时');
+  };
+
+  const markAbStart = () => {
+    setAbStartPoint(current);
+    playerToast.info(`已设置 A 点 ${formatTime(current)}`);
+  };
+
+  const markAbEnd = () => {
+    if (abStartPoint == null) {
+      playerToast.info('请先设置 A 点');
+      return;
+    }
+    const range = normalizeAbRange(abStartPoint, current, duration || 0);
+    if (!range) {
+      playerToast.error('B 点必须晚于 A 点至少 0.2 秒');
+      return;
+    }
+    abRangeRef.current = range;
+    setAbRange(range);
+    playerToast.success(`A-B 循环已开启：${formatAbRange(range)}`);
+    setSheet(false);
+  };
+
+  const clearAbLoop = () => {
+    abRangeRef.current = null;
+    setAbRange(null);
+    setAbStartPoint(null);
+    playerToast.info('已关闭 A-B 循环');
   };
 
   const toggleTranslation = () => {
@@ -5076,7 +5647,8 @@ export default function PlayerScreen() {
           injectedJavaScript={playerBridgeScript(
             startAtRef.current,
             qualityPrefRef.current,
-            qualityOptionsRef.current
+            qualityOptionsRef.current,
+            settings.playerGestures !== false
           )}
           injectedJavaScriptForMainFrameOnly
           onMessage={handleMessage}
@@ -5477,6 +6049,20 @@ export default function PlayerScreen() {
           </Pressable>
           <Pressable
             style={styles.action}
+            onPress={() => {
+              setPrecisionClozeMode((value) => !value);
+              setBlindReveal(false);
+            }}
+            accessibilityLabel={precisionClozeMode ? '关闭挖空听写' : '开启挖空听写'}
+          >
+            <Ionicons
+              name="create-outline"
+              size={24}
+              color={precisionClozeMode ? theme.colors.primary : theme.colors.textSecondary}
+            />
+          </Pressable>
+          <Pressable
+            style={styles.action}
             onPress={exitPrecision}
             accessibilityLabel="退出精听"
           >
@@ -5813,7 +6399,7 @@ export default function PlayerScreen() {
           ]}
           pointerEvents="none"
         >
-          <View
+          <Reanimated.View
             style={[
               styles.landSubBox,
               {
@@ -5822,6 +6408,7 @@ export default function PlayerScreen() {
                     ? `rgba(16,13,24,${subtitleBackground})`
                     : 'transparent',
               },
+              subtitleEnterStyle,
             ]}
           >
             {showOriginal ? (
@@ -5836,7 +6423,9 @@ export default function PlayerScreen() {
                 ]}
                 numberOfLines={3}
               >
-                {activeCue.text}
+                {settings.karaokeHighlight && activeKaraokeStates.length > 0
+                  ? renderOverlayOriginalTokens(activeCue)
+                  : activeCue.text}
               </Text>
             ) : null}
             {showTranslation && activeCue.translation ? (
@@ -5889,7 +6478,7 @@ export default function PlayerScreen() {
                 ) : null}
               </View>
             ) : null}
-          </View>
+          </Reanimated.View>
         </View>
       ) : null}
 
@@ -5906,7 +6495,103 @@ export default function PlayerScreen() {
     </View>
   ) : null;
 
-  const renderTranscriptCue = (cue: Cue, index: number) => {
+  function tokenColorForKaraoke(
+    state: 'past' | 'current' | 'future' | undefined
+  ) {
+    if (state === 'past') return theme.colors.primary;
+    if (state === 'current') return theme.colors.primary;
+    return theme.colors.text;
+  }
+
+  function renderOverlayOriginalTokens(cue: Cue) {
+    const tokens = cueWordTokens(cue);
+    const states =
+      settings.karaokeHighlight && activeKaraokeStates.length === tokens.length
+        ? activeKaraokeStates
+        : [];
+    const hasTimed = states.length > 0;
+    return tokens.map((token, index) => {
+      const normalized = token.isWord ? normalizeWord(token.text) : '';
+      const inVocabulary =
+        token.isWord &&
+        settings.vocabularyHighlight &&
+        Boolean(normalized) &&
+        vocabularyWordSet.has(vocabularyKey(normalized));
+      const state = hasTimed ? states[index] : undefined;
+      return (
+        <Text
+          key={`overlay-token-${index}`}
+          style={{
+            ...(hasTimed ? { color: tokenColorForKaraoke(state) } : null),
+            ...(state === 'current'
+              ? { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 3 }
+              : null),
+            ...(inVocabulary
+              ? { textDecorationLine: 'underline' as const }
+              : null),
+          }}
+        >
+          {token.text}
+        </Text>
+      );
+    });
+  }
+
+  function renderTranscriptOriginalTokens(cue: Cue, cueIndex: number) {
+    const tokens = cueWordTokens(cue);
+    const active = cueIndex === activeIndex;
+    const states =
+      active &&
+      settings.karaokeHighlight &&
+      activeKaraokeStates.length === tokens.length
+        ? activeKaraokeStates
+        : [];
+    const hasTimed = states.length > 0;
+    return tokens.map((token, index) => {
+      if (!token.isWord) {
+        return (
+          <Text key={`cue-token-${index}`}>{token.text}</Text>
+        );
+      }
+      const normalized = normalizeWord(token.text);
+      const inVocabulary =
+        settings.vocabularyHighlight &&
+        Boolean(normalized) &&
+        vocabularyWordSet.has(vocabularyKey(normalized));
+      const state = hasTimed ? states[index] : undefined;
+      return (
+        <Text
+          key={`cue-token-${index}`}
+          suppressHighlighting
+          onLongPress={(event) => {
+            event?.stopPropagation?.();
+            void handleWordLongPress(cue, cueIndex, token.text);
+          }}
+          style={{
+            ...(hasTimed ? { color: tokenColorForKaraoke(state) } : null),
+            ...(state === 'current'
+              ? {
+                  color: theme.colors.primary,
+                  backgroundColor: theme.colors.primarySoft,
+                  borderRadius: 3,
+                }
+              : null),
+            ...(inVocabulary
+              ? {
+                  color: theme.colors.warning,
+                  fontWeight: '800' as const,
+                  textDecorationLine: 'underline' as const,
+                }
+              : null),
+          }}
+        >
+          {token.text}
+        </Text>
+      );
+    });
+  }
+
+  function renderTranscriptCue(cue: Cue, index: number) {
     const active = index === activeIndex;
     const past = index < activeIndex;
     if (active) activeCueIndexRef.current = index;
@@ -6012,7 +6697,11 @@ export default function PlayerScreen() {
                 style={[
                   styles.cueOriginal,
                   {
-                    color: active ? theme.colors.primary : theme.colors.text,
+                    color: active
+                      ? activeKaraokeStates.length > 0
+                        ? theme.colors.text
+                        : theme.colors.primary
+                      : theme.colors.text,
                     fontSize: transcriptOriginalStyle.fontSize,
                     lineHeight: transcriptOriginalStyle.lineHeight,
                     fontFamily: originalFont,
@@ -6020,7 +6709,7 @@ export default function PlayerScreen() {
                   },
                 ]}
               >
-                {cue.text}
+                {renderTranscriptOriginalTokens(cue, index)}
               </Text>
             ) : null}
             {showTranslation && (cue.translation || translationPlaceholder) ? (
@@ -6248,6 +6937,90 @@ export default function PlayerScreen() {
               >
                 {precisionCue.text}
               </Text>
+            ) : precisionClozeMode ? (
+              (() => {
+                const clueKey = `blind:${precisionCue.start}`;
+                const built = buildCloze(precisionCue.text);
+                const answers = clozeAnswers[clueKey] ?? {};
+                if (!built.blanks.length) {
+                  return (
+                    <Text style={{ color: theme.colors.textTertiary, fontSize: 13 }}>
+                      这句没有适合挖空的实词，直接盲听吧。
+                    </Text>
+                  );
+                }
+                return (
+                  <View>
+                    <Text
+                      style={{
+                        color: theme.colors.text,
+                        fontSize: listeningOriginalStyle.fontSize,
+                        lineHeight: listeningOriginalStyle.lineHeight,
+                        fontFamily: originalFont,
+                        fontWeight: listeningOriginalStyle.fontWeight,
+                      }}
+                    >
+                      {built.segments.map((segment, index) =>
+                        segment.blank ? (
+                          <Text key={`b-${index}`} style={{ color: theme.colors.primary, fontWeight: '800' }}>
+                            {` ____${(segment.blankIndex ?? 0) + 1}____ `}
+                          </Text>
+                        ) : (
+                          <Text key={`s-${index}`}>{segment.text}</Text>
+                        )
+                      )}
+                    </Text>
+                    <View style={{ marginTop: 16, gap: 8 }}>
+                      {built.blanks.map((blank, index) => {
+                        const value = answers[index] ?? '';
+                        const status = clozeAnswerStatus(value, blank);
+                        const borderColor =
+                          status === 'correct'
+                            ? theme.colors.success
+                            : status === 'wrong'
+                              ? theme.colors.danger
+                              : theme.colors.border;
+                        return (
+                          <View key={`cb-${index}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text style={{ color: theme.colors.textTertiary, fontSize: 12, width: 22 }}>
+                              {index + 1}.
+                            </Text>
+                            <TextInput
+                              value={value}
+                              onChangeText={(text) =>
+                                setClozeAnswers((prev) => ({
+                                  ...prev,
+                                  [clueKey]: { ...(prev[clueKey] ?? {}), [index]: text },
+                                }))
+                              }
+                              autoCapitalize="none"
+                              autoCorrect={false}
+                              placeholder="听写挖空的单词"
+                              placeholderTextColor={theme.colors.textTertiary}
+                              style={{
+                                flex: 1,
+                                height: 40,
+                                borderRadius: RADIUS.control,
+                                borderWidth: 1,
+                                borderColor,
+                                paddingHorizontal: 12,
+                                color: theme.colors.text,
+                                fontSize: 14,
+                                backgroundColor: theme.colors.surfaceAlt,
+                              }}
+                            />
+                            {status === 'correct' ? (
+                              <Ionicons name="checkmark-circle" size={20} color={theme.colors.success} />
+                            ) : status === 'wrong' ? (
+                              <Ionicons name="close-circle" size={20} color={theme.colors.danger} />
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })()
             ) : (
               <View
                 style={{
@@ -6698,6 +7471,53 @@ export default function PlayerScreen() {
 
       {modeMenuTransition.mounted ? modeMenuOverlay() : null}
       {sheetMounted ? sheetOverlay() : null}
+      <WordLookupSheet
+        visible={Boolean(wordCard)}
+        word={wordCard?.word ?? ''}
+        phoneticUs={wordCard?.phoneticUs}
+        phoneticUk={wordCard?.phoneticUk}
+        meaning={wordCard?.meaning}
+        loading={wordCard?.loading}
+        error={wordCard?.error}
+        sentence={wordCard?.sentence}
+        isSaved={
+          wordCard
+            ? vocabulary.some(
+                (entry) =>
+                  vocabularyKey(entry.word) === vocabularyKey(wordCard.word)
+              )
+            : false
+        }
+        aiDetail={wordCard?.aiDetail}
+        aiLoading={wordCard?.aiLoading}
+        aiError={wordCard?.aiError}
+        onClose={() => {
+          wordLookupSeqRef.current += 1;
+          setWordCard(null);
+          try {
+            Speech.stop();
+          } catch {}
+        }}
+        onSpeak={() => {
+          if (wordCard) speakWord(wordCard.word);
+        }}
+        onReplay={replayWordCardCue}
+        onToggleSave={toggleWordSave}
+        onAnalyze={() => {
+          const targetCue = wordCard ? cues[wordCard.cueIndex] ?? null : null;
+          setWordCard(null);
+          void analyzeCue(targetCue);
+        }}
+        onAiDetail={() => {
+          void requestAiWordDetail();
+        }}
+        onRetry={() => {
+          const targetCue = wordCard ? cues[wordCard.cueIndex] : null;
+          if (wordCard && targetCue) {
+            void handleWordLongPress(targetCue, wordCard.cueIndex, wordCard.word);
+          }
+        }}
+      />
     </View>
   );
 
@@ -6777,6 +7597,13 @@ export default function PlayerScreen() {
       listeningRepeat: '每句播放遍数',
       listeningInterval: '每遍间隔',
       analysis: 'AI 对话分析',
+      search: '搜索字幕',
+      export: '导出字幕',
+      sleep: '睡眠定时',
+      abLoop: 'A-B 片段循环',
+      cloze: '挖空听写',
+      record: '跟读录音',
+      settingsMore: '字幕与手势',
     };
     const listeningSheet =
       sheetParent === 'listening' ||
@@ -6788,7 +7615,16 @@ export default function PlayerScreen() {
       sheetPanel === 'analysis';
     const centeredSheet = landscape;
     const rootPanel =
-      sheetPanel === 'main' || sheetPanel === 'listening' || sheetPanel === 'analysis';
+      sheetPanel === 'main' ||
+      sheetPanel === 'listening' ||
+      sheetPanel === 'analysis' ||
+      sheetPanel === 'search' ||
+      sheetPanel === 'export' ||
+      sheetPanel === 'sleep' ||
+      sheetPanel === 'abLoop' ||
+      sheetPanel === 'cloze' ||
+      sheetPanel === 'record' ||
+      sheetPanel === 'settingsMore';
     return (
       <View
         style={[
@@ -6885,16 +7721,54 @@ export default function PlayerScreen() {
                   <SheetRow
                     icon="text-outline"
                     title="逐词高亮"
-                    subtitle="仅 AI 字幕可用"
-                    disabled
-                    right={<SwitchPill value={false} onPress={() => {}} />}
+                    subtitle={
+                      activeCue?.tokens?.length
+                        ? '按词级时间轴着色当前词'
+                        : '无词级时间时整句高亮'
+                    }
+                    keepSubtitle
+                    right={
+                      <SwitchPill
+                        value={settings.karaokeHighlight}
+                        onPress={() =>
+                          patchSettings({
+                            karaokeHighlight: !settings.karaokeHighlight,
+                          })
+                        }
+                      />
+                    }
                   />
                   <SheetRow
-                    icon="volume-high-outline"
-                    title="朗读高亮效果"
-                    subtitle="当前字幕不带语音时间轴"
-                    value="聚焦"
-                    disabled
+                    icon="book-outline"
+                    title="生词高亮"
+                    subtitle="字幕里标注已收藏的单词"
+                    keepSubtitle
+                    right={
+                      <SwitchPill
+                        value={settings.vocabularyHighlight}
+                        onPress={() =>
+                          patchSettings({
+                            vocabularyHighlight: !settings.vocabularyHighlight,
+                          })
+                        }
+                      />
+                    }
+                  />
+                  <SheetRow
+                    icon="flash-outline"
+                    title="播放手势"
+                    subtitle="长按 2 倍速 · 双击两侧 ±10 秒"
+                    keepSubtitle
+                    right={
+                      <SwitchPill
+                        value={settings.playerGestures}
+                        onPress={() =>
+                          patchSettings({
+                            playerGestures: !settings.playerGestures,
+                          })
+                        }
+                      />
+                    }
                   />
                 </View>
 
@@ -6923,6 +7797,65 @@ export default function PlayerScreen() {
                     title="字体"
                     value="默认"
                     onPress={() => openSheetPanel('font', 'main')}
+                  />
+                </View>
+
+                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+                  <SheetRow
+                    icon="search-outline"
+                    title="搜索字幕"
+                    subtitle={cues.length ? `共 ${cues.length} 句，可搜原文和译文` : '当前没有字幕'}
+                    keepSubtitle
+                    onPress={() => openSheetPanel('search', 'main')}
+                  />
+                  <SheetRow
+                    icon="document-text-outline"
+                    title="导出字幕"
+                    subtitle="SRT / VTT，原文 / 译文 / 双语"
+                    keepSubtitle
+                    onPress={() => openSheetPanel('export', 'main')}
+                  />
+                  <SheetRow
+                    icon="git-compare-outline"
+                    title="A-B 片段循环"
+                    value={formatAbRange(abRange)}
+                    onPress={() => openSheetPanel('abLoop', 'main')}
+                  />
+                  <SheetRow
+                    icon="moon-outline"
+                    title="睡眠定时"
+                    value={
+                      sleepPreset == null
+                        ? '关闭'
+                        : sleepDeadlineAt != null
+                          ? formatSleepRemaining(sleepRemainingMs)
+                          : '本集结束'
+                    }
+                    onPress={() => openSheetPanel('sleep', 'main')}
+                  />
+                  <SheetRow
+                    icon="create-outline"
+                    title="挖空听写"
+                    subtitle="把当前句关键词挖空，边听边写"
+                    keepSubtitle
+                    onPress={() => openSheetPanel('cloze', 'main')}
+                  />
+                  <SheetRow
+                    icon="mic-outline"
+                    title="跟读录音"
+                    subtitle="录音回放，对比自己的发音"
+                    keepSubtitle
+                    onPress={() => openSheetPanel('record', 'main')}
+                  />
+                  <SheetRow
+                    icon="book-outline"
+                    title="生词本"
+                    subtitle={`${vocabulary.length} 个生词`}
+                    keepSubtitle
+                    onPress={() => {
+                      setSheet(false);
+                      router.push('/vocabulary' as any);
+                    }}
                   />
                 </View>
 
@@ -7388,6 +8321,473 @@ export default function PlayerScreen() {
                     点击或拖动滑块可逐 px 调节；仅影响{fontSizeTargetTitle(fontTarget)}。三项字号统一调整请到「我的 → 字幕样式」。
                   </Text>
                 ) : null}
+              </View>
+            ) : null}
+
+            {sheetPanel === 'search' ? (
+              <View>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    backgroundColor: theme.colors.surfaceAlt,
+                    borderRadius: RADIUS.control,
+                    paddingHorizontal: 12,
+                    height: 42,
+                    marginBottom: 10,
+                  }}
+                >
+                  <Ionicons name="search" size={17} color={theme.colors.textTertiary} />
+                  <TextInput
+                    value={cueSearchQuery}
+                    onChangeText={setCueSearchQuery}
+                    placeholder="输入英文单词或中文译文"
+                    placeholderTextColor={theme.colors.textTertiary}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={{ flex: 1, color: theme.colors.text, fontSize: 14, paddingVertical: 0 }}
+                  />
+                  {cueSearchQuery ? (
+                    <Pressable onPress={() => setCueSearchQuery('')} hitSlop={8} feedback="none">
+                      <Ionicons name="close-circle" size={17} color={theme.colors.textTertiary} />
+                    </Pressable>
+                  ) : null}
+                </View>
+                {!cues.length ? (
+                  <Text style={[styles.panelHint, { color: theme.colors.textSecondary }]}>
+                    当前视频还没有字幕，加载字幕后即可搜索。
+                  </Text>
+                ) : !cueSearchQuery.trim() ? (
+                  <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
+                    输入关键词，同时匹配字幕原文和译文。
+                  </Text>
+                ) : cueSearchMatches.length === 0 ? (
+                  <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
+                    没有找到包含「{cueSearchQuery.trim()}」的字幕。
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={[styles.panelHint, { color: theme.colors.textTertiary, marginBottom: 6 }]}>
+                      找到 {cueSearchMatches.length} 条 · 点击跳转
+                    </Text>
+                    {cueSearchMatches.map((match) => (
+                      <Pressable
+                        key={`search-${match.index}`}
+                        onPress={() => jumpToSearchMatch(match.index)}
+                        feedback="ripple"
+                        radius={RADIUS.control}
+                        style={{
+                          paddingVertical: 10,
+                          paddingHorizontal: 10,
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: theme.colors.border,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <Text style={{ color: theme.colors.primary, fontSize: 11, fontWeight: '800' }}>
+                            {formatTime(match.cue.start)}
+                          </Text>
+                          <Text style={{ color: theme.colors.textTertiary, fontSize: 10.5 }}>
+                            {match.field === 'both' ? '原文 + 译文' : match.field === 'original' ? '原文' : '译文'}
+                          </Text>
+                        </View>
+                        <Text style={{ color: theme.colors.text, fontSize: 13.5, lineHeight: 19, marginTop: 3 }} numberOfLines={2}>
+                          {match.snippet}
+                        </Text>
+                        {match.field === 'original' && match.cue.translation ? (
+                          <Text style={{ color: theme.colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2 }} numberOfLines={1}>
+                            {match.cue.translation}
+                          </Text>
+                        ) : match.field !== 'original' && match.cue.text && match.cue.text !== match.snippet ? (
+                          <Text style={{ color: theme.colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2 }} numberOfLines={1}>
+                            {match.cue.text}
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                    ))}
+                  </>
+                )}
+              </View>
+            ) : null}
+
+            {sheetPanel === 'export' ? (
+              <View>
+                <Text style={{ color: theme.colors.textSecondary, fontSize: 12, fontWeight: '700', marginBottom: 8 }}>
+                  导出内容
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                  {(
+                    [
+                      ['bilingual', '双语'],
+                      ['original', '原文'],
+                      ['translation', '译文'],
+                    ] as Array<[SubtitleExportMode, string]>
+                  ).map(([mode, label]) => {
+                    const active = exportMode === mode;
+                    return (
+                      <Pressable
+                        key={mode}
+                        onPress={() => setExportMode(mode)}
+                        style={{
+                          flex: 1,
+                          height: 38,
+                          borderRadius: RADIUS.control,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: active ? theme.colors.primary : theme.colors.surfaceAlt,
+                        }}
+                      >
+                        <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 13, fontWeight: '800' }}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={{ color: theme.colors.textSecondary, fontSize: 12, fontWeight: '700', marginBottom: 8 }}>
+                  文件格式
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                  {(['srt', 'vtt'] as SubtitleExportFormat[]).map((format) => {
+                    const active = exportFormat === format;
+                    return (
+                      <Pressable
+                        key={format}
+                        onPress={() => setExportFormat(format)}
+                        style={{
+                          flex: 1,
+                          height: 38,
+                          borderRadius: RADIUS.control,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: active ? theme.colors.primary : theme.colors.surfaceAlt,
+                        }}
+                      >
+                        <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 13, fontWeight: '800' }}>
+                          {format.toUpperCase()}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={[styles.panelHint, { color: theme.colors.textTertiary }]}>
+                  {cues.length
+                    ? exportMode === 'translation' && exportCounts.missingTranslation > 0
+                      ? `可导出 ${exportCounts.total} 句；另有 ${exportCounts.missingTranslation} 句尚未翻译，不会包含在译文中。`
+                      : `可导出 ${exportCounts.total} 句。只导出字幕文本，不包含视频文件。`
+                    : '当前没有字幕，加载后才能导出。'}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    void exportSubtitleFile();
+                  }}
+                  disabled={exporting || !cues.length}
+                  style={{
+                    marginTop: 14,
+                    height: 44,
+                    borderRadius: RADIUS.control,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexDirection: 'row',
+                    gap: 7,
+                    backgroundColor: theme.colors.primary,
+                    opacity: exporting || !cues.length ? 0.55 : 1,
+                  }}
+                >
+                  {exporting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="share-outline" size={16} color="#FFFFFF" />
+                  )}
+                  <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>
+                    {exporting ? '正在导出…' : '导出并分享'}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {sheetPanel === 'sleep' ? (
+              <View>
+                <Text style={[styles.panelHint, { color: theme.colors.textSecondary, marginBottom: 10 }]}>
+                  {sleepDeadlineAt != null
+                    ? `还有 ${formatSleepRemaining(sleepRemainingMs)} 自动暂停播放`
+                    : sleepPreset === 'end-of-video'
+                      ? '将在本集视频播放结束后自动暂停'
+                      : '到点后自动暂停播放，适合睡前听播客'}
+                </Text>
+                {([5, 10, 15, 30, 'end-of-video'] as SleepTimerPreset[]).map((preset) => {
+                  const active = sleepPreset === preset;
+                  return (
+                    <Pressable
+                      key={String(preset)}
+                      onPress={() => startSleepTimer(preset)}
+                      feedback="ripple"
+                      radius={RADIUS.control}
+                      style={{
+                        height: 46,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingHorizontal: 14,
+                        borderRadius: RADIUS.control,
+                        marginBottom: 8,
+                        backgroundColor: active ? theme.colors.primarySoft : theme.colors.surfaceAlt,
+                      }}
+                    >
+                      <Text style={{ color: active ? theme.colors.primary : theme.colors.text, fontSize: 14, fontWeight: active ? '800' : '600' }}>
+                        {sleepTimerLabel(preset)}
+                      </Text>
+                      {active ? (
+                        <Ionicons name="checkmark-circle" size={19} color={theme.colors.primary} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+                {sleepPreset != null ? (
+                  <Pressable
+                    onPress={cancelSleepTimer}
+                    style={{
+                      height: 42,
+                      borderRadius: RADIUS.control,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: theme.colors.border,
+                      marginTop: 4,
+                    }}
+                  >
+                    <Text style={{ color: theme.colors.danger, fontSize: 13.5, fontWeight: '800' }}>取消睡眠定时</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+
+            {sheetPanel === 'abLoop' ? (
+              <View>
+                <View
+                  style={{
+                    backgroundColor: theme.colors.surfaceAlt,
+                    borderRadius: RADIUS.control,
+                    padding: 14,
+                    marginBottom: 12,
+                  }}
+                >
+                  <Text style={{ color: theme.colors.text, fontSize: 13.5, fontWeight: '700' }}>
+                    当前 {formatTime(current)} / {formatTime(duration)}
+                  </Text>
+                  <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, marginTop: 5 }}>
+                    A 点：{abStartPoint == null ? '未设置' : formatTime(abStartPoint)} · 循环区间：{formatAbRange(abRange)}
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable
+                    onPress={markAbStart}
+                    style={{
+                      flex: 1,
+                      height: 44,
+                      borderRadius: RADIUS.control,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: theme.colors.surfaceAlt,
+                    }}
+                  >
+                    <Text style={{ color: theme.colors.text, fontSize: 13.5, fontWeight: '800' }}>设 A 点为当前</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={markAbEnd}
+                    style={{
+                      flex: 1,
+                      height: 44,
+                      borderRadius: RADIUS.control,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: theme.colors.primary,
+                      opacity: abStartPoint == null ? 0.5 : 1,
+                    }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' }}>设 B 点为当前</Text>
+                  </Pressable>
+                </View>
+                {abRange ? (
+                  <Pressable
+                    onPress={clearAbLoop}
+                    style={{
+                      height: 42,
+                      borderRadius: RADIUS.control,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: theme.colors.border,
+                      marginTop: 10,
+                    }}
+                  >
+                    <Text style={{ color: theme.colors.danger, fontSize: 13.5, fontWeight: '800' }}>关闭 A-B 循环</Text>
+                  </Pressable>
+                ) : null}
+                <Text style={[styles.panelHint, { color: theme.colors.textTertiary, marginTop: 10 }]}>
+                  播放到 B 点会自动跳回 A 点，适合反复精听一个片段；切换视频后自动清除。
+                </Text>
+              </View>
+            ) : null}
+
+            {sheetPanel === 'cloze' ? (
+              (() => {
+                const clozeCue = precisionCue ?? activeCue;
+                if (!clozeCue) {
+                  return (
+                    <Text style={[styles.panelHint, { color: theme.colors.textSecondary }]}>
+                      当前还没有可听写的字幕句。
+                    </Text>
+                  );
+                }
+                const key = `${clozeCue.start}`;
+                const built = buildCloze(clozeCue.text);
+                const answers = clozeAnswers[key] ?? {};
+                const allCorrect =
+                  built.blanks.length > 0 &&
+                  built.blanks.every((blank, index) =>
+                    clozeAnswerStatus(answers[index], blank) === 'correct'
+                  );
+                const revealed = clozeReveal[key] === true;
+                return (
+                  <View>
+                    <Text style={{ color: theme.colors.text, fontSize: 15, lineHeight: 23 }}>
+                      {built.segments.map((segment, index) =>
+                        segment.blank ? (
+                          <Text
+                            key={`seg-${index}`}
+                            style={{ color: theme.colors.primary, fontWeight: '800' }}
+                          >
+                            {revealed || clozeAnswerStatus(answers[segment.blankIndex ?? 0], segment.answer ?? '') === 'correct'
+                              ? ` ${segment.answer} `
+                              : ` ____${(segment.blankIndex ?? 0) + 1}____ `}
+                          </Text>
+                        ) : (
+                          <Text key={`seg-${index}`}>{segment.text}</Text>
+                        )
+                      )}
+                    </Text>
+                    {clozeCue.translation && showTranslation ? (
+                      <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 18, marginTop: 8 }}>
+                        {clozeCue.translation}
+                      </Text>
+                    ) : null}
+                    <View style={{ marginTop: 14, gap: 8 }}>
+                      {built.blanks.map((blank, index) => {
+                        const value = answers[index] ?? '';
+                        const status = revealed
+                          ? 'correct'
+                          : clozeAnswerStatus(value, blank);
+                        const borderColor =
+                          status === 'correct'
+                            ? theme.colors.success
+                            : status === 'wrong'
+                              ? theme.colors.danger
+                              : theme.colors.border;
+                        return (
+                          <View key={`blank-${index}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text style={{ color: theme.colors.textTertiary, fontSize: 12, width: 26 }}>
+                              {index + 1}.
+                            </Text>
+                            <TextInput
+                              value={value}
+                              onChangeText={(text) =>
+                                setClozeAnswers((prev) => ({
+                                  ...prev,
+                                  [key]: { ...(prev[key] ?? {}), [index]: text },
+                                }))
+                              }
+                              autoCapitalize="none"
+                              autoCorrect={false}
+                              placeholder="输入听到的单词"
+                              placeholderTextColor={theme.colors.textTertiary}
+                              style={{
+                                flex: 1,
+                                height: 40,
+                                borderRadius: RADIUS.control,
+                                borderWidth: 1,
+                                borderColor,
+                                paddingHorizontal: 12,
+                                color: theme.colors.text,
+                                fontSize: 14,
+                                backgroundColor: theme.colors.surfaceAlt,
+                              }}
+                            />
+                            {status === 'correct' ? (
+                              <Ionicons name="checkmark-circle" size={20} color={theme.colors.success} />
+                            ) : status === 'wrong' ? (
+                              <Ionicons name="close-circle" size={20} color={theme.colors.danger} />
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                      <Pressable
+                        onPress={() => {
+                          seekTo(clozeCue.start);
+                          send('window.__kiss && window.__kiss.play(); true;');
+                          mirrorPlaying(true);
+                        }}
+                        style={{
+                          flex: 1,
+                          height: 40,
+                          borderRadius: RADIUS.control,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: theme.colors.primarySoft,
+                        }}
+                      >
+                        <Text style={{ color: theme.colors.primary, fontSize: 13, fontWeight: '800' }}>重听这句</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          setClozeReveal((prev) => ({ ...prev, [key]: !prev[key] }))
+                        }
+                        style={{
+                          flex: 1,
+                          height: 40,
+                          borderRadius: RADIUS.control,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: theme.colors.surfaceAlt,
+                        }}
+                      >
+                        <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: '800' }}>
+                          {revealed ? '隐藏答案' : '显示答案'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    {allCorrect ? (
+                      <Text style={{ color: theme.colors.success, fontSize: 12.5, fontWeight: '800', marginTop: 10 }}>
+                        全部答对，可以继续下一句了。
+                      </Text>
+                    ) : null}
+                    <Text style={[styles.panelHint, { color: theme.colors.textTertiary, marginTop: 10 }]}>
+                      听写会跟随当前播放句；配合「精听模式」逐句暂停效果更好。
+                    </Text>
+                  </View>
+                );
+              })()
+            ) : null}
+
+            {sheetPanel === 'record' ? (
+              <View>
+                <FollowReadRecorder
+                  onRecordingStart={() => {
+                    send('window.__kiss && window.__kiss.pause(); true;');
+                    mirrorPlaying(false);
+                  }}
+                  onNotice={(message, tone) => {
+                    if (tone === 'error') playerToast.error(message);
+                    else if (tone === 'success') playerToast.success(message);
+                    else playerToast.info(message);
+                  }}
+                />
+                <Text style={[styles.panelHint, { color: theme.colors.textTertiary, marginTop: 10 }]}>
+                  需要系统麦克风权限；录音仅保存在本机临时目录，不会上传。
+                </Text>
               </View>
             ) : null}
 
