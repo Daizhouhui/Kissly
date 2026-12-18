@@ -675,7 +675,7 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 |---|---|---|---|---|---|---|---|
 | BUG-U-1 | 【iOS】更新检测：有新版本先弹窗确认（立即更新/取消），无新版 Toast「当前已是最新版本」 | Bug（用户新发现） | P1 | 待真机验收 | 5d742f25 | tsc + 47 tests 通过；iOS 未真机验证 | 用户要求修复；`more.tsx` `checkForIosUpdate`；已核对无自动检查/自动跳转路径 |
 | BUG-U-2a | 【iOS】全部频道（订阅）拖动结束闪烁 | Bug（用户新发现） | P2 | 待修复 | — | — | 用户要求修复；`subscriptions.tsx:394-395` 初判 |
-| BUG-U-2b | 画质「自动」固定 360P 不自适应 | Bug（用户新发现） | P1 | 待修复 | — | — | 用户要求修复；`player.tsx:1554-1568` 初判 |
+| BUG-U-2b | 画质「自动」固定 360P 不自适应 | Bug（用户新发现） | P1 | 待真机验收 | 8d482f60 | tsc + 48 tests 通过；Android 真机 CDP 实测自动档 720P→1080P、固定切回自动不回 360P；iOS 未真机验证 | 根因：YouTube 移动网页 auto 在 WebView 中恒为 360P，且旧重置序列调用 `setPlaybackQuality('default')` 会锁 360P；改为桥接自适应控制器 |
 | BUG-U-3 | 【iOS】横屏退出播放页后视频主页仍为横屏 | Bug（用户新发现） | P1 | 待修复 | — | — | 用户要求修复；`player.tsx:3692-3699`、`3742-3764` 初判 |
 | BUG-U-4 | 点击水波纹不从手指按下点扩散 | Bug（用户新发现） | P2 | 待修复 | — | — | 用户要求修复；`app-pressable.tsx:157-188` 初判 |
 | BUG-P1-1 | 自动链跳过冷却中的引擎 | Bug | P1 | 待修复 | — | — | `requestGate.ts:60-96`、`translate/index.ts:200-233` |
