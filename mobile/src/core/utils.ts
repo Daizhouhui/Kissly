@@ -80,14 +80,40 @@ export function safeJson<T>(value: string, fallback: T): T {
   }
 }
 
-export function stripHtml(value: string): string {
+function decodeCodePoint(code: number): string | null {
+  if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return null;
+  // 孤立代理项不是合法 Unicode 标量值，保留原实体文本。
+  if (code >= 0xd800 && code <= 0xdfff) return null;
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 解码常见 HTML 实体：命名实体 + 十进制/十六进制数字实体（含 astral 字符）。
+ * 单次扫描语义：已解码出的 `&lt;` 不会被再次当作实体解码。
+ */
+export function decodeHtmlEntities(value: string): string {
   return value
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]+>/g, '')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .trim();
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (match, body: string) => {
+      const isHex = body[0] === 'x' || body[0] === 'X';
+      const code = isHex
+        ? parseInt(body.slice(1), 16)
+        : parseInt(body, 10);
+      return decodeCodePoint(code) ?? match;
+    })
+    .replace(/&amp;/g, '&');
+}
+
+export function stripHtml(value: string): string {
+  return decodeHtmlEntities(
+    value.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')
+  ).trim();
 }

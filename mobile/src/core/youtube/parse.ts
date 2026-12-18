@@ -64,11 +64,9 @@ function adaptivePauseMs(segments: TimedSegment[]): number {
 }
 
 function decodeEntities(value: string): string {
+  // nbsp 视为普通空格；数字实体（十进制 / 十六进制 / astral）统一交给 stripHtml。
   return stripHtml(
-    value
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&#(\d+);/g, (_m, code) => String.fromCharCode(Number(code)))
-      .replace(/\u200B/g, '')
+    value.replace(/&nbsp;/g, ' ').replace(/\u200B/g, '')
   );
 }
 
