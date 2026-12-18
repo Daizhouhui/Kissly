@@ -683,7 +683,7 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 | BUG-P2-1 | resumeAt=0 同步回退 | Bug | P2 | 待真机验收 | 909f6979 | tsc + 52 tests 通过（test-progress-sync 新增 3 项 resumeAt=0 断言） | `progress.ts` 新增 `nonNegative`（0 合法、负值/缺失仍回退）；`mergeEntry` 显式 `!== undefined` 判断 |
 | BUG-P2-2 | VTT 序号行幽灵字幕 | Bug | P2 | 待真机验收 | 6212285e | tsc + 53 tests 通过（新增 test-vtt-parse 5 项：序号行/BOM+CRLF+NOTE/无尾空行/内联标签/正文纯数字） | `parse.ts` parseVtt：跳过紧邻 timing 行的纯数字 cue 序号；flush 后清零 start/end 防 NOTE 正文复用旧时间；剥离 BOM |
 | BUG-P2-3 | WebDAV 强制 https 校验 | Bug/安全 | P2 | 待真机验收 | a0609b3a | tsc + 53 tests 通过（test-webdav-profiles 新增 https/回环/保存入口校验 2 项） | `webdavProfileModel.ts` 新增 `webdavServerUrlError`（仅 https，localhost/127.0.0.1/::1 豁免，中文提示）；`WebdavClient` 构造与 `webdav.tsx persist()` 双入口拦截 |
-| BUG-P2-4 | APK 更新校验 SHA256 | Bug/安全 | P2 | 待修复 | — | — | `more.tsx:225-265` |
+| BUG-P2-4 | APK 更新校验 SHA256 | Bug/安全 | P2 | 待真机验收 | 19697b24 | tsc + 54 tests 通过（新增 test-update-integrity：标准向量/分片流式/Base64/提取校验值/链路断言） | `sha256.ts` 纯 JS 增量 SHA256 + `extractApkSha256`；`updateIntegrity.ts` 分片读取校验；`more.tsx` 从 API digest/release notes 取校验值，下载后校验、不一致删包报错（未引入原生依赖，无需重编译；未真机触发真实 APK 下载） |
 | BUG-P2-5 | WebView 来源收紧 + bridge 来源校验 | Bug/安全 | P2 | 待修复 | — | — | `player.tsx:4949-4966`、`4257-4273` |
 | BUG-P2-6 | `saveJson` 失败记录 | Bug | P2 | 待修复 | — | — | `storage.ts:17-23` |
 | BUG-P2-7 | 实体解码补全（hex / astral） | Bug | P2 | 待修复 | — | — | `parse.ts:66-73` |
