@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
 
-import { WebdavClient } from '../src/core/sync/webdav.ts';
+register('./ts-resolve.mjs', import.meta.url);
+
+const { WebdavClient } = await import('../src/core/sync/webdav.ts');
 
 let count = 0;
 

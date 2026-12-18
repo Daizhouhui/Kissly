@@ -12,6 +12,7 @@ export {
   normalizeWebdavProfiles,
   normalizeWebdavServerUrl,
   upsertWebdavProfile,
+  webdavServerUrlError,
   type WebdavSavedProfile,
 } from './webdavProfileModel';
 

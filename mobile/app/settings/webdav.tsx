@@ -25,6 +25,7 @@ import {
   newWebdavProfileId,
   saveWebdavProfiles,
   upsertWebdavProfile,
+  webdavServerUrlError,
   type WebdavSavedProfile,
 } from '../../src/core/webdavProfiles';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
@@ -248,6 +249,8 @@ export default function WebdavSettingsScreen() {
       folder: folder.trim() || 'Kissly',
       enabled: enabledOverride ?? enabled,
     };
+    const urlError = webdavServerUrlError(nextConfig.url);
+    if (urlError) throw new Error(urlError);
     const existing = findMatchingWebdavProfile(profiles, nextConfig);
     const profile: WebdavSavedProfile = {
       id: existing?.id ?? newWebdavProfileId(),

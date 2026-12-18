@@ -18,6 +18,33 @@ export function normalizeWebdavServerUrl(value: string) {
   return value.trim().replace(/\/+$/, '');
 }
 
+function isLoopbackHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
+/**
+ * WebDAV 每个请求都携带 Basic 凭据，明文 http 会把账号密码暴露在网络上。
+ * 仅允许 https://；本机回环地址（localhost / 127.0.0.1 / ::1）豁免，便于本机 NAS 调试。
+ * 返回中文错误提示，合法时返回 null。
+ */
+export function webdavServerUrlError(value: string): string | null {
+  const normalized = normalizeWebdavServerUrl(value);
+  if (!normalized) return '请填写 WebDAV 服务器地址';
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    return 'WebDAV 地址格式不正确，请输入以 https:// 开头的完整地址';
+  }
+  if (parsed.protocol === 'https:') return null;
+  if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) return null;
+  if (parsed.protocol === 'http:') {
+    return 'WebDAV 地址必须使用 https://（明文 http 会暴露账号密码，仅本机回环地址可豁免）';
+  }
+  return 'WebDAV 地址必须使用 https://';
+}
+
 function normalizeFolder(value: unknown) {
   return cleanText(value, 'Kissly').replace(/^\/+|\/+$/g, '') || 'Kissly';
 }

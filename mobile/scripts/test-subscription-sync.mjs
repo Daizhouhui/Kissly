@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+register('./ts-resolve.mjs', import.meta.url);
 
 import {
   localSubscriptionChanged,
   mergeSubscriptions,
   subscriptionPayloadChanged,
 } from '../src/core/sync/subscriptions.ts';
-import { buildWebdavUrl, isWebdavConflictError, WebdavConflictError } from '../src/core/sync/webdav.ts';
+const { buildWebdavUrl, isWebdavConflictError, WebdavConflictError } =
+  await import('../src/core/sync/webdav.ts');
 
 let count = 0;
 function check(name, fn) {

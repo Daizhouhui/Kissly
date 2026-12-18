@@ -1,4 +1,5 @@
 import type { WebDavConfig } from '../types';
+import { webdavServerUrlError } from '../webdavProfileModel';
 
 function utf8ToBase64(value: string): string {
   const chars =
@@ -77,6 +78,8 @@ export class WebdavClient {
   private folder: string;
 
   constructor(config: WebDavConfig) {
+    const urlError = webdavServerUrlError(config.url);
+    if (urlError) throw new Error(urlError);
     this.base = config.url.replace(/\/+$/, '');
     this.folder = (config.folder || 'Kissly').replace(/^\/+|\/+$/g, '');
     this.auth = `Basic ${utf8ToBase64(`${config.username}:${config.password}`)}`;
