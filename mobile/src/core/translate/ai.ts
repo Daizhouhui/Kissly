@@ -472,33 +472,35 @@ export async function aiAnalyzeSentence(
   contextTitle?: string
 ): Promise<string> {
   if (!config.key) throw new Error(`${config.id} 没有填写 API Key`);
-  const response = await httpText(config.url, {
-    method: 'POST',
-    timeoutMs: Math.max(20000, config.timeoutMs),
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.key}`,
-      Accept: 'application/json',
-      ...(config.extraHeaders ?? {}),
-    },
-    body: {
-      model: config.model,
-      temperature: 0.35,
-      stream: false,
-      ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
-      messages: [
-        { role: 'system', content: ANALYSIS_PROMPT },
-        {
-          role: 'user',
-          content: JSON.stringify({
-            video: contextTitle ?? '',
-            sentence,
-            translation,
-          }),
-        },
-      ],
-    },
-  });
+  const response = await withProviderGate(config.provider ?? 'deepseek', () =>
+    httpText(config.url, {
+      method: 'POST',
+      timeoutMs: Math.max(20000, config.timeoutMs),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.key}`,
+        Accept: 'application/json',
+        ...(config.extraHeaders ?? {}),
+      },
+      body: {
+        model: config.model,
+        temperature: 0.35,
+        stream: false,
+        ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
+        messages: [
+          { role: 'system', content: ANALYSIS_PROMPT },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              video: contextTitle ?? '',
+              sentence,
+              translation,
+            }),
+          },
+        ],
+      },
+    })
+  );
   if (response.status < 200 || response.status >= 300) {
     const error = new Error(
       `${config.id} ${response.status}: ${response.text.slice(0, 160)}`
