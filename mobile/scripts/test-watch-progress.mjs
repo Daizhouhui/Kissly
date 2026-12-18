@@ -21,12 +21,27 @@ const base = {
   duration: 1_200,
 };
 
-// D1: a peek that reports 0 must not wipe the previous progress.
-const peek = mergeHistoryEntry(base, { videoId: 'v1', progress: 0, resumeAt: 0 }, 2_000);
+// D1: a sample without resumeAt (or a peek that stops before 1s and is skipped
+// by the player) must not wipe the previous resume point. An explicit rewind to
+// 0, however, is a real position and must clear it.
+const peek = mergeHistoryEntry(base, { videoId: 'v1', progress: 0 }, 2_000);
 assert.equal(peek.progress, 0.5, 'progress must not go backwards');
-assert.equal(peek.resumeAt, 600, 'a 0s sample must not erase the resume point');
+assert.equal(peek.resumeAt, 600, 'omitted resumeAt must not erase the resume point');
 assert.equal(peek.savedAt, 1_000, 'savedAt is immutable');
 assert.equal(peek.lastWatchedAt, 2_000, 'lastWatchedAt moves on accepted write');
+
+const rewindToStart = mergeHistoryEntry(
+  base,
+  { videoId: 'v1', progress: 0, resumeAt: 0 },
+  2_500
+);
+assert.equal(rewindToStart.progress, 0.5, 'rewind keeps furthest progress');
+assert.equal(rewindToStart.resumeAt, 0, 'rewind to 0 clears the old resume point');
+assert.equal(
+  resumeAtOf({ progress: 0.5, resumeAt: 0, duration: 1_200 }),
+  0,
+  'explicit 0 resumeAt does not fall back to progress'
+);
 
 // D2: a rewind of the *resume point* is allowed, but the furthest progress stays.
 const rewind = mergeHistoryEntry(base, { videoId: 'v1', progress: 0.1, resumeAt: 120 }, 3_000);

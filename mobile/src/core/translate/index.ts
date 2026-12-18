@@ -423,11 +423,12 @@ export async function translateCueList(
   });
   const activeBatches = new Set<number>();
   /**
-   * A provider can return an array of the right length with an empty string for
-   * one line. Without this guard the worker would see that cue as still missing
-   * and re-request the same batch forever.
+   * A provider may return fewer items or an empty string for one line. Retry
+   * that batch once and then stop so it neither stays blank forever nor loops
+   * indefinitely on a persistently bad response.
    */
-  const attemptedBatches = new Set<number>();
+  const batchAttempts = new Map<number, number>();
+  const MAX_BATCH_ATTEMPTS = 2;
 
   // Cache writes are serialized: concurrent batches finish out of order, and
   // every write replaces the whole video snapshot. Without this queue an older
@@ -445,6 +446,7 @@ export async function translateCueList(
   };
 
   const translateBatch = async (batchIndex: number) => {
+    batchAttempts.set(batchIndex, (batchAttempts.get(batchIndex) ?? 0) + 1);
     const range = ranges[batchIndex];
     const missing: number[] = [];
     for (let cueIndex = range.start; cueIndex < range.end; cueIndex += 1) {
@@ -454,7 +456,6 @@ export async function translateCueList(
     }
     if (!missing.length) {
       completedBatches.add(batchIndex);
-      attemptedBatches.add(batchIndex);
       return;
     }
 
@@ -467,7 +468,10 @@ export async function translateCueList(
     // Results are always merged by the original cue index, never by request
     // order, so re-prioritized batches cannot scramble the subtitle list.
     missing.forEach((cueIndex, offset) => {
-      translations[cueIndex] = result.texts[offset] ?? '';
+      const value = result.texts[offset];
+      if (typeof value === 'string' && value.trim()) {
+        translations[cueIndex] = value;
+      }
     });
     provider = result.provider;
 
@@ -479,7 +483,6 @@ export async function translateCueList(
       }
     }
     if (covered) completedBatches.add(batchIndex);
-    attemptedBatches.add(batchIndex);
 
     onProgress?.(build(translations), result.provider);
     void queueCacheSave(result.provider);
@@ -497,7 +500,7 @@ export async function translateCueList(
         cueAnchorIndex(cues, options),
         (index) =>
           !completedBatches.has(index) &&
-          !attemptedBatches.has(index) &&
+          (batchAttempts.get(index) ?? 0) < MAX_BATCH_ATTEMPTS &&
           !activeBatches.has(index)
       );
       if (batchIndex < 0) return;

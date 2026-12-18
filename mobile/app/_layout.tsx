@@ -46,8 +46,10 @@ export default function RootLayout() {
     const day = 24 * 60 * 60 * 1000;
     pruneExpiredCaches([
       { prefix: 'captions:v2:', ttlMs: 30 * day },
+      { prefix: 'captions:v3:', ttlMs: 30 * day },
       { prefix: 'cues:v3:', ttlMs: 30 * day },
       { prefix: 'cues:v4:', ttlMs: 30 * day },
+      { prefix: 'ai-seg:v1:', ttlMs: 30 * day },
       {
         prefix: 'feed:',
         ttlMs: FEED_STORE_TTL,

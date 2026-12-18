@@ -6,6 +6,7 @@
 export const GLOBAL_CACHE_PREFIXES = [
   'captions:',
   'cues:',
+  'ai-seg:',
   'feed:',
   'channel:first:',
   'title-cache',

@@ -35,7 +35,7 @@ export function mergeHistoryEntry(
   const duration = positive(patch.duration) ?? previous?.duration;
   const candidateResume = Number(patch.resumeAt);
   const resumeAt =
-    Number.isFinite(candidateResume) && candidateResume > 0.5
+    Number.isFinite(candidateResume) && candidateResume >= 0
       ? candidateResume
       : previous?.resumeAt;
 
@@ -61,7 +61,7 @@ export function resumeAtOf(
 ): number {
   const duration = positive(item.duration);
   const stored = Number(item.resumeAt);
-  if (Number.isFinite(stored) && stored > 0) {
+  if (Number.isFinite(stored) && stored >= 0) {
     return duration ? Math.max(0, Math.min(stored, duration)) : Math.max(0, stored);
   }
   if (!duration) return 0;

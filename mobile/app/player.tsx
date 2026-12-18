@@ -1626,6 +1626,10 @@ export default function PlayerScreen() {
     ad: false,
     lastDuration: 0,
   });
+  // A freshly opened player may report t=0 before playback starts; that must
+  // not overwrite an existing resume point. Once playback has reached 1s (or
+  // started at a resume point), an explicit rewind to 0 is a real seek.
+  const hasReachedPlaybackRef = useRef(initialStartAt >= 1);
   /** Lazy translation session; replaced whenever subtitles/settings reload. */
   const sessionRef = useRef<SubtitleTranslationSession | null>(null);
   const persistProgressRef = useRef<() => void>(() => {});
@@ -2637,6 +2641,7 @@ export default function PlayerScreen() {
     settings.autoFreeOrder,
     settings.autoPaidOrder,
     settings.requestTimeoutMs,
+    settings.deepseekThinking,
   ]);
 
   useEffect(() => {
@@ -2645,8 +2650,9 @@ export default function PlayerScreen() {
       const state = progressRef.current;
       if (!state.duration || state.ad) return;
       // Do not create/reset an entry before playback actually moved. This is
-      // what used to wipe the previous resume point on a quick peek.
-      if (state.current < 1) return;
+      // what used to wipe the previous resume point on a quick peek, while a
+      // real rewind to 0 after playback still records resumeAt = 0.
+      if (state.current < 1 && !hasReachedPlaybackRef.current) return;
       const durationChanged =
         state.lastDuration > 0 &&
         Math.abs(state.duration - state.lastDuration) / state.duration > 0.2;
@@ -3645,6 +3651,7 @@ export default function PlayerScreen() {
     if (!message || typeof message.type !== 'string') return;
     if (message.type === 'cue-ended') {
       if (typeof message.current === 'number') {
+        if (message.current >= 1) hasReachedPlaybackRef.current = true;
         progressRef.current.current = message.current;
         setCurrent(message.current);
       }
@@ -3773,6 +3780,7 @@ export default function PlayerScreen() {
       if (isAd) resetVideoBuffering();
       if (!isAd) {
         if (typeof message.current === 'number') {
+          if (message.current >= 1) hasReachedPlaybackRef.current = true;
           progressRef.current.current = message.current;
           setCurrent(message.current);
           sessionRef.current?.setAnchor(message.current);

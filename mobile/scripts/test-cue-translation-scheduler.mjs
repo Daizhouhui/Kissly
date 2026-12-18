@@ -203,7 +203,8 @@ await (async () => {
   console.log('  ok blank caption lines never reach the model');
 
   // A provider may return fewer strings than requested without throwing. The
-  // scheduler must settle that batch instead of re-requesting it forever.
+  // scheduler retries the incomplete batch once, then settles it instead of
+  // re-requesting it forever.
   let partialCalls = 0;
   const partialList = loadTranslate({
     googleTranslate: async (texts) => {
@@ -217,13 +218,13 @@ await (async () => {
     anchorTime: 0,
     shouldStop: () => false,
   });
-  assert.equal(partialCalls, 1, 'a short provider result must not loop forever');
+  assert.equal(partialCalls, 2, 'a short provider result retries once and then settles');
   assert.equal(
     partialResult.cues.filter((cue) => cue.translation).length,
     11,
     'the lines that were returned are kept in their original positions'
   );
-  console.log('  ok a short provider result settles the batch without a retry loop');
+  console.log('  ok a short provider result retries once without looping forever');
 })();
 
 console.log('cue-translation-scheduler: 4 checks passed');
