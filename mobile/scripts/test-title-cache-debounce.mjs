@@ -100,6 +100,17 @@ function createHarness() {
           return { microsoftTranslate: async (texts) => texts.map((text) => `M:${text}`) };
         case './schedule':
           return { cueBatchRanges: () => [], pickNextCueBatch: () => null };
+        case './engineHealth':
+          return {
+            planProviderAttempts: (providers) => ({
+              attempts: providers.map((provider) => ({
+                provider,
+                cooling: false,
+                cooldownRemainingMs: 0,
+              })),
+              waitMs: 0,
+            }),
+          };
         case './requestGate':
           return {
             isProviderCoolingDown: () => false,

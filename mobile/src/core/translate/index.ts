@@ -17,9 +17,9 @@ import { google2Translate } from './google2';
 import { microsoftTranslate } from './microsoft';
 import { cueBatchRanges, pickNextCueBatch } from './schedule';
 import {
-  isProviderCoolingDown,
-  providerCooldownRemainingMs,
-} from './requestGate';
+  planProviderAttempts,
+} from './engineHealth';
+import { isProviderCoolingDown } from './requestGate';
 import { systemTranslateTexts } from './system';
 
 export type TranslateOptions = {
@@ -234,20 +234,14 @@ export async function translateTexts(
   // engines never switch to another provider behind the user's back.
   const tryList = buildProviderChain(settings);
 
+  // A-2: 候选引擎健康规划收进 engineHealth.ts。
   // 若全部候选引擎都在冷却，等最早恢复的那一个；否则直接跳过冷却引擎走下一个，
   // 避免每个 batch 都先卡在冷却门里等完再发一次 429。
-  if (
-    tryList.length > 0 &&
-    tryList.every((provider) => isProviderCoolingDown(provider))
-  ) {
-    const remaining = Math.min(
-      ...tryList.map((provider) => providerCooldownRemainingMs(provider))
-    );
-    if (remaining > 0) await wait(remaining);
-  }
+  const plan = planProviderAttempts(tryList);
+  if (plan.waitMs > 0) await wait(plan.waitMs);
 
   let lastError: unknown = null;
-  for (const provider of tryList) {
+  for (const { provider } of plan.attempts) {
     if (isProviderCoolingDown(provider)) {
       lastError = lastError ?? new Error(`翻译引擎 ${provider} 冷却中`);
       continue;

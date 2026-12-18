@@ -75,6 +75,18 @@ function loadTranslate({ googleTranslate, saveCached }) {
       if (id === './google') return { googleTranslate };
       if (id === './google2') return { google2Translate: googleTranslate };
       if (id === './microsoft') return { microsoftTranslate: googleTranslate };
+      if (id === './engineHealth') {
+        return {
+          planProviderAttempts: (providers) => ({
+            attempts: providers.map((provider) => ({
+              provider,
+              cooling: false,
+              cooldownRemainingMs: 0,
+            })),
+            waitMs: 0,
+          }),
+        };
+      }
       if (id === './requestGate') {
         return {
           isProviderCoolingDown: () => false,

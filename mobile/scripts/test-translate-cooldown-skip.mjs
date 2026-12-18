@@ -8,6 +8,7 @@ register('./ts-resolve.mjs', import.meta.url);
 
 const requestGate = await import('../src/core/translate/requestGate.ts');
 const autoOrder = await import('../src/core/translate/autoOrder.ts');
+const engineHealth = await import('../src/core/translate/engineHealth.ts');
 
 const indexSource = readFileSync(
   new URL('../src/core/translate/index.ts', import.meta.url),
@@ -78,6 +79,8 @@ function loadTranslateIndex({ settings, providers }) {
           return { microsoftTranslate: providers.microsoft };
         case './schedule':
           return { cueBatchRanges: () => [], pickNextCueBatch: () => null };
+        case './engineHealth':
+          return engineHealth;
         case './requestGate':
           return requestGate;
         case './system':
