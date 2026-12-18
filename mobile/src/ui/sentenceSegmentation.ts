@@ -1,9 +1,34 @@
-import winkNLP from 'wink-nlp';
-import winkModel from 'wink-eng-lite-web-model';
 import type { Cue, CueToken, CueTimingPrecision } from '../core/types';
 
-const winkClient = winkNLP(winkModel);
-const winkIts = winkClient.its;
+type WinkRuntime = {
+  client: {
+    readDoc(text: string): {
+      sentences(): { out(): string[] };
+      tokens(): { each(callback: (token: any) => void): void };
+    };
+    its: { value: any; pos: any };
+  };
+  its: { value: any; pos: any };
+};
+
+let winkRuntime: WinkRuntime | null = null;
+
+function unwrapModuleDefault(moduleValue: any): any {
+  return moduleValue && moduleValue.default ? moduleValue.default : moduleValue;
+}
+
+// O-3: winkNLP + 英文模型体量较大，改为首次真正分析英文句子时才同步加载并
+// 缓存；路由预加载本模块时不再付出模型初始化成本（CJK/纯标点路径永不触发）。
+function getWinkRuntime(): WinkRuntime {
+  if (winkRuntime) return winkRuntime;
+  const nlpModule = require('wink-nlp');
+  const modelModule = require('wink-eng-lite-web-model');
+  const createWinkNLP = unwrapModuleDefault(nlpModule);
+  const model = unwrapModuleDefault(modelModule);
+  const client = createWinkNLP(model);
+  winkRuntime = { client, its: client.its };
+  return winkRuntime;
+}
 
 const ANALYSIS_CACHE_LIMIT = 512;
 const analysisCache = new Map<string, TextAnalysis | null>();
@@ -29,7 +54,9 @@ function analyzeEnglishText(text: string): TextAnalysis | null {
 
   let result: TextAnalysis | null = null;
   try {
-    const doc = winkClient.readDoc(text);
+    const wink = getWinkRuntime();
+    const winkIts = wink.its;
+    const doc = wink.client.readDoc(text);
     const sentences = doc.sentences()
       .out()
       .map((sentence: string) => normalizeText(sentence))
