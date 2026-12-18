@@ -21,6 +21,41 @@ export type ProviderHealthDeps = {
   cooldownRemainingMs?: (provider: ProviderId) => number;
 };
 
+export type ProviderFallbackNotice = {
+  from: ProviderId;
+  to: ProviderId;
+  reason: 'cooling' | 'failed';
+  at: number;
+};
+
+let pendingFallbackNotice: ProviderFallbackNotice | null = null;
+
+/** F-05：自动链实际发生降级（冷却跳过或失败切换）时记录一次轻提示。 */
+export function recordProviderFallback(
+  from: ProviderId,
+  to: ProviderId,
+  reason: ProviderFallbackNotice['reason'],
+  now = Date.now()
+): void {
+  if (from === to) return;
+  pendingFallbackNotice = { from, to, reason, at: now };
+}
+
+/** 取走最近一次降级提示（过期自动丢弃，保证只提示一次）。 */
+export function consumeProviderFallbackNotice(
+  now = Date.now(),
+  maxAgeMs = 20000
+): ProviderFallbackNotice | null {
+  const notice = pendingFallbackNotice;
+  pendingFallbackNotice = null;
+  if (!notice || now - notice.at > maxAgeMs) return null;
+  return notice;
+}
+
+export function resetProviderFallbackNotice(): void {
+  pendingFallbackNotice = null;
+}
+
 export function planProviderAttempts(
   providers: ProviderId[],
   deps: ProviderHealthDeps = {}

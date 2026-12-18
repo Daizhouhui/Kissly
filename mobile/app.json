@@ -57,7 +57,22 @@
       "expo-image",
       "expo-asset",
       "expo-sharing",
-      "./plugins/withAsyncStorageDbSize"
+      "./plugins/withAsyncStorageDbSize",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "允许 Kissly 使用麦克风进行跟读录音",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#446B5B"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

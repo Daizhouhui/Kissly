@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, TARGET_LANGUAGES } from './defaults';
+import { normalizeInterfaceLang } from './i18n';
 import {
   normalizeAutoFreeOrder,
   normalizeAutoPaidOrder,
@@ -155,6 +156,30 @@ export function normalizeSettings(settings: Settings): Settings {
     showExplainerCopy: settings.showExplainerCopy === true,
     showChannelNickname: settings.showChannelNickname === true,
     showTranslationBadge: settings.showTranslationBadge === true,
+    interfaceLang: normalizeInterfaceLang(settings.interfaceLang),
+    karaokeHighlight: settings.karaokeHighlight !== false,
+    vocabularyHighlight: settings.vocabularyHighlight !== false,
+    playerGestures: settings.playerGestures !== false,
+    dailyWordGoal: numberInRange(
+      settings.dailyWordGoal,
+      1,
+      100,
+      DEFAULT_SETTINGS.dailyWordGoal,
+      true
+    ),
+    dailySentenceGoal: numberInRange(
+      settings.dailySentenceGoal,
+      1,
+      50,
+      DEFAULT_SETTINGS.dailySentenceGoal,
+      true
+    ),
+    dailyReminderEnabled: settings.dailyReminderEnabled === true,
+    dailyReminderTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(
+      String(settings.dailyReminderTime ?? '')
+    )
+      ? String(settings.dailyReminderTime)
+      : DEFAULT_SETTINGS.dailyReminderTime,
     siliconflowModel:
       settings.siliconflowModel || DEFAULT_SETTINGS.siliconflowModel,
     openrouterModel:

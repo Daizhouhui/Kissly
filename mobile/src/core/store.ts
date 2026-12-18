@@ -11,7 +11,8 @@ import {
 } from './settingsSync';
 import type { SettingsStamps } from './settingsSync';
 import { normalizeSettings } from './settingsNormalize';
-import { HistoryItem, FavoriteItem, SentenceFavorite, Settings, Subscription } from './types';
+import { HistoryItem, FavoriteItem, SentenceFavorite, Settings, Subscription, WordEntry } from './types';
+import { VOCABULARY_LIMIT } from './vocabulary';
 import { HistoryPatch, mergeHistoryEntry } from './watchProgress';
 
 type DeepPartial<T> = {
@@ -80,10 +81,13 @@ type AppState = {
   subscriptionOrderUpdatedAt: number;
   favorites: FavoriteItem[];
   sentenceFavorites: SentenceFavorite[];
+  /** F-01/F-02：生词本，独立于句收藏与视频收藏。 */
+  vocabulary: WordEntry[];
   history: HistoryItem[];
   /** Delete markers so a removal on one device is not undone by the other. */
   favoriteTombstones: UserTombstones;
   sentenceTombstones: UserTombstones;
+  vocabularyTombstones: UserTombstones;
   historyTombstones: UserTombstones;
   lastSyncAt: number;
   syncState: SyncState;
@@ -123,6 +127,14 @@ type AppState = {
     items: SentenceFavorite[],
     tombstones: UserTombstones
   ) => void;
+  addVocabulary: (item: WordEntry) => void;
+  toggleVocabulary: (item: WordEntry) => ToggleSentenceFavoriteResult;
+  updateVocabulary: (id: string, patch: Partial<WordEntry>) => void;
+  removeVocabulary: (id: string) => void;
+  replaceVocabularySync: (
+    items: WordEntry[],
+    tombstones: UserTombstones
+  ) => void;
   recordHistory: (item: HistoryPatch) => void;
   removeHistory: (videoIds: string[]) => void;
   clearHistory: () => void;
@@ -144,9 +156,11 @@ export const useAppStore = create<AppState>()(
       subscriptionOrderUpdatedAt: 0,
       favorites: [],
       sentenceFavorites: [],
+      vocabulary: [],
       history: [],
       favoriteTombstones: {},
       sentenceTombstones: {},
+      vocabularyTombstones: {},
       historyTombstones: {},
       lastSyncAt: 0,
       syncState: 'idle',
@@ -384,6 +398,73 @@ export const useAppStore = create<AppState>()(
             .slice(0, SENTENCE_FAVORITE_LIMIT),
           sentenceTombstones: { ...tombstones },
         }),
+      addVocabulary: (item) =>
+        set((state) => {
+          const exists = state.vocabulary.some((entry) => entry.id === item.id);
+          const tombstones = { ...state.vocabularyTombstones };
+          delete tombstones[item.id];
+          if (exists) {
+            return {
+              vocabulary: state.vocabulary.map((entry) =>
+                entry.id === item.id ? { ...entry, ...item } : entry
+              ),
+              vocabularyTombstones: tombstones,
+            };
+          }
+          return {
+            vocabulary: [item, ...state.vocabulary].slice(0, VOCABULARY_LIMIT),
+            vocabularyTombstones: tombstones,
+          };
+        }),
+      toggleVocabulary: (item) => {
+        const exists = get().vocabulary.some((entry) => entry.id === item.id);
+        if (exists) {
+          const deletedAt = Date.now();
+          set((state) => ({
+            vocabulary: state.vocabulary.filter((entry) => entry.id !== item.id),
+            vocabularyTombstones: {
+              ...state.vocabularyTombstones,
+              [item.id]: deletedAt,
+            },
+          }));
+          return 'removed';
+        }
+        if (get().vocabulary.length >= VOCABULARY_LIMIT) return 'limit';
+        set((state) => {
+          const tombstones = { ...state.vocabularyTombstones };
+          delete tombstones[item.id];
+          return {
+            vocabulary: [item, ...state.vocabulary].slice(0, VOCABULARY_LIMIT),
+            vocabularyTombstones: tombstones,
+          };
+        });
+        return 'added';
+      },
+      updateVocabulary: (id, patch) =>
+        set((state) => ({
+          vocabulary: state.vocabulary.map((entry) =>
+            entry.id === id
+              ? { ...entry, ...patch, updatedAt: patch.updatedAt ?? Date.now() }
+              : entry
+          ),
+        })),
+      removeVocabulary: (id) => {
+        const deletedAt = Date.now();
+        set((state) => ({
+          vocabulary: state.vocabulary.filter((entry) => entry.id !== id),
+          vocabularyTombstones: {
+            ...state.vocabularyTombstones,
+            [id]: deletedAt,
+          },
+        }));
+      },
+      replaceVocabularySync: (items, tombstones) =>
+        set({
+          vocabulary: items
+            .map((item) => ({ ...item }))
+            .slice(0, VOCABULARY_LIMIT),
+          vocabularyTombstones: { ...tombstones },
+        }),
       recordHistory: (item) =>
         set((state) => {
           const previous = state.history.find(
@@ -452,9 +533,11 @@ export const useAppStore = create<AppState>()(
         subscriptionOrderUpdatedAt: state.subscriptionOrderUpdatedAt,
         favorites: state.favorites,
         sentenceFavorites: state.sentenceFavorites,
+        vocabulary: state.vocabulary,
         history: state.history,
         favoriteTombstones: state.favoriteTombstones,
         sentenceTombstones: state.sentenceTombstones,
+        vocabularyTombstones: state.vocabularyTombstones,
         historyTombstones: state.historyTombstones,
         lastSyncAt: state.lastSyncAt,
         settingsStamps: state.settingsStamps,
@@ -494,9 +577,11 @@ export const useAppStore = create<AppState>()(
           subscriptionOrderUpdatedAt: saved?.subscriptionOrderUpdatedAt ?? 0,
           favorites: saved?.favorites ?? [],
           sentenceFavorites: saved?.sentenceFavorites ?? [],
+          vocabulary: saved?.vocabulary ?? [],
           history: saved?.history ?? [],
           favoriteTombstones: saved?.favoriteTombstones ?? {},
           sentenceTombstones: saved?.sentenceTombstones ?? {},
+          vocabularyTombstones: saved?.vocabularyTombstones ?? {},
           historyTombstones: saved?.historyTombstones ?? {},
           lastSyncAt: saved?.lastSyncAt ?? 0,
           settingsUpdatedAt,

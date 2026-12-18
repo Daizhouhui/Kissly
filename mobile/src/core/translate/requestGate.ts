@@ -201,6 +201,32 @@ export function isProviderCoolingDown(
   return providerCooldownRemainingMs(provider, now) > 0;
 }
 
+/** F-05：供翻译设置页展示的实时引擎健康快照列表。 */
+export function listProviderHealth(
+  providers: ProviderId[],
+  now = Date.now()
+): Array<{
+  provider: ProviderId;
+  cooling: boolean;
+  cooldownRemainingMs: number;
+  inFlight: number;
+  waiting: number;
+  lastStartAt: number;
+}> {
+  return providers.map((provider) => {
+    const snapshot = providerGateSnapshot(provider);
+    const remaining = providerCooldownRemainingMs(provider, now);
+    return {
+      provider,
+      cooling: remaining > 0,
+      cooldownRemainingMs: remaining,
+      inFlight: snapshot.inFlight,
+      waiting: snapshot.waiting,
+      lastStartAt: snapshot.lastStartAt,
+    };
+  });
+}
+
 /** Test/debug helper: current counters for one engine. */
 export function providerGateSnapshot(provider: ProviderId): {
   inFlight: number;

@@ -18,6 +18,7 @@ import { microsoftTranslate } from './microsoft';
 import { cueBatchRanges, pickNextCueBatch } from './schedule';
 import {
   planProviderAttempts,
+  recordProviderFallback,
 } from './engineHealth';
 import { isProviderCoolingDown } from './requestGate';
 import { systemTranslateTexts } from './system';
@@ -241,8 +242,12 @@ export async function translateTexts(
   if (plan.waitMs > 0) await wait(plan.waitMs);
 
   let lastError: unknown = null;
+  // F-05：记录本次链路上因冷却跳过或请求失败的引擎，成功切换后发一次降级提示。
+  let coolingSkipped: ProviderId | null = null;
+  let failedProvider: ProviderId | null = null;
   for (const { provider } of plan.attempts) {
     if (isProviderCoolingDown(provider)) {
+      coolingSkipped ??= provider;
       lastError = lastError ?? new Error(`翻译引擎 ${provider} 冷却中`);
       continue;
     }
@@ -271,8 +276,17 @@ export async function translateTexts(
         options.contextTitle,
         timeout
       );
+      const degradedFrom = coolingSkipped ?? (failedProvider && failedProvider !== provider ? failedProvider : null);
+      if (degradedFrom) {
+        recordProviderFallback(
+          degradedFrom,
+          provider,
+          coolingSkipped ? 'cooling' : 'failed'
+        );
+      }
       return { texts: translated, provider };
     } catch (error) {
+      failedProvider ??= provider;
       lastError = error;
     }
   }

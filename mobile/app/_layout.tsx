@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../src/core/store';
+import { installNotificationHandler, syncDailyReminder } from '../src/core/notifications';
 import { pruneExpiredCaches } from '../src/core/storage';
 import { scheduleDeferredStartupTask } from '../src/core/startupTasks';
 import {
@@ -65,6 +66,8 @@ export default function RootLayout() {
           { prefix: HOME_POOL_CACHE_KEY, ttlMs: FEED_STORE_TTL },
           { prefix: CHANNEL_FIRST_CACHE_PREFIX, ttlMs: FEED_STORE_TTL },
           { prefix: 'video-meta:', ttlMs: 7 * day },
+          { prefix: 'words:v1:', ttlMs: 30 * day },
+          { prefix: 'word-ai:v1:', ttlMs: 30 * day },
         ]).catch(() => {});
       },
       {
@@ -90,6 +93,13 @@ export default function RootLayout() {
       }
     );
     maybeAutoSync().catch(() => {});
+    // F-21：启动时安装通知处理器，并按当前设置重排每日提醒（安装/升级后也能恢复）。
+    installNotificationHandler();
+    const reminderState = useAppStore.getState().settings;
+    void syncDailyReminder(
+      reminderState.dailyReminderEnabled,
+      reminderState.dailyReminderTime
+    ).catch(() => {});
   }, [hydrated]);
 
   useEffect(() => {
@@ -147,6 +157,10 @@ export default function RootLayout() {
               <Stack.Screen name="settings/voice" />
               <Stack.Screen name="settings/export" />
               <Stack.Screen name="settings/more" />
+              <Stack.Screen name="settings/study-plan" />
+              <Stack.Screen name="settings/cache" />
+              <Stack.Screen name="vocabulary" />
+              <Stack.Screen name="learning-stats" />
               <Stack.Screen name="settings/about" />
             </Stack>
             <YoutubeLoginProbe enabled={hydrated} />

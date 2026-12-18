@@ -31,6 +31,13 @@ import {
 } from './sentences';
 import type { SentencesFile } from './sentences';
 import {
+  mergeVocabulary,
+  vocabularyLocalChanged,
+  vocabularyPayload,
+  vocabularyPayloadChanged,
+} from './vocabulary';
+import type { VocabularyFile } from './vocabulary';
+import {
   localSubscriptionChanged,
   mergeSubscriptions,
   subscriptionPayloadChanged,
@@ -283,6 +290,63 @@ async function syncSentenceCollection(client: WebdavClient): Promise<number> {
   return applied.items.length;
 }
 
+async function syncVocabularyCollection(client: WebdavClient): Promise<number> {
+  const snapshot = useAppStore.getState();
+  const remote = await client.getJson<VocabularyFile>('vocabulary.json');
+  const merged = mergeVocabulary(
+    snapshot.vocabulary ?? [],
+    remote.data?.items,
+    snapshot.vocabularyTombstones ?? {},
+    remote.data?.deleted
+  );
+  let finalMerged = merged;
+
+  if (!remote.data || vocabularyPayloadChanged(merged, remote.data)) {
+    try {
+      await client.putJson(
+        'vocabulary.json',
+        vocabularyPayload(finalMerged, Date.now()),
+        remote.etag
+      );
+    } catch (error) {
+      if (!isWebdavConflictError(error)) throw error;
+      const retry = await client.getJson<VocabularyFile>('vocabulary.json');
+      const latest = useAppStore.getState();
+      finalMerged = mergeVocabulary(
+        latest.vocabulary ?? [],
+        retry.data?.items,
+        latest.vocabularyTombstones ?? {},
+        retry.data?.deleted
+      );
+      await client.putJson(
+        'vocabulary.json',
+        vocabularyPayload(finalMerged, Date.now()),
+        retry.etag
+      );
+    }
+  }
+
+  const latest = useAppStore.getState();
+  const applied = mergeVocabulary(
+    latest.vocabulary ?? [],
+    finalMerged.items,
+    latest.vocabularyTombstones ?? {},
+    finalMerged.tombstones
+  );
+  if (
+    vocabularyLocalChanged(
+      latest.vocabulary ?? [],
+      latest.vocabularyTombstones ?? {},
+      applied
+    )
+  ) {
+    useAppStore
+      .getState()
+      .replaceVocabularySync(applied.items, applied.tombstones);
+  }
+  return applied.items.length;
+}
+
 /**
  * Resume points only. Everything else about a watch (title, author, thumbnail,
  * when it was first opened) stays local, and only the newest 60 entries travel
@@ -443,10 +507,11 @@ async function runSyncNow(): Promise<string> {
     // files and touch different store slices, so a slow one no longer holds
     // the other two hostage. Progress and settings stay sequential: progress
     // is a best-effort snapshot, and the settings merge must be the last write.
-    const [subscriptions, favorites, sentences] = await Promise.all([
+    const [subscriptions, favorites, sentences, vocabulary] = await Promise.all([
       syncSubscriptions(client),
       syncFavoriteCollection(client),
       syncSentenceCollection(client),
+      syncVocabularyCollection(client),
     ]);
     let progress = 0;
     const progressRevisionAtStart = progressRevision;
@@ -462,8 +527,8 @@ async function runSyncNow(): Promise<string> {
 
     const now = Date.now();
     const summary = `同步完成 · ${subscriptions} 订阅 · ${favorites} 收藏 · ${sentences} 句子${
-      progress ? ` · ${progress} 条进度` : ''
-    }`;
+      vocabulary ? ` · ${vocabulary} 生词` : ''
+    }${progress ? ` · ${progress} 条进度` : ''}`;
     useAppStore.getState().setSync('ok', summary, now);
     return summary;
   } catch (error) {

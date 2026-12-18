@@ -144,6 +144,18 @@ export type Settings = {
   showChannelNickname: boolean;
   /** 显示播放页顶部的翻译引擎说明（如“译 · 微软翻译”，默认关闭）。 */
   showTranslationBadge: boolean;
+  /** F-07：逐词高亮（有词级时间轴时按词染色，无词级时间整句高亮）。 */
+  karaokeHighlight: boolean;
+  /** F-22：字幕中高亮生词本里的单词。 */
+  vocabularyHighlight: boolean;
+  /** F-11：播放器手势（长按 2× 倍速、双击左右 ±10s）。 */
+  playerGestures: boolean;
+  /** F-21：每日学习目标。 */
+  dailyWordGoal: number;
+  dailySentenceGoal: number;
+  dailyReminderEnabled: boolean;
+  /** HH:MM 24 小时制。 */
+  dailyReminderTime: string;
   subtitle: SubtitlePrefs;
   webdav: WebDavConfig;
   deepseekModel: string;
@@ -260,6 +272,32 @@ export type HistoryItem = {
   /** Last playback position in seconds. */
   resumeAt?: number;
   duration?: number;
+};
+
+export type VocabularyMastery = 'new' | 'learning' | 'known';
+
+/** F-01/F-02：单个生词条目（全局按归一化单词唯一）。 */
+export type WordEntry = {
+  id: string;
+  word: string;
+  lemma?: string;
+  phoneticUs?: string;
+  phoneticUk?: string;
+  meaning: string;
+  sentence: string;
+  sentenceTranslation?: string;
+  videoId: string;
+  videoTitle?: string;
+  tokenStart?: number;
+  tokenEnd?: number;
+  createdAt: number;
+  mastery: VocabularyMastery;
+  reviewCount: number;
+  dueAt: number;
+  lastReviewedAt?: number;
+  updatedAt?: number;
+  /** F-13：AI 详解结果缓存（词根词缀/例句/搭配）。 */
+  aiDetail?: string;
 };
 
 export type SentenceFavorite = {

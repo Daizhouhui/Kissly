@@ -27,6 +27,13 @@ export const DEFAULT_SETTINGS: Settings = {
   showExplainerCopy: false,
   showChannelNickname: false,
   showTranslationBadge: false,
+  karaokeHighlight: true,
+  vocabularyHighlight: true,
+  playerGestures: true,
+  dailyWordGoal: 10,
+  dailySentenceGoal: 3,
+  dailyReminderEnabled: false,
+  dailyReminderTime: '20:00',
   subtitle: {
     fontSize: 20,
     listeningFontSize: 20,
