@@ -389,6 +389,10 @@ function playerBridgeScript(startAt = 0) {
     bridge.pauseAtSawBeforeEnd = previous
       ? !!previous.pauseAtSawBeforeEnd
       : false;
+    bridge.problemCheckTimer = previous ? previous.problemCheckTimer || null : null;
+    bridge.problemCheckCount = previous ? previous.problemCheckCount || 0 : 0;
+    bridge.problemReported = previous ? !!previous.problemReported : false;
+    bridge.problemCheckUrl = previous ? previous.problemCheckUrl || '' : '';
     function injectCss(){
       try {
         var old = document.getElementById('kiss-watch-css');
@@ -434,6 +438,89 @@ function playerBridgeScript(startAt = 0) {
         }
       } catch(e) {}
       return document.querySelector('#movie_player video') || document.querySelector('video');
+    }
+    function pageText(){
+      try {
+        return String((document.body && document.body.innerText) || '').toLowerCase();
+      } catch(e) {
+        return '';
+      }
+    }
+    function hasUnavailableText(text){
+      return text.indexOf('video unavailable') >= 0 ||
+        text.indexOf('playback on other websites has been disabled') >= 0 ||
+        text.indexOf('this video is unavailable') >= 0 ||
+        text.indexOf('error 101') >= 0 ||
+        text.indexOf('error 150') >= 0 ||
+        text.indexOf('error 153') >= 0 ||
+        text.indexOf('此视频不可用') >= 0 ||
+        text.indexOf('视频不可用') >= 0 ||
+        text.indexOf('无法播放此视频') >= 0 ||
+        text.indexOf('该视频无法播放') >= 0 ||
+        text.indexOf('视频无法播放') >= 0;
+    }
+    function reportVideoProblem(reason){
+      if (bridge.problemReported || !bridge.alive) return;
+      bridge.problemReported = true;
+      if (bridge.problemCheckTimer) {
+        clearTimeout(bridge.problemCheckTimer);
+        bridge.problemCheckTimer = null;
+      }
+      var v = getVideo();
+      var p = getPlayer();
+      var state = -1;
+      try { state = p && p.getPlayerState ? p.getPlayerState() : -1; } catch(e) {}
+      var text = pageText();
+      send({
+        type: 'problem',
+        reason: reason || 'unavailable',
+        state: state,
+        code: v && v.error ? v.error.code : 0,
+        text: text.slice(0, 160)
+      });
+    }
+    function confirmVideoProblem(){
+      if (bridge.problemReported || !bridge.alive) return;
+      if (hasUnavailableText(pageText())) {
+        reportVideoProblem('unavailable-text');
+        return;
+      }
+      var current = getVideo();
+      // The page may swap the <video> element while loading (ads, previews or
+      // a format retry). Only report once the same failure survives checks.
+      if (current && !current.error) return;
+      bridge.problemCheckCount += 1;
+      if (bridge.problemCheckCount > 2) {
+        reportVideoProblem(current ? 'video-error' : 'missing-video');
+        return;
+      }
+      if (bridge.problemCheckTimer) clearTimeout(bridge.problemCheckTimer);
+      bridge.problemCheckTimer = setTimeout(function(){
+        bridge.problemCheckTimer = null;
+        confirmVideoProblem();
+      }, 1800);
+    }
+    function scheduleInitialProblemCheck(){
+      var href = '';
+      try { href = String(location.href); } catch(e) {}
+      if (bridge.problemCheckUrl === href) return;
+      bridge.problemCheckUrl = href;
+      setTimeout(function(){
+        if (bridge.problemReported || !bridge.alive) return;
+        if (hasUnavailableText(pageText())) {
+          reportVideoProblem('unavailable-text');
+          return;
+        }
+        var current = getVideo();
+        // A cued player (state 5) or a still-loading page is not an error.
+        if (current && !current.error) return;
+        bridge.problemCheckCount = 2;
+        if (bridge.problemCheckTimer) clearTimeout(bridge.problemCheckTimer);
+        bridge.problemCheckTimer = setTimeout(function(){
+          bridge.problemCheckTimer = null;
+          confirmVideoProblem();
+        }, 1800);
+      }, 6500);
     }
     function isAdShowing(){
       try {
@@ -792,7 +879,8 @@ function playerBridgeScript(startAt = 0) {
           }
         });
         v.addEventListener('error', function(){
-          send({ type:'problem', reason:'video-error', code: v.error ? v.error.code : 0 });
+          bridge.problemCheckCount = 0;
+          confirmVideoProblem();
         });
         try { v.playsInline = true; } catch(e) {}
         try { v.preload = 'auto'; } catch(e) {}
@@ -914,17 +1002,25 @@ function playerBridgeScript(startAt = 0) {
       return payload;
     }
 
+    function videoIdFromUrl(value){
+      try {
+        var match = String(value || '').match(/[?&]v=([^&]+)/);
+        if (!match) return '';
+        try { return decodeURIComponent(match[1]); } catch(e) { return match[1]; }
+      } catch(e) {
+        return '';
+      }
+    }
     function pageVideoId(){
       try {
-        var match = String(location.href).match(/[?&]v=([^&]+)/);
-        return match ? match[1] : '';
+        return videoIdFromUrl(location.href);
       } catch(e) {
         return '';
       }
     }
     bridge.captionDeliver = function(payload){
       if (!payload) return;
-      var videoId = bridge.captionVideoId || pageVideoId();
+      var videoId = bridge.captionVideoId || pageVideoId() || videoIdFromUrl(payload.url);
       if (payload.url && videoId && String(payload.url).indexOf(videoId) < 0) {
         return;
       }
@@ -1362,16 +1458,26 @@ function playerBridgeScript(startAt = 0) {
       audioTrack: function(id){ return setAudioTrackById(id); },
       captions: function(lang, tracks, videoId){
         var requestedId = String(videoId || '');
-        if (
-          bridge.captionCache &&
-          requestedId &&
-          String(bridge.captionCache.url || '').indexOf(requestedId) < 0
-        ) {
-          bridge.captionCache = null;
+        if (bridge.captionCache) {
+          var cachedId = String(
+            bridge.captionCache.videoId || videoIdFromUrl(bridge.captionCache.url) || ''
+          );
+          var cachedUrl = String(bridge.captionCache.url || '');
+          if (
+            requestedId &&
+            cachedId !== requestedId &&
+            cachedUrl.indexOf(requestedId) < 0
+          ) {
+            bridge.captionCache = null;
+          }
         }
         if (bridge.captionCache) {
           var cached = bridge.captionCache;
           bridge.captionCache = null;
+          // The WebView may have fetched this caption before React asked for
+          // it (pageVideoId was briefly empty / SPA URL lagged). Stamp the
+          // requested id now so the new cross-video guard can accept it.
+          if (requestedId) cached.videoId = requestedId;
           send(cached);
           return true;
         }
@@ -1482,28 +1588,22 @@ function playerBridgeScript(startAt = 0) {
         bridge.captionBusy = false;
         bridge.captionFinish = null;
         bridge.captionVideoId = '';
+        if (bridge.problemCheckTimer) {
+          clearTimeout(bridge.problemCheckTimer);
+          bridge.problemCheckTimer = null;
+        }
+        bridge.problemCheckCount = 0;
+        bridge.problemReported = false;
         var nextVideo = getVideo();
         if (nextVideo) {
           nextVideo.__kissUserPaused = false;
         }
       }
       bindTries = 0;
+      scheduleInitialProblemCheck();
       setTimeout(bind, 400);
     }, true);
-    setTimeout(function(){
-      var v=getVideo();
-      var p=getPlayer();
-      var state=-1;
-      try{ state = p && p.getPlayerState ? p.getPlayerState() : -1; }catch(e){}
-      var text='';
-      try{ text=(document.body&&document.body.innerText||'').toLowerCase(); }catch(e){}
-      var bad = !v || state===5 ||
-        text.indexOf('video unavailable')>=0 ||
-        text.indexOf('playback on other websites has been disabled')>=0 ||
-        text.indexOf('this video is unavailable')>=0 ||
-        text.indexOf('error 101')>=0 || text.indexOf('error 150')>=0 || text.indexOf('error 153')>=0;
-      if (bad) send({ type:'problem', reason:'unavailable', state: state, text: text.slice(0,160) });
-    }, 6500);
+    scheduleInitialProblemCheck();
   } catch (error) {
     try { window.ReactNativeWebView.postMessage(JSON.stringify({type:'problem', reason:'bridge', text:String(error)})); } catch(e) {}
   }
@@ -3703,8 +3803,9 @@ export default function PlayerScreen() {
       const pending = webCaptionRequestRef.current;
       if (!pending) return;
       if (
-        typeof message.videoId !== 'string' ||
-        !pending.videoId ||
+        pending.videoId &&
+        typeof message.videoId === 'string' &&
+        message.videoId &&
         message.videoId !== pending.videoId
       ) {
         return;
