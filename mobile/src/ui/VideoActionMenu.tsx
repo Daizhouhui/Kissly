@@ -22,8 +22,6 @@ const ROW_HEIGHT = 42;
 const ROW_GAP = 3;
 const MENU_TOP_PADDING = 6;
 const MENU_BOTTOM_PADDING = 6;
-const BASE_MENU_HEIGHT =
-  MENU_TOP_PADDING + MENU_BOTTOM_PADDING + ROW_HEIGHT * 4 + ROW_GAP * 3;
 const SCREEN_MARGIN = 12;
 const POINTER_GAP = 22;
 // Keep the popover clear of the floating bottom tab bar.
@@ -34,6 +32,14 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 export type VideoMenuAnchor = {
   x: number;
   y: number;
+};
+
+export type VideoMenuExtraItem = {
+  key: string;
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
 };
 
 /**
@@ -50,8 +56,13 @@ export function VideoActionMenu({
   onMarkWatched,
   onChannel,
   onFavorite,
+  showPlay = true,
+  showMarkWatched = true,
+  showChannel = true,
+  showFavorite = true,
   showRemoveFromContinue = false,
   onRemoveFromContinue,
+  extraItems = [],
 }: {
   anchor: VideoMenuAnchor | null;
   favorited: boolean;
@@ -60,9 +71,15 @@ export function VideoActionMenu({
   onMarkWatched: () => void;
   onChannel: () => void;
   onFavorite: () => void;
+  showPlay?: boolean;
+  showMarkWatched?: boolean;
+  showChannel?: boolean;
+  showFavorite?: boolean;
   /** 继续观看卡片长按菜单额外显示「从继续观看中移除」。 */
   showRemoveFromContinue?: boolean;
   onRemoveFromContinue?: () => void;
+  /** 页面自定义的上下文菜单项，例如「从历史记录中删除」。 */
+  extraItems?: VideoMenuExtraItem[];
 }) {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -76,9 +93,54 @@ export function VideoActionMenu({
   // 退场动画期间 anchor 会变为 null，用最后一次锚点保持菜单位置不跳动。
   const shownAnchor = anchor ?? lastAnchorRef.current;
   const shownShowRemove = anchor ? showRemoveFromContinue : lastShowRemoveRef.current;
-  const menuWidth = shownShowRemove ? MENU_WIDTH_WITH_REMOVE : MENU_WIDTH;
+
+  const items: Array<{
+    key: string;
+    icon: IconName;
+    label: string;
+    onPress: () => void;
+    danger?: boolean;
+  }> = [];
+  if (showPlay) {
+    items.push({ key: 'play', icon: 'play-outline', label: '立即观看', onPress: onPlay });
+  }
+  if (showMarkWatched) {
+    items.push({
+      key: 'watched',
+      icon: 'checkmark-circle-outline',
+      label: '标为已看',
+      onPress: onMarkWatched,
+    });
+  }
+  if (showChannel) {
+    items.push({ key: 'channel', icon: 'person-circle-outline', label: '频道详情', onPress: onChannel });
+  }
+  if (showFavorite) {
+    items.push({
+      key: 'favorite',
+      icon: favorited ? 'bookmark' : 'bookmark-outline',
+      label: favorited ? '取消收藏' : '收藏',
+      onPress: onFavorite,
+    });
+  }
+  if (shownShowRemove && onRemoveFromContinue) {
+    items.push({
+      key: 'remove-continue',
+      icon: 'close-circle-outline',
+      label: '从继续观看中移除',
+      onPress: onRemoveFromContinue,
+      danger: true,
+    });
+  }
+  items.push(...extraItems);
+
+  const wideMenu = items.some((item) => item.label.length >= 6);
+  const menuWidth = wideMenu ? MENU_WIDTH_WITH_REMOVE : MENU_WIDTH;
   const menuHeight =
-    BASE_MENU_HEIGHT + (shownShowRemove ? ROW_HEIGHT + ROW_GAP : 0);
+    MENU_TOP_PADDING +
+    MENU_BOTTOM_PADDING +
+    items.length * ROW_HEIGHT +
+    Math.max(0, items.length - 1) * ROW_GAP;
 
   let left = 0;
   let top = 0;
@@ -117,38 +179,6 @@ export function VideoActionMenu({
 
   const menuBelowAnchor = Boolean(shownAnchor && top > shownAnchor.y);
   const transition = usePopoverTransition(Boolean(anchor), menuBelowAnchor ? 'below' : 'above');
-
-  const items: Array<{
-    key: string;
-    icon: IconName;
-    label: string;
-    onPress: () => void;
-    danger?: boolean;
-  }> = [
-    { key: 'play', icon: 'play-outline', label: '立即观看', onPress: onPlay },
-    {
-      key: 'watched',
-      icon: 'checkmark-circle-outline',
-      label: '标为已看',
-      onPress: onMarkWatched,
-    },
-    { key: 'channel', icon: 'person-circle-outline', label: '频道详情', onPress: onChannel },
-    {
-      key: 'favorite',
-      icon: favorited ? 'bookmark' : 'bookmark-outline',
-      label: favorited ? '取消收藏' : '收藏',
-      onPress: onFavorite,
-    },
-  ];
-  if (shownShowRemove && onRemoveFromContinue) {
-    items.push({
-      key: 'remove-continue',
-      icon: 'close-circle-outline',
-      label: '从继续观看中移除',
-      onPress: onRemoveFromContinue,
-      danger: true,
-    });
-  }
 
   return (
     <Modal

@@ -46,6 +46,19 @@ import {
   type SubtitleTranslationSession,
 } from '@/src/core/translate/session';
 import { removeKeysByPrefix } from '@/src/core/storage';
+import {
+  DEFAULT_QUALITY_OPTIONS,
+  availableQualityOptions,
+  isQualityPref,
+  loadQualityOptions,
+  loadQualityPref,
+  normalizeAvailableLevels,
+  normalizeQualityOptions,
+  prefFromYouTubeLevel,
+  qualityLabelForActual,
+  type QualityOptions,
+  type QualityPref,
+} from '@/src/core/playerQuality';
 import { CaptionTrack, Cue, SubtitleMode } from '@/src/core/types';
 import { parseStartAt } from '@/src/core/watchProgress';
 import {
@@ -99,6 +112,7 @@ import {
 const LOAD_TIMEOUT_MS = 10000;
 // 原文字幕没有缓存时，5 秒还没读出来就提示并给重试按钮。
 const CAPTION_LOAD_TIMEOUT_MS = 5000;
+
 
 function isNetworkLikeError(error: unknown): boolean {
   const err = error as { name?: string; message?: string } | null;
@@ -421,11 +435,19 @@ max-width:none!important;max-height:none!important;min-height:0!important;paddin
 video{object-fit:contain!important;background:#000!important;}
 `;
 
-function playerBridgeScript(startAt = 0) {
+function playerBridgeScript(
+  startAt = 0,
+  initialQuality = 'auto',
+  initialQualityOptions: QualityOptions = DEFAULT_QUALITY_OPTIONS
+) {
   return `
 (function(){
   try {
     var requestedStart = ${JSON.stringify(Math.max(0, Number(startAt) || 0))};
+    var initialQuality = ${JSON.stringify(
+      isQualityPref(initialQuality) ? initialQuality : 'auto'
+    )};
+    var initialQualityOptions = ${JSON.stringify(normalizeQualityOptions(initialQualityOptions))};
     var previous = window.__kissBridge;
     if (previous) {
       previous.alive = false;
@@ -465,6 +487,14 @@ function playerBridgeScript(startAt = 0) {
     bridge.problemCheckCount = previous ? previous.problemCheckCount || 0 : 0;
     bridge.problemReported = previous ? !!previous.problemReported : false;
     bridge.problemCheckUrl = previous ? previous.problemCheckUrl || '' : '';
+    bridge.qualityPref = previous && previous.qualityPref ? previous.qualityPref : initialQuality;
+    bridge.qualityOptions = initialQualityOptions;
+    bridge.qualityApplied = previous ? previous.qualityApplied || '' : '';
+    bridge.qualityWasFixed = previous ? !!previous.qualityWasFixed : false;
+    bridge.lastQualityApplyAt = 0;
+    bridge.qualityChangedOnceForVideo = false;
+    bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
+    bridge.lastAvailableCheckAt = 0;
     function injectCss(){
       try {
         var old = document.getElementById('kiss-watch-css');
@@ -890,6 +920,21 @@ function playerBridgeScript(startAt = 0) {
         quality: quality,
         ad: isAdShowing()
       });
+      try {
+        var nowAvail = Date.now();
+        if (!bridge.lastAvailableCheckAt || nowAvail - bridge.lastAvailableCheckAt > 1000) {
+          var ppAvail = getPlayer();
+          if (ppAvail && ppAvail.getAvailableQualityLevels) {
+            var lv = ppAvail.getAvailableQualityLevels();
+            if (lv && lv.length) {
+              bridge.availableQualities = lv;
+              bridge.lastAvailableCheckAt = nowAvail;
+              send({ type: 'qualities', available: lv });
+            }
+          }
+        }
+      } catch (e) {}
+      enforceQualityIfNeeded();
     }
     var bindTries = 0;
     function bind(){
@@ -910,6 +955,7 @@ function playerBridgeScript(startAt = 0) {
         }
       }
       applyStart(v);
+      applyQuality(true);
       if (!v.__kissBound) {
         v.__kissBound = true;
         ['timeupdate','play','playing','pause','ended','durationchange','loadedmetadata','seeking','seeked','ratechange'].forEach(function(name){
@@ -1435,6 +1481,178 @@ function playerBridgeScript(startAt = 0) {
 
     installCaptionInterceptors();
 
+    // ---- 画质控制 ----
+    var QUALITY_HEIGHTS = {
+      highres: 4320,
+      hd2880: 2880,
+      hd2160: 2160,
+      hd1440: 1440,
+      hd1080: 1080,
+      hd720: 720,
+      large: 480,
+      medium: 360,
+      small: 240,
+      tiny: 144
+    };
+    function qualityHeight(level) {
+      if (!level) return 0;
+      if (level === 'highres') return 4320;
+      return QUALITY_HEIGHTS[level] || 0;
+    }
+    // 固定画质候选顺序：目标档位优先，其次是不高于目标档位的可用档位（从高到低），
+    // 最后才考虑高于目标档位的可用档位（从低到高）。某一档实际无法生效时，
+    // 会继续尝试下一个最高可用档位。
+    function buildQualityCandidates(pref, available, opts) {
+      var target = QUALITY_HEIGHTS[pref];
+      if (!target || !available || !available.length) return [];
+      var ordered = [];
+      var seen = {};
+      function push(level) {
+        if (!level || seen[level] || !QUALITY_HEIGHTS[level]) return;
+        seen[level] = true;
+        ordered.push(level);
+      }
+      if (available.indexOf(pref) >= 0) push(pref);
+      // 关闭「首选质量不可用，选择下一个最高质量」时：只接受首选档位本身。
+      if (opts && opts.fallbackNextBest === false) return ordered;
+      var below = [];
+      var above = [];
+      for (var i = 0; i < available.length; i++) {
+        var level = available[i];
+        var h = QUALITY_HEIGHTS[level];
+        if (!h) continue;
+        if (h <= target) below.push({ level: level, height: h });
+        else above.push({ level: level, height: h });
+      }
+      below.sort(function(a, b) { return b.height - a.height; });
+      above.sort(function(a, b) { return a.height - b.height; });
+      for (var j = 0; j < below.length; j++) push(below[j].level);
+      for (var k = 0; k < above.length; k++) push(above[k].level);
+      return ordered;
+    }
+    function resetQualityState() {
+      bridge.qualityCandidates = [];
+      bridge.qualityCandidateIndex = 0;
+      bridge.qualityCandidateKey = '';
+      bridge.qualityAttemptAt = 0;
+      bridge.qualityApplied = '';
+      bridge.qualityLastTried = '';
+      bridge.qualitySuccess = '';
+      bridge.qualityVideoId = '';
+      bridge.qualityChangedOnceForVideo = false;
+    }
+    function getQualityOpts() {
+      var o = bridge.qualityOptions || {};
+      return {
+        keepIfAlreadyHigh: o.keepIfAlreadyHigh === true,
+        changeOnce: o.changeOnce === true,
+        allowHigherQuality: o.allowHigherQuality === true,
+        fallbackNextBest: o.fallbackNextBest !== false,
+        allowHighFps: o.allowHighFps !== false
+      };
+    }
+    function applyQuality(force) {
+      var pref = bridge.qualityPref || 'auto';
+      var opts = getQualityOpts();
+      var p = getPlayer();
+      if (!p) return;
+      if (pref === 'auto') {
+        if (force && bridge.qualityWasFixed) {
+          try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange('auto', 'auto'); } catch (e) {}
+          try { if (p.setPlaybackQuality) p.setPlaybackQuality('default'); } catch (e) {}
+          try { if (p.setPlaybackQuality) p.setPlaybackQuality('auto'); } catch (e) {}
+        }
+        bridge.qualityWasFixed = false;
+        resetQualityState();
+        return;
+      }
+      var now = Date.now();
+      var available = [];
+      try {
+        available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : [];
+      } catch (e) {}
+      available = available || [];
+      if (!available.length) return;
+      var videoIdNow = '';
+      try {
+        videoIdNow = p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
+      } catch (e) {}
+      if (videoIdNow && bridge.qualityVideoId && videoIdNow !== bridge.qualityVideoId) {
+        resetQualityState();
+        force = true;
+      }
+      if (videoIdNow) bridge.qualityVideoId = videoIdNow;
+      var key = pref + '|' + available.slice().sort().join(',') + '|' +
+        (opts.fallbackNextBest ? '1' : '0') + (opts.allowHigherQuality ? '1' : '0');
+      if (force || key !== bridge.qualityCandidateKey) {
+        bridge.qualityCandidateKey = key;
+        bridge.qualityCandidates = buildQualityCandidates(pref, available, opts);
+        bridge.qualityCandidateIndex = 0;
+        bridge.qualityAttemptAt = 0;
+        bridge.qualityApplied = '';
+        bridge.qualityLastTried = '';
+        bridge.qualitySuccess = '';
+        if (force) bridge.qualityChangedOnceForVideo = false;
+      }
+      var candidates = bridge.qualityCandidates || [];
+      if (!candidates.length) return;
+      // 仅更改播放机质量一次：每个视频成功应用过一次后就不再反复覆盖。
+      if (!force && opts.changeOnce && bridge.qualityChangedOnceForVideo) return;
+      if (bridge.qualityCandidateIndex >= candidates.length) bridge.qualityCandidateIndex = candidates.length - 1;
+      var current = '';
+      try { current = p.getPlaybackQuality ? p.getPlaybackQuality() : ''; } catch (e) {}
+      var currentHeight = qualityHeight(current);
+      var targetHeight = qualityHeight(pref);
+      // 如果当前已经是高清(≥720P)且首选也是高清，则保持现值不改动。
+      if (opts.keepIfAlreadyHigh && currentHeight >= 720 && targetHeight >= 720) {
+        bridge.qualitySuccess = candidates[0];
+        bridge.qualityChangedOnceForVideo = true;
+        return;
+      }
+      var candidate = candidates[bridge.qualityCandidateIndex];
+      var candidateHeight = qualityHeight(candidate);
+      // 已经播放到候选档位或更高，说明生效了，不再重复设置。
+      if (!force && currentHeight >= candidateHeight && bridge.qualityLastTried === candidate) {
+        bridge.qualitySuccess = candidate;
+        bridge.qualityChangedOnceForVideo = true;
+        return;
+      }
+      if (!force) {
+        // 等上一次尝试生效；超过 3 秒仍未达到该档位，就回落到下一个最高可用档位。
+        if (bridge.qualityAttemptAt && now - bridge.qualityAttemptAt < 3000) return;
+        if (bridge.qualityAttemptAt && now - bridge.qualityAttemptAt >= 3000 && currentHeight < candidateHeight) {
+          if (bridge.qualitySuccess === candidate) {
+            // 之前已经达到该档位，只是被 YouTube 自适应降了下来：重新拉回同一档。
+            bridge.qualitySuccess = '';
+          } else if (bridge.qualityCandidateIndex < candidates.length - 1) {
+            bridge.qualityCandidateIndex++;
+            candidate = candidates[bridge.qualityCandidateIndex];
+            candidateHeight = qualityHeight(candidate);
+          }
+        }
+      }
+      bridge.qualityWasFixed = true;
+      bridge.qualityAttemptAt = now;
+      bridge.qualityLastTried = candidate;
+      if (!force && current === candidate && bridge.qualityApplied === candidate) return;
+      // 固定档位并锁定范围；开启「允许提升到更高画质」时上限放开到最高清晰度。
+      // 开启「允许高于 30FPS」时不做帧率限制，YouTube 会优先选择可用的 60fps 流。
+      var upper = opts.allowHigherQuality ? 'highres' : candidate;
+      try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(candidate, upper); } catch (e) {}
+      try { if (p.setPlaybackQuality) p.setPlaybackQuality(candidate); } catch (e) {}
+      bridge.qualityApplied = candidate;
+    }
+    // 广告结束、切集、YouTube 自适应篡改画质后，定时把固定画质拉回来。
+    function enforceQualityIfNeeded() {
+      if (!bridge.alive || !bridge.qualityPref || bridge.qualityPref === 'auto') return;
+      if (bridge.qualityPref === 'auto') return;
+      var v = getVideo();
+      if (!v || v.paused) {
+        // 暂停时也允许纠正一次，但不必频繁。
+      }
+      applyQuality(false);
+    }
+
     window.__kiss = {
       play: function(){
         clearPauseAt();
@@ -1524,6 +1742,28 @@ function playerBridgeScript(startAt = 0) {
         return true;
       },
       rate: function(rate){ var v=getVideo(); try{ if(v)v.playbackRate=Number(rate)||1; }catch(e){}; return true; },
+      quality: function(pref){
+        bridge.qualityPref = String(pref || 'auto');
+        bridge.lastQualityApplyAt = 0;
+        applyQuality(true);
+        setTimeout(report, 150);
+        return true;
+      },
+      qualityOptions: function(opts){
+        var o = opts || {};
+        bridge.qualityOptions = {
+          keepIfAlreadyHigh: o.keepIfAlreadyHigh === true,
+          changeOnce: o.changeOnce === true,
+          allowHigherQuality: o.allowHigherQuality === true,
+          fallbackNextBest: o.fallbackNextBest !== false,
+          allowHighFps: o.allowHighFps !== false
+        };
+        bridge.qualityCandidateKey = '';
+        bridge.lastQualityApplyAt = 0;
+        applyQuality(true);
+        setTimeout(report, 150);
+        return true;
+      },
       mute: function(muted){ var v=getVideo(); try{ if(v)v.muted=!!muted; }catch(e){}; return true; },
       audio: function(){ ensureAudio(); return true; },
       audioTracks: function(){ sendAudioTracks(); return true; },
@@ -1888,6 +2128,12 @@ export default function PlayerScreen() {
   const [bufferedStart, setBufferedStart] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [quality, setQuality] = useState('');
+  const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
+  const qualityPrefRef = useRef<QualityPref>('auto');
+  const [, setQualityOptions] = useState<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
+  const qualityOptionsRef = useRef<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
+  const [qualitySheet, setQualitySheet] = useState(false);
+  const [availableQualities, setAvailableQualities] = useState<string[]>([]);
   const [videoProblem, setVideoProblem] = useState('');
   const [videoLoadIssue, setVideoLoadIssue] = useState<LoadFailureKind | null>(
     null
@@ -2060,6 +2306,18 @@ export default function PlayerScreen() {
     scale: rateSheetScale,
     onLayout: handleRateSheetLayout,
   } = useSheetTransition(rateSheet, {
+    landscape,
+    fallbackDistance: Math.max(windowSize.height, 320),
+    measureHeight: true,
+    ...SHEET_TRANSITIONS.rate,
+  });
+  const {
+    mounted: qualitySheetMounted,
+    opacity: qualitySheetOpacity,
+    translateY: qualitySheetTranslateY,
+    scale: qualitySheetScale,
+    onLayout: handleQualitySheetLayout,
+  } = useSheetTransition(qualitySheet, {
     landscape,
     fallbackDistance: Math.max(windowSize.height, 320),
     measureHeight: true,
@@ -2456,7 +2714,7 @@ export default function PlayerScreen() {
     };
   }, [settings.keepAwake]);
 
-  const controlsOverlayOpen = rateSheet || modeMenu || sheet;
+  const controlsOverlayOpen = rateSheet || qualitySheet || modeMenu || sheet;
 
   const keepControlsVisible = () => {
     setControlsVisible(true);
@@ -3511,6 +3769,10 @@ export default function PlayerScreen() {
         setRateSheet(false);
         return true;
       }
+      if (qualitySheet) {
+        setQualitySheet(false);
+        return true;
+      }
       if (modeMenu) {
         setModeMenu(false);
         return true;
@@ -3542,7 +3804,7 @@ export default function PlayerScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [blindMode, fullscreen, landscape, modeMenu, rateSheet, sheet]);
+  }, [blindMode, fullscreen, landscape, modeMenu, qualitySheet, rateSheet, sheet]);
 
   const clearVideoLoadingTimer = () => {
     if (videoLoadingTimer.current) clearTimeout(videoLoadingTimer.current);
@@ -3865,6 +4127,44 @@ export default function PlayerScreen() {
     setRateSheet(true);
   };
 
+  const applyQualityPref = (pref: QualityPref) => {
+    if (!isQualityPref(pref)) return;
+    qualityPrefRef.current = pref;
+    setQualityPref(pref);
+    setQualitySheet(false);
+    // 播放页里的切换只作用于当前这次播放；全局固定画质在「我的 → 视频画质」里设置。
+    send(`window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`);
+  };
+
+  const openQualitySheet = () => {
+    setModeMenu(false);
+    setRateSheet(false);
+    setQualitySheet(true);
+  };
+
+  const pushQualityToWeb = () => {
+    const pref = qualityPrefRef.current || 'auto';
+    const opts = normalizeQualityOptions(qualityOptionsRef.current);
+    send(
+      `window.__kiss && window.__kiss.qualityOptions && window.__kiss.qualityOptions(${JSON.stringify(opts)}); window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`
+    );
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([loadQualityPref(), loadQualityOptions()]).then(([savedPref, savedOpts]) => {
+      if (!mounted) return;
+      qualityPrefRef.current = savedPref;
+      setQualityPref(savedPref);
+      qualityOptionsRef.current = savedOpts;
+      setQualityOptions(savedOpts);
+      pushQualityToWeb();
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const setSubtitleMode = (mode: SubtitleMode) => {
     patchSettings({ subtitle: { ...settings.subtitle, mode } });
     setModeMenu(false);
@@ -3978,6 +4278,7 @@ export default function PlayerScreen() {
       resetVideoBuffering();
       setVideoLoading(false);
       setVideoProblem('');
+      pushQualityToWeb();
       return;
     }
     if (message.type === 'audio-tracks') {
@@ -4078,6 +4379,17 @@ export default function PlayerScreen() {
     }
     if (message.type === 'blocked') {
       setBlocked(true);
+      return;
+    }
+    if (message.type === 'qualities') {
+      const next = normalizeAvailableLevels(message.available);
+      if (next.length) {
+        setAvailableQualities((prev) =>
+          prev.length === next.length && prev.every((item, index) => item === next[index])
+            ? prev
+            : next
+        );
+      }
       return;
     }
     if (message.type === 'time') {
@@ -4559,6 +4871,19 @@ export default function PlayerScreen() {
     showTranslation &&
     translationHeaderLabel !== '加载中';
   const rateLabel = Number.isInteger(rate) ? `${rate}x` : `${rate.toFixed(1)}x`;
+  // 播放页按钮只显示当前实际播放画质；切换也只展示当前视频可用画质 + 自动。
+  const qualityChipLabel = qualityLabelForActual(quality);
+  const qualitySheetOptions: { value: QualityPref; label: string }[] = [
+    { value: 'auto', label: '自动' },
+    ...availableQualityOptions(availableQualities),
+  ];
+  const qualityActualPref = prefFromYouTubeLevel(quality);
+  const qualitySelectedValue: QualityPref =
+    qualityPref === 'auto'
+      ? 'auto'
+      : qualitySheetOptions.some((option) => option.value === qualityActualPref)
+        ? (qualityActualPref as QualityPref)
+        : qualityPref;
   const defaultRate = Math.abs(rate - 1) < 0.001;
   const nativeVideo = Platform.OS !== 'web';
   const videoIssue = videoLoadIssue ? videoIssueCopy(videoLoadIssue) : null;
@@ -4633,13 +4958,18 @@ export default function PlayerScreen() {
           sharedCookiesEnabled
           thirdPartyCookiesEnabled
           userAgent={WATCH_UA}
-          injectedJavaScript={playerBridgeScript(startAtRef.current)}
+          injectedJavaScript={playerBridgeScript(
+            startAtRef.current,
+            qualityPrefRef.current,
+            qualityOptionsRef.current
+          )}
           onMessage={handleMessage}
           onLoadStart={() => {
             webReadyRef.current = false;
             setReady(false);
             setVideoProblem('');
             setVideoLoading(true);
+            setAvailableQualities([]);
             // 新的一次加载：清掉上一次的超时提示并重新计时。
             clearVideoLoadIssue();
             setBufferedStart(0);
@@ -4649,7 +4979,13 @@ export default function PlayerScreen() {
             armVideoLoadingFallback();
           }}
           onLoadEnd={() => {
-            send(playerBridgeScript(startAtRef.current));
+            send(
+              playerBridgeScript(
+                startAtRef.current,
+                qualityPrefRef.current,
+                qualityOptionsRef.current
+              )
+            );
             armVideoLoadingFallback();
           }}
           onError={() => {
@@ -4747,12 +5083,16 @@ export default function PlayerScreen() {
           )}
         </Pressable>
       ) : null}
-      {!landscape && !hideVideo && !blindMode && !adShowing && nativeVideo && controlsVisible ? (
-        <View style={styles.qualityChip} pointerEvents="none">
-          <Text style={styles.qualityChipText}>
-            {quality ? quality.toUpperCase() : 'AUTO'} · 自适应
-          </Text>
-        </View>
+      {!landscape && !hideVideo && !blindMode && !adShowing && nativeVideo ? (
+        <Pressable
+          onPress={openQualitySheet}
+          hitSlop={8}
+          style={({ pressed }) => [styles.qualityChip, pressed && { opacity: 0.75 }]}
+          accessibilityRole="button"
+          accessibilityLabel={`画质 ${qualityChipLabel}`}
+        >
+          <Text style={styles.qualityChipText}>{qualityChipLabel.toUpperCase()}</Text>
+        </Pressable>
       ) : null}
       {!landscape &&
       !hideVideo &&
@@ -5264,6 +5604,20 @@ export default function PlayerScreen() {
                 size={22}
                 color="#FFFFFF"
               />
+            </RipplePressable>
+            <RipplePressable
+              haptic={false}
+              tone="onColor"
+              onPress={() => {
+                keepControlsVisible();
+                openQualitySheet();
+              }}
+              style={[styles.landTopRatePill, styles.landTopQualityPill]}
+              accessibilityLabel={`画质 ${qualityChipLabel}`}
+            >
+              <Text style={styles.landRateText} numberOfLines={1}>
+                {qualityChipLabel}
+              </Text>
             </RipplePressable>
             <RipplePressable
               haptic={false}
@@ -6008,6 +6362,75 @@ export default function PlayerScreen() {
     </View>
   );
 
+  const qualitySheetOverlay = () => (
+    <View style={[styles.rateSheetMask, landscape && styles.rateSheetMaskLandscape]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: qualitySheetOpacity }]}
+      />
+      <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setQualitySheet(false)} />
+      <Animated.View
+        onLayout={handleQualitySheetLayout}
+        style={[
+          styles.rateSheetCard,
+          landscape && styles.rateSheetCardLandscape,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+            paddingBottom: Math.max(18, insets.bottom + 10),
+            transform: landscape
+              ? [{ scale: qualitySheetScale }]
+              : [{ translateY: qualitySheetTranslateY }],
+          },
+        ]}
+      >
+        <View style={[styles.sheetHandle, { backgroundColor: theme.colors.border }]} />
+        <Text style={[styles.rateSheetTitle, { color: theme.colors.text }]}>当前视频画质</Text>
+        <View style={styles.qualityOptionRow}>
+          {qualitySheetOptions.map((option) => {
+            const active = qualitySelectedValue === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => applyQualityPref(option.value)}
+                tone={active ? 'onColor' : 'surface'}
+                style={[
+                  styles.ratePreset,
+                  {
+                    backgroundColor: theme.colors.surfaceAlt,
+                    borderColor: theme.colors.border,
+                  },
+                  active && {
+                    backgroundColor: theme.colors.primary,
+                    borderColor: theme.colors.primary,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: '800',
+                  }}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={[styles.rateValueLabel, { color: theme.colors.textSecondary, fontSize: 12 }]}>
+          {availableQualities.length
+            ? `当前播放：${qualityChipLabel}`
+            : `当前播放：${qualityChipLabel} · 正在获取可用画质…`}
+        </Text>
+        <Text style={[styles.qualityHintText, { color: theme.colors.textTertiary }]}>
+          这里只影响当前视频；如需所有视频固定画质，请到「我的 → 视频画质」设置，视频不支持时会自动回落到最高可用画质。
+        </Text>
+      </Animated.View>
+    </View>
+  );
+
   return (
     <View
       style={[
@@ -6172,6 +6595,7 @@ export default function PlayerScreen() {
       )}
 
       {rateSheetMounted ? rateSheetOverlay() : null}
+      {qualitySheetMounted ? qualitySheetOverlay() : null}
 
       {modeMenuTransition.mounted ? modeMenuOverlay() : null}
       {sheetMounted ? sheetOverlay() : null}
@@ -7699,9 +8123,25 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.12)',
     paddingHorizontal: 8,
     paddingVertical: 4,
+    zIndex: 12,
+    elevation: 12,
     ...radiusStyle(RADIUS.badge),
   },
   qualityChipText: { color: '#CFE2D7', fontSize: 10, fontWeight: '700' },
+  qualityOptionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 10,
+  },
+  qualityHintText: {
+    fontSize: 11.5,
+    lineHeight: 17,
+    textAlign: 'center',
+    marginTop: 6,
+    paddingHorizontal: 8,
+  },
   videoFullscreen: {
     position: 'absolute',
     right: 10,
@@ -8003,6 +8443,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+  },
+  landTopQualityPill: {
+    width: 'auto',
+    minWidth: 40,
+    paddingHorizontal: 12,
   },
   landCenter: {
     position: 'absolute',

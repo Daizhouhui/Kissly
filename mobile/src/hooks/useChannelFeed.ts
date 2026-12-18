@@ -11,6 +11,7 @@ import {
 } from '../core/youtube/channelVideos';
 import { CHANNEL_BATCH_SIZE } from '../core/youtube/constants';
 import { fetchChannelFeed } from '../core/youtube/rss';
+import { useTranslatedTitles } from './useTranslatedTitles';
 
 export type ChannelFeedOptions = {
   channelTitle?: string;
@@ -431,8 +432,9 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
   }, [enabled, hasMore, loadNextBatch, loading, loadingMore]);
 
   const active = enabled && activeChannelRef.current === channelId;
+  const translatedItems = useTranslatedTitles(items);
   return {
-    items: active ? items : [],
+    items: active ? translatedItems : [],
     loading: active ? loading : enabled,
     refreshing: active ? refreshing : false,
     loadingMore: active ? loadingMore : false,

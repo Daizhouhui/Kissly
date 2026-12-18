@@ -6,6 +6,7 @@ import {
   isChannelExhausted,
   shouldTranslateTitles,
 } from '../core/feedPolicy';
+import { titleScopeOf } from '../core/titleTranslation';
 import { translateTitles } from '../core/translate';
 import { useAppStore } from '../core/store';
 import { Subscription, VideoItem } from '../core/types';
@@ -43,37 +44,6 @@ type ChannelCursor = {
   lastFetchAt: number;
 };
 
-function titleScopeOf(settings: {
-  translateTitles: boolean;
-  titleTranslationMode: string;
-  provider: string;
-  sourceLang: string;
-  targetLang: string;
-  deepseekModel: string;
-  deepseekThinking?: boolean;
-  siliconflowModel: string;
-  openrouterModel: string;
-  openaiBaseUrl: string;
-  openaiModel: string;
-  autoFreeOrder?: string[];
-  autoPaidOrder?: string[];
-}): string {
-  return JSON.stringify([
-    settings.translateTitles,
-    settings.titleTranslationMode,
-    settings.provider,
-    settings.sourceLang,
-    settings.targetLang,
-    settings.deepseekModel,
-    settings.deepseekThinking ?? false,
-    settings.siliconflowModel,
-    settings.openrouterModel,
-    settings.openaiBaseUrl,
-    settings.openaiModel,
-    settings.autoFreeOrder ?? [],
-    settings.autoPaidOrder ?? [],
-  ]);
-}
 
 function carryTranslations(
   items: VideoItem[],

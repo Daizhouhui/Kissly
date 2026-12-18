@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
+  Easing,
   scrollTo,
   useAnimatedReaction,
   useAnimatedRef,
@@ -25,6 +26,7 @@ import Reanimated, {
   useFrameCallback,
   useSharedValue,
   withSpring,
+  withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,7 +38,7 @@ import { parseTakeoutCsv } from '../src/core/youtube/takeout';
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { appAlert } from '../src/ui/app-alert';
 import { toast } from '../src/ui/app-toast';
-import { AppPressable } from '../src/ui/app-pressable';
+import { AppPressable, triggerHaptic } from '../src/ui/app-pressable';
 import { SubscriptionListSkeleton } from '../src/ui/ChannelListSkeleton';
 import { EmptyState, PrimaryButton } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
@@ -53,6 +55,10 @@ const CHECKBOX_GAP = 38;
 const clamp = (v: number, min: number, max: number) => {
   'worklet';
   return Math.max(min, Math.min(max, v));
+};
+// 拖动换位时给一次轻点反馈，与系统整理列表的 tick 手感一致。
+const triggerReorderTick = () => {
+  triggerHaptic('tiny');
 };
 
 const calculateDragTarget = (
@@ -137,8 +143,12 @@ function DragGhost({
   ghostY: SharedValue<number>;
 }) {
   const theme = useAppTheme();
+  const lift = useSharedValue(1);
+  useEffect(() => {
+    lift.value = withSpring(1.02, { damping: 18, stiffness: 260, mass: 0.6 });
+  }, [lift]);
   const ghostStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: ghostY.value }],
+    transform: [{ translateY: ghostY.value }, { scale: lift.value }],
   }));
   return (
     <Reanimated.View
@@ -222,6 +232,7 @@ function SortableRow({
   index,
   count,
   manageMode,
+  manageProgress,
   selected,
   openSwipe,
   canDrag,
@@ -240,6 +251,7 @@ function SortableRow({
   index: number;
   count: number;
   manageMode: boolean;
+  manageProgress: SharedValue<number>;
   selected: boolean;
   openSwipe: boolean;
   canDrag: boolean;
@@ -255,8 +267,27 @@ function SortableRow({
   onDragCancel: () => void;
 }) {
   const theme = useAppTheme();
+  const avatarShiftStyle = useAnimatedStyle(() => ({
+    marginLeft: manageProgress.value * CHECKBOX_GAP,
+  }));
+  const checkboxAnimStyle = useAnimatedStyle(() => ({
+    opacity: manageProgress.value,
+    transform: [{ scale: 0.72 + 0.28 * manageProgress.value }],
+  }));
+  const markAnimStyle = useAnimatedStyle(() => ({
+    opacity: 1 - manageProgress.value,
+    transform: [{ scale: 1 - 0.15 * manageProgress.value }],
+  }));
+  const handleAnimStyle = useAnimatedStyle(() => ({
+    opacity: manageProgress.value,
+    transform: [{ scale: 0.8 + 0.2 * manageProgress.value }],
+  }));
   const openSwipeRef = useRef(openSwipe);
   openSwipeRef.current = openSwipe;
+  const manageModeRef = useRef(manageMode);
+  manageModeRef.current = manageMode;
+  const swipeCallbacksRef = useRef({ onSwipeOpen, onSwipeClose });
+  swipeCallbacksRef.current = { onSwipeOpen, onSwipeClose };
 
   const swipeReveal = useRef(new Animated.Value(0)).current;
   const swipeProgressRef = useRef(0);
@@ -279,11 +310,11 @@ function SortableRow({
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_, gesture) =>
-          !manageMode &&
+          !manageModeRef.current &&
           Math.abs(gesture.dx) > 6 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 0.8,
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          !manageMode &&
+          !manageModeRef.current &&
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 0.8,
         onPanResponderGrant: () => {
@@ -312,8 +343,8 @@ function SortableRow({
             speed: 24,
             bounciness: 0,
           }).start();
-          if (shouldOpen) onSwipeOpen();
-          else onSwipeClose();
+          if (shouldOpen) swipeCallbacksRef.current.onSwipeOpen();
+          else swipeCallbacksRef.current.onSwipeClose();
         },
         onPanResponderTerminate: () => {
           swipeDraggingRef.current = false;
@@ -326,7 +357,7 @@ function SortableRow({
           }).start();
         },
       }),
-    [manageMode, onSwipeClose, onSwipeOpen, swipeReveal]
+    [swipeReveal]
   );
 
   // 让位动画在 UI 线程完成：只读取 DragSharedValues，不触发任何 React 重渲染。
@@ -374,7 +405,9 @@ function SortableRow({
         // 拖拽期间禁止被父级 ScrollView 抢走手势，逻辑等价于旧实现的
         // onPanResponderTerminationRequest: false。
         .shouldCancelWhenOutside(false)
-        .onStart((event) => {
+        // 按下手柄的瞬间（onBegin，而非移动后的 onStart）就进入浮起态，
+        // 同时给出一次轻触反馈，不需要等手指先移动一小段。
+        .onBegin((event) => {
           const y = event.absoluteY;
           const top = dragShared.listTop.value;
           const height = dragShared.listHeight.value;
@@ -389,6 +422,7 @@ function SortableRow({
             top,
             top + Math.max(0, height - ROW_HEIGHT)
           );
+          scheduleOnRN(triggerReorderTick);
           scheduleOnRN(onDragStart, index);
         })
         .onUpdate((event) => {
@@ -409,7 +443,10 @@ function SortableRow({
             dragShared.scrollOffset.value,
             dragShared.count.value
           );
-          if (target !== dragShared.to.value) dragShared.to.value = target;
+          if (target !== dragShared.to.value) {
+            dragShared.to.value = target;
+            scheduleOnRN(triggerReorderTick);
+          }
         })
         .onFinalize((event, success) => {
           const from = dragShared.from.value;
@@ -445,25 +482,24 @@ function SortableRow({
 
   return (
     <Reanimated.View style={[styles.sortableRow, rowStyle]}>
-      {!manageMode ? (
-        <Animated.View
-          key="swipe-actions"
-          pointerEvents={openSwipe ? 'auto' : 'none'}
-          style={[
-            styles.swipeActions,
-            {
-              opacity: swipeReveal,
-              transform: [
-                {
-                  translateX: swipeReveal.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [24, 0],
-                  }),
-                },
-              ],
-            },
-          ]}
-        >
+      <Animated.View
+        key="swipe-actions"
+        pointerEvents={manageMode || !openSwipe ? 'none' : 'auto'}
+        style={[
+          styles.swipeActions,
+          {
+            opacity: manageMode ? 0 : swipeReveal,
+            transform: [
+              {
+                translateX: swipeReveal.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [24, 0],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
           <Pressable
             onPress={() => {
               onSwipeClose();
@@ -502,7 +538,6 @@ function SortableRow({
             <Text style={[styles.swipeActionLabel, { color: '#FFFFFF' }]}>删除</Text>
           </Pressable>
         </Animated.View>
-      ) : null}
 
       <Animated.View
         key="subscription-row"
@@ -545,7 +580,7 @@ function SortableRow({
         >
           {/* 头像始终是第一个子节点，只移动外层容器；如果直接把勾选框插到
               头像前面，React 会重建 Image，进入管理态时头像会闪一下。 */}
-          <View style={manageMode ? { marginLeft: CHECKBOX_GAP } : null}>
+          <Reanimated.View style={avatarShiftStyle}>
             {item.avatar ? (
               <Image
                 source={{ uri: item.avatar }}
@@ -559,12 +594,13 @@ function SortableRow({
                 </Text>
               </View>
             )}
-          </View>
-          {manageMode ? (
-            <View pointerEvents="none" style={styles.manageCheckbox}>
-              <CheckCircle checked={selected} />
-            </View>
-          ) : null}
+          </Reanimated.View>
+          <Reanimated.View
+            pointerEvents="none"
+            style={[styles.manageCheckbox, checkboxAnimStyle]}
+          >
+            <CheckCircle checked={selected} />
+          </Reanimated.View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text
               style={{ color: theme.colors.text, fontSize: 16, fontWeight: '800' }}
@@ -580,25 +616,48 @@ function SortableRow({
             </Text>
           </View>
 
-          {manageMode ? (
+          <View style={{ width: 48, height: 60, marginHorizontal: -9, marginVertical: -6 }}>
+            <Reanimated.View
+              pointerEvents="none"
+              style={[
+                styles.subscribedMark,
+                {
+                  position: 'absolute',
+                  left: 11,
+                  top: 17,
+                  backgroundColor: theme.colors.primarySoft,
+                },
+                markAnimStyle,
+              ]}
+            >
+              <Ionicons name="checkmark" size={16} color={theme.colors.primary} />
+            </Reanimated.View>
             <GestureDetector gesture={dragGesture}>
-              <View
+              <Reanimated.View
                 collapsable={false}
                 accessibilityLabel="拖动排序手柄"
-                style={{ width: 30, height: 48, alignItems: 'center', justifyContent: 'center' }}
+                pointerEvents={manageMode ? 'auto' : 'none'}
+                style={[
+                  {
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    width: 48,
+                    height: 60,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                  handleAnimStyle,
+                ]}
               >
                 <Ionicons
                   name="reorder-three-outline"
                   size={24}
                   color={canDrag ? theme.colors.textTertiary : theme.colors.borderStrong}
                 />
-              </View>
+              </Reanimated.View>
             </GestureDetector>
-          ) : (
-            <View style={[styles.subscribedMark, { backgroundColor: theme.colors.primarySoft }]}>
-              <Ionicons name="checkmark" size={16} color={theme.colors.primary} />
-            </View>
-          )}
+          </View>
         </Pressable>
       </Animated.View>
     </Reanimated.View>
@@ -617,6 +676,7 @@ export default function SubscriptionsScreen() {
   const reorderSubscriptions = useAppStore((state) => state.reorderSubscriptions);
   const [busy, setBusy] = useState(false);
   const [manageMode, setManageMode] = useState(false);
+  const manageProgress = useSharedValue(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -647,7 +707,18 @@ export default function SubscriptionsScreen() {
   const listContentHeight = useSharedValue(0);
   const scrollOffset = useSharedValue(0);
   const searchInputRef = useRef<any>(null);
-  const searchAnim = useRef(new Animated.Value(0)).current;
+  const searchAnim = useSharedValue(0);
+  const searchAnimStyle = useAnimatedStyle(() => ({
+    height: searchAnim.value * 48,
+    opacity: searchAnim.value,
+  }));
+
+  useEffect(() => {
+    manageProgress.value = withTiming(manageMode ? 1 : 0, {
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [manageMode, manageProgress]);
   const subscriptionsRef = useRef(subscriptions);
   subscriptionsRef.current = subscriptions;
 
@@ -771,7 +842,10 @@ export default function SubscriptionsScreen() {
       next,
       dragShared.count.value
     );
-    if (target !== dragShared.to.value) dragShared.to.value = target;
+    if (target !== dragShared.to.value) {
+      dragShared.to.value = target;
+      scheduleOnRN(triggerReorderTick);
+    }
   }, false);
 
   useEffect(() => {
@@ -790,31 +864,28 @@ export default function SubscriptionsScreen() {
   );
 
   useEffect(() => {
-    setSwipeOpenId(null);
+    setSwipeOpenId((current) => (current === null ? current : null));
     if (!manageMode) {
-      setSelected(new Set());
+      setSelected((current) => (current.size ? new Set() : current));
       cancelDrag();
     }
   }, [manageMode, cancelDrag]);
 
   useEffect(() => {
-    setSelected(new Set());
-    setSwipeOpenId(null);
+    setSelected((current) => (current.size ? new Set() : current));
+    setSwipeOpenId((current) => (current === null ? current : null));
   }, [query]);
 
   useEffect(() => {
-    const animation = Animated.timing(searchAnim, {
-      toValue: searchOpen ? 1 : 0,
+    searchAnim.value = withTiming(searchOpen ? 1 : 0, {
       duration: 220,
-      useNativeDriver: false,
+      easing: Easing.out(Easing.cubic),
     });
-    animation.start();
     let focusTimer: ReturnType<typeof setTimeout> | undefined;
     if (searchOpen) {
       focusTimer = setTimeout(() => searchInputRef.current?.focus(), 230);
     }
     return () => {
-      animation.stop();
       if (focusTimer) clearTimeout(focusTimer);
     };
   }, [searchAnim, searchOpen]);
@@ -957,6 +1028,7 @@ export default function SubscriptionsScreen() {
         index={index}
         count={filteredSubscriptions.length}
         manageMode={manageMode}
+        manageProgress={manageProgress}
         selected={selected.has(item.channelId)}
         openSwipe={swipeOpenId === item.channelId}
         canDrag={manageMode && !searchActive}
@@ -995,6 +1067,7 @@ export default function SubscriptionsScreen() {
       filteredSubscriptions.length,
       finishDrag,
       manageMode,
+      manageProgress,
       pinToTop,
       router,
       searchActive,
@@ -1045,10 +1118,12 @@ export default function SubscriptionsScreen() {
             <Pressable
               onPress={toggleSearch}
               hitSlop={8}
+              radius={RADIUS.pill}
               accessibilityLabel={searchOpen ? '收起搜索' : '搜索频道'}
               style={{
-                width: 38,
+                width: 44,
                 height: 44,
+                borderRadius: RADIUS.pill,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
@@ -1098,19 +1173,15 @@ export default function SubscriptionsScreen() {
               : `${subscriptions.length} 个频道 · 右上角管理`}
         </Text>
 
-        <Animated.View
+        <Reanimated.View
           pointerEvents={searchOpen ? 'auto' : 'none'}
-          style={{
-            height: searchAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 48] }),
-            opacity: searchAnim,
-            overflow: 'hidden',
-          }}
+          style={[{ overflow: 'hidden' }, searchAnimStyle]}
         >
           <View
             style={{
               height: 42,
               marginTop: 6,
-              borderRadius: RADIUS.control,
+              borderRadius: RADIUS.pill,
               backgroundColor: theme.colors.surfaceAlt,
               flexDirection: 'row',
               alignItems: 'center',
@@ -1150,33 +1221,9 @@ export default function SubscriptionsScreen() {
               </Pressable>
             ) : null}
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
-        {manageMode ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginTop: 12,
-            }}
-          >
-            <Pressable
-              onPress={toggleSelectAll}
-              hitSlop={8}
-              radius={RADIUS.pill}
-              style={{ paddingHorizontal: 10, height: 28, borderRadius: RADIUS.pill, justifyContent: 'center' }}
-            >
-              <Text style={{ color: theme.colors.primary, fontSize: 12.5, fontWeight: '700' }}>
-                {selected.size === filteredSubscriptions.length ? '取消全选' : '全选'}
-              </Text>
-            </Pressable>
-            <Text style={{ color: theme.colors.textTertiary, fontSize: 11 }}>
-              {searchActive ? '搜索时暂停拖动排序' : '拖动右侧手柄排序 · 边缘自动滚动'}
-            </Text>
-          </View>
-        ) : null}
-      </View>
+        </View>
 
       <Reanimated.FlatList
         ref={listRef}
@@ -1199,9 +1246,9 @@ export default function SubscriptionsScreen() {
         // cell 裁剪/层级；让位动画在 UI 线程平移，不需要强制多挂载几十行。
         removeClippedSubviews={false}
         getItemLayout={subscriptionItemLayout}
-        windowSize={11}
-        maxToRenderPerBatch={10}
-        updateCellsBatchingPeriod={50}
+        windowSize={5}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={32}
         onLayout={(event) => {
           dragShared.listTop.value = event.nativeEvent.layout.y;
           dragShared.listHeight.value = event.nativeEvent.layout.height;
@@ -1279,7 +1326,7 @@ export default function SubscriptionsScreen() {
           />
         ) : null}
 
-      {manageMode && selected.size ? (
+      {manageMode ? (
         <View
           style={{
             position: 'absolute',
@@ -1297,12 +1344,23 @@ export default function SubscriptionsScreen() {
             gap: 12,
           }}
         >
+          <Pressable
+            onPress={toggleSelectAll}
+            hitSlop={8}
+            radius={RADIUS.pill}
+            style={{ paddingHorizontal: 10, height: 42, borderRadius: RADIUS.pill, justifyContent: 'center' }}
+          >
+            <Text style={{ color: theme.colors.primary, fontSize: 13.5, fontWeight: '700' }}>
+              {selected.size === filteredSubscriptions.length ? '取消全选' : '全选'}
+            </Text>
+          </Pressable>
           <Text style={{ color: theme.colors.textSecondary, fontSize: 12, flex: 1 }}>
             已选 {selected.size} 个频道
           </Text>
           <RipplePressable
             haptic="medium"
             onPress={confirmBatchRemove}
+            disabled={!selected.size}
             accessibilityLabel="批量删除"
             style={{
               backgroundColor: theme.colors.danger,
@@ -1312,6 +1370,7 @@ export default function SubscriptionsScreen() {
               height: 42,
               alignItems: 'center',
               justifyContent: 'center',
+              opacity: selected.size ? 1 : 0.35,
             }}
           >
             <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>批量删除</Text>

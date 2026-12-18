@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useTranslatedTitles } from '../src/hooks/useTranslatedTitles';
 import { useAppStore } from '../src/core/store';
+import { favoriteToVideoItem } from '../src/core/videoAdapters';
 import { parseStartAt } from '../src/core/watchProgress';
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { appAlert as Alert } from '../src/ui/app-alert';
@@ -13,6 +14,7 @@ import { AppPressable } from '../src/ui/app-pressable';
 import { EmptyState, ManageBar, NavHeader, SelectionCircle } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { useAppTheme } from '../src/ui/theme';
+import { VideoListCard } from '../src/ui/VideoListCard';
 
 const Pressable = AppPressable;
 
@@ -35,13 +37,22 @@ export default function FavoritesScreen() {
   const showExplainer = useShowExplainerCopy();
   const favorites = useAppStore((state) => state.favorites);
   const sentenceFavorites = useAppStore((state) => state.sentenceFavorites);
-  const removeFavorite = useAppStore((state) => state.removeFavorite);
   const removeFavoriteVideos = useAppStore((state) => state.removeFavorites);
   const removeSentenceFavorite = useAppStore((state) => state.removeSentenceFavorite);
   const removeSentenceFavorites = useAppStore((state) => state.removeSentenceFavorites);
   const [tab, setTab] = useState<FavoriteTab>('video');
   const [manage, setManage] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+
+  const favoriteVideoItems = useMemo(
+    () => favorites.map(favoriteToVideoItem),
+    [favorites]
+  );
+  const translatedFavoriteItems = useTranslatedTitles(favoriteVideoItems);
+  const favoriteById = useMemo(
+    () => new Map(favorites.map((item) => [item.videoId, item])),
+    [favorites]
+  );
 
   const tabs: Array<{ id: FavoriteTab; label: string; count: number }> = [
     { id: 'video', label: '视频', count: favorites.length },
@@ -181,7 +192,7 @@ export default function FavoritesScreen() {
       {tab === 'video' ? (
         <FlatList
           style={{ flex: 1 }}
-          data={favorites}
+          data={translatedFavoriteItems}
           keyExtractor={(item) => item.videoId}
           contentContainerStyle={[
             styles.listContent,
@@ -189,17 +200,13 @@ export default function FavoritesScreen() {
           ]}
           renderItem={({ item }) => {
             const selected = selectedIds.has(item.videoId);
+            const original = favoriteById.get(item.videoId);
             return (
-              <Pressable
-                accessibilityState={manage ? { selected } : undefined}
-                feedback="ripple"
-                style={[
-                  styles.videoCard,
-                  {
-                    backgroundColor: theme.colors.card,
-                    borderColor: selected ? theme.colors.primary : theme.colors.border,
-                  },
-                ]}
+              <VideoListCard
+                item={item}
+                bleed={20}
+                menuEnabled={!manage}
+                accessory={manage ? <SelectionCircle selected={selected} /> : undefined}
                 onPress={() => {
                   if (manage) {
                     toggleSelection(item.videoId);
@@ -207,56 +214,14 @@ export default function FavoritesScreen() {
                   }
                   router.push({
                     pathname: '/player',
-                    params: { videoId: item.videoId, title: item.title, author: item.author },
+                    params: {
+                      videoId: item.videoId,
+                      title: original?.title ?? item.title,
+                      author: original?.author ?? item.channelTitle,
+                    },
                   } as any);
                 }}
-              >
-                  <View
-                    style={[
-                      styles.thumb,
-                      { backgroundColor: theme.colors.surfaceAlt },
-                    ]}
-                  >
-                    {item.thumbnail ? (
-                      <Image
-                        source={{ uri: item.thumbnail }}
-                        style={StyleSheet.absoluteFill}
-                        contentFit="cover"
-                        transition={180}
-                      />
-                    ) : null}
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text
-                      style={[styles.videoTitle, { color: theme.colors.text }]}
-                      numberOfLines={2}
-                    >
-                      {item.title}
-                    </Text>
-                    <Text
-                      style={[styles.videoMeta, { color: theme.colors.textTertiary }]}
-                      numberOfLines={1}
-                    >
-                      {item.author}
-                    </Text>
-                  </View>
-                  {manage ? (
-                    <SelectionCircle selected={selected} />
-                  ) : (
-                    <Pressable
-                      onPress={() => removeFavorite(item.videoId)}
-                      hitSlop={8}
-                      style={[
-                        styles.removeButton,
-                        {
-                          backgroundColor: theme.colors.primarySoft,
-                        },
-                      ]}
-                    >
-                      <Ionicons name="bookmark" size={17} color={theme.colors.primary} />
-                    </Pressable>
-                  )}
-              </Pressable>
+              />
             );
           }}
           ListEmptyComponent={
@@ -393,20 +358,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabLabel: { fontSize: 12.5 },
-  listContent: { paddingHorizontal: 18, paddingBottom: 30, flexGrow: 1 },
-  videoCard: {
-    flexDirection: 'row',
-    gap: 12,
-    borderRadius: RADIUS.card,
-    ...CONTINUOUS_CORNER,
-    padding: 10,
-    marginBottom: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-  },
-  thumb: { width: 112, aspectRatio: 16 / 9, borderRadius: RADIUS.control, ...CONTINUOUS_CORNER, overflow: 'hidden' },
-  videoTitle: { fontSize: 13.5, fontWeight: '700', lineHeight: 19 },
-  videoMeta: { fontSize: 11, marginTop: 4 },
+  listContent: { paddingHorizontal: 20, paddingBottom: 30, flexGrow: 1 },
   sentenceCard: {
     flexDirection: 'row',
     gap: 11,

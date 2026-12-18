@@ -92,7 +92,158 @@ function LayoutGlyph({
   if (id === 'list') {
     return <Ionicons name="list-outline" size={size + 2} color={color} />;
   }
-  return <Ionicons name="image-outline" size={size + 1} color={color} />;
+  const boxWidth = size * 0.78;
+  const boxHeight = size * 0.34;
+  const stroke = 1.35;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: 'absolute',
+          left: (size - boxWidth) / 2,
+          top: size * 0.08,
+          width: boxWidth,
+          height: boxHeight,
+          borderRadius: 2.5,
+          borderWidth: stroke,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: (size - boxWidth) / 2,
+          top: size * 0.58,
+          width: boxWidth,
+          height: boxHeight,
+          borderRadius: 2.5,
+          borderWidth: stroke,
+          borderColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
+function LayoutSwitcher() {
+  const theme = useAppTheme();
+  const layout = useAppStore((state) => state.settings.discoverLayout);
+  const patchSettings = useAppStore((state) => state.patchSettings);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [anchor, setAnchor] = useState({ top: 0, right: 16 });
+  const transition = usePopoverTransition(menuOpen, 'below');
+  const buttonRef = useRef<any>(null);
+
+  const openMenu = () => {
+    const button = buttonRef.current;
+    if (!button?.measureInWindow) {
+      setMenuOpen(true);
+      return;
+    }
+    button.measureInWindow((x: number, y: number, width: number, height: number) => {
+      const screenWidth = Dimensions.get('window').width;
+      setAnchor({
+        top: y + height + 8,
+        right: Math.max(12, screenWidth - x - width),
+      });
+      setMenuOpen(true);
+    });
+  };
+
+  return (
+    <>
+      <View ref={buttonRef} collapsable={false}>
+        <AppPressable
+          onPress={openMenu}
+          hitSlop={6}
+          feedback="ripple"
+          radius={RADIUS.pill}
+          accessibilityLabel="切换视频布局"
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: RADIUS.pill,
+            ...CONTINUOUS_CORNER,
+            backgroundColor: theme.colors.surfaceAlt,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <LayoutGlyph id={layout} size={18} color={theme.colors.textSecondary} />
+        </AppPressable>
+      </View>
+      <Modal
+        visible={transition.mounted}
+        transparent
+        animationType="none"
+        hardwareAccelerated
+        statusBarTranslucent
+        onRequestClose={() => setMenuOpen(false)}
+      >
+        <View style={{ flex: 1 }}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <Animated.View
+            style={[
+              styles.layoutPopover,
+              {
+                top: anchor.top,
+                right: anchor.right,
+                backgroundColor: theme.colors.card,
+                borderColor: theme.colors.border,
+              },
+              transition.animatedStyle,
+            ]}
+          >
+            {LAYOUTS.map((option) => {
+              const active = layout === option.id;
+              return (
+                <AppPressable
+                  key={option.id}
+                  onPress={() => {
+                    setMenuOpen(false);
+                    if (!active) patchSettings({ discoverLayout: option.id });
+                  }}
+                  feedback="ripple"
+                  radius={RADIUS.control}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={{
+                    height: 42,
+                    borderRadius: RADIUS.control,
+                    ...CONTINUOUS_CORNER,
+                    paddingHorizontal: 10,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    backgroundColor: active ? theme.colors.primarySoft : 'transparent',
+                  }}
+                >
+                  <LayoutGlyph
+                    id={option.id}
+                    size={18}
+                    color={active ? theme.colors.primary : theme.colors.textSecondary}
+                  />
+                  <Text
+                    style={{
+                      flex: 1,
+                      color: active ? theme.colors.primary : theme.colors.text,
+                      fontSize: 13.5,
+                      fontWeight: active ? '800' : '600',
+                    }}
+                  >
+                    {option.label}
+                  </Text>
+                  {active ? (
+                    <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
+                  ) : null}
+                </AppPressable>
+              );
+            })}
+          </Animated.View>
+        </View>
+      </Modal>
+    </>
+  );
 }
 
 export default function HomeScreen() {
@@ -113,12 +264,8 @@ export default function HomeScreen() {
   const showExplainerCopy = useAppStore(
     (state) => state.settings.showExplainerCopy === true
   );
-  const patchSettings = useAppStore((state) => state.patchSettings);
   const [filter, setFilter] = useState<Filter>('all');
   const [channelFilter, setChannelFilter] = useState('');
-  const [layoutMenu, setLayoutMenu] = useState(false);
-  const [layoutAnchor, setLayoutAnchor] = useState({ top: 0, right: 16 });
-  const layoutMenuTransition = usePopoverTransition(layoutMenu, 'below');
   const [actionTarget, setActionTarget] = useState<{
     item: VideoItem;
     anchor: VideoMenuAnchor;
@@ -128,7 +275,6 @@ export default function HomeScreen() {
   const refreshToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<FeedRow>>(null);
   const lastVideoTabPress = useRef(0);
-  const layoutButtonRef = useRef<any>(null);
   const subLongPressedRef = useRef(false);
   const subResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [titleHeight, setTitleHeight] = useState(DEFAULT_TITLE_HEIGHT);
@@ -147,6 +293,10 @@ export default function HomeScreen() {
   });
   const collapseShiftStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.min(scrollY.value, collapseDistance) }],
+  }));
+  // 搜索栏吸顶时多上移 TOP_GAP，直接贴住状态栏下方，不留细缝。
+  const searchShiftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.min(scrollY.value, collapseDistance + TOP_GAP) }],
   }));
   const { items, loading, refreshing, loadingMore, hasMore, total, updatedAt, refreshWithResult, loadMore } =
     useFeed(channelFilter);
@@ -414,22 +564,6 @@ export default function HomeScreen() {
 
   const openSearch = () => router.push('/add-subscription' as any);
 
-  const openLayoutMenu = () => {
-    const button = layoutButtonRef.current;
-    if (!button) {
-      setLayoutMenu(true);
-      return;
-    }
-    button.measureInWindow((x: number, y: number, width: number, height: number) => {
-      const screenWidth = Dimensions.get('window').width;
-      setLayoutAnchor({
-        top: y + height + 8,
-        right: Math.max(12, screenWidth - x - width),
-      });
-      setLayoutMenu(true);
-    });
-  };
-
   const titleHeader = (
     <View
       style={[styles.titleRow, { paddingHorizontal: 20 }]}
@@ -668,26 +802,7 @@ export default function HomeScreen() {
             );
           })}
         </ScrollView>
-        <View ref={layoutButtonRef} collapsable={false}>
-          <AppPressable
-            onPress={openLayoutMenu}
-            hitSlop={6}
-            feedback="ripple"
-            radius={RADIUS.pill}
-            accessibilityLabel="切换视频布局"
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: RADIUS.pill,
-              ...CONTINUOUS_CORNER,
-              backgroundColor: theme.colors.surfaceAlt,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <LayoutGlyph id={layout} size={18} color={theme.colors.textSecondary} />
-          </AppPressable>
-        </View>
+        <LayoutSwitcher />
       </View>
     </View>
   );
@@ -872,7 +987,7 @@ export default function HomeScreen() {
             left: 0,
             right: 0,
             height: titleHeight,
-            overflow: 'hidden',
+            overflow: 'visible',
           }}
         >
           <Reanimated.View style={collapseShiftStyle}>{titleHeader}</Reanimated.View>
@@ -892,7 +1007,7 @@ export default function HomeScreen() {
               backgroundColor: theme.colors.bg,
               zIndex: 4,
             },
-            collapseShiftStyle,
+            searchShiftStyle,
           ]}
         >
           {searchHeader}
@@ -929,77 +1044,6 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      <Modal
-        visible={layoutMenuTransition.mounted}
-        transparent
-        animationType="none"
-        hardwareAccelerated
-        statusBarTranslucent
-        onRequestClose={() => setLayoutMenu(false)}
-      >
-        <View style={{ flex: 1 }}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setLayoutMenu(false)} />
-          <Animated.View
-            style={[
-              styles.layoutPopover,
-              {
-                top: layoutAnchor.top,
-                right: layoutAnchor.right,
-                backgroundColor: theme.colors.card,
-                borderColor: theme.colors.border,
-              },
-              layoutMenuTransition.animatedStyle,
-            ]}
-          >
-            {LAYOUTS.map((option) => {
-              const active = layout === option.id;
-              return (
-                <AppPressable
-                  key={option.id}
-                  onPress={() => {
-                    patchSettings({ discoverLayout: option.id });
-                    setLayoutMenu(false);
-                  }}
-                  feedback="ripple"
-                  radius={RADIUS.control}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={{
-                    height: 42,
-                    borderRadius: RADIUS.control,
-                    ...CONTINUOUS_CORNER,
-                    paddingHorizontal: 10,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 10,
-                    backgroundColor: active ? theme.colors.primarySoft : 'transparent',
-                  }}
-                >
-                  <LayoutGlyph
-                    id={option.id}
-                    size={18}
-                    color={active ? theme.colors.primary : theme.colors.textSecondary}
-                  />
-                  <Text
-                    style={{
-                      flex: 1,
-                      color: active ? theme.colors.primary : theme.colors.text,
-                      fontSize: 13.5,
-                      fontWeight: active ? '800' : '600',
-                    }}
-                  >
-                    {option.label}
-                  </Text>
-                  {active ? (
-                    <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
-                  ) : null}
-                </AppPressable>
-              );
-            })}
-          </Animated.View>
-        </View>
-      </Modal>
-
       <VideoActionMenu
         anchor={actionTarget?.anchor ?? null}
         favorited={
@@ -1023,7 +1067,8 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 2,
+    paddingTop: 4,
+    paddingBottom: 4,
     gap: 9,
   },
   allChannelsButton: {

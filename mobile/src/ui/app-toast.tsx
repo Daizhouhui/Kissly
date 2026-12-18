@@ -102,30 +102,19 @@ export function AppToastHost() {
 
   if (!payload) return null;
 
-  const palette =
+  // 三种提示统一使用同一套中性样式，不再按 success/error 使用不同背景色。
+  const palette = {
+    bg: theme.dark ? 'rgba(30,22,46,0.94)' : '#FFFFFF',
+    border: theme.dark ? 'rgba(148,163,184,0.35)' : '#E2E8F0',
+    text: theme.dark ? '#F5F2FF' : '#334155',
+    accent: theme.dark ? '#C4B5FD' : '#7C5CFF',
+  };
+  const icon =
     payload.kind === 'success'
-      ? {
-          bg: theme.dark ? 'rgba(16,49,34,0.96)' : '#ECFDF3',
-          border: theme.dark ? 'rgba(52,211,153,0.45)' : '#A7F3D0',
-          text: theme.dark ? '#E7FFF2' : '#065F46',
-          accent: theme.dark ? '#34D399' : '#059669',
-          icon: 'checkmark-circle' as const,
-        }
+      ? ('checkmark-circle' as const)
       : payload.kind === 'error'
-        ? {
-            bg: theme.dark ? 'rgba(60,20,24,0.97)' : '#FEF2F2',
-            border: theme.dark ? 'rgba(248,113,113,0.5)' : '#FECACA',
-            text: theme.dark ? '#FFECEC' : '#991B1B',
-            accent: theme.dark ? '#F87171' : '#DC2626',
-            icon: 'alert-circle' as const,
-          }
-        : {
-            bg: theme.dark ? 'rgba(30,22,46,0.94)' : '#FFFFFF',
-            border: theme.dark ? 'rgba(148,163,184,0.35)' : '#E2E8F0',
-            text: theme.dark ? '#F5F2FF' : '#334155',
-            accent: theme.dark ? '#C4B5FD' : '#7C5CFF',
-            icon: 'information-circle' as const,
-          };
+        ? ('alert-circle' as const)
+        : ('information-circle' as const);
 
   return (
     <View
@@ -159,7 +148,7 @@ export function AppToastHost() {
           theme.shadow.floating,
         ]}
       >
-        <Ionicons name={palette.icon} size={17} color={palette.accent} />
+        <Ionicons name={icon} size={17} color={palette.accent} />
         <Text
           numberOfLines={4}
           style={{

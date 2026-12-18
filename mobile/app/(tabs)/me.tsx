@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { ReactNode, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { ReactNode, useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -14,6 +14,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PROVIDER_LABELS, targetLabel } from '../../src/core/defaults';
+import {
+  loadQualityPref,
+  qualityFixedOptionLabel,
+  type QualityPref,
+} from '../../src/core/playerQuality';
 import { useAppStore } from '../../src/core/store';
 import { syncNow } from '../../src/core/sync';
 import { relativeTime } from '../../src/core/utils';
@@ -157,6 +162,18 @@ export default function MeScreen() {
   const youtubeAvatar = useAppStore((state) => state.youtubeAvatar);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [syncing, setSyncing] = useState(false);
+  const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadQualityPref().then((saved) => {
+        if (active) setQualityPref(saved);
+      });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
   const [dialog, setDialog] = useState<'title' | 'tab' | null>(null);
   const version = Constants.expoConfig?.version ?? '1.2.11';
 
@@ -282,6 +299,13 @@ export default function MeScreen() {
             subtitle="字号、显示方式与位置"
             value={`${settings.subtitle.fontSize} / ${settings.subtitle.listeningFontSize} / ${settings.subtitle.landscapeFontSize}`}
             onPress={() => router.push('/settings/subtitle' as any)}
+          />
+          <MeRow
+            icon="tv-outline"
+            title="视频画质"
+            subtitle="所有视频的固定画质要求"
+            value={qualityFixedOptionLabel(qualityPref)}
+            onPress={() => router.push('/settings/playback' as any)}
           />
           <MeRow
             icon="phone-portrait-outline"

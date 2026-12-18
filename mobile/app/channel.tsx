@@ -24,11 +24,12 @@ import {
 } from '../src/core/youtube/channelVideos';
 import { fetchPlaylistFeed } from '../src/core/youtube/rss';
 import { useChannelFeed } from '../src/hooks/useChannelFeed';
+import { useTranslatedTitles } from '../src/hooks/useTranslatedTitles';
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { AppPressable } from '../src/ui/app-pressable';
 import { NavHeader } from '../src/ui/components';
 import { useAppTheme } from '../src/ui/theme';
-import { VideoCard } from '../src/ui/VideoCard';
+import { VideoListCard } from '../src/ui/VideoListCard';
 
 function formatCount(value?: number) {
   if (value === undefined || value === null) return '';
@@ -93,6 +94,7 @@ export default function ChannelScreen() {
   const [playlistError, setPlaylistError] = useState('');
   const [selectedPlaylist, setSelectedPlaylist] = useState<ChannelPlaylist | null>(null);
   const [playlistItems, setPlaylistItems] = useState<VideoItem[]>([]);
+  const translatedPlaylistItems = useTranslatedTitles(playlistItems);
   const [playlistVideosContinuation, setPlaylistVideosContinuation] = useState<string | undefined>();
   const [playlistVideosLoading, setPlaylistVideosLoading] = useState(false);
   const [playlistVideosLoadingMore, setPlaylistVideosLoadingMore] = useState(false);
@@ -540,9 +542,10 @@ export default function ChannelScreen() {
           }
           const video = item as VideoItem;
           return (
-            <VideoCard
+            <VideoListCard
               item={{ ...video, channelAvatar: avatar || video.channelAvatar }}
               bleed={18}
+              showChannel={false}
               onPress={() => openVideo(video)}
             />
           );
@@ -634,15 +637,16 @@ export default function ChannelScreen() {
               <ActivityIndicator color={theme.colors.primary} style={{ marginTop: 26 }} />
             ) : (
               <FlatList
-                data={playlistItems}
+                data={translatedPlaylistItems}
                 keyExtractor={(item) => item.videoId}
                 onEndReached={loadMorePlaylist}
                 onEndReachedThreshold={0.5}
                 showsVerticalScrollIndicator={false}
                 renderItem={({ item }) => (
-                  <VideoCard
+                  <VideoListCard
                     item={{ ...item, channelAvatar: avatar || item.channelAvatar }}
                     bleed={16}
+                    showChannel={false}
                     onPress={() => {
                       setSelectedPlaylist(null);
                       openVideo(item);

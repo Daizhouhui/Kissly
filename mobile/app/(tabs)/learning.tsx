@@ -1,17 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppStore } from '../../src/core/store';
-import { relativeTime } from '../../src/core/utils';
+import { favoriteToVideoItem, historyToVideoItem } from '../../src/core/videoAdapters';
 import { resumeTarget } from '../../src/core/watchProgress';
+import { useTranslatedTitles } from '../../src/hooks/useTranslatedTitles';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
+import { VideoListCard } from '../../src/ui/VideoListCard';
 
 const Pressable = AppPressable;
 
@@ -20,8 +22,26 @@ export default function LearningScreen() {
   const insets = useSafeAreaInsets();
   const showExplainer = useShowExplainerCopy();
   const favorites = useAppStore((state) => state.favorites);
-  const removeFavorite = useAppStore((state) => state.removeFavorite);
   const history = useAppStore((state) => state.history);
+
+  const favoritePreview = useMemo(
+    () => favorites.slice(0, 2).map(favoriteToVideoItem),
+    [favorites]
+  );
+  const translatedFavoritePreview = useTranslatedTitles(favoritePreview);
+  const favoriteById = useMemo(
+    () => new Map(favorites.map((item) => [item.videoId, item])),
+    [favorites]
+  );
+  const historyPreview = useMemo(
+    () => history.slice(0, 10).map(historyToVideoItem),
+    [history]
+  );
+  const translatedHistoryPreview = useTranslatedTitles(historyPreview);
+  const historyById = useMemo(
+    () => new Map(history.map((item) => [item.videoId, item])),
+    [history]
+  );
 
   const weekCount = favorites.filter((item) => Date.now() - item.savedAt < 7 * 86400000).length;
 
@@ -35,7 +55,7 @@ export default function LearningScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 12,
-          paddingHorizontal: 18,
+          paddingHorizontal: 20,
           paddingBottom: 110,
         }}
         showsVerticalScrollIndicator={false}
@@ -195,61 +215,33 @@ export default function LearningScreen() {
             </Pressable>
           </View>
         ) : (
-          favorites.slice(0, 2).map((item) => {
-            const startAt = resumeTarget({
-              progress: item.progress ?? 0,
-              resumeAt: undefined,
-              duration: item.duration,
-            });
+          translatedFavoritePreview.map((item) => {
+            const original = favoriteById.get(item.videoId);
+            const startAt = original
+              ? resumeTarget({
+                  progress: original.progress ?? 0,
+                  resumeAt: undefined,
+                  duration: original.duration,
+                })
+              : 0;
             return (
-            <Pressable
-              key={item.videoId}
-              onPress={() =>
-                router.push({
-                  pathname: '/player',
-                  params: {
-                    videoId: item.videoId,
-                    title: item.title,
-                    author: item.author,
-                    ...(startAt > 0 ? { startAt: String(startAt) } : {}),
-                  },
-                } as any)
-              }
-              radius={RADIUS.card}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: theme.colors.card,
-                  borderColor: theme.colors.border,
-                },
-              ]}
-            >
-              <View style={[styles.thumbWrap, { backgroundColor: theme.colors.surfaceAlt }]}>
-                <Image
-                  source={{ uri: item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg` }}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="cover"
-                  transition={200}
-                />
-                <View style={styles.playBadge}>
-                  <Ionicons name="play" size={15} color="#FFFFFF" />
-                </View>
-              </View>
-              <View style={styles.cardBody}>
-                <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '700', lineHeight: 19 }} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, marginTop: 4 }} numberOfLines={1}>
-                  {item.author || 'YouTube'}
-                </Text>
-                <Text style={{ color: theme.colors.textTertiary, fontSize: 10, marginTop: 4 }}>
-                  收藏于 {relativeTime(item.savedAt)}
-                </Text>
-              </View>
-              <Pressable hitSlop={10} onPress={() => removeFavorite(item.videoId)} style={styles.removeButton}>
-                <Ionicons name="heart" size={19} color={theme.colors.primary} />
-              </Pressable>
-            </Pressable>
+              <VideoListCard
+                key={item.videoId}
+                item={item}
+                variant="list"
+                bleed={20}
+                onPress={() =>
+                  router.push({
+                    pathname: '/player',
+                    params: {
+                      videoId: item.videoId,
+                      title: original?.title ?? item.title,
+                      author: original?.author ?? item.channelTitle,
+                      ...(startAt > 0 ? { startAt: String(startAt) } : {}),
+                    },
+                  } as any)
+                }
+              />
             );
           })
         )}
@@ -262,49 +254,28 @@ export default function LearningScreen() {
                 <Text style={{ color: theme.colors.primary, fontSize: 12, fontWeight: '700' }}>全部</Text>
               </Pressable>
             </View>
-            {history.slice(0, 10).map((item) => {
-              const startAt = resumeTarget(item);
+            {translatedHistoryPreview.map((item) => {
+              const original = historyById.get(item.videoId);
+              const startAt = original ? resumeTarget(original) : 0;
               return (
-              <Pressable
-                key={`history-${item.videoId}`}
-                radius={0}
-                onPress={() =>
-                  router.push({
-                    pathname: '/player',
-                    params: {
-                      videoId: item.videoId,
-                      title: item.title,
-                      author: item.author,
-                      ...(startAt > 0 ? { startAt: String(startAt) } : {}),
-                    },
-                  } as any)
-                }
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 11,
-                  paddingVertical: 8,
-                  marginHorizontal: -18,
-                  paddingHorizontal: 18,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: theme.colors.border,
-                }}
-              >
-                <Image
-                  source={{ uri: item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg` }}
-                  style={[styles.historyThumb as any, { backgroundColor: theme.colors.surfaceAlt }]}
-                  contentFit="cover"
+                <VideoListCard
+                  key={`history-${item.videoId}`}
+                  item={item}
+                  variant="list"
+                  bleed={20}
+                  showRemoveHistory
+                  onPress={() =>
+                    router.push({
+                      pathname: '/player',
+                      params: {
+                        videoId: item.videoId,
+                        title: original?.title ?? item.title,
+                        author: original?.author ?? item.channelTitle,
+                        ...(startAt > 0 ? { startAt: String(startAt) } : {}),
+                      },
+                    } as any)
+                  }
                 />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: '600', lineHeight: 18 }} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <Text style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 4 }} numberOfLines={1}>
-                    {item.author} · {relativeTime(item.lastWatchedAt ?? item.savedAt)}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={theme.colors.textTertiary} />
-              </Pressable>
               );
             })}
           </>

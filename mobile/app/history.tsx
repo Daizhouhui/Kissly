@@ -1,19 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HISTORY_LIMIT, useAppStore } from '../src/core/store';
-import { relativeTime } from '../src/core/utils';
+import { historyToVideoItem } from '../src/core/videoAdapters';
 import { resumeTarget } from '../src/core/watchProgress';
-import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
+import { RADIUS } from '../src/tokens';
 import { appAlert as Alert } from '../src/ui/app-alert';
 import { AppPressable } from '../src/ui/app-pressable';
 import { ManageBar, NavHeader, SelectionCircle } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { useAppTheme } from '../src/ui/theme';
+import { VideoListCard } from '../src/ui/VideoListCard';
+import { useTranslatedTitles } from '../src/hooks/useTranslatedTitles';
 
 const Pressable = AppPressable;
 
@@ -25,6 +26,13 @@ export default function HistoryScreen() {
   const removeHistory = useAppStore((state) => state.removeHistory);
   const [manage, setManage] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+
+  const videoItems = useMemo(() => history.map(historyToVideoItem), [history]);
+  const translatedItems = useTranslatedTitles(videoItems);
+  const historyById = useMemo(
+    () => new Map(history.map((item) => [item.videoId, item])),
+    [history]
+  );
 
   const exitManage = () => {
     setManage(false);
@@ -112,15 +120,46 @@ export default function HistoryScreen() {
           ) : null
         }
       />
-      <ScrollView
+      <FlatList
         style={{ flex: 1 }}
+        data={translatedItems}
+        keyExtractor={(item) => item.videoId}
         contentContainerStyle={{
-          paddingHorizontal: 16,
+          paddingHorizontal: 20,
           paddingBottom: manage ? 100 + insets.bottom : 40,
+          flexGrow: 1,
         }}
-      >
-        {history.length === 0 ? (
-          <View style={styles.empty}>
+        renderItem={({ item }) => {
+          const selected = selectedIds.has(item.videoId);
+          const original = historyById.get(item.videoId);
+          return (
+            <VideoListCard
+              item={item}
+              bleed={20}
+              menuEnabled={!manage}
+              showRemoveHistory
+              accessory={manage ? <SelectionCircle selected={selected} /> : undefined}
+              onPress={() => {
+                if (manage) {
+                  toggleSelection(item.videoId);
+                  return;
+                }
+                const startAt = original ? resumeTarget(original) : 0;
+                router.push({
+                  pathname: '/player',
+                  params: {
+                    videoId: item.videoId,
+                    title: item.title,
+                    author: item.channelTitle,
+                    ...(startAt > 0 ? { startAt: String(startAt) } : {}),
+                  },
+                } as any);
+              }}
+            />
+          );
+        }}
+        ListEmptyComponent={
+          <View style={{ alignItems: 'center', paddingTop: 80, paddingHorizontal: 30 }}>
             <Ionicons name="time-outline" size={40} color={theme.colors.textTertiary} />
             <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: '800', marginTop: 12 }}>
               还没有观看记录
@@ -131,65 +170,9 @@ export default function HistoryScreen() {
               </Text>
             ) : null}
           </View>
-        ) : (
-          history.map((item) => {
-            const selected = selectedIds.has(item.videoId);
-            return (
-              <Pressable
-                key={item.videoId}
-                accessibilityState={manage ? { selected } : undefined}
-                feedback="ripple"
-                radius={0}
-                onPress={() => {
-                  if (manage) {
-                    toggleSelection(item.videoId);
-                    return;
-                  }
-                  const startAt = resumeTarget(item);
-                  router.push({
-                    pathname: '/player',
-                    params: {
-                      videoId: item.videoId,
-                      title: item.title,
-                      author: item.author,
-                      ...(startAt > 0 ? { startAt: String(startAt) } : {}),
-                    },
-                  } as any);
-                }}
-                style={styles.row}
-              >
-                <Image
-                  source={{ uri: item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg` }}
-                  style={styles.thumb as any}
-                  contentFit="cover"
-                  transition={160}
-                />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '700', lineHeight: 19 }} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, marginTop: 5 }} numberOfLines={1}>
-                    {item.author || 'YouTube'}
-                  </Text>
-                  <Text style={{ color: theme.colors.textTertiary, fontSize: 10.5, marginTop: 4 }}>
-                    最近观看 {relativeTime(item.lastWatchedAt ?? item.savedAt)}
-                  </Text>
-                </View>
-                {manage ? (
-                  <SelectionCircle selected={selected} />
-                ) : (
-                  <Ionicons
-                    name="chevron-forward"
-                    size={16}
-                    color={theme.colors.textTertiary}
-                    style={{ alignSelf: 'center' }}
-                  />
-                )}
-              </Pressable>
-            );
-          })
-        )}
-      </ScrollView>
+        }
+        showsVerticalScrollIndicator={false}
+      />
 
       {manage ? (
         <ManageBar
@@ -202,15 +185,3 @@ export default function HistoryScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  thumb: { width: 132, aspectRatio: 16 / 9, borderRadius: RADIUS.control, ...CONTINUOUS_CORNER, backgroundColor: '#241C33' },
-  row: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 10,
-    marginHorizontal: -16,
-    paddingHorizontal: 16,
-  },
-  empty: { alignItems: 'center', paddingTop: 80, paddingHorizontal: 30 },
-});

@@ -1,16 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   Dimensions,
-  Easing,
   GestureResponderEvent,
   PanResponder,
+  Platform,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import type { HistoryItem } from '../core/types';
 import { remainingSeconds, resumeTarget, watchedFraction } from '../core/watchProgress';
@@ -25,34 +32,119 @@ const CARD_PADDING = 12;
 const THUMB_WIDTH = 128;
 const THUMB_RADIUS = 12;
 const MAX_CARDS = 5;
-// 视觉上最多叠 3 张（最前面 1 张 + 身后 2 张），其余卡片保持隐藏但常驻，
-// 滑动时逐层补位，保证切卡瞬间没有任何一张卡片跳变或闪烁。
+// 视觉上最多叠 3 张（最前面 1 张 + 身后 2 张），其余卡片保持隐藏但常驻。
 const LAYER_STEP = 7;
 const LAYER_SCALE = 0.9;
-// 叠在身后的卡片使用不透明卡片底色，与最前卡颜色完全一致；第 4 层起隐藏。
 const DEPTH_OPACITY = [1, 1, 1, 0];
 const SWIPE_DISTANCE = 56;
 const SWIPE_VELOCITY = 0.35;
 
+/** 成功切卡的一次极短、极轻触感反馈。 */
+function triggerSwipeHaptic() {
+  if (Platform.OS === 'web') return;
+  if (Platform.OS === 'android') {
+    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Keyboard_Tap).catch(() => {
+      Haptics.selectionAsync().catch(() => {});
+    });
+    return;
+  }
+  Haptics.selectionAsync().catch(() => {});
+}
+
 function depthScale(depth: number) {
+  'worklet';
   return Math.pow(LAYER_SCALE, depth);
 }
 function depthTranslateY(depth: number) {
+  'worklet';
   const scale = depthScale(depth);
   return (CARD_HEIGHT * (1 - scale)) / 2 + LAYER_STEP * depth;
 }
 function depthOpacity(depth: number) {
+  'worklet';
   return DEPTH_OPACITY[Math.min(Math.max(depth, 0), DEPTH_OPACITY.length - 1)];
 }
 function clampDepth(depth: number) {
+  'worklet';
   return Math.min(Math.max(depth, 0), 3);
+}
+function clamp01(value: number) {
+  'worklet';
+  return Math.min(Math.max(value, 0), 1);
+}
+function lerp(from: number, to: number, t: number) {
+  'worklet';
+  return from + (to - from) * t;
+}
+
+type DeckCardProps = {
+  item: HistoryItem;
+  index: number;
+  count: number;
+  screenWidth: number;
+  activeIndexSv: { value: number };
+  progress: { value: number };
+  interactive: boolean;
+  theme: ReturnType<typeof useAppTheme>;
+  renderCardBody: (item: HistoryItem, interactive: boolean) => React.ReactNode;
+};
+
+function DeckCard({
+  item,
+  index,
+  count,
+  screenWidth,
+  activeIndexSv,
+  progress,
+  interactive,
+  renderCardBody,
+}: DeckCardProps) {
+  const animatedStyle = useAnimatedStyle(() => {
+    const shift = progress.value;
+    const rawSlot = (((index - activeIndexSv.value) % count) + count) % count;
+    // 往右拖是下一张，往左拖是上一张；拖动方向反转时在零位移处切换预览队列，
+    // 视觉叠层动画保持一致，被遮住的卡片内容随之换成上一组。
+    const slot = rawSlot === 0 ? 0 : shift < 0 ? count - rawSlot : rawSlot;
+
+    if (slot === 0) {
+      // 最前面的卡片：跟随手指横向滑出并按水平位移产生轻微倾斜，左右方向对称。
+      const tx = Math.max(-screenWidth, Math.min(screenWidth, shift));
+      const tilt = (tx / screenWidth) * 7;
+      return {
+        zIndex: 100,
+        opacity: 1,
+        transform: [{ translateX: tx }, { rotateZ: `${tilt}deg` }],
+      };
+    }
+
+    // 所有后方卡片共用同一套“向前补位”动画，左右滑本质完全一致：
+    // 第 2 张放大到最前、第 3 张放大一层、隐藏的第 4 张从最底部显现补到第三层。
+    const t = clamp01(Math.abs(shift) / screenWidth);
+    const restDepth = clampDepth(slot);
+    const nextDepth = clampDepth(slot - 1);
+    return {
+      zIndex: Math.max(60, 100 - slot * 10),
+      opacity: lerp(depthOpacity(restDepth), depthOpacity(nextDepth), t),
+      transform: [
+        { translateY: lerp(depthTranslateY(restDepth), depthTranslateY(nextDepth), t) },
+        { scale: lerp(depthScale(restDepth), depthScale(nextDepth), t) },
+      ],
+    };
+  });
+  return (
+    <Animated.View
+      pointerEvents={interactive ? 'auto' : 'none'}
+      style={[styles.topWrap, animatedStyle]}
+    >
+      {renderCardBody(item, interactive)}
+    </Animated.View>
+  );
 }
 
 /**
  * 「继续观看」叠层卡片：最近 5 条未看完的观看历史，顶部卡片可横向滑动切换。
- * 所有卡片都是完整内容卡并常驻渲染，每张卡片的透明度 / 缩放 / 位移都由同一个
- * 拖动进度连续插值；切卡时只更新当前索引和基准位移，不重置动画值，所以不会闪。
- * 支持点击继续播放与长按呼出上浮菜单。
+ * 卡片节点顺序固定，所有位移/缩放/层级都在 UI 线程由同一组共享值计算；
+ * 切卡时在动画完成回调里原子更新索引并归零进度，避免第二张卡片闪动。
  */
 export function ContinueWatchingDeck({
   items,
@@ -68,25 +160,27 @@ export function ContinueWatchingDeck({
   const theme = useAppTheme();
   const deck = useMemo(() => items.slice(0, MAX_CARDS), [items]);
   const [lineCounts, setLineCounts] = useState<Record<string, number>>({});
-  const [deckState, setDeckState] = useState({ active: 0, base: 0 });
-  const translateX = useRef(new Animated.Value(0)).current;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const progress = useSharedValue(0);
+  const activeIndexSv = useSharedValue(0);
   const longPressedRef = useRef(false);
   const draggingRef = useRef(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const deckRef = useRef(deck);
   deckRef.current = deck;
-  const stateRef = useRef(deckState);
-  stateRef.current = deckState;
+  const activeRef = useRef(activeIndex);
+  activeRef.current = activeIndex;
   const lineCountsRef = useRef(lineCounts);
   lineCountsRef.current = lineCounts;
 
   useEffect(() => {
-    if (deckState.active >= deck.length && deck.length > 0) {
-      translateX.setValue(0);
-      setDeckState({ active: 0, base: 0 });
+    if (activeIndex >= deck.length && deck.length > 0) {
+      activeIndexSv.value = 0;
+      progress.value = 0;
+      setActiveIndex(0);
     }
-  }, [deck.length, deckState.active, translateX]);
+  }, [activeIndex, activeIndexSv, deck.length, progress]);
 
   useEffect(() => {
     return () => {
@@ -110,61 +204,55 @@ export function ContinueWatchingDeck({
           return shouldCapture;
         },
         onPanResponderMove: (_event, gesture) => {
-          const base = stateRef.current.base;
-          translateX.setValue(base + gesture.dx);
+          progress.value = gesture.dx;
         },
         onPanResponderRelease: (_event, gesture) => {
           draggingRef.current = false;
           const count = deckRef.current.length;
-          const current = stateRef.current;
-          const base = current.base;
-          const direction = gesture.dx < 0 ? 1 : -1;
+          const step =
+            gesture.dx < 0 || (gesture.dx === 0 && gesture.vx < 0) ? -1 : 1;
           const shouldSwitch =
             count > 1 &&
             (Math.abs(gesture.dx) > SWIPE_DISTANCE || Math.abs(gesture.vx) > SWIPE_VELOCITY);
           if (!shouldSwitch) {
-            Animated.spring(translateX, {
-              toValue: base,
-              useNativeDriver: true,
-              speed: 20,
-              bounciness: 6,
-            }).start();
+            progress.value = withTiming(0, {
+              duration: 180,
+              easing: Easing.out(Easing.cubic),
+            });
             return;
           }
           const screenWidth = Dimensions.get('window').width;
-          const target = base - direction * screenWidth;
-          Animated.timing(translateX, {
-            toValue: target,
-            duration: 190,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }).start(() => {
-            setDeckState((prev) => ({
-              active: (prev.active + direction + count) % count,
-              base: target,
-            }));
-          });
+          const target = step * screenWidth;
+          progress.value = withTiming(
+            target,
+            { duration: 190, easing: Easing.out(Easing.cubic) },
+            (finished) => {
+              'worklet';
+              if (!finished) return;
+              // 索引、进度、基准在同一 UI 帧内切换，视觉上完全连续。
+              const next = (activeIndexSv.value + step + count) % count;
+              activeIndexSv.value = next;
+              progress.value = 0;
+              runOnJS(setActiveIndex)(next);
+              runOnJS(triggerSwipeHaptic)();
+            }
+          );
         },
         onPanResponderTerminate: () => {
           draggingRef.current = false;
-          const base = stateRef.current.base;
-          Animated.spring(translateX, {
-            toValue: base,
-            useNativeDriver: true,
-            speed: 20,
-            bounciness: 6,
-          }).start();
+          progress.value = withTiming(0, {
+            duration: 180,
+            easing: Easing.out(Easing.cubic),
+          });
         },
         onPanResponderTerminationRequest: () => false,
       }),
-    [translateX]
+    [activeIndexSv, progress]
   );
 
   if (deck.length === 0) return null;
 
   const count = deck.length;
-  const activeIndex = Math.min(deckState.active, count - 1);
-  const base = deckState.base;
   const screenWidth = Dimensions.get('window').width;
   const layerCount = Math.min(2, count - 1);
   const deckHeight = CARD_HEIGHT + LAYER_STEP * layerCount;
@@ -180,7 +268,6 @@ export function ContinueWatchingDeck({
     const remaining = remainingSeconds(item);
     const thumbnail =
       item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`;
-    // Trancy 仅在标题只有一行时显示博主名；标题占满两行时让出空间。
     const titleLines = lineCounts[item.videoId] ?? 1;
 
     const content = (
@@ -195,9 +282,9 @@ export function ContinueWatchingDeck({
           <Text
             style={{
               color: theme.colors.text,
-              fontSize: 14,
+              fontSize: 12.5,
               fontWeight: '600',
-              lineHeight: 19.5,
+              lineHeight: 20.5,
               letterSpacing: -0.1,
             }}
             numberOfLines={2}
@@ -310,130 +397,25 @@ export function ContinueWatchingDeck({
     );
   };
 
-  const inputRange = [base - screenWidth, base, base + screenWidth];
-
-  const renderSlot = (slot: number) => {
-    const item = deck[(activeIndex + slot) % count];
-    if (slot === 0) {
-      // 最前面的卡片：左右滑动都保持不透明，跟随手指平滑滑出屏幕，方向对称。
-      const x = translateX.interpolate({
-        inputRange,
-        outputRange: [-screenWidth, 0, screenWidth],
-        extrapolate: 'clamp',
-      });
-      return (
-        <Animated.View
-          key={item.videoId}
-          style={[
-            styles.topWrap,
-            {
-              transform: [{ translateX: x }],
-            },
-          ]}
-        >
-          {renderCardBody(item, true)}
-        </Animated.View>
-      );
-    }
-
-    // 上一张卡片（循环到最后一位）：右滑时从最前卡身后快速显露、放大到最前。
-    const isPrevSlot = count >= 4 && slot === count - 1;
-    if (isPrevSlot) {
-      const leftDepth = clampDepth(slot - 1);
-      const opacity = translateX.interpolate({
-        inputRange: [base - screenWidth, base, base + 6, base + screenWidth],
-        outputRange: [depthOpacity(leftDepth), 0, 1, 1],
-        extrapolate: 'clamp',
-      });
-      const scale = translateX.interpolate({
-        inputRange: [base - screenWidth, base, base + screenWidth],
-        outputRange: [depthScale(leftDepth), depthScale(1), 1],
-        extrapolate: 'clamp',
-      });
-      const translateY = translateX.interpolate({
-        inputRange: [base - screenWidth, base, base + screenWidth],
-        outputRange: [depthTranslateY(leftDepth), depthTranslateY(1), 0],
-        extrapolate: 'clamp',
-      });
-      return (
-        <Animated.View
-          key={item.videoId}
-          pointerEvents="none"
-          style={[
-            styles.topWrap,
-            {
-              opacity,
-              transform: [{ translateY }, { scale }],
-            },
-          ]}
-        >
-          {renderCardBody(item, false)}
-        </Animated.View>
-      );
-    }
-
-    // 身后的卡片：随着滑动逐层前移（左滑）或继续后压（右滑）。
-    const restDepth = clampDepth(slot);
-    const leftDepth = clampDepth(slot - 1);
-    const rightDepth = clampDepth(slot + 1);
-    const opacity = translateX.interpolate({
-      inputRange,
-      outputRange: [
-        depthOpacity(leftDepth),
-        depthOpacity(restDepth),
-        depthOpacity(rightDepth),
-      ],
-      extrapolate: 'clamp',
-    });
-    const scale = translateX.interpolate({
-      inputRange,
-      outputRange: [
-        depthScale(leftDepth),
-        depthScale(restDepth),
-        depthScale(rightDepth),
-      ],
-      extrapolate: 'clamp',
-    });
-    const translateY = translateX.interpolate({
-      inputRange,
-      outputRange: [
-        depthTranslateY(leftDepth),
-        depthTranslateY(restDepth),
-        depthTranslateY(rightDepth),
-      ],
-      extrapolate: 'clamp',
-    });
-    return (
-      <Animated.View
-        key={item.videoId}
-        pointerEvents="none"
-        style={[
-          styles.topWrap,
-          {
-            opacity,
-            transform: [{ translateY }, { scale }],
-          },
-        ]}
-      >
-        {renderCardBody(item, false)}
-      </Animated.View>
-    );
-  };
-
-  // 渲染顺序决定层级：中间层从深到浅、最前卡在最上层，上一张（slot N-1）放最后，
-  // 这样右滑时它能浮到最上层，静止时它是透明的不会遮挡。整个过程不随手势改顺序，避免手势被中断。
-  const slots: number[] = [];
-  if (count >= 4) {
-    for (let slot = count - 2; slot >= 1; slot -= 1) slots.push(slot);
-    slots.push(count - 1);
-    slots.push(0);
-  } else {
-    for (let slot = count - 1; slot >= 0; slot -= 1) slots.push(slot);
-  }
-
   return (
     <View style={{ height: deckHeight, marginTop }} {...panResponder.panHandlers}>
-      {slots.map((slot) => renderSlot(slot))}
+      {deck.map((item, index) => {
+        const slot = (index - activeIndex + count) % count;
+        return (
+          <DeckCard
+            key={item.videoId}
+            item={item}
+            index={index}
+            count={count}
+            screenWidth={screenWidth}
+            activeIndexSv={activeIndexSv}
+            progress={progress}
+            interactive={slot === 0}
+            theme={theme}
+            renderCardBody={renderCardBody}
+          />
+        );
+      })}
     </View>
   );
 }
