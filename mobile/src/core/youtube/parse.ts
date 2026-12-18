@@ -379,13 +379,15 @@ export function parseSrv3(xml: string, languageCode = 'auto'): Cue[] {
 }
 
 export function parseVtt(vtt: string, languageCode = 'auto'): Cue[] {
-  const lines = vtt.replace(/\r/g, '').split('\n');
+  const lines = vtt.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
   const segments: TimedSegment[] = [];
   let start = 0;
   let end = 0;
   let textLines: string[] = [];
   let previousLastLine = '';
   let sawInlineTags = false;
+  const timingPattern =
+    /^(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})/;
 
   const flush = () => {
     const duration = end - start;
@@ -446,12 +448,14 @@ export function parseVtt(vtt: string, languageCode = 'auto'): Cue[] {
       if (lastLine) previousLastLine = lastLine;
     }
     textLines = [];
+    // 清空上一条时间区间，避免 NOTE 块等无 timing 的正文复用旧时间。
+    start = 0;
+    end = 0;
   };
 
-  for (const line of lines) {
-    const timing = line.match(
-      /^(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})/
-    );
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex];
+    const timing = line.match(timingPattern);
     if (timing) {
       flush();
       start =
@@ -471,7 +475,15 @@ export function parseVtt(vtt: string, languageCode = 'auto'): Cue[] {
       continue;
     }
     if (/^(WEBVTT|NOTE|Kind:|Language:)/i.test(line)) continue;
-    textLines.push(line.trim());
+    const trimmedLine = line.trim();
+    // 标准 VTT/SRT 的纯数字 cue 序号（cue identifier）紧邻 timing 行之前，
+    // 不是字幕正文；否则下一个 timing 行 flush 时会拿旧时间产出幽灵字幕。
+    if (/^\d+$/.test(trimmedLine)) {
+      let next = lineIndex + 1;
+      while (next < lines.length && !lines[next].trim()) next += 1;
+      if (next < lines.length && timingPattern.test(lines[next])) continue;
+    }
+    textLines.push(trimmedLine);
   }
   flush();
 
