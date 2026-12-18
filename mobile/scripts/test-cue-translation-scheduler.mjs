@@ -75,6 +75,12 @@ function loadTranslate({ googleTranslate, saveCached }) {
       if (id === './google') return { googleTranslate };
       if (id === './google2') return { google2Translate: googleTranslate };
       if (id === './microsoft') return { microsoftTranslate: googleTranslate };
+      if (id === './requestGate') {
+        return {
+          isProviderCoolingDown: () => false,
+          providerCooldownRemainingMs: () => 0,
+        };
+      }
       if (id === './schedule') return schedule;
       if (id === './system') return { systemTranslateTexts: googleTranslate };
       throw new Error(`Unexpected import: ${id}`);

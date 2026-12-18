@@ -179,6 +179,28 @@ export async function withProviderGate<T>(
   }
 }
 
+/** Milliseconds left before `provider` may be called again (0 when ready). */
+export function providerCooldownRemainingMs(
+  provider: ProviderId,
+  now = Date.now()
+): number {
+  if (!REQUEST_GATE_ENABLED) return 0;
+  const state = gateStates.get(provider);
+  if (!state) return 0;
+  return Math.max(0, state.cooldownUntil - now);
+}
+
+/**
+ * True while a 429 cooldown is active. Fallback chains use this to skip a
+ * throttled engine instead of queueing behind its cooldown on every batch.
+ */
+export function isProviderCoolingDown(
+  provider: ProviderId,
+  now = Date.now()
+): boolean {
+  return providerCooldownRemainingMs(provider, now) > 0;
+}
+
 /** Test/debug helper: current counters for one engine. */
 export function providerGateSnapshot(provider: ProviderId): {
   inFlight: number;
