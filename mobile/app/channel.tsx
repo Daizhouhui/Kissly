@@ -298,22 +298,22 @@ export default function ChannelScreen() {
         {avatar ? (
           <Image
             source={{ uri: avatar }}
-            style={{ width: 94, height: 94, borderRadius: RADIUS.pill, ...CONTINUOUS_CORNER } as any}
+            style={{ width: 110, height: 110, borderRadius: RADIUS.pill, ...CONTINUOUS_CORNER } as any}
             contentFit="cover"
             transition={180}
           />
         ) : (
           <View
             style={{
-              width: 94,
-              height: 94,
+              width: 110,
+              height: 110,
               borderRadius: RADIUS.pill,
               backgroundColor: theme.colors.primarySoft,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Text style={{ color: theme.colors.primary, fontSize: 33, fontWeight: '900' }}>
+            <Text style={{ color: theme.colors.primary, fontSize: 38, fontWeight: '900' }}>
               {title.slice(0, 1)}
             </Text>
           </View>
@@ -357,53 +357,6 @@ export default function ChannelScreen() {
           </AppPressable>
         ) : null}
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 }}>
-          <AppPressable
-            onPress={() => {
-              const first = latestItems[0];
-              if (!first) return;
-              openVideo(first);
-            }}
-            disabled={!latestItems[0]}
-            tone="onColor"
-            style={{
-              height: 48,
-              minWidth: 176,
-              borderRadius: RADIUS.pill,
-              ...CONTINUOUS_CORNER,
-              backgroundColor: theme.colors.primary,
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexDirection: 'row',
-              gap: 8,
-              opacity: latestItems[0] ? 1 : 0.45,
-            }}
-          >
-            <Ionicons name="play" size={19} color="#FFFFFF" />
-            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>播放最新</Text>
-          </AppPressable>
-          <AppPressable
-            onPress={toggleSubscription}
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: RADIUS.pill,
-              ...CONTINUOUS_CORNER,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: subscribed ? theme.colors.primarySoft : theme.colors.card,
-              borderWidth: subscribed ? 1 : StyleSheet.hairlineWidth,
-              borderColor: subscribed ? theme.colors.primary : theme.colors.border,
-            }}
-          >
-            <Ionicons
-              name={subscribed ? 'checkmark' : 'add'}
-              size={24}
-              color={subscribed ? theme.colors.primary : theme.colors.text}
-            />
-          </AppPressable>
-        </View>
-
         {videoTotal !== undefined || subscriberTotal !== undefined || items.length ? (
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
@@ -433,6 +386,53 @@ export default function ChannelScreen() {
             </View>
           </View>
         ) : null}
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+          <AppPressable
+            onPress={() => {
+              const first = latestItems[0];
+              if (!first) return;
+              openVideo(first);
+            }}
+            disabled={!latestItems[0]}
+            tone="onColor"
+            style={{
+              height: 40,
+              minWidth: 148,
+              borderRadius: RADIUS.pill,
+              ...CONTINUOUS_CORNER,
+              backgroundColor: theme.colors.primary,
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexDirection: 'row',
+              gap: 6,
+              opacity: latestItems[0] ? 1 : 0.45,
+            }}
+          >
+            <Ionicons name="play" size={15} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>播放最新</Text>
+          </AppPressable>
+          <AppPressable
+            onPress={toggleSubscription}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: RADIUS.pill,
+              ...CONTINUOUS_CORNER,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: subscribed ? theme.colors.primarySoft : theme.colors.card,
+              borderWidth: subscribed ? 1 : StyleSheet.hairlineWidth,
+              borderColor: subscribed ? theme.colors.primary : theme.colors.border,
+            }}
+          >
+            <Ionicons
+              name={subscribed ? 'checkmark' : 'add'}
+              size={20}
+              color={subscribed ? theme.colors.primary : theme.colors.text}
+            />
+          </AppPressable>
+        </View>
       </View>
 
       {/* 最新/热门是对整个频道排序，已加载条数不代表频道总数，显示会让人
@@ -697,15 +697,15 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 18,
-    marginBottom: 4,
+    marginTop: 14,
+    marginBottom: 0,
     alignSelf: 'stretch',
     paddingHorizontal: 12,
   },
   statItem: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 16, fontWeight: '800' },
-  statLabel: { fontSize: 9.5, marginTop: 3 },
-  statDivider: { width: StyleSheet.hairlineWidth, height: 26 },
+  statValue: { fontSize: 14, fontWeight: '800' },
+  statLabel: { fontSize: 9, marginTop: 2 },
+  statDivider: { width: StyleSheet.hairlineWidth, height: 22 },
   tabs: {
     flexDirection: 'row',
     marginTop: 22,
