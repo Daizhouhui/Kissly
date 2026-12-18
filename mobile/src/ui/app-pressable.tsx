@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { ReactNode, Ref, useEffect, useRef, useState } from 'react';
+import { ReactNode, Ref, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -14,6 +14,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { CONTINUOUS_CORNER, RADIUS, RIPPLE, RadiusToken, radiusValue } from '../tokens';
+import { resolveRippleCenter } from './rippleGeometry';
 import { useAppTheme } from './theme';
 
 type Feedback = 'ripple' | 'opacity' | 'none';
@@ -133,13 +134,31 @@ export function AppPressable({
   const fadeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const rippleActiveRef = useRef(false);
   const pressStartedAtRef = useRef(0);
+  const containerRef = useRef<any>(null);
+  const pressTokenRef = useRef(0);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const [ripple, setRipple] = useState<{ x: number; y: number; size: number } | null>(
     null
   );
 
+  const setContainerRef = useCallback(
+    (node: any) => {
+      containerRef.current = node;
+      const target: any = pressableRef;
+      if (typeof target === 'function') target(node);
+      else if (target && typeof target === 'object') {
+        try {
+          target.current = node;
+        } catch {}
+      }
+    },
+    [pressableRef]
+  );
+
   useEffect(() => {
     return () => {
+      pressTokenRef.current += 1;
+      rippleActiveRef.current = false;
       progress.stopAnimation();
       rippleOpacity.stopAnimation();
       fadeAnimRef.current?.stop();
@@ -157,32 +176,89 @@ export function AppPressable({
   const handlePressIn = (event: GestureResponderEvent) => {
     if (feedback === 'ripple' && !disabled) {
       if (haptic) triggerHaptic(haptic);
-      const width = layout.width || 0;
-      const height = layout.height || 0;
-      const x = event.nativeEvent.locationX ?? 0;
-      const y = event.nativeEvent.locationY ?? 0;
-      const maxDistance = Math.max(
-        Math.hypot(x, y),
-        Math.hypot(Math.max(0, width - x), y),
-        Math.hypot(x, Math.max(0, height - y)),
-        Math.hypot(Math.max(0, width - x), Math.max(0, height - y))
-      );
-      const size = rippleSize ?? Math.max(24, maxDistance * 2);
+      const native = event.nativeEvent;
+      const fallbackWidth = layout.width || 0;
+      const fallbackHeight = layout.height || 0;
+      // 每次按压一个 token：松手/新的按压/卸载后，迟到的 measureInWindow 回调直接作废。
+      const token = pressTokenRef.current + 1;
+      pressTokenRef.current = token;
       fadeAnimRef.current?.stop();
       rippleActiveRef.current = true;
       pressStartedAtRef.current = Date.now();
-      rippleOpacity.stopAnimation();
-      rippleOpacity.setValue(1);
-      setRipple({ x, y, size });
-      progress.stopAnimation();
-      progress.setValue(0);
-      // 只负责扩散：长按时扩散完成后保持完整波纹，松手后再淡出。
-      Animated.timing(progress, {
-        toValue: 1,
-        duration: RIPPLE.duration,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: Platform.OS !== 'web',
-      }).start();
+
+      const showRipple = (centerX: number, centerY: number, width: number, height: number) => {
+        if (token !== pressTokenRef.current || !rippleActiveRef.current) return;
+        const x = centerX;
+        const y = centerY;
+        const maxDistance = Math.max(
+          Math.hypot(x, y),
+          Math.hypot(Math.max(0, width - x), y),
+          Math.hypot(x, Math.max(0, height - y)),
+          Math.hypot(Math.max(0, width - x), Math.max(0, height - y))
+        );
+        const size = rippleSize ?? Math.max(24, maxDistance * 2);
+        rippleOpacity.stopAnimation();
+        rippleOpacity.setValue(1);
+        setRipple({ x, y, size });
+        progress.stopAnimation();
+        progress.setValue(0);
+        // 只负责扩散：长按时扩散完成后保持完整波纹，松手后再淡出。
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: RIPPLE.duration,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: Platform.OS !== 'web',
+        }).start();
+      };
+
+      const showRippleFromLocation = () => {
+        const center = resolveRippleCenter({
+          width: fallbackWidth,
+          height: fallbackHeight,
+          locationX: native.locationX,
+          locationY: native.locationY,
+        });
+        showRipple(center.x, center.y, center.width, center.height);
+      };
+
+      const node = containerRef.current;
+      const pageX = Number(native.pageX);
+      const pageY = Number(native.pageY);
+      if (
+        Platform.OS !== 'web' &&
+        Number.isFinite(pageX) &&
+        Number.isFinite(pageY) &&
+        node &&
+        typeof node.measureInWindow === 'function'
+      ) {
+        // iOS 上 locationX/Y 可能相对命中的子视图，改用窗口坐标 pageX/Y 减去容器窗口位置。
+        let settled = false;
+        const fallbackTimer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          if (token !== pressTokenRef.current || !rippleActiveRef.current) return;
+          showRippleFromLocation();
+        }, 80);
+        node.measureInWindow((left: number, top: number, width: number, height: number) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(fallbackTimer);
+          if (token !== pressTokenRef.current || !rippleActiveRef.current) return;
+          const center = resolveRippleCenter({
+            pageX,
+            pageY,
+            originLeft: Number(left),
+            originTop: Number(top),
+            width: Number(width) > 0 ? Number(width) : fallbackWidth,
+            height: Number(height) > 0 ? Number(height) : fallbackHeight,
+            locationX: native.locationX,
+            locationY: native.locationY,
+          });
+          showRipple(center.x, center.y, center.width, center.height);
+        });
+      } else {
+        showRippleFromLocation();
+      }
     }
     onPressIn?.(event);
   };
@@ -190,6 +266,7 @@ export function AppPressable({
   const handlePressOut = (event: GestureResponderEvent) => {
     if (feedback === 'ripple' && rippleActiveRef.current) {
       rippleActiveRef.current = false;
+      pressTokenRef.current += 1;
       const elapsed = Date.now() - pressStartedAtRef.current;
       const remaining = Math.max(0, RIPPLE.duration - elapsed);
       fadeAnimRef.current?.stop();
@@ -231,7 +308,7 @@ export function AppPressable({
   return (
     <Pressable
       {...rest}
-      ref={pressableRef}
+      ref={setContainerRef}
       collapsable={collapsable}
       disabled={disabled}
       onPressIn={handlePressIn}
