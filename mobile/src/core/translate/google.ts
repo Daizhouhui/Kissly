@@ -28,7 +28,11 @@ async function translateOne(
         })
       );
       if (response.status < 200 || response.status >= 300) {
-        throw new Error(`Google ${response.status}`);
+        const error = new Error(`Google ${response.status}`) as Error & {
+          status?: number;
+        };
+        error.status = response.status;
+        throw error;
       }
       const data = JSON.parse(response.text);
       const segments = Array.isArray(data?.[0]) ? data[0] : [];
@@ -41,7 +45,15 @@ async function translateOne(
       return translated;
     } catch (error) {
       lastError = error;
-      await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+      const status = (error as { status?: unknown })?.status;
+      const nonRetryable =
+        typeof status === 'number' &&
+        status >= 400 &&
+        status < 500 &&
+        status !== 429;
+      if (attempt === 0 && !nonRetryable) {
+        await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+      }
     }
   }
   throw lastError;

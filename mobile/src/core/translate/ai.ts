@@ -500,7 +500,11 @@ export async function aiAnalyzeSentence(
     },
   });
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`${config.id} ${response.status}: ${response.text.slice(0, 160)}`);
+    const error = new Error(
+      `${config.id} ${response.status}: ${response.text.slice(0, 160)}`
+    ) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
   }
   const data = JSON.parse(response.text);
   const content =

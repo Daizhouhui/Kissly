@@ -59,7 +59,11 @@ export async function microsoftTranslate(
           })
         );
         if (response.status < 200 || response.status >= 300) {
-          throw new Error(`Microsoft ${response.status}`);
+          const error = new Error(`Microsoft ${response.status}`) as Error & {
+            status?: number;
+          };
+          error.status = response.status;
+          throw error;
         }
         const data = JSON.parse(response.text);
         if (!Array.isArray(data)) throw new Error('Microsoft 返回格式异常');
@@ -79,7 +83,15 @@ export async function microsoftTranslate(
         break;
       } catch (error) {
         lastError = error;
-        await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+        const status = (error as { status?: unknown })?.status;
+        const nonRetryable =
+          typeof status === 'number' &&
+          status >= 400 &&
+          status < 500 &&
+          status !== 429;
+        if (attempt === 0 && !nonRetryable) {
+          await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+        }
       }
     }
     if (lastError) throw lastError;

@@ -52,7 +52,11 @@ async function translateBatch(
     })
   );
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`Google 备用 ${response.status}`);
+    const error = new Error(`Google 备用 ${response.status}`) as Error & {
+      status?: number;
+    };
+    error.status = response.status;
+    throw error;
   }
   let data: any;
   try {

@@ -624,10 +624,15 @@ export function createSubtitleSession(
 
   const translateAll = async (): Promise<void> => {
     if (stopped) return;
+    const excludedForAll = (): Set<number> => {
+      const excluded = new Set<number>(failed);
+      inFlight.forEach((index) => excluded.add(index));
+      return excluded;
+    };
     const pending = collectPendingCueIndices(
       cues,
       translations,
-      inFlight,
+      excludedForAll(),
       0,
       cues.length - 1
     );
@@ -639,7 +644,7 @@ export function createSubtitleSession(
       const batch = collectPendingCueIndices(
         cues,
         translations,
-        inFlight,
+        excludedForAll(),
         0,
         cues.length - 1
       );

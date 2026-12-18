@@ -414,7 +414,19 @@ async function syncSettingsFile(client: WebdavClient): Promise<void> {
   }
 }
 
-export async function syncNow(): Promise<string> {
+let syncInFlight: Promise<string> | null = null;
+
+export function syncNow(): Promise<string> {
+  if (syncInFlight) return syncInFlight;
+  let run: Promise<string>;
+  run = runSyncNow().finally(() => {
+    if (syncInFlight === run) syncInFlight = null;
+  });
+  syncInFlight = run;
+  return run;
+}
+
+async function runSyncNow(): Promise<string> {
   const config = await getWebdavConfig();
   if (!config.enabled) throw new Error('WebDAV 同步未启用');
   if (!config.url.trim() || !config.username.trim() || !config.password) {
@@ -431,10 +443,11 @@ export async function syncNow(): Promise<string> {
     const favorites = await syncFavoriteCollection(client);
     const sentences = await syncSentenceCollection(client);
     let progress = 0;
+    const progressRevisionAtStart = progressRevision;
     try {
       progress = await syncProgressFile(client);
       lastProgressSyncAt = Date.now();
-      progressDirty = false;
+      if (progressRevision === progressRevisionAtStart) progressDirty = false;
     } catch {
       // Progress is best effort: it is written on a session boundary and a
       // failure must not fail the whole sync or block the settings merge.
@@ -459,6 +472,7 @@ const PROGRESS_MIN_INTERVAL = 3 * 60 * 1000;
 
 let lastProgressSyncAt = 0;
 let progressDirty = false;
+let progressRevision = 0;
 let progressTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
@@ -467,6 +481,7 @@ let progressTimer: ReturnType<typeof setTimeout> | null = null;
  */
 export function markProgressDirty(): void {
   progressDirty = true;
+  progressRevision += 1;
   if (progressTimer) return;
   const wait = Math.max(
     0,
@@ -488,8 +503,6 @@ export async function flushProgressNow(): Promise<void> {
     progressTimer = null;
   }
   if (!progressDirty) return;
-  progressDirty = false;
-  lastProgressSyncAt = Date.now();
 
   const settings = getSettings();
   if (!settings.webdav.enabled) return;
@@ -497,26 +510,37 @@ export async function flushProgressNow(): Promise<void> {
   if (!config.url.trim() || !config.username.trim() || !config.password) {
     return;
   }
+  const revision = progressRevision;
   try {
     const client = new WebdavClient(config);
     await client.ensureFolder();
     await syncProgressFile(client);
+    if (progressRevision === revision) progressDirty = false;
+    lastProgressSyncAt = Date.now();
   } catch {
     // Keep the dirty flag so the next session boundary retries the write.
     progressDirty = true;
   }
 }
 
-let lastAutoSync = 0;
+const AUTO_SYNC_INTERVAL = 10 * 60 * 1000;
+const AUTO_SYNC_RETRY_INTERVAL = 60 * 1000;
+let lastAutoSyncAttempt = 0;
+let lastAutoSyncFailed = false;
 
 export async function maybeAutoSync(): Promise<void> {
   const settings = getSettings();
   if (!settings.webdav.enabled) return;
-  if (Date.now() - lastAutoSync < 10 * 60 * 1000) return;
-  lastAutoSync = Date.now();
+  const interval = lastAutoSyncFailed
+    ? AUTO_SYNC_RETRY_INTERVAL
+    : AUTO_SYNC_INTERVAL;
+  if (Date.now() - lastAutoSyncAttempt < interval) return;
+  lastAutoSyncAttempt = Date.now();
   try {
     await syncNow();
+    lastAutoSyncFailed = false;
   } catch {
-    // Silent background sync: the settings page exposes the error.
+    // Retry sooner than the regular 10-minute interval after a failure.
+    lastAutoSyncFailed = true;
   }
 }

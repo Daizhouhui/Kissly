@@ -74,9 +74,18 @@ export function parseSubscriberCount(value?: string): number {
         ? `${raw.slice(0, lastComma).replace(/[.,]/g, '')}.${raw.slice(lastComma + 1)}`
         : raw.replace(/,/g, '');
   } else if (lastComma >= 0) {
-    const decimalDigits = raw.length - lastComma - 1;
-    const onlyOneComma = raw.indexOf(',') === lastComma;
-    raw = decimalDigits === 3 && onlyOneComma ? raw.replace(',', '') : raw.replace(',', '.');
+    const commaParts = raw.split(',');
+    if (commaParts.length > 2) {
+      if (commaParts.every((part, index) => index === 0 || part.length === 3)) {
+        raw = commaParts.join('');
+      } else {
+        raw = `${commaParts.slice(0, -1).join('')}.${commaParts[commaParts.length - 1]}`;
+      }
+    } else {
+      const decimalDigits = raw.length - lastComma - 1;
+      const onlyOneComma = raw.indexOf(',') === lastComma;
+      raw = decimalDigits === 3 && onlyOneComma ? raw.replace(',', '') : raw.replace(',', '.');
+    }
   }
   const amount = Number.parseFloat(raw);
   if (!Number.isFinite(amount)) return 0;

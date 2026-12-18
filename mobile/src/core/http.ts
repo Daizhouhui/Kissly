@@ -88,8 +88,12 @@ export async function httpText(
     return { status: response.status, text, headers: response.headers };
   } catch (error) {
     // React Native reports the abort as a generic TypeError/AbortError. The
-    // signal is the reliable signal that our own deadline expired.
-    if (controller.signal.aborted) throw new HttpTimeoutError();
+    // signal is the reliable signal that our own deadline expired, while an
+    // external signal abort must keep surfacing as the caller's cancellation.
+    if (controller.signal.aborted) {
+      if (externalSignal?.aborted) throw error;
+      throw new HttpTimeoutError();
+    }
     throw error;
   } finally {
     clearTimeout(timeout);
