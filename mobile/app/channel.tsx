@@ -435,11 +435,13 @@ export default function ChannelScreen() {
         ) : null}
       </View>
 
+      {/* 最新/热门是对整个频道排序，已加载条数不代表频道总数，显示会让人
+          误以为“只有 20 条”，因此只有播放列表保留计数。 */}
       <View style={[styles.tabs, { borderBottomColor: theme.colors.border }]}>
         {(
           [
-            ['latest', '最新', items.length],
-            ['popular', '热门', items.length],
+            ['latest', '最新', null],
+            ['popular', '热门', null],
             ['playlists', '播放列表', playlists.length],
           ] as const
         ).map(([id, label, count]) => {
