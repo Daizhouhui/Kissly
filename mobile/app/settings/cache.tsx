@@ -15,11 +15,14 @@ import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader } from '../../src/ui/components';
 import { useAppTheme } from '../../src/ui/theme';
+import { useI18n } from '../../src/ui/use-i18n';
 
 const Pressable = AppPressable;
 
 export default function CacheSettingsScreen() {
   const theme = useAppTheme();
+  const { t } = useI18n();
+  const categoryLabel = (category: CacheCategoryStats) => t(`cache.cat.${category.id}`, category.label);
   const [stats, setStats] = useState<{ totalBytes: number; categories: CacheCategoryStats[] }>({
     totalBytes: 0,
     categories: [],
@@ -38,21 +41,21 @@ export default function CacheSettingsScreen() {
 
   const clearOne = (category: CacheCategoryStats) => {
     if (category.keys === 0) {
-      toast.info('该分类暂无缓存');
+      toast.info(t('cache.emptyCategory'));
       return;
     }
     Alert.alert(
-      `清理「${category.label}」缓存？`,
-      '只清理可自动重建的临时缓存，不影响历史、收藏、生词本和设置。',
+      t('cache.clearOneTitle').replace('{label}', categoryLabel(category)),
+      t('cache.clearOneBody'),
       [
-        { text: '取消', style: 'cancel' },
+        { text: t('cache.cancel'), style: 'cancel' },
         {
-          text: '清理',
+          text: t('cache.clear'),
           style: 'destructive',
           onPress: async () => {
             await clearCacheCategory(category.id);
             await refresh();
-            toast.success(`已清理 ${category.label}`);
+            toast.success(t('cache.clearedOne').replace('{label}', categoryLabel(category)));
           },
         },
       ]
@@ -61,21 +64,21 @@ export default function CacheSettingsScreen() {
 
   const clearAll = () => {
     if (stats.totalBytes === 0) {
-      toast.info('当前没有可清理的缓存');
+      toast.info(t('cache.noCache'));
       return;
     }
     Alert.alert(
-      '清理全部缓存？',
-      '会清理字幕、AI 断句、订阅流、视频信息、标题翻译、查词等临时缓存，之后打开视频时会自动重新获取。',
+      t('cache.clearAllTitle'),
+      t('cache.clearAllBody'),
       [
-        { text: '取消', style: 'cancel' },
+        { text: t('cache.cancel'), style: 'cancel' },
         {
-          text: '全部清理',
+          text: t('cache.clearAllConfirm'),
           style: 'destructive',
           onPress: async () => {
             await clearAllCacheCategories();
             await refresh();
-            toast.success('缓存已全部清理');
+            toast.success(t('cache.clearedAll'));
           },
         },
       ]
@@ -84,22 +87,22 @@ export default function CacheSettingsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <NavHeader title="缓存管理" subtitle="按分类查看占用并单独清理，不影响用户数据" />
+      <NavHeader title={t('cache.title')} subtitle={t('cache.subtitle')} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
         <Card style={{ padding: 18, alignItems: 'center' }}>
-          <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>可清理缓存总计</Text>
+          <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{t('cache.total')}</Text>
           <Text style={{ color: theme.colors.text, fontSize: 30, fontWeight: '900', marginTop: 4 }}>
             {loading ? '…' : formatBytes(stats.totalBytes)}
           </Text>
           <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 4 }}>
-            历史、收藏、生词本、设置与密钥不计入
+            {t('cache.notCounted')}
           </Text>
           <Pressable
             onPress={clearAll}
             style={[styles.clearAllBtn, { borderColor: theme.colors.danger }]}
           >
             <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
-            <Text style={{ color: theme.colors.danger, fontSize: 13.5, fontWeight: '800' }}>清理全部缓存</Text>
+            <Text style={{ color: theme.colors.danger, fontSize: 13.5, fontWeight: '800' }}>{t('cache.clearAll')}</Text>
           </Pressable>
         </Card>
 
@@ -112,10 +115,10 @@ export default function CacheSettingsScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '800' }}>
-                    {category.label}
+                    {categoryLabel(category)}
                   </Text>
                   <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                    {category.keys} 项 · {formatBytes(category.bytes)}
+                    {t('cache.items').replace('{count}', String(category.keys))} · {formatBytes(category.bytes)}
                   </Text>
                 </View>
                 <Pressable
@@ -128,7 +131,7 @@ export default function CacheSettingsScreen() {
                     },
                   ]}
                 >
-                  <Text style={{ color: theme.colors.text, fontSize: 12.5, fontWeight: '700' }}>清理</Text>
+                  <Text style={{ color: theme.colors.text, fontSize: 12.5, fontWeight: '700' }}>{t('cache.clear')}</Text>
                 </Pressable>
               </View>
             </Card>
