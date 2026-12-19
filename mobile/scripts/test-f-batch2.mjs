@@ -149,6 +149,8 @@ check('F-24: i18n 字典/回退/语言设置可选', () => {
   assert.match(languageSrc, /INTERFACE_LANGUAGES/);
   assert.match(languageSrc, /interfaceLang: language\.code/);
   assert.match(tabsSrc, /useI18n\(\)/);
+  assert.match(reminder.reminderCopy(reminder.computeDailyProgress({ wordDone: 0, wordGoal: 2, sentenceDone: 1, sentenceGoal: 1 }), 'en-US'), /Left today: Save 2 word/);
+  assert.equal(reminder.reminderCopy(reminder.computeDailyProgress({ wordDone: 2, wordGoal: 2, sentenceDone: 1, sentenceGoal: 1 }), 'en-US'), 'Today\'s goal is complete. Keep it up!');
 });
 
 check('F-15: AI 句子切分入口底层链路仍在', () => {

@@ -363,13 +363,11 @@ export default function VocabularyScreen() {
             <SectionTitle title={`生词（${filtered.length}）`} />
             <View style={{ flexDirection: layout.columns === 2 ? 'row' : 'column', flexWrap: 'wrap', gap: 10 }}>
               {filtered.map((entry) => (
-              <Card
+              <View
                 key={entry.id}
-                style={[
-                  { padding: 14 },
-                  layout.columns === 2 ? { width: '48.8%', marginBottom: 0 } : { marginBottom: 0 },
-                ]}
+                style={layout.columns === 2 ? { width: '48.8%' } : { width: '100%' }}
               >
+              <Card style={{ padding: 14 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -413,6 +411,7 @@ export default function VocabularyScreen() {
                   </View>
                 </View>
               </Card>
+              </View>
               ))}
             </View>
           </>

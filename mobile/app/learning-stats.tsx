@@ -94,13 +94,15 @@ function StatCard({
 }) {
   const theme = useAppTheme();
   return (
-    <Card style={{ width: '48%', padding: 14 }}>
-      <View style={[styles.iconBox, { backgroundColor: theme.colors.primarySoft }]}>
-        <Ionicons name={icon} size={19} color={theme.colors.primary} />
-      </View>
-      <Text style={{ color: theme.colors.text, fontSize: 21, fontWeight: '900', marginTop: 10 }}>{value}</Text>
-      <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, marginTop: 2 }}>{label}</Text>
-    </Card>
+    <View style={{ width: '48%' }}>
+      <Card style={{ padding: 14 }}>
+        <View style={[styles.iconBox, { backgroundColor: theme.colors.primarySoft }]}>
+          <Ionicons name={icon} size={19} color={theme.colors.primary} />
+        </View>
+        <Text style={{ color: theme.colors.text, fontSize: 21, fontWeight: '900', marginTop: 10 }}>{value}</Text>
+        <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, marginTop: 2 }}>{label}</Text>
+      </Card>
+    </View>
   );
 }
 

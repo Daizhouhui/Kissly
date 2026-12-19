@@ -60,7 +60,7 @@ function Stepper({
 
 export default function StudyPlanScreen() {
   const theme = useAppTheme();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const settings = useAppStore((state) => state.settings);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const vocabulary = useAppStore((state) => state.vocabulary);
@@ -88,23 +88,23 @@ export default function StudyPlanScreen() {
 
   const applyReminder = async (enabled: boolean, time = timeText) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-      toast.error('时间格式应为 HH:MM，例如 20:00');
+      toast.error(t('studyPlan.badTime'));
       return;
     }
     const result = await syncDailyReminder(enabled, time);
     if (result.status === 'scheduled') {
       setScheduled(true);
-      toast.success(`已设置每天 ${time} 提醒`);
+      toast.success(t('studyPlan.scheduledToast').replace('{time}', time));
     } else if (result.status === 'disabled') {
       setScheduled(false);
-      toast.info('已关闭每日提醒');
+      toast.info(t('studyPlan.disabledToast'));
     } else if (result.status === 'denied') {
       setScheduled(false);
       patchSettings({ dailyReminderEnabled: false });
-      toast.error('通知权限被拒绝，请到系统设置中允许 Kissly 发送通知');
+      toast.error(t('studyPlan.deniedToast'));
     } else {
       setScheduled(false);
-      toast.error(`无法设置提醒：${result.message}`);
+      toast.error(t('studyPlan.failedToast').replace('{message}', String(result.message)));
     }
   };
 
@@ -122,15 +122,15 @@ export default function StudyPlanScreen() {
       <NavHeader title={t('studyPlan.title')} subtitle={t('studyPlan.subtitle')} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 50, width: '100%', maxWidth: 900, alignSelf: 'center' }}>
         <Card style={{ padding: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: 'column' }}>
             <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '800' }}>{t('studyPlan.today')}</Text>
-            <Text style={{ color: progress.completed ? theme.colors.success : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-              {progress.completed ? t('studyPlan.completed') : reminderCopy(progress)}
+            <Text style={{ color: progress.completed ? theme.colors.success : theme.colors.textSecondary, fontSize: 12, fontWeight: '700', marginTop: 4, lineHeight: 18 }}>
+              {progress.completed ? t('studyPlan.completed') : reminderCopy(progress, lang)}
             </Text>
           </View>
           <View style={{ marginTop: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>收藏生词</Text>
+              <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{t('studyPlan.words')}</Text>
               <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
                 {progress.wordDone} / {progress.wordGoal}
               </Text>
@@ -141,7 +141,7 @@ export default function StudyPlanScreen() {
           </View>
           <View style={{ marginTop: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>收藏句子</Text>
+              <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{t('studyPlan.sentences')}</Text>
               <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
                 {progress.sentenceDone} / {progress.sentenceGoal}
               </Text>
@@ -152,7 +152,7 @@ export default function StudyPlanScreen() {
           </View>
         </Card>
 
-        <SectionTitle title="每日目标" />
+        <SectionTitle title={t('studyPlan.dailyGoals')} />
         <Card style={{ paddingVertical: 2, paddingHorizontal: 16 }}>
           <View style={styles.row}>
             <Text style={{ color: theme.colors.text, fontSize: 14.5 }}>{t('studyPlan.dailyWords')}</Text>
@@ -174,7 +174,7 @@ export default function StudyPlanScreen() {
           </View>
         </Card>
 
-        <SectionTitle title="本地提醒" />
+        <SectionTitle title={t('studyPlan.reminderSection')} />
         <Card style={{ padding: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ flex: 1, paddingRight: 12 }}>
@@ -182,9 +182,9 @@ export default function StudyPlanScreen() {
               <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, marginTop: 3, lineHeight: 17 }}>
                 {settings.dailyReminderEnabled
                   ? scheduled
-                    ? `已排定 · 下次提醒 ${new Date(nextAt).toLocaleString()}`
-                    : '等待系统通知权限'
-                  : '开启后每天定时提醒复习生词与句子'}
+                    ? t('studyPlan.scheduled').replace('{time}', new Date(nextAt).toLocaleString(lang, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))
+                    : t('studyPlan.waitingPermission')
+                  : t('studyPlan.reminderHint')}
               </Text>
             </View>
             <SettingSwitch

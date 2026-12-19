@@ -42,6 +42,20 @@ const ZH_CN: Dict = {
   'studyPlan.reminderTime': '提醒时间',
   'studyPlan.saveTime': '保存时间',
   'studyPlan.completed': '已完成',
+  'studyPlan.dailyGoals': '每日目标',
+  'studyPlan.scheduled': '已排定 · 下次提醒 {time}',
+  'studyPlan.waitingPermission': '等待系统通知权限',
+  'studyPlan.reminderHint': '开启后每天定时提醒复习生词与句子',
+  'studyPlan.badTime': '时间格式应为 HH:MM，例如 20:00',
+  'studyPlan.scheduledToast': '已设置每天 {time} 提醒',
+  'studyPlan.disabledToast': '已关闭每日提醒',
+  'studyPlan.deniedToast': '通知权限被拒绝，请到系统设置中允许 Kissly 发送通知',
+  'studyPlan.failedToast': '无法设置提醒：{message}',
+  'studyPlan.needWords': '收藏 {count} 个生词',
+  'studyPlan.needSentences': '收藏 {count} 个句子',
+  'studyPlan.remaining': '今天还差：{items}',
+  'studyPlan.copySeparator': '、',
+  'studyPlan.doneCopy': '今日学习目标已完成，继续保持！',
 };
 
 const ZH_TW: Dict = {
@@ -70,6 +84,20 @@ const ZH_TW: Dict = {
   'studyPlan.reminderTime': '提醒時間',
   'studyPlan.saveTime': '儲存時間',
   'studyPlan.completed': '已完成',
+  'studyPlan.dailyGoals': '每日目標',
+  'studyPlan.scheduled': '已排定 · 下次提醒 {time}',
+  'studyPlan.waitingPermission': '等待系統通知權限',
+  'studyPlan.reminderHint': '開啟後每天定時提醒複習生詞與句子',
+  'studyPlan.badTime': '時間格式應為 HH:MM，例如 20:00',
+  'studyPlan.scheduledToast': '已設定每天 {time} 提醒',
+  'studyPlan.disabledToast': '已關閉每日提醒',
+  'studyPlan.deniedToast': '通知權限被拒絕，請到系統設定中允許 Kissly 發送通知',
+  'studyPlan.failedToast': '無法設定提醒：{message}',
+  'studyPlan.needWords': '收藏 {count} 個生詞',
+  'studyPlan.needSentences': '收藏 {count} 個句子',
+  'studyPlan.remaining': '今天還差：{items}',
+  'studyPlan.copySeparator': '、',
+  'studyPlan.doneCopy': '今日學習目標已完成，繼續保持！',
 };
 
 const EN_US: Dict = {
@@ -98,6 +126,20 @@ const EN_US: Dict = {
   'studyPlan.reminderTime': 'Time',
   'studyPlan.saveTime': 'Save time',
   'studyPlan.completed': 'Completed',
+  'studyPlan.dailyGoals': 'Daily goals',
+  'studyPlan.scheduled': 'Scheduled · Next reminder {time}',
+  'studyPlan.waitingPermission': 'Waiting for notification permission',
+  'studyPlan.reminderHint': 'Get a daily reminder to review saved words and sentences',
+  'studyPlan.badTime': 'Use HH:MM format, for example 20:00',
+  'studyPlan.scheduledToast': 'Daily reminder set for {time}',
+  'studyPlan.disabledToast': 'Daily reminder turned off',
+  'studyPlan.deniedToast': 'Notification permission denied. Allow Kissly notifications in system settings.',
+  'studyPlan.failedToast': 'Could not set reminder: {message}',
+  'studyPlan.needWords': 'Save {count} word(s)',
+  'studyPlan.needSentences': 'Save {count} sentence(s)',
+  'studyPlan.remaining': 'Left today: {items}',
+  'studyPlan.copySeparator': ', ',
+  'studyPlan.doneCopy': 'Today\'s goal is complete. Keep it up!',
 };
 
 const DICTS: Record<InterfaceLang, Dict> = {

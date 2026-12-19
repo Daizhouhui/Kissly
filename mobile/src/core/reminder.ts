@@ -1,5 +1,7 @@
 /** F-21：学习计划与每日提醒纯逻辑。 */
 
+import { t } from './i18n';
+
 export type ReminderClock = { hour: number; minute: number };
 
 export function parseReminderTime(value: string): ReminderClock {
@@ -55,14 +57,14 @@ export function computeDailyProgress(input: {
   };
 }
 
-export function reminderCopy(progress: DailyProgress): string {
-  if (progress.completed) return '今日学习目标已完成，继续保持！';
+export function reminderCopy(progress: DailyProgress, lang = 'zh-CN'): string {
+  if (progress.completed) return t(lang, 'studyPlan.doneCopy');
   const parts: string[] = [];
   if (progress.wordDone < progress.wordGoal) {
-    parts.push(`收藏 ${progress.wordGoal - progress.wordDone} 个生词`);
+    parts.push(t(lang, 'studyPlan.needWords').replace('{count}', String(progress.wordGoal - progress.wordDone)));
   }
   if (progress.sentenceDone < progress.sentenceGoal) {
-    parts.push(`收藏 ${progress.sentenceGoal - progress.sentenceDone} 个句子`);
+    parts.push(t(lang, 'studyPlan.needSentences').replace('{count}', String(progress.sentenceGoal - progress.sentenceDone)));
   }
-  return `今天还差：${parts.join('、')}`;
+  return t(lang, 'studyPlan.remaining').replace('{items}', parts.join(t(lang, 'studyPlan.copySeparator')));
 }
