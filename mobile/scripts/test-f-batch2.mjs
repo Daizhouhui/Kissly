@@ -9,7 +9,10 @@ const i18n = await import('../src/core/i18n.ts');
 const settingsNormalize = await import('../src/core/settingsNormalize.ts');
 const defaults = await import('../src/core/defaults.ts');
 
-const playerSrc = readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8');
+const playerSrc =
+  readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8') +
+  '\n' +
+  readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
 const layoutSrc = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
 const appJson = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
 const languageSrc = readFileSync(new URL('../app/settings/language.tsx', import.meta.url), 'utf8');

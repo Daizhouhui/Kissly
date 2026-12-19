@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(
-  new URL('../app/player.tsx', import.meta.url),
-  'utf8'
-);
+const source =
+  readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8') +
+  '\n' +
+  readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
 
 let count = 0;
 function check(name, fn) {

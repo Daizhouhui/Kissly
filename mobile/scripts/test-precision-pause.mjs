@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const source = fs.readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8');
+const source =
+  fs.readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8') +
+  '\n' +
+  fs.readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
 
 let count = 0;
 function check(name, fn) {
