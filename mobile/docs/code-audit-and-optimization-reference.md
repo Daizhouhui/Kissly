@@ -702,17 +702,17 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 | OPT-A2 | 自动翻译链冷却规划抽为候选健康模块 | 结构 | P2 | 待真机验收 | 805499d3 | tsc + 65 tests 通过（新增 test-translate-engine-health 4 项；冷却跳过/调度/标题缓存回归通过）；Android 真机冷启动深链播放 12s 字幕与中文翻译正常、无报错；iOS 未真机验证 | 新增 `translate/engineHealth.ts` 的 `planProviderAttempts`：逐引擎标记 cooling/剩余冷却，全部冷却时返回最早恢复等待时长；`translateTexts` 改用该函数并保留动态冷却跳过 |
 | OPT-S4 | 安装权限用途说明 | 合规 | P2 | 待真机验收 | 73b6b372 | tsc 通过；新增 test-about-compliance-copy 通过；Android 真机关于页底部文案完整可见；iOS 未真机验证 | `about.tsx` 底部常驻说明「Android 安装权限仅用于安装 Kissly 更新包」，不依赖 showExplainer 开关 |
 | OPT-S5 | 内置浏览器复用登录态隐私说明 | 合规 | P2 | 待真机验收 | 73b6b372 | 同上；iOS 未真机验证 | `about.tsx` 底部常驻说明「内置浏览器会复用你的 YouTube 登录态用于播放与字幕抓取」 |
-| F-01 | 字幕长按取词卡片 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | tsc + test-f-batch1 通过；取词+发音+重播+整句解析+收藏+AI 详解；iOS 未真机验证 | `wordLookup.ts`/`wordDetail.ts`/`WordLookupSheet.tsx` + player 长按接线 |
-| F-02 | 生词本与复习队列 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | test-f-batch1 通过；SRS 1/3/7/15 与回退、复习三档打分、搜索筛选；iOS 未真机验证 | `vocabulary.ts`/`srs.ts`/`vocabulary.tsx` + store slice |
-| F-03 | 字幕导出 SRT/VTT | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | test-f-batch1 通过；模式/格式/文件名/计数纯函数 + 分享面板；iOS 未真机验证 | `subtitleExport.ts` + 播放器导出面板 |
-| F-04 | 缓存管理面板 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | test-f-batch1 通过；分类统计/单类清理/全部清理 | `cacheStats.ts` + `settings/cache.tsx` |
+| F-01 | 字幕长按取词卡片 | 功能 | P1 | 已实现（Android 已验证，iOS 待验） | ee807992 / 2359ce6f / 8965fbaf | tsc + test-f-batch1 通过；Android 真机长按 elephants 弹出取词卡片（发音/译文/重播/整句解析/收藏）；iOS 未真机验证 | `wordLookup.ts`/`wordDetail.ts`/`WordLookupSheet.tsx` + player 长按接线 |
+| F-02 | 生词本与复习队列 | 功能 | P1 | 已实现（Android 部分验收，iOS 待验） | ee807992 / 4f1d35fc / 8965fbaf | test-f-batch1 通过；SRS 1/3/7/15 与回退、复习三档打分、搜索筛选；Android 真机收藏生词成功并显示已收藏，复习三档流待人工；iOS 未真机验证 | `vocabulary.ts`/`srs.ts`/`vocabulary.tsx` + store slice |
+| F-03 | 字幕导出 SRT/VTT | 功能 | P1 | 已实现（Android 部分验收，iOS 待验） | ee807992 / 2359ce6f | test-f-batch1 通过；Android 真机取消/切换导出面板、SRT 双语文件调起系统分享面板；VTT 文件后缀与内容待人工确认；iOS 未真机验证 | `subtitleExport.ts` + 播放器导出面板 |
+| F-04 | 缓存管理面板 | 功能 | P1 | 已实现（Android 已验证，iOS 待验） | ee807992 / 4f1d35fc / 8965fbaf | test-f-batch1 通过；Android 真机执行「字幕与翻译」单类清理，占用 1.30MB→502.1KB、该分类 9 项→0 项；分类文案支持 i18n；iOS 未真机验证 | `cacheStats.ts` + `settings/cache.tsx` |
 | F-05 | 引擎健康与冷却可视化 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | tsc 通过；设置页显示冷却倒计时/未配置，播放器自动降级 toast | `requestGate.ts`/`engineHealth.ts`/`translation.tsx`/player |
-| F-06 | 播放页字幕搜索 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | test-f-batch1 通过；原文+译文不区分大小写、点击跳转 | `cueSearch.ts` + 搜索面板 |
-| F-07 | 逐词高亮跟随 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | test-f-batch1 通过；100ms 插值，仅 cue.tokens 有时长时逐词，否则整句；卡顿即回退开关关闭 | player + `karaokeHighlight` 开关 |
+| F-06 | 播放页字幕搜索 | 功能 | P1 | 已实现（Android 已验证，iOS 待验） | ee807992 / 2359ce6f | test-f-batch1 通过；Android 真机搜索 elephants 返回 1 条原文+译文结果，点击跳转到 0:01；iOS 未真机验证 | `cueSearch.ts` + 搜索面板 |
+| F-07 | 逐词高亮跟随 | 功能 | P1 | 已实现（Android 已验证，iOS 待验） | ee807992 / 2359ce6f | test-f-batch1 通过；Android 真机截图确认当前句逐词蓝色高亮、当前词加底色；100ms 插值，无时长回退整句；卡顿即回退开关关闭 | player + `karaokeHighlight` 开关 |
 | F-08 | 播客 Tab 完善 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | test-f-batch1 通过；继续收听/频道筛选/时长角标/骨架屏/空态 | `podcastPolicy.ts` + `(tabs)/podcast.tsx` |
 | F-09 | 学习 Tab 完善 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | tsc 通过；今日待学卡片 + 生词本/学习统计入口 | `(tabs)/learning.tsx` |
-| F-10 ~ F-19 | P2 提案（见 5.2） | 功能 | P2 | 已实现（待真机验收） | ee807992 / 4f1d35fc / 2359ce6f | 逐项见 5.2：F-10 AB 循环、F-11 手势（受 playerGestures 开关控制）、F-12 睡眠定时、F-13 整句解析、F-14 vocabulary.json 同步、F-15 入口已有并补登记测试、F-16 统计页、F-17 精听挖空、F-18 Reanimated 字幕淡入上移、F-19 CSV/Anki 导出；test-f-batch1/2 通过 | 核心纯函数均有单测；iOS 未真机验证 |
-| F-20 ~ F-24 | P3 提案（见 5.3） | 功能 | P3 | 已实现（Android 部分真机验收，iOS 待验） | ee807992 / 4f1d35fc / 2359ce6f | F-20 录音/回放/权限（Android 已验证开始/停止/回放与权限拒绝路径）、F-21 每日目标与本地提醒（Android 已验证排定与下次时间）、F-22 生词高亮、F-23 响应式双列/内容限宽（Android 学习统计双列已修复验证）、F-24 i18n（zh-CN/zh-TW/en-US；底部导航、语言设置页与学习计划页含提醒/Toast 全量接入，Android 已切换 en-US 验证且文案布局正常）；原生模块需新 Debug 包；iOS 未真机验证 | i18n 已抽取底部导航、语言设置、学习计划；历史页面文案全量迁移留后续 |
+| F-10 ~ F-19 | P2 提案（见 5.2） | 功能 | P2 | 已实现（Android 部分验收，iOS 待验） | ee807992 / 4f1d35fc / 2359ce6f / 8965fbaf | test-f-batch1/2 通过；Android 实测 F-10 校验 B 必须晚于 A 且成功保存 0:19–0:21；F-12 睡眠选项并可设「本集结束」；F-13 无 AI Key 时正确提示未配置；F-17 精听挖空输入错误显示红框；待人工：F-05 冷却倒计时、F-10 实际回跳、F-11 正片手势（广告期间按设计忽略）、F-12 到点暂停、F-14 WebDAV、F-15 有 Key 的 AI 切分、F-18 动效流畅度；iOS 未真机验证 | 人工验证明细见 `mobile/docs/manual-device-test-checklist.md` |
+| F-20 ~ F-24 | P3 提案（见 5.3） | 功能 | P3 | 已实现（Android 部分真机验收，iOS 待验） | ee807992 / 4f1d35fc / 2359ce6f / 8965fbaf | F-20 录音/回放/权限（Android 已验证开始/停止/回放与权限拒绝路径）、F-21 每日目标与本地提醒（Android 已验证排定与下次时间）、F-22 生词高亮（Android 真机收藏后 elephants 即时橙色下划线高亮）、F-23 响应式双列/内容限宽（Android 学习统计双列已修复验证）、F-24 i18n（zh-CN/zh-TW/en-US；底部导航、语言设置、学习计划、缓存管理及其分类/弹窗/Toast 已接入，Android 切换 en-US 验证缓存页布局正常）；原生模块需新 Debug 包；iOS 未真机验证 | 人工验证项：F-21 提醒实际到点、F-23 平板/折叠屏；i18n 历史页面全量迁移待后续，见 `mobile/docs/manual-device-test-checklist.md` |
 
 ### 7.2 验证命令速查（PowerShell）
 
