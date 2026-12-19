@@ -688,7 +688,7 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 | BUG-P2-6 | `saveJson` 失败记录 | Bug | P2 | 待真机验收 | aa8ed8d5 | tsc + 56 tests 通过（新增 test-storage-write-failure 3 项：失败不抛/按 key 计数/只告警一次/恢复写入/关于页接线）；Android 真机打开关于页正常；iOS 未真机验证 | `storage.ts` 新增 `recordStorageWriteFailure`/`getStorageWriteFailureStats`/`resetStorageWriteFailureStats`，`saveJson` 失败按 key 累计并仅 `console.warn` 一次；`about.tsx` 聚焦时读取统计，有失败时显示「诊断」卡片 |
 | BUG-P2-7 | 实体解码补全（hex / astral） | Bug | P2 | 待真机验收 | 8b8ba392 | tsc + 57 tests 通过（新增 test-html-entities 5 项：hex/astral/非法码点保留/单次解码不二次解码/VTT 正文实体）；逻辑层纯函数，未单独真机触发含实体字幕；iOS 未真机验证 | `utils.ts` 新增 `decodeHtmlEntities`（命名实体 + 十进制/十六进制数字实体，`String.fromCodePoint`，非法/孤立代理码点保留原文，`&amp;` 最后单次解码）并由 `stripHtml` 调用；`parse.ts` `decodeEntities` 移除 `fromCharCode` 逻辑 |
 | OPT-O1 | 播放器时间回传节流 | 性能 | P2 | 待真机验收 | 7a61ded6 | tsc + 58 tests 通过（新增 test-player-time-throttle 3 项：850ms 节流与 force 行为/事件分类无裸 report()/RN 去重守卫）；Android 真机播放、暂停立即停住、恢复 1 秒内推进正常；iOS 未真机验证 | 桥 `report(force)` 非强制 850ms 节流（timeupdate/心跳共用 `lastReportAt`），关键事件与用户操作延时全部 `force=true`；RN time 消息逐字段比对后仅变化时 setState |
-| OPT-O2 | 拆分 player.tsx | 性能/结构 | P2 | 待确认 | — | — | 8,914 行；已完成 A-1 纯函数抽取（playerBridge.ts）、O-1/A-1/O-5 等低风险前置项；剩余 hooks/VideoStage/TranscriptList 抽取属大重构，需用户确认后再分批做并双端真机回归 |
+| OPT-O2 | 拆分 player.tsx | 性能/结构 | P2 | 进行中（第 1 批完成） | 2094fcd0 | tsc + 68 tests 通过；WebView 注入脚本约 1700 行迁至 `playerWebScript.ts`，player.tsx 约 8600 行；剩余 hooks/JSX 分批抽取，待真机回归 | 第 1 批零逻辑改动；6 个源码断言测试合并读取两文件 |
 | OPT-S1 | 收紧 WebView 来源 | 安全 | P2 | 完成 | ee4e35f7 | 见 BUG-P2-5 | 已由 BUG-P2-5 覆盖 |
 | OPT-S2 | WebDAV 强制 https | 安全 | P2 | 完成 | a0609b3a | 见 BUG-P2-3 | 已由 BUG-P2-3 覆盖 |
 | OPT-S3 | APK 更新校验 SHA256 | 安全 | P2 | 完成 | 19697b24 | 见 BUG-P2-4 | 已由 BUG-P2-4 覆盖 |
@@ -702,17 +702,17 @@ node scripts/dev/cdp.mjs eval "(()=>{const v=document.querySelector('#movie_play
 | OPT-A2 | 自动翻译链冷却规划抽为候选健康模块 | 结构 | P2 | 待真机验收 | 805499d3 | tsc + 65 tests 通过（新增 test-translate-engine-health 4 项；冷却跳过/调度/标题缓存回归通过）；Android 真机冷启动深链播放 12s 字幕与中文翻译正常、无报错；iOS 未真机验证 | 新增 `translate/engineHealth.ts` 的 `planProviderAttempts`：逐引擎标记 cooling/剩余冷却，全部冷却时返回最早恢复等待时长；`translateTexts` 改用该函数并保留动态冷却跳过 |
 | OPT-S4 | 安装权限用途说明 | 合规 | P2 | 待真机验收 | 73b6b372 | tsc 通过；新增 test-about-compliance-copy 通过；Android 真机关于页底部文案完整可见；iOS 未真机验证 | `about.tsx` 底部常驻说明「Android 安装权限仅用于安装 Kissly 更新包」，不依赖 showExplainer 开关 |
 | OPT-S5 | 内置浏览器复用登录态隐私说明 | 合规 | P2 | 待真机验收 | 73b6b372 | 同上；iOS 未真机验证 | `about.tsx` 底部常驻说明「内置浏览器会复用你的 YouTube 登录态用于播放与字幕抓取」 |
-| F-01 | 字幕长按取词卡片 | 功能 | P1 | 候选（待确认） | — | — | 用户示例；详见 5.1 |
-| F-02 | 生词本与复习队列 | 功能 | P1 | 候选 | — | — | 依赖 F-01 |
-| F-03 | 字幕导出 SRT/VTT | 功能 | P1 | 候选 | — | — | — |
-| F-04 | 缓存管理面板 | 功能 | P1 | 候选 | — | — | — |
-| F-05 | 引擎健康与冷却可视化 | 功能 | P1 | 候选 | — | — | 依赖 BUG-P1-1 |
-| F-06 | 播放页字幕搜索 | 功能 | P1 | 候选 | — | — | — |
-| F-07 | 逐词高亮跟随 | 功能 | P1 | 候选 | — | — | 性能敏感，可回退 |
-| F-08 | 播客 Tab 完善 | 功能 | P1 | 候选 | — | — | 只动页面层 |
-| F-09 | 学习 Tab 完善 | 功能 | P1 | 候选 | — | — | 依赖 F-02 |
-| F-10 ~ F-19 | P2 提案（见 5.2） | 功能 | P2 | 候选 | — | — | 待用户点名 |
-| F-20 ~ F-24 | P3 提案（见 5.3） | 功能 | P3 | 候选 | — | — | 待调研 |
+| F-01 | 字幕长按取词卡片 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | tsc + test-f-batch1 通过；取词+发音+重播+整句解析+收藏+AI 详解；iOS 未真机验证 | `wordLookup.ts`/`wordDetail.ts`/`WordLookupSheet.tsx` + player 长按接线 |
+| F-02 | 生词本与复习队列 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | test-f-batch1 通过；SRS 1/3/7/15 与回退、复习三档打分、搜索筛选；iOS 未真机验证 | `vocabulary.ts`/`srs.ts`/`vocabulary.tsx` + store slice |
+| F-03 | 字幕导出 SRT/VTT | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | test-f-batch1 通过；模式/格式/文件名/计数纯函数 + 分享面板；iOS 未真机验证 | `subtitleExport.ts` + 播放器导出面板 |
+| F-04 | 缓存管理面板 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | test-f-batch1 通过；分类统计/单类清理/全部清理 | `cacheStats.ts` + `settings/cache.tsx` |
+| F-05 | 引擎健康与冷却可视化 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | tsc 通过；设置页显示冷却倒计时/未配置，播放器自动降级 toast | `requestGate.ts`/`engineHealth.ts`/`translation.tsx`/player |
+| F-06 | 播放页字幕搜索 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | test-f-batch1 通过；原文+译文不区分大小写、点击跳转 | `cueSearch.ts` + 搜索面板 |
+| F-07 | 逐词高亮跟随 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 2359ce6f | test-f-batch1 通过；100ms 插值，仅 cue.tokens 有时长时逐词，否则整句；卡顿即回退开关关闭 | player + `karaokeHighlight` 开关 |
+| F-08 | 播客 Tab 完善 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | test-f-batch1 通过；继续收听/频道筛选/时长角标/骨架屏/空态 | `podcastPolicy.ts` + `(tabs)/podcast.tsx` |
+| F-09 | 学习 Tab 完善 | 功能 | P1 | 已实现（待真机验收） | ee807992 / 4f1d35fc | tsc 通过；今日待学卡片 + 生词本/学习统计入口 | `(tabs)/learning.tsx` |
+| F-10 ~ F-19 | P2 提案（见 5.2） | 功能 | P2 | 已实现（待真机验收） | ee807992 / 4f1d35fc / 2359ce6f | 逐项见 5.2：F-10 AB 循环、F-11 手势（受 playerGestures 开关控制）、F-12 睡眠定时、F-13 整句解析、F-14 vocabulary.json 同步、F-15 入口已有并补登记测试、F-16 统计页、F-17 精听挖空、F-18 Reanimated 字幕淡入上移、F-19 CSV/Anki 导出；test-f-batch1/2 通过 | 核心纯函数均有单测；iOS 未真机验证 |
+| F-20 ~ F-24 | P3 提案（见 5.3） | 功能 | P3 | 已实现（Android 部分真机验收，iOS 待验） | ee807992 / 4f1d35fc / 2359ce6f | F-20 录音/回放/权限（Android 已验证开始/停止/回放与权限拒绝路径）、F-21 每日目标与本地提醒（Android 已验证排定与下次时间）、F-22 生词高亮、F-23 响应式双列/内容限宽（Android 学习统计双列已修复验证）、F-24 i18n（zh-CN/zh-TW/en-US；底部导航、语言设置页与学习计划页含提醒/Toast 全量接入，Android 已切换 en-US 验证且文案布局正常）；原生模块需新 Debug 包；iOS 未真机验证 | i18n 已抽取底部导航、语言设置、学习计划；历史页面文案全量迁移留后续 |
 
 ### 7.2 验证命令速查（PowerShell）
 
