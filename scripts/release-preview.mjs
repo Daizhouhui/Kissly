@@ -225,7 +225,10 @@ function printHelp() {
 
 命名规范:
   正式版  v<major>.<minor>.<patch>，例如 v1.5.0
-  预览版  v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>，例如 v1.5.1-preview.20261220.1`);
+  预览版  v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>，例如 v1.5.1-preview.20261220.1
+
+分支:
+  只在 dev 分支运行（dev 直接发版）`);
 }
 
 function readJson(filePath) {
@@ -242,6 +245,17 @@ function readExistingTags() {
       .filter(Boolean);
   } catch {
     return [];
+  }
+}
+
+function currentGitBranch() {
+  try {
+    return execFileSync('git', ['branch', '--show-current'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+    }).trim();
+  } catch {
+    return '';
   }
 }
 
@@ -264,6 +278,13 @@ function main() {
   }
   if (options.help) {
     printHelp();
+    return;
+  }
+
+  const branch = currentGitBranch();
+  if (branch !== 'dev') {
+    console.error(`预览版发版只在 dev 分支进行（当前分支：${branch || '未知'}）。`);
+    process.exitCode = 1;
     return;
   }
 
@@ -344,7 +365,8 @@ function main() {
   1. 编辑 ${notesRelativePath}
   2. npm run typecheck && npm test
   3. git add package.json app.json ${notesRelativePath} && git commit -m "chore(release): prepare Kissly v${version}"
-  4. git tag -a v${version} -m "Kissly v${version}" && git push origin main v${version}`);
+  4. git push origin dev
+  5. git tag -a v${version} -m "Kissly v${version}" && git push origin v${version}`);
 }
 
 const isMain =

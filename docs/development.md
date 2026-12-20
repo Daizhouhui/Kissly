@@ -1,9 +1,6 @@
----
-name: kissly-mobile-development
-description: Use when 修改 Kissly mobile（Expo / React Native，Android 与 iOS 双端）的任意 Bug、功能、性能优化、动画与视觉重构、安全加固、UI/交互、播放器/字幕/翻译/同步/学习模块，或进行真机调试、i18n、提交与验收时
----
+# Kissly 移动端开发规范
 
-# Kissly Mobile 开发规范
+> AI 开工入口与分支、设备、提交/发布硬规则见根目录 [`AGENTS.md`](../AGENTS.md)；本地真机调试操作见 [`local-debug.md`](local-debug.md)。本文件是 Kissly 移动端（Expo / React Native，Android 与 iOS 双端）开发、质量和验收规范的唯一出处。
 
 ## 核心原则
 
@@ -11,7 +8,7 @@ description: Use when 修改 Kissly mobile（Expo / React Native，Android 与 i
 
 1. **证据优先**：先读代码、配置、日志、测试和当前 Git 状态，再动手；不猜测接口、字段、行号或运行结果。
 2. **改动收敛且可回退**：单点 Bug 只改相关代码；用户明确发起性能优化、动画重构、视觉统一或架构调整时，按主题范围系统性改造，拆成可独立验证与回退的小步，不混入无关业务。
-3. **真实闭环**：修改后必须跑 `tsc` 与 `test-*.mjs`；能真机验证的必须真机验证，并保留截图/日志证据。
+3. **真实闭环**：修改后必须跑 `tsc` 与 `npm test`；能真机验证的必须真机验证，并保留截图/日志证据。
 4. **成熟产品优先**：遇到交互、信息架构、性能或动画方案分歧，优先采用成熟产品验证过的做法；方案合适就直接拿来用，不需要为了差异化而另起炉灶。参考交互、流程和实现思路即可，不复制受版权保护的素材、品牌文案或闭源源码。
 5. **事实与推断分开**：交付时明确哪些已验证、哪些未验证、哪些是环境阻塞；绝不可伪造验证结果。
 6. **自动化边界**：用户明确授权全自动推进时，无争议项直接做；有争议项优先采用成熟产品方案，不再打断用户确认；超出当前任务边界或高风险不可逆操作仍需停下说明。
@@ -23,12 +20,13 @@ description: Use when 修改 Kissly mobile（Expo / React Native，Android 与 i
 
 每次开工先核对以下资料，项目当前文件与运行结果优先于示例和历史记忆：
 
+- 根目录 `AGENTS.md`（分支、设备、提交/推送/发布硬规则）
 - `docs/local-debug.md`（真机连接、Debug 包、热更新）
 - `package.json`、`app.json`、相关页面/核心模块与现有测试
 - `git status --short`、`git log --oneline -5`、当前分支
 - 工作区里用户自己的未提交文件必须保留，禁止还原或混入提交
 
-本 Skill 自身应保持独立可用，不依赖任何外部审计文档或进度表；任务状态以当前对话、Git 历史和项目文件为准。
+本规范应保持独立可用，不依赖任何外部审计文档或进度表；任务状态以当前对话、Git 历史和项目文件为准。
 
 ---
 
@@ -54,7 +52,7 @@ description: Use when 修改 Kissly mobile（Expo / React Native，Android 与 i
 
 5. **三次无效果必须转人工**
    - 同一真机测试或同一个 Bug 连续 3 次无预期效果，停止重复尝试。
-   - 生成 `docs/human-test-<YYYYMMDD-HHmm>.md`，写清：关联任务、现象、环境与提交、复现步骤、预期结果、3 次尝试记录（命令/截图/日志路径）、已排除假设、建议真人重点检查与相关代码位置。
+   - 在 `docs/human-test-<YYYYMMDD-HHmm>.md` 写清：关联任务、现象、环境与提交、复现步骤、预期结果、3 次尝试记录（命令/截图/日志路径）、已排除假设、建议真人重点检查与相关代码位置。
 
 6. **允许并要求真机实测**
    - 交互、手势、动效、性能、方向、键盘、权限、通知、画质、分享、导出等不能只靠断言。
@@ -78,8 +76,8 @@ description: Use when 修改 Kissly mobile（Expo / React Native，Android 与 i
     - 任务编号优先沿用用户或历史提交中的编号（如 `BUG-xx` / `F-xx` / `O-x` / `A-x`）；没有编号时使用简短主题 slug（如 `player-animation-perf`），同一任务保持一致，便于回滚检索。
 
 11. **Git 纪律**
-    - 分支职责以根目录 `AGENTS.md` 为准：`main` 只发版，日常开发在 `dev`（主力开发 + 集成 + 小米15 Pro 调试）或 `dev-b`（副线开发 + 红米K50 调试）；不擅自切换分支。
-    - 不改写历史、不 force push；只推送到当前分支，且只在用户要求时 `git push`。
+    - 分支职责以根目录 `AGENTS.md` 为准：`dev` 负责主力开发、集成、真机调试和直接发版；`dev-b` 负责副线开发；`main` 仅历史归档。
+    - 验证通过后按 `AGENTS.md` 提交并推送当前分支；不改写历史、不 force push、不覆盖已发布 tag。
     - 不 `git add -A`；只 stage 本次任务相关文件；绝不提交 `.kissly-local.md`、密钥、Cookie、`.env`、keystore、签名文件、构建产物。
     - 每个任务都应有独立可回退的 commit；标题格式 `<type>(<scope>): <任务编号或主题slug> <中文摘要>`，正文写清关联、改动、验证、回退。
 
@@ -103,22 +101,22 @@ description: Use when 修改 Kissly mobile（Expo / React Native，Android 与 i
 
 ### Step 0：环境与状态检查
 
+在**当前工作树根目录**执行，不要 `cd` 到其他工作树：
+
 ```powershell
-cd C:\Users\KNNY\Desktop\Code\Kissly
+git rev-parse --show-toplevel
 git branch --show-current
 git status --short
 git log --oneline -5
 ```
 
-需要真机时先看当前工作树绑定的设备（脚本会自动适配在线设备并打印中文设备名）：
+需要真机时，先按 `AGENTS.md` 读取当前工作树 `.kissly-local.md` 并报告设备，再用 `scripts/dev/device.sh` 查看设备和端口（不要手写其他工作树的路径或序列号）：
 
 ```powershell
 $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe'
 & $bash scripts/dev/device.sh devices
 & $bash scripts/dev/device.sh reverse
 ```
-
-设备选择、`.kissly-local.md` 字段和单设备自动适配规则以根目录 `AGENTS.md` 为准。
 
 ### Step 1：选任务并收敛范围
 
@@ -141,28 +139,25 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 
 ### Step 4：静态验证（必做）
 
+在当前工作树根目录执行：
+
 ```powershell
-cd C:\Users\KNNY\Desktop\Code\Kissly
 npx tsc --noEmit
-$failed = @()
-Get-ChildItem scripts -Filter 'test-*.mjs' | Sort-Object Name | ForEach-Object {
-  node $_.FullName *> $null
-  if ($LASTEXITCODE -ne 0) { $failed += $_.Name }
-}
-if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS PASSED" }
+npm test
 ```
 
+- `npm test` 通过 `scripts/run-tests.mjs` 运行全部 `scripts/test-*.mjs`。
 - 失败就修到全绿，不带病提交。
 - 新增功能/修复必须新增或更新测试；测试只测纯逻辑，不依赖网络和真机。
 
 ### Step 5：真机验证（按需且只测相关）
 
-- Android 真机命令见下节；iOS 无法真机验证时在交付中明确说明。
+- Android 真机命令见下节和 `docs/local-debug.md`；iOS 无法真机验证时在交付中明确说明。
 - 至少留一张截图或 CDP/logcat 证据，路径写进交付说明。
 - 性能/动画任务：重点看操作响应、滚动、转场、手势跟手性和是否闪烁/跳动；必要时对比改前改后录屏或日志。
 - 测试后恢复旋转、退出全屏、关闭弹层。
 
-### Step 6：提交
+### Step 6：提交与推送
 
 - 提交前确认 `git diff --cached --stat` 只包含本任务文件。
 - commit 格式：
@@ -172,13 +167,13 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 
 关联：<用户要求 / 问题来源 / 相关任务>
 改动：<关键文件:行> — <一句话>
-验证：tsc 通过；<N> 个 test-*.mjs 通过；真机验证（设备/页面/截图路径）或「iOS 未真机验证」
+验证：tsc 通过；npm test 通过；真机验证（设备/页面/截图路径）或「iOS 未真机验证」
 回退：git revert <本次提交哈希>
 ```
 
 - 常用 type：`fix` / `feat` / `perf` / `refactor` / `style` / `test` / `docs` / `chore`。
-- 用户要求上传/发布时才执行 `git push`；发布前运行 `npm run release:preview`（自动更新 `package.json` 的日期式预览版号、`app.json` 的 `ios.buildNumber` / `android.versionCode`，并生成 `.github/release-notes/v<version>.md` 模板），补全 release note 后提交并推送 `v<version>` 标签触发 `.github/workflows/build.yml`。
-- 版本号规范：正式版 `v<major>.<minor>.<patch>`；预览版 `v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`（如 `v1.4.1-preview.20261220.1`，日期按 Asia/Shanghai，同日序号从 1 递增）。
+- 验证通过后按 `AGENTS.md` 提交并推送当前分支（`dev` / `dev-b`）；只推当前分支。`dev-b` 不合并到其他分支，也不打 tag。
+- 发版只在 `dev` 分支直接进行：合并 `origin/dev-b` 并验证通过后，按 `README.md`「发布版本」更新版本号、构建号和发布说明，提交并推送 `dev`，再在 `dev` 提交上打并推送 `v<version>` tag；不改写或覆盖已发布 tag，不再合并到 `main`。
 
 ### Step 7：交付回复
 
@@ -196,19 +191,21 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 ## 真机调试速查（Windows）
 
 - 设备绑定：先读当前工作树 `.kissly-local.md`，每次在进度里报告中文设备名（小米15 Pro / 红米K50）。
-- 设备选择与端口：以根目录 `AGENTS.md` 和 `.kissly-local.md` 为准；优先使用 `scripts/dev/device.sh`（自动读取绑定、加 `-s`、适配唯一在线设备）。
+- 设备与端口：以 `AGENTS.md`、`.kissly-local.md` 为准；优先使用 `scripts/dev/device.sh`（自动读取绑定、加 `-s`、适配唯一在线设备），完整操作见 `docs/local-debug.md`。
 - 显式 adb 命令必须带 `-s <实际序列号>`，禁止不带 `-s` 的裸 adb 操作。
 - adb：`$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`
 - 包名：`com.kissly.app`
 - 深链打开播放器（把 `<serial>` 换成当前绑定设备）：
 
 ```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb -s <serial> shell "am start -W -a android.intent.action.VIEW -d 'kissly://player?videoId=<id>&title=<title>' com.kissly.app"
 ```
 
 - 截图与日志优先用脚本，自动使用绑定设备和端口：
 
 ```powershell
+$bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe'
 & $bash scripts/dev/device.sh reverse
 & $bash scripts/dev/device.sh screenshot "$env:TEMP\kissly-now.png"
 & $bash scripts/dev/device.sh logs 300
@@ -276,7 +273,7 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 
 - WebView `originWhitelist` 收紧、注入仅主框架、bridge 消息先校验来源再分发。
 - 安装包更新校验 SHA256，不一致删包并报错。
-- 版本发布：遵循上述版本号规范；预览版用 `npm run release:preview` 生成版本号、递增双端构建号并生成 release note 模板，推送 `v<version>` 标签触发 `.github/workflows/build.yml`；不改写/覆盖已发布 tag。
+- 发布遵循 `AGENTS.md` 与 `README.md`「发布版本」：`dev` 直接发版，版本号规则与操作步骤以 README 为准，不改写/覆盖已发布 tag。
 
 ### 7. UX 成熟度检查
 
@@ -296,12 +293,12 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 - [ ] 加载/空/错误/离线/禁用态完整，交互有反馈
 - [ ] 新增或更新纯逻辑测试，未削弱既有断言
 - [ ] `npx tsc --noEmit` 通过
-- [ ] 全部 `scripts/test-*.mjs` 通过
+- [ ] `npm test` 通过
 - [ ] 相关真机页面验证通过并留证；测试后恢复旋转/全屏/弹层
 - [ ] 性能/动画任务有卡顿根因、改前改后验证与流畅度检查
 - [ ] 无密钥、Cookie、隐私数据进入日志或提交
 - [ ] commit 带任务编号或主题 slug 与四要素正文
-- [ ] 仅在用户要求时 push/release
+- [ ] 提交与推送符合 `AGENTS.md`（`dev-b` 不合并、不打 tag；发版只在 `dev`）
 - [ ] 交付写明未验证项与回退方式
 
 ---
@@ -310,12 +307,13 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 
 - 为通过测试删除或放宽断言
 - 用 `any` / `@ts-ignore` 掩盖类型问题
-- 在 `main` 直接开发功能、在 `dev-b` 把改动合并到其他分支、force push、覆盖 tag
+- 在 `main` 直接开发功能、在 `dev-b` 把改动合并到其他分支或打 tag、force push、覆盖已发布 tag
+- 在 `dev-b` 运行 `npm install` / `npm ci` / `npm update` 或破坏共享 `node_modules`
 - `git add -A` 混入用户文件或无关改动
 - 没看清当前界面就连续盲点真机、不恢复系统旋转
 - 把纯样式改动说成逻辑验证通过，或把未跑测试说成通过
 - 只修 Android 忽略 iOS 分支与权限/安全区
 - 新增功能却留下无入口、无反馈或空态拥挤的页面
-- 把成熟产品的优秀实现强行改得不一样，或复制受版权保护的素材/品牌文案/闭源源码
+- 把成熟产品的优秀实现强行改得不一样，或复制受版权保护的素材、品牌文案或闭源源码
 - 性能/动画重构仍被旧样式绑死，不测量、不统一、不真机验证
-- 盲目新增原生依赖或改动 `app.json`/`plugins` 后不重打 Debug 包
+- 盲目新增原生依赖或改动 `app.json`/`plugins/` 后不重打 Debug 包

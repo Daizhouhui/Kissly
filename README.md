@@ -34,6 +34,8 @@ Expo Go 不包含本地原生模块，也无法可靠地测试 WebView 播放。
 [`docs/local-debug.md`](docs/local-debug.md)，配套工具在 [`scripts/dev/`](scripts/dev/)。
 任何有 shell 权限的 AI agent 都可以按这份文档复现：`device.sh` 负责截图/点击/日志/深链，`cdp.mjs` 负责进入 WebView 内部执行 JS、抓网络和 console。
 
+开发文档：AI 协作与分支/设备规则见 [`AGENTS.md`](AGENTS.md)，移动端开发规范见 [`docs/development.md`](docs/development.md)。
+
 ### 常用命令
 
 ```bash
@@ -46,7 +48,7 @@ npm run prebuild:android
 
 仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
-1. 平时推送 `main` 不会自动构建；发版时推送 `v*` 标签（如 `v1.4.0`）会自动构建并发布 Release，也可以手动触发 **Actions → Build Kissly apps → Run workflow**。
+1. 发版由 `dev` 分支直接完成；平时推送 `dev`、`dev-b`、`main` 不会自动构建，发版时在 `dev` 上推送 `v*` 标签（如 `v1.4.0`）会自动构建并发布 Release，也可以手动触发 **Actions → Build Kissly apps → Run workflow**。
 2. 等两个 Job 完成：
    - `kissly-android` → `app-release.apk`（已内置 JS，可离线独立启动）
    - `kissly-ios-unsigned` → `Kissly-unsigned.ipa`
@@ -60,10 +62,12 @@ npm run prebuild:android
 
 ## 发布版本
 
+发版分支为 `dev`：先把通过验证的 `dev-b` 合并进 `dev`，再在 `dev` 上更新版本号、构建号和发布说明并提交推送；`main` 仅保留为历史稳定归档，不再作为发版前置。
+
 - **正式版**：`v<major>.<minor>.<patch>`，例如 `v1.4.0`
 - **预览版**：`v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`，例如 `v1.4.1-preview.20261220.1`（日期按北京时间，同日序号从 1 递增）
 
-准备新版预览时运行 `npm run release:preview`（可先用 `--dry-run` 查看版本号与构建号变化）：脚本会自动更新 `package.json` 的 `version`、递增 `app.json` 的 `ios.buildNumber` / `android.versionCode`，并生成 `.github/release-notes/v<version>.md` 模板。补全发布说明后提交并推送 `main`；打上并推送 `v<version>` 标签即可触发双端构建和 GitHub Pre-release 发布（仅推 `main` 不会构建）。正式版则手动更新 `package.json` 的 `version` 与 `app.json` 的双端构建号，并新增对应的 `.github/release-notes/v<version>.md`。
+准备新版预览时在 `dev` 上运行 `npm run release:preview`（可先用 `--dry-run` 查看版本号与构建号变化）：脚本会自动更新 `package.json` 的 `version`、递增 `app.json` 的 `ios.buildNumber` / `android.versionCode`，并生成 `.github/release-notes/v<version>.md` 模板。补全发布说明后提交并推送 `dev`；再打上并推送 `v<version>` 标签即可触发双端构建和 GitHub Pre-release 发布（仅推分支不会构建）。正式版则手动更新 `package.json` 的 `version` 与 `app.json` 的双端构建号，并新增对应的 `.github/release-notes/v<version>.md`，提交并推送 `dev` 后再打上并推送 `v<version>` 标签。
 
 ## 首次配置
 

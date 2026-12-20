@@ -2,7 +2,14 @@
 
 本文件由 AI 工具自动加载，对所有对话生效。开始任何任务前必须先完成下面的“开工强制检查”。
 
-项目通用开发规范见 `.agents/skills/kissly-mobile-development/SKILL.md`，真机调试说明见 `docs/local-debug.md`。改代码前必须完整读取这两份文件；本文件的分支、设备和共享依赖限制优先。
+文档分工：
+
+- 本文件：AI 自动入口与硬规则（分支、设备、共享依赖、提交/推送/验证/发布）。
+- `docs/development.md`：移动端开发与质量标准，改代码前必须完整读取。
+- `docs/local-debug.md`：本地真机调试手册，做真机调试前必须完整读取。
+- `README.md`：项目介绍与发布版本操作说明。
+
+改代码前必须完整读取 `docs/development.md` 和 `docs/local-debug.md`；本文件的分支、设备和共享依赖限制优先。
 
 ## 开工强制检查
 
@@ -21,18 +28,16 @@
 
 | 分支 | 允许 | 禁止 |
 |---|---|---|
-| `dev` | 主力开发 + 集成合并；开发功能/修复/样式；合并 `dev-b`；优先用小米15 Pro（`2410DPN6CC`）真机调试；提交并推送 `dev` | 合并到 `main`；打 tag；两台同时在线时操作红米K50；占用 8082 / 9223 端口 |
-| `dev-b` | 副线开发：功能/修复/样式；优先用红米K50（`22041211AC`）真机调试；提交并推送 `dev-b` | 合并到 `dev`/`main`；打 tag；两台同时在线时操作小米15 Pro；运行 `npm install`/`npm ci`/`npm update`；占用 8081 / 9222 端口 |
-| `main` | 仅发版：从 `dev` 合并、更新版本号/构建号/发布说明、打并推送 `v*` tag | 日常功能开发；跳过类型检查和测试 |
+| `dev` | 主力开发 + 集成合并（合并 `origin/dev-b`）+ 真机调试（优先小米15 Pro）+ 直接发版：验证后更新版本号、构建号、发布说明，提交推送 `dev`，打并推送 `v*` tag | force push；覆盖已发布 tag；两台同时在线时操作红米K50；占用另一工作树端口 |
+| `dev-b` | 副线开发：功能/修复/样式 + 真机调试（优先红米K50）；提交并推送 `dev-b` | 合并到 `dev`/`main`；打 tag；两台同时在线时操作小米15 Pro；运行 `npm install`/`npm ci`/`npm update`；占用另一工作树端口 |
+| `main` | 历史稳定归档，不再作为发版前置；日常不操作 | 日常功能开发；依赖 `main` 发版 |
 
 - 在 `dev-b` 对话中，不执行合并到 `dev` 或 `main` 的操作；开发完成后提交并推送 `dev-b`，由主目录 `dev` 的对话或用户合并。
-- 在 `dev` 对话中，可以合并 `origin/dev-b`、解决冲突、运行完整验证后推送 `dev`；不要直接合并到 `main`。
+- 在 `dev` 对话中，可以合并 `origin/dev-b`、解决冲突、运行完整验证后推送 `dev`，并直接发版；不再合并到 `main`。
 
 ## 设备与调试锁定
 
-- 默认设备映射（实际序列号以 `.kissly-local.md` 为准）：
-  - 主目录 `Kissly` → `dev` → **小米15 Pro**（型号 `2410DPN6CC`）→ Metro 8081 / CDP 9222
-  - 工作树 `Kissly-dev-b` → `dev-b` → **红米K50**（型号 `22041211AC`）→ Metro 8082 / CDP 9223
+- 设备中文名固定为 **小米15 Pro** / **红米K50**；默认 `dev` 优先小米15 Pro，`dev-b` 优先红米K50。具体的 `workspace`、`phone_model`、`serial`、`metro_port`、`cdp_port` 只从当前工作树 `.kissly-local.md` 读取，不在跟踪文档中重复维护。
 - 自动适配规则：
   1. `.kissly-local.md` 的优先序列号在线时，使用它。
   2. 优先序列号不在线且只有一台已授权设备在线时，自动使用唯一在线设备，并明确报告实际设备名、型号和序列号。
@@ -50,7 +55,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 & $bash scripts/dev/device.sh forward
 ```
 
-- `device.sh reverse` 会把手机 `tcp:8081` 映射到当前工作树的 Metro 端口（`dev` 8081，`dev-b` 8082）；`device.sh forward` 使用绑定中的 CDP 端口（`dev` 9222，`dev-b` 9223），`cdp.mjs` 会自动读取 `.kissly-local.md` 的 `cdp_port`。
+- `device.sh reverse` 会把手机 `tcp:8081` 映射到当前工作树的 `metro_port`；`device.sh forward` 使用绑定中的 `cdp_port`，`cdp.mjs` 会自动读取 `.kissly-local.md` 的 `cdp_port`。
 - 只改 JS 时使用 Metro 热更新；改原生代码、`app.json` 或插件后，才在当前工作树执行 `npx expo run:android --device <实际序列号> --no-bundler` 重新安装。
 - 真机调试结束恢复竖屏、退出全屏、关闭弹层，不留下测试脏数据。
 
@@ -72,17 +77,19 @@ git merge origin/dev-b
 
 - 有未提交改动时先提交或 `git stash`，禁止带着脏工作区合并或切换分支。
 - 只提交当前任务相关文件，禁止 `git add -A`。提交信息用 `<type>(<scope>): <中文摘要>`，不提交密钥、`.env`、日志、构建产物、`.kissly-local.md`。
-- 只推送到当前分支：`dev` 推 `git push origin dev`，`dev-b` 推 `git push origin dev-b`。禁止 force push、禁止改写历史、禁止从开发分支打 tag。
+- 验证通过后自动提交并推送当前分支：`dev` 推 `git push origin dev`，`dev-b` 推 `git push origin dev-b`。只推送当前分支；禁止 force push、禁止改写历史、禁止覆盖已发布 tag。发版 tag 只能由 `dev` 推送。
 - 提交或合并前必须运行 `npx tsc --noEmit` 和 `npm test`，全部通过后再提交；失败必须如实报告。
 - 默认同时兼容 Android 和 iOS；只改当前任务相关代码，不改动未提及的业务逻辑；真机只验证相关页面。
 
 ## 共享 node_modules
 
-- `dev-b` 的 `node_modules` 是指向主目录 `C:\Users\KNNY\Desktop\Code\Kissly\node_modules` 的目录联接。禁止在 `dev-b` 执行 `npm install`、`npm ci`、`npm update`、删除或替换 `node_modules`。
+- `dev-b` 的 `node_modules` 是指向主目录 `dev` 工作树 `node_modules` 的目录联接（路径以 `.kissly-local.md` 的 `shared_node_modules` 为准）。禁止在 `dev-b` 执行 `npm install`、`npm ci`、`npm update`、删除或替换 `node_modules`。
 - 依赖变更只在主目录 `dev` 分支处理：先停掉两个 Metro，安装并验证后提交 `package.json`/`package-lock.json` 并推送 `dev`，再让 `dev-b` 合并 `origin/dev`。
 - 如果某个分支需要与其他分支不同版本的依赖，停止并告知用户；共用 `node_modules` 无法隔离不同版本。
 
 ## 发布
 
-- 只有 `main` 分支可以发版：`dev` 合并到 `main` 后更新 `package.json` 版本、`app.json` 双端构建号和 `.github/release-notes/v<version>.md`，提交并推送 `main`，再打并推送 `v<version>` 标签。
-- 普通推送 `main`、`dev`、`dev-b` 不会触发构建；只有推送 `v*` 标签或手动触发 workflow 才会构建并发布 Release。
+- `dev` 直接发版：先合并 `origin/dev-b`，运行 `npx tsc --noEmit`、`npm test` 并完成相关真机验证；然后在 `dev` 上更新版本号、构建号和发布说明（步骤与版本号规范见 `README.md`「发布版本」），提交并推送 `dev`，再在 `dev` 提交上打并推送 `v<version>` 标签。
+- 不再要求合并到 `main`；`main` 仅作为历史稳定归档保留。
+- 不改写、不覆盖已发布 tag；`dev-b` 不打 tag。
+- 普通推送 `dev`、`dev-b`、`main` 不会触发构建；只有推送 `v*` 标签或手动触发 workflow 才会构建并发布 Release。
