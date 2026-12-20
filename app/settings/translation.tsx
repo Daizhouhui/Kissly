@@ -484,17 +484,9 @@ export default function TranslationSettingsScreen() {
   const titleState = resolveTitleTranslationState(settings);
   const requestTimeoutMs = resolveRequestTimeoutMs(settings);
 
-  const toggleTranslateTitles = (value: boolean) => {
-    if (value && titleState.mode === 'none') {
-      patchSettings({ translateTitles: true, titleTranslationMode: 'bilingual' });
-      return;
-    }
-    patchSettings({ translateTitles: value });
-  };
-
   const selectTitleMode = (mode: (typeof TITLE_MODE_OPTIONS)[number]['id']) => {
     if (mode === 'none') {
-      patchSettings({ titleTranslationMode: 'none' });
+      patchSettings({ translateTitles: false, titleTranslationMode: 'none' });
       return;
     }
     patchSettings({ translateTitles: true, titleTranslationMode: mode });
@@ -1278,16 +1270,10 @@ export default function TranslationSettingsScreen() {
               })}
             </View>
           </View>
-          <SettingRow
-            title={tr("翻译视频标题")}
-            desc={tr("关闭后首页不再翻译标题；开启后按下方模式显示")}
-            value={settings.translateTitles}
-            onChange={toggleTranslateTitles}
-          />
           <View style={{ paddingTop: 13, paddingBottom: 13, gap: 10 }}>
             <View>
               <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>
-                {tr("标题显示方式")}
+                {tr("翻译视频标题")}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
