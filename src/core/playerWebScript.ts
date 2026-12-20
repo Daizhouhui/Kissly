@@ -100,6 +100,15 @@ export function playerBridgeScript(
     bridge.qualityReached = keepQualityState ? !!previous.qualityReached : false;
     bridge.qualityGaveUp = keepQualityState ? !!previous.qualityGaveUp : false;
     bridge.autoUnlocked = keepQualityState ? !!previous.autoUnlocked : false;
+    bridge.autoQualityVideoId = keepQualityState ? previous.autoQualityVideoId || '' : '';
+    bridge.autoQualityLevel = keepQualityState ? previous.autoQualityLevel || '' : '';
+    bridge.autoQualityAt = keepQualityState ? previous.autoQualityAt || 0 : 0;
+    bridge.autoQualityStarvingSince = keepQualityState
+      ? previous.autoQualityStarvingSince || 0
+      : 0;
+    bridge.autoQualityBlockedUntil = keepQualityState
+      ? previous.autoQualityBlockedUntil || 0
+      : 0;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
     bridge.lastAvailableCheckAt = 0;
     bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
@@ -1173,11 +1182,10 @@ export function playerBridgeScript(
 
     installCaptionInterceptors();
 
-    // 画质控制（「方案二 + 方案一」结合版）：
-    // 1. 「自动」档不做固定选档，只解除 YouTube 残留的固定档记忆，其余交给原生 ABR；
-    //    设置里从固定档切回自动后，YouTube 会把上次固定档写进 localStorage
-    //    yt-player-quality 并沿用；实测只有 setPlaybackQualityRange('auto','auto')
-    //    能把它重置为 quality:0（旧 setPlaybackQuality 的 auto 参数实测无效）。
+    // 画质控制：
+    // 1. 「自动」档使用 Kissly 自定义自适应策略：先解除 YouTube 残留固定档，
+    //    从 720P 内最高可用档起步，播放稳定且缓冲充足后逐档升到当前视频最高可用档
+    //    （4K 视频升到 hd2160），只有真正卡顿才降一档并进入冷却，避免来回跳档；
     // 2. 固定档位只在进入视频或用户选档时下发一次原生选档，不轮询、不反复拉回；
     //    达到后被 YouTube 降档最多重试 1 次（间隔 20 秒），仍失败就接受实际画质；
     // 3. 首选档位不可用时是否回落到最接近的可用档位由 fallbackNextBest 决定（默认关闭）。
@@ -1239,6 +1247,13 @@ export function playerBridgeScript(
       if (above.length) return above[0].level;
       return '';
     }
+    function resetAutoQualityState() {
+      bridge.autoQualityVideoId = '';
+      bridge.autoQualityLevel = '';
+      bridge.autoQualityAt = 0;
+      bridge.autoQualityStarvingSince = 0;
+      bridge.autoQualityBlockedUntil = 0;
+    }
     function resetQualityState() {
       bridge.qualityVideoId = '';
       bridge.qualityTarget = '';
@@ -1247,6 +1262,7 @@ export function playerBridgeScript(
       bridge.qualityReached = false;
       bridge.qualityGaveUp = false;
       bridge.autoUnlocked = false;
+      resetAutoQualityState();
     }
     function getQualityOpts() {
       var o = bridge.qualityOptions || {};
@@ -1379,11 +1395,133 @@ export function playerBridgeScript(
         bridge.autoUnlocked = true;
       } catch (e) {}
     }
-    // 固定档只做一次选档和一次重试；自动档仅负责解除残留固定档。
+    // 固定档只做一次选档和一次重试。
+    // ---- 自动画质（Kissly 自定义自适应策略）----
+    // YouTube 移动网页版原生的 auto 在当前未登录小窗 WebView 里会长期停在 360P 不回升；
+    // 自动档改为：解除旧固定档 → 720P 内最高可用档起步 → 播放稳定且缓冲充足时逐档升到
+    // 当前视频的最高可用档（4K 视频最终到 hd2160）→ 只有真正卡顿才降一档并冷却。
+    var AUTO_QUALITY_ORDER = [
+      'tiny', 'small', 'medium', 'large', 'hd720', 'hd1080', 'hd1440', 'hd2160', 'hd2880', 'highres'
+    ];
+    var AUTO_QUALITY_START_HEIGHT = 720;
+    var AUTO_QUALITY_UPGRADE_DWELL = 5000;
+    var AUTO_QUALITY_UPGRADE_BUFFER = 5;
+    var AUTO_QUALITY_SETTLE_TIMEOUT = 12000;
+    var AUTO_QUALITY_STARVE_HOLD = 4000;
+    var AUTO_QUALITY_DOWNGRADE_COOLDOWN = 30000;
+    function applyAutoQualityLevel(p, level, now) {
+      bridge.autoQualityLevel = level;
+      bridge.autoQualityAt = now;
+      bridge.autoQualityStarvingSince = 0;
+      try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(level, level); } catch (e) {}
+      try { if (p.setPlaybackQuality) p.setPlaybackQuality(level); } catch (e) {}
+    }
+    function enforceAutoQuality() {
+      if (isAdShowing()) return;
+      var p = getPlayer();
+      var v = getVideo();
+      if (!p || !v) return;
+      var available = [];
+      try { available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []; } catch (e) {}
+      available = available || [];
+      var levels = [];
+      for (var i = 0; i < AUTO_QUALITY_ORDER.length; i++) {
+        if (available.indexOf(AUTO_QUALITY_ORDER[i]) >= 0) levels.push(AUTO_QUALITY_ORDER[i]);
+      }
+      if (!levels.length) return;
+      var videoIdNow = '';
+      try {
+        videoIdNow = p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
+      } catch (e) {}
+      if (videoIdNow && bridge.autoQualityVideoId && videoIdNow !== bridge.autoQualityVideoId) {
+        resetAutoQualityState();
+      }
+      if (videoIdNow) bridge.autoQualityVideoId = videoIdNow;
+      var now = Date.now();
+      var current = '';
+      try { current = p.getPlaybackQuality ? p.getPlaybackQuality() : ''; } catch (e) {}
+      var currentIdx = levels.indexOf(current);
+      var currentHeight = qualityHeight(current);
+      if (!bridge.autoQualityLevel || levels.indexOf(bridge.autoQualityLevel) < 0) {
+        // 起始档：不超过 720P 的最高可用档；若当前实际画质已经更高（如旧高分档残留），
+        // 保留并锁定当前实际档位，避免先降档再重新升档。
+        var startIdx = 0;
+        for (var s = 0; s < levels.length; s++) {
+          if (qualityHeight(levels[s]) <= AUTO_QUALITY_START_HEIGHT) startIdx = s;
+        }
+        var defaultStartIdx = startIdx;
+        if (currentIdx > startIdx) startIdx = currentIdx;
+        var startLevel = levels[startIdx];
+        bridge.autoQualityAt = now;
+        bridge.autoQualityStarvingSince = 0;
+        bridge.autoQualityBlockedUntil = 0;
+        if (startIdx === defaultStartIdx && current === startLevel) {
+          bridge.autoQualityLevel = startLevel;
+        } else {
+          applyAutoQualityLevel(p, startLevel, now);
+        }
+        return;
+      }
+      var targetIdx = levels.indexOf(bridge.autoQualityLevel);
+      var targetLevel = bridge.autoQualityLevel;
+      var targetHeight = qualityHeight(targetLevel);
+      var sinceApply = now - (bridge.autoQualityAt || 0);
+      if (currentHeight < targetHeight) {
+        // 切档加载期不计卡顿；超过 12 秒仍未达到目标档位，说明该档位起播失败，
+        // 接受当前实际档位并进入 30 秒升级冷却，避免反复强制切档。
+        if (sinceApply < AUTO_QUALITY_SETTLE_TIMEOUT) return;
+        var fallbackIdx = currentIdx;
+        if (fallbackIdx < 0 && currentHeight > 0) {
+          for (var f = 0; f < levels.length; f++) {
+            if (qualityHeight(levels[f]) <= currentHeight) fallbackIdx = f;
+          }
+        }
+        if (fallbackIdx >= 0 && fallbackIdx < targetIdx) {
+          bridge.autoQualityLevel = levels[fallbackIdx];
+          bridge.autoQualityAt = now;
+          bridge.autoQualityStarvingSince = 0;
+          bridge.autoQualityBlockedUntil = now + AUTO_QUALITY_DOWNGRADE_COOLDOWN;
+        }
+        return;
+      }
+      if (v.paused || v.ended) {
+        bridge.autoQualityStarvingSince = 0;
+        return;
+      }
+      var bufferAhead = 0;
+      try {
+        var b = v.buffered;
+        if (b && b.length) {
+          bufferAhead = Number(b.end(b.length - 1)) - (Number(v.currentTime) || 0);
+        }
+      } catch (e) {}
+      if (!isFinite(bufferAhead) || bufferAhead < 0) bufferAhead = 0;
+      // 只有当前帧数据不可用（readyState < 3）持续 4 秒才判定为真正卡顿并降一档；
+      // 切档后 12 秒内不降档，避免把切档加载误判成卡顿导致画质来回跳。
+      var starvingNow = (Number(v.readyState) || 0) < 3;
+      if (starvingNow) {
+        if (sinceApply < AUTO_QUALITY_SETTLE_TIMEOUT) return;
+        if (!bridge.autoQualityStarvingSince) bridge.autoQualityStarvingSince = now;
+        if (now - bridge.autoQualityStarvingSince < AUTO_QUALITY_STARVE_HOLD) return;
+        bridge.autoQualityStarvingSince = 0;
+        if (targetIdx > 0) {
+          applyAutoQualityLevel(p, levels[targetIdx - 1], now);
+          bridge.autoQualityBlockedUntil = now + AUTO_QUALITY_DOWNGRADE_COOLDOWN;
+        }
+        return;
+      }
+      bridge.autoQualityStarvingSince = 0;
+      if (targetIdx >= levels.length - 1) return;
+      if (now < (bridge.autoQualityBlockedUntil || 0)) return;
+      if (sinceApply < AUTO_QUALITY_UPGRADE_DWELL) return;
+      if (bufferAhead < AUTO_QUALITY_UPGRADE_BUFFER) return;
+      applyAutoQualityLevel(p, levels[targetIdx + 1], now);
+    }
     function enforceQualityIfNeeded() {
       if (!bridge.alive) return;
       if (!bridge.qualityPref || bridge.qualityPref === 'auto') {
         releaseAutoQuality();
+        enforceAutoQuality();
         return;
       }
       applyFixedQuality();
@@ -1484,7 +1622,10 @@ export function playerBridgeScript(
         bridge.qualityPref = nextPref;
         if (changed) resetQualityState();
         if (nextPref !== 'auto') applyFixedQuality();
-        else releaseAutoQuality();
+        else {
+          releaseAutoQuality();
+          enforceAutoQuality();
+        }
         setTimeout(function(){ report(true); }, 150);
         return true;
       },

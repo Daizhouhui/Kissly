@@ -106,8 +106,8 @@ export default function PlaybackSettingsScreen() {
       key: 'keepIfAlreadyHigh',
       label: tr("如果已选择高清质量且首选质量也是高清，则不再更改视频质量"),
     },
-    { key: 'changeOnce', label: tr("仅更改播放机的质量一次") },
-    { key: 'allowHigherQuality', label: tr("允许播放机提升到更高的质量") },
+    { key: 'changeOnce', label: tr("仅更改画面质量一次") },
+    { key: 'allowHigherQuality', label: tr("允许播放器提升到更高画质") },
     { key: 'fallbackNextBest', label: tr("如果首选质量不可用，选择下一个最高质量") },
   ];
 
@@ -205,13 +205,13 @@ export default function PlaybackSettingsScreen() {
         <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
           {tr("高清质量")}</Text>
         <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(2, 6).map(renderOption)}
+          {QUALITY_FIXED_OPTIONS.slice(2, 5).map(renderOption)}
         </View>
 
         <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
           {tr("标清质量")}</Text>
         <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(6).map(renderOption)}
+          {QUALITY_FIXED_OPTIONS.slice(5).map(renderOption)}
         </View>
 
         <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>

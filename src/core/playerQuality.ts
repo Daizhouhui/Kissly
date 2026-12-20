@@ -63,13 +63,14 @@ export async function saveQualityOptions(options: QualityOptions): Promise<void>
 }
 
 /** 「我的 → 视频画质」里可选的全局固定档位；播放页临时切换只展示当前视频可用档位。 */
+// 顺序与播放设置分组一致：前 2 项为首选，接着 3 项为高清质量，其余为标清质量。
 export const QUALITY_FIXED_OPTIONS: { value: QualityPref; label: string }[] = [
   { value: 'auto', label: '自动' },
   { value: 'highres', label: '最高清晰度' },
   { value: 'hd2160', label: '高清2160p' },
   { value: 'hd1440', label: '高清1440p' },
   { value: 'hd1080', label: '高清1080p' },
-  { value: 'hd720', label: '高清720p' },
+  { value: 'hd720', label: '准高清720P' },
   { value: 'large', label: '大(480p)' },
   { value: 'medium', label: '中(360p)' },
   { value: 'small', label: '小(240p)' },

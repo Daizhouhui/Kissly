@@ -18,6 +18,10 @@ const qualitySource = readFileSync(
   resolve(scriptDir, '../src/core/playerQuality.ts'),
   'utf8'
 );
+const playbackSettingsSource = readFileSync(
+  resolve(scriptDir, '../app/settings/playback.tsx'),
+  'utf8'
+);
 
 const cache = new Map();
 function loadTs(file) {
@@ -61,7 +65,7 @@ function assertNoMatch(pattern, label) {
 }
 
 function loadQualityBlock() {
-  const start = scriptSource.indexOf('// 画质控制（');
+  const start = scriptSource.indexOf('// 画质控制');
   const end = scriptSource.indexOf('window.__kiss = {', start);
   assert.ok(start >= 0 && end > start, '应能定位桥接画质控制代码块');
   return scriptSource.slice(start, end);
@@ -76,6 +80,12 @@ function createQualityHarness(config = {}) {
     current: config.current || 'hd720',
     frameReady: config.frameReady !== false,
     preferred: config.preferred || 'auto',
+    paused: config.paused === true,
+    ended: false,
+    readyState: config.readyState ?? 4,
+    currentTime: config.currentTime ?? 0,
+    bufferAhead: config.bufferAhead ?? 12,
+    adShowing: config.adShowing === true,
   };
   const player = {
     getVideoData: () => ({ video_id: state.videoId }),
@@ -85,7 +95,20 @@ function createQualityHarness(config = {}) {
     setPlaybackQualityRange: (min, max) => calls.push(['range', min, max]),
     setPlaybackQuality: (level) => calls.push(['set', level]),
   };
-  const video = { readyState: 4, videoWidth: 1280 };
+  const video = {
+    get readyState() { return state.readyState; },
+    get paused() { return state.paused; },
+    get ended() { return state.ended; },
+    get currentTime() { return state.currentTime; },
+    get videoWidth() { return state.frameReady ? 1280 : 0; },
+    get buffered() {
+      return {
+        length: 1,
+        start: () => state.currentTime,
+        end: () => state.currentTime + state.bufferAhead,
+      };
+    },
+  };
   const storage = {
     value:
       config.storedQuality == null
@@ -136,9 +159,10 @@ function createQualityHarness(config = {}) {
     getPlayer: () => player,
     getVideo: () => video,
     isFrameReady: () => state.frameReady,
+    isAdShowing: () => state.adShowing,
   };
   vm.runInNewContext(
-    `${loadQualityBlock()}\nthis.__quality = { enforceQualityIfNeeded, pickQualityTarget, qualityHeight, releaseAutoQuality };`,
+    `${loadQualityBlock()}\nthis.__quality = { enforceQualityIfNeeded, pickQualityTarget, qualityHeight, releaseAutoQuality, enforceAutoQuality };`,
     context
   );
   return {
@@ -152,41 +176,237 @@ function createQualityHarness(config = {}) {
   };
 }
 
-check('自动档不包含自研 ABR 控制器，只通过原生 range(auto,auto) 解除残留固定档', () => {
-  assertNoMatch(/function enforceAutoQuality/);
-  assertNoMatch(/AUTO_QUALITY_START_HEIGHT/);
-  assertNoMatch(/applyAutoQualityLevel/);
-  assertNoMatch(/qualityCandidateKey/);
-  assertNoMatch(/qualityChangedOnceForVideo/);
+check('自动档使用 Kissly 自定义策略，逐档升级到最高可用档且不再受屏幕分辨率上限限制', () => {
+  assert.ok(scriptSource.includes('function enforceAutoQuality()'));
+  assert.ok(scriptSource.includes('AUTO_QUALITY_ORDER'));
+  assert.ok(scriptSource.includes('AUTO_QUALITY_UPGRADE_DWELL'));
+  assert.ok(scriptSource.includes('AUTO_QUALITY_DOWNGRADE_COOLDOWN'));
+  assert.ok(!scriptSource.includes('screenCap'), '自动档不应按屏幕物理分辨率封顶');
+  assert.ok(!scriptSource.includes('AUTO_QUALITY_FALLBACK_CAP'), '自动档不应有 1080P 回落上限');
   assertNoMatch(/setPlaybackQuality\(['"]default['"]\)/);
   assertNoMatch(/setPlaybackQuality\(['"]auto['"]\)/);
   assert.ok(
     /setPlaybackQualityRange\(['"]auto['"],\s*['"]auto['"]\)/.test(scriptSource),
-    '自动档应调用原生 setPlaybackQualityRange(auto,auto) 解除固定档记忆'
+    '自动档应先用原生 range(auto,auto) 解除旧固定档记忆'
   );
   assert.ok(scriptSource.includes('function releaseAutoQuality()'));
-  assert.ok(/else releaseAutoQuality\(\);/.test(scriptSource));
+  assert.ok(
+    /releaseAutoQuality\(\);\s*enforceAutoQuality\(\);/.test(scriptSource),
+    '自动档应先解除残留固定档，再执行自定义自适应升级'
+  );
 });
 
-check('自动档仅在 YouTube 残留固定档时解除一次，原生自动不调用任何画质 API', () => {
-  const nativeAuto = createQualityHarness({ pref: 'auto' });
-  nativeAuto.api.enforceQualityIfNeeded();
-  nativeAuto.setClock(5000);
-  nativeAuto.api.enforceQualityIfNeeded();
-  assert.equal(nativeAuto.calls.length, 0);
-  assert.equal(nativeAuto.bridge.autoUnlocked, true);
+check('自动档从 720P 内最高可用档起步，逐档升到 4K 视频的 hd2160 后稳定不再切档', () => {
+  const h = createQualityHarness({
+    pref: 'auto',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'],
+    current: 'medium',
+    bufferAhead: 12,
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoUnlocked, true);
+  assert.equal(h.bridge.autoQualityLevel, 'hd720');
+  assert.deepEqual(h.calls, [
+    ['range', 'hd720', 'hd720'],
+    ['set', 'hd720'],
+  ]);
 
-  const storedFixed = createQualityHarness({ pref: 'auto', storedQuality: 480 });
-  storedFixed.api.enforceQualityIfNeeded();
-  assert.deepEqual(storedFixed.calls, [['range', 'auto', 'auto']]);
-  storedFixed.setClock(5000);
-  storedFixed.api.enforceQualityIfNeeded();
-  assert.equal(storedFixed.calls.length, 1);
-  assert.equal(storedFixed.bridge.autoUnlocked, true);
+  // 切换尚未完成：等待，不重复下发
+  h.setClock(3000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 2);
 
-  const preferredFixed = createQualityHarness({ pref: 'auto', preferred: 'large' });
-  preferredFixed.api.enforceQualityIfNeeded();
-  assert.deepEqual(preferredFixed.calls, [['range', 'auto', 'auto']]);
+  // 实际切到 720P 后，稳定播放满 5 秒且缓冲充足 → 升 1080P
+  h.state.current = 'hd720';
+  h.setClock(6000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.equal(h.calls.length, 4);
+
+  h.state.current = 'hd1080';
+  h.setClock(11000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
+  assert.equal(h.calls.length, 6);
+
+  h.state.current = 'hd1440';
+  h.setClock(16000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd2160');
+  assert.equal(h.calls.length, 8);
+
+  // 到达 4K 最高可用档后持续播放不再下发选档，避免反复切档
+  h.state.current = 'hd2160';
+  for (const now of [21000, 30000, 45000, 60000]) {
+    h.setClock(now);
+    h.api.enforceQualityIfNeeded();
+  }
+  assert.equal(h.bridge.autoQualityLevel, 'hd2160');
+  assert.equal(h.calls.length, 8);
+  assert.deepEqual(
+    h.calls.filter((call) => call[0] === 'range'),
+    [
+      ['range', 'hd720', 'hd720'],
+      ['range', 'hd1080', 'hd1080'],
+      ['range', 'hd1440', 'hd1440'],
+      ['range', 'hd2160', 'hd2160'],
+    ]
+  );
+});
+
+check('自动档检测到旧固定档时先解除锁定，再按自定义策略起步并继续升档', () => {
+  const h = createQualityHarness({
+    pref: 'auto',
+    storedQuality: 480,
+    preferred: 'large',
+    available: ['hd1080', 'hd720', 'large'],
+    current: 'large',
+    bufferAhead: 12,
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoUnlocked, true);
+  assert.equal(h.bridge.autoQualityLevel, 'hd720');
+  assert.deepEqual(h.calls, [
+    ['range', 'auto', 'auto'],
+    ['range', 'hd720', 'hd720'],
+    ['set', 'hd720'],
+  ]);
+
+  h.state.current = 'hd720';
+  h.setClock(6000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.deepEqual(h.calls.slice(-2), [
+    ['range', 'hd1080', 'hd1080'],
+    ['set', 'hd1080'],
+  ]);
+});
+
+check('自动档保留当前更高的实际画质并继续升档，不先降回 720P', () => {
+  const h = createQualityHarness({
+    pref: 'auto',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
+    current: 'hd1440',
+    bufferAhead: 12,
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
+  assert.deepEqual(h.calls, [
+    ['range', 'hd1440', 'hd1440'],
+    ['set', 'hd1440'],
+  ]);
+
+  h.setClock(6000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd2160');
+  assert.deepEqual(h.calls.slice(-2), [
+    ['range', 'hd2160', 'hd2160'],
+    ['set', 'hd2160'],
+  ]);
+});
+
+check('自动档缓冲不足时不升档，缓冲充足后再升档', () => {
+  const h = createQualityHarness({
+    pref: 'auto',
+    available: ['hd1080', 'hd720', 'large'],
+    current: 'hd720',
+    bufferAhead: 2,
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 0);
+  h.setClock(7000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd720');
+  assert.equal(h.calls.length, 0);
+
+  h.state.bufferAhead = 8;
+  h.setClock(8000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.equal(h.calls.length, 2);
+});
+
+check('自动档切档加载期不误降档，真正卡顿持续 4 秒才降一档并进入冷却', () => {
+  const h = createQualityHarness({
+    pref: 'auto',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
+    current: 'hd720',
+    bufferAhead: 12,
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 0);
+  h.setClock(6000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.equal(h.calls.length, 2);
+
+  // 切档过程中卡住：12 秒保护期内不降档
+  h.state.readyState = 2;
+  h.setClock(12000);
+  h.api.enforceQualityIfNeeded();
+  h.setClock(17000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.equal(h.calls.length, 2);
+
+  // 切档完成后仍持续卡顿：从 17 秒开始计时，满 4 秒才降一档
+  h.state.current = 'hd1080';
+  h.setClock(18000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  h.setClock(22000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd720');
+  assert.equal(h.bridge.autoQualityBlockedUntil, 52000);
+  assert.deepEqual(h.calls.slice(-2), [
+    ['range', 'hd720', 'hd720'],
+    ['set', 'hd720'],
+  ]);
+
+  // 冷却期内即使缓冲恢复也不马上再升档
+  h.state.current = 'hd720';
+  h.state.readyState = 4;
+  h.setClock(35000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd720');
+  assert.equal(h.calls.length, 4);
+
+  h.setClock(53000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.equal(h.calls.length, 6);
+});
+
+check('自动档升档 12 秒未生效则接受实际档位并冷却，不反复强制切档', () => {
+  const h = createQualityHarness({
+    pref: 'auto',
+    available: ['hd1080', 'hd720', 'large'],
+    current: 'hd720',
+    bufferAhead: 12,
+  });
+  h.api.enforceQualityIfNeeded();
+  h.setClock(6000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.equal(h.calls.length, 2);
+
+  // YouTube 未按请求切到 1080P：等待 12 秒后接受实际 720P 并冷却 30 秒
+  h.setClock(12000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  h.setClock(18000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd720');
+  assert.equal(h.bridge.autoQualityBlockedUntil, 48000);
+  assert.equal(h.calls.length, 2);
+
+  h.setClock(30000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 2);
+  h.setClock(49000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
+  assert.equal(h.calls.length, 4);
 });
 
 check('固定档只下发一次原生选档，不重复锁档', () => {
@@ -514,6 +734,19 @@ check('播放页画质选项包含 360P，且不展示 240P 及以下档位', ()
   assert.ok(orderMatch[1].includes("'medium'"), '播放页画质选项应包含 360P');
   assert.ok(!orderMatch[1].includes("'small'"), '播放页画质选项不应包含 240P');
   assert.ok(!orderMatch[1].includes("'tiny'"), '播放页画质选项不应包含 144P');
+});
+
+check('播放设置：准高清720P 移入标清质量，高级选项文案更新', () => {
+  const index1080 = qualitySource.indexOf("{ value: 'hd1080', label: '高清1080p' }");
+  const index720 = qualitySource.indexOf("{ value: 'hd720', label: '准高清720P' }");
+  const index480 = qualitySource.indexOf("{ value: 'large', label: '大(480p)' }");
+  assert.ok(index1080 >= 0 && index720 > index1080 && index480 > index720, '准高清720P 应排在 1080P 之后、480P 之前');
+  assert.ok(playbackSettingsSource.includes('QUALITY_FIXED_OPTIONS.slice(2, 5)'), '高清质量只保留 4K/2K/1080P');
+  assert.ok(playbackSettingsSource.includes('QUALITY_FIXED_OPTIONS.slice(5)'), '标清质量从准高清720P 开始');
+  assert.ok(playbackSettingsSource.includes('仅更改画面质量一次'));
+  assert.ok(playbackSettingsSource.includes('允许播放器提升到更高画质'));
+  assert.ok(!playbackSettingsSource.includes('仅更改播放机的质量一次'));
+  assert.ok(!playbackSettingsSource.includes('允许播放机提升到更高的质量'));
 });
 
 console.log(`player-auto-quality: ${count} assertions passed`);
