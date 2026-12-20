@@ -1184,7 +1184,7 @@ export function playerBridgeScript(
 
     // 画质控制：
     // 1. 「自动」档使用 Kissly 自定义自适应策略：先解除 YouTube 残留固定档，
-    //    从 720P 内最高可用档起步，播放稳定且缓冲充足后逐档升到当前视频最高可用档
+    //    从 1080P 内最高可用档起步，播放稳定且缓冲充足后逐档升到当前视频最高可用档
     //    （4K 视频升到 hd2160），只有真正卡顿才降一档并进入冷却，避免来回跳档；
     // 2. 固定档位只在进入视频或用户选档时下发一次原生选档，不轮询、不反复拉回；
     //    达到后被 YouTube 降档最多重试 1 次（间隔 20 秒），仍失败就接受实际画质；
@@ -1398,12 +1398,12 @@ export function playerBridgeScript(
     // 固定档只做一次选档和一次重试。
     // ---- 自动画质（Kissly 自定义自适应策略）----
     // YouTube 移动网页版原生的 auto 在当前未登录小窗 WebView 里会长期停在 360P 不回升；
-    // 自动档改为：解除旧固定档 → 720P 内最高可用档起步 → 播放稳定且缓冲充足时逐档升到
+    // 自动档改为：解除旧固定档 → 1080P 内最高可用档起步 → 播放稳定且缓冲充足时逐档升到
     // 当前视频的最高可用档（4K 视频最终到 hd2160）→ 只有真正卡顿才降一档并冷却。
     var AUTO_QUALITY_ORDER = [
       'tiny', 'small', 'medium', 'large', 'hd720', 'hd1080', 'hd1440', 'hd2160', 'hd2880', 'highres'
     ];
-    var AUTO_QUALITY_START_HEIGHT = 720;
+    var AUTO_QUALITY_START_HEIGHT = 1080;
     var AUTO_QUALITY_UPGRADE_DWELL = 5000;
     var AUTO_QUALITY_UPGRADE_BUFFER = 5;
     var AUTO_QUALITY_SETTLE_TIMEOUT = 12000;
@@ -1443,7 +1443,7 @@ export function playerBridgeScript(
       var currentIdx = levels.indexOf(current);
       var currentHeight = qualityHeight(current);
       if (!bridge.autoQualityLevel || levels.indexOf(bridge.autoQualityLevel) < 0) {
-        // 起始档：不超过 720P 的最高可用档；若当前实际画质已经更高（如旧高分档残留），
+        // 起始档：不超过 1080P 的最高可用档；若当前实际画质已经更高（如旧高分档残留），
         // 保留并锁定当前实际档位，避免先降档再重新升档。
         var startIdx = 0;
         for (var s = 0; s < levels.length; s++) {
