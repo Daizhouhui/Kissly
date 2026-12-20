@@ -707,7 +707,7 @@ export const SOURCE_EN: Record<string, string> = {
   "已选择": "Selected",
   "未选择": "Not selected",
   "拖动排序手柄": "Drag reorder handle",
-  "当前选中": "Selected",
+  "当前使用": "In use",
   "导入完成：识别 {parsed} 个频道，新增 {fresh} 个": "Import complete: {parsed} channels recognized, {fresh} added",
   "导入失败：{message}": "Import failed: {message}",
   "还没有订阅，先添加频道再导出": "No subscriptions yet. Add a channel before exporting.",

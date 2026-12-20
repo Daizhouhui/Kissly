@@ -122,6 +122,22 @@ function SortableEngineList({
     [from, to, deltaY, startY, owner]
   );
 
+  // 行组件挂载后固定 DOM 顺序，拖动换位只用 translateY 表现，
+  // 松手时不再让 React 重排子视图，避免整组引擎行同时闪一帧。
+  const domOrderRef = useRef(engines);
+  const signatureRef = useRef(engines.map((engine) => engine.id).sort().join('|'));
+  const signature = engines.map((engine) => engine.id).sort().join('|');
+  if (signature !== signatureRef.current) {
+    signatureRef.current = signature;
+    domOrderRef.current = engines;
+  }
+  const domEngines = domOrderRef.current;
+  const slotById = useMemo(() => {
+    const map = new Map<ProviderId, number>();
+    engines.forEach((engine, index) => map.set(engine.id, index));
+    return map;
+  }, [engines]);
+
   const clearRestTimer = useCallback(() => {
     if (restTimerRef.current) {
       clearTimeout(restTimerRef.current);
@@ -162,14 +178,7 @@ function SortableEngineList({
     }, ENGINE_REST_DURATION);
   }, [clearRestTimer, finishDrag]);
 
-  const cancelDrag = useCallback(() => {
-    clearRestTimer();
-    pendingCleanupRef.current = true;
-    setDraggingIndex(null);
-    onDragActiveChangeRef.current(false);
-  }, [clearRestTimer]);
-
-  // 提交新顺序后的 layout effect 再把共享值归位，避免先按旧顺序画一帧。
+  // 提交新顺序后的 layout effect 再把共享值归位。
   useLayoutEffect(() => {
     if (draggingIndex !== null || !pendingCleanupRef.current) return;
     pendingCleanupRef.current = false;
@@ -182,18 +191,23 @@ function SortableEngineList({
 
   return (
     <View>
-      {engines.map((engine, index) => (
+      {domEngines.map((engine, domIndex) => (
         <SortableEngineRow
           key={engine.id}
-          index={index}
-          count={engines.length}
+          domIndex={domIndex}
+          slot={slotById.get(engine.id) ?? domIndex}
+          count={domEngines.length}
           rowHeight={rowHeight}
           drag={drag}
           onDragStart={startDrag}
           onDragEnd={settleDrag}
-          onDragCancel={cancelDrag}
         >
-          {(handle) => renderItem(engine, { index, handle })}
+          {(handle) =>
+            renderItem(engine, {
+              index: slotById.get(engine.id) ?? domIndex,
+              handle,
+            })
+          }
         </SortableEngineRow>
       ))}
     </View>
@@ -201,55 +215,70 @@ function SortableEngineList({
 }
 
 function SortableEngineRow({
-  index,
+  domIndex,
+  slot,
   count,
   rowHeight,
   drag,
   onDragStart,
   onDragEnd,
-  onDragCancel,
   children,
 }: {
-  index: number;
+  domIndex: number;
+  slot: number;
   count: number;
   rowHeight: number;
   drag: EngineDragShared;
   onDragStart: (index: number) => void;
   onDragEnd: (from: number, to: number) => void;
-  onDragCancel: () => void;
   children: (handle: ReactNode) => ReactNode;
 }) {
   const theme = useAppTheme();
-  const shiftY = useSharedValue(0);
+  const baseOffset = (slot - domIndex) * rowHeight;
+  const offsetY = useSharedValue(baseOffset);
+
+  // 外部顺序变化时把偏移对齐到新槽位基准；拖动提交后该值与当前视觉位置相同。
+  useEffect(() => {
+    if (drag.owner.value === DRAG_IDLE_OWNER) {
+      offsetY.value = baseOffset;
+    }
+  }, [baseOffset, drag.owner, offsetY]);
 
   useAnimatedReaction(
-    () => [drag.from.value, drag.to.value] as const,
-    (current) => {
-      const [from, to] = current;
-      if (from < 0) {
-        shiftY.value = 0;
+    () =>
+      [
+        drag.owner.value,
+        drag.from.value,
+        drag.to.value,
+        drag.deltaY.value,
+      ] as const,
+    ([owner, from, to, delta]) => {
+      if (owner === domIndex) {
+        offsetY.value = (from - domIndex) * rowHeight + delta;
         return;
       }
-      let target = 0;
-      if (from !== index && from !== to) {
-        if (from < to && index > from && index <= to) {
-          target = -rowHeight;
-        } else if (from > to && index >= to && index < from) {
-          target = rowHeight;
-        }
+      if (from < 0 || from === to) return;
+      let slotNow = slot;
+      if (from < to && slot > from && slot <= to) {
+        slotNow = slot - 1;
+      } else if (from > to && slot >= to && slot < from) {
+        slotNow = slot + 1;
       }
-      if (shiftY.value === target) return;
-      shiftY.value =
-        target === 0
-          ? 0
-          : withSpring(target, { damping: 22, stiffness: 280, mass: 0.7 });
+      const target = (slotNow - domIndex) * rowHeight;
+      if (offsetY.value === target) return;
+      offsetY.value = withSpring(target, {
+        damping: 22,
+        stiffness: 280,
+        mass: 0.7,
+      });
     }
   );
 
   const rowStyle = useAnimatedStyle(() => {
-    if (drag.from.value === index) {
+    const dragging = drag.from.value >= 0 && drag.owner.value === domIndex;
+    if (dragging) {
       return {
-        transform: [{ translateY: drag.deltaY.value }, { scale: 1.015 }],
+        transform: [{ translateY: offsetY.value }, { scale: 1.015 }],
         zIndex: 20,
         elevation: 8,
         shadowColor: '#000',
@@ -258,7 +287,7 @@ function SortableEngineRow({
         shadowOffset: { width: 0, height: 5 },
       };
     }
-    return { transform: [{ translateY: shiftY.value }], zIndex: 0, elevation: 0 };
+    return { transform: [{ translateY: offsetY.value }], zIndex: 0, elevation: 0 };
   });
 
   const gesture = useMemo(
@@ -269,16 +298,16 @@ function SortableEngineRow({
         .shouldCancelWhenOutside(false)
         .onBegin((event) => {
           if (drag.owner.value !== DRAG_IDLE_OWNER) return;
-          drag.owner.value = index;
-          drag.from.value = index;
-          drag.to.value = index;
+          drag.owner.value = domIndex;
+          drag.from.value = slot;
+          drag.to.value = slot;
           drag.startY.value = event.absoluteY;
           drag.deltaY.value = 0;
           scheduleOnRN(triggerReorderTick);
-          scheduleOnRN(onDragStart, index);
+          scheduleOnRN(onDragStart, slot);
         })
         .onUpdate((event) => {
-          if (drag.owner.value !== index) return;
+          if (drag.owner.value !== domIndex) return;
           const from = drag.from.value;
           if (from < 0) return;
           const min = -from * rowHeight;
@@ -300,7 +329,7 @@ function SortableEngineRow({
           }
         })
         .onFinalize((_event, success) => {
-          if (drag.owner.value !== index) return;
+          if (drag.owner.value !== domIndex) return;
           const from = drag.from.value;
           if (from < 0) return;
           if (!success) {
@@ -309,7 +338,7 @@ function SortableEngineRow({
               duration: 140,
               easing: Easing.out(Easing.cubic),
             });
-            scheduleOnRN(onDragCancel);
+            scheduleOnRN(onDragEnd, from, from);
             return;
           }
           const target = drag.to.value;
@@ -319,7 +348,7 @@ function SortableEngineRow({
           });
           scheduleOnRN(onDragEnd, from, target);
         }),
-    [count, drag, index, onDragCancel, onDragEnd, onDragStart, rowHeight]
+    [count, drag, domIndex, onDragEnd, onDragStart, rowHeight, slot]
   );
 
   return (
@@ -834,7 +863,7 @@ export default function TranslationSettingsScreen() {
                       fontWeight: '700',
                     }}
                   >
-                    {tr("当前选中")}</Text>
+                    {tr("当前使用")}</Text>
                 </View>
               ) : null}
             </View>
