@@ -2,11 +2,12 @@
 
 Kissly 是一个 Android / iOS 的 YouTube 双语字幕播放器：在 App 内播放视频，按句抓取字幕、翻译，并把收藏、订阅和历史留在本地。把 YouTube 的双语字幕做成一个原生手机 App，而不是浏览器套壳。
 
-- **三个 Tab**：发现 / 学习 / 我的
-- **播放**：App 内加载 YouTube 观看页，绕过 embed 的 Error 153；竖屏圆角视频 + 逐句双语稿，横屏沉浸字幕
-- **学习**：收藏聚合、最近观看、历史记录
+- **四个 Tab**：视频 / 播客 / 学习 / 我的
+- **播放**：App 内加载 YouTube 移动版观看页，绕过 embed 的 Error 153；竖屏圆角视频 + 逐句双语稿，横屏沉浸字幕
+- **播客**：按长节目筛选、继续收听、按频道筛选
+- **学习**：今日待学、生词本、句子收藏、视频收藏、历史记录与学习统计
 - **订阅**：频道 RSS 汇总，支持 `@handle`、频道链接、UC ID、Takeout CSV 导入 / 导出
-- **翻译**：微软 → 谷歌 → Google 备用免费接口，全部失败后按设置切 DeepSeek；也支持 SiliconFlow、任意 OpenAI 兼容接口
+- **翻译**：自动（已缓存优先；默认免费顺序 微软 → 谷歌 → Google 备用，免费失败且开启兜底时按付费顺序回退 DeepSeek → SiliconFlow → OpenRouter → OpenAI 兼容，首次付费兜底前确认）；也可手动选择 Google、系统内置离线、微软、Google 备用及上述 AI 引擎
 - **同步**：WebDAV（默认 Koofr），订阅、收藏与播放进度跨设备合并
 - **登录**：内置 YouTube 登录入口，登录态尽量与播放器共享；Google 可能拦截 WebView 登录，CSV 导入是兜底
 - **两端**：一套 Expo / React Native 代码，Android 与 iOS
@@ -26,7 +27,7 @@ npm install
 npx expo start
 ```
 
-用 Expo Go 可以预览首页、订阅和设置；播放器的 WebView / 屏幕方向能力以正式构建的 APK / IPA 为准。
+Expo Go 未包含本地原生模块（系统内置翻译不可用），只适合预览首页、订阅和设置；播放器的 WebView / 屏幕方向能力以正式构建的 APK / IPA 为准。
 
 ### 真机调试（播放器 / WebView）
 
@@ -34,7 +35,7 @@ Expo Go 不包含本地原生模块，也无法可靠地测试 WebView 播放。
 [`docs/local-debug.md`](docs/local-debug.md)，配套工具在 [`scripts/dev/`](scripts/dev/)。
 任何有 shell 权限的 AI agent 都可以按这份文档复现：`device.sh` 负责截图/点击/日志/深链，`cdp.mjs` 负责进入 WebView 内部执行 JS、抓网络和 console。
 
-开发文档：AI 协作与分支/设备规则见 [`AGENTS.md`](AGENTS.md)，移动端开发规范见 [`docs/development.md`](docs/development.md)。
+开发文档：GitHub 默认分支为 `dev`；AI 协作与分支/设备规则见 [`AGENTS.md`](AGENTS.md)，移动端开发规范见 [`docs/development.md`](docs/development.md)。
 
 ### 常用命令
 
@@ -85,12 +86,15 @@ npm run prebuild:android
 
 「我的 → 翻译引擎」：
 
-- **自动（默认）**：微软免费 → 谷歌免费 → DeepSeek
+- **自动（默认）**：已缓存优先；免费顺序 微软 → 谷歌 → Google 备用，免费失败后按付费顺序兜底 DeepSeek → SiliconFlow → OpenRouter → OpenAI 兼容（只尝试已配置 Key 的引擎，首次付费兜底前会确认）
 - **微软翻译**：Edge 免费接口，无需 Key
 - **谷歌翻译**：网页免费接口，国内通常需要代理
+- **Google 备用**：内置公共预设，自动链最后兜底，也可手动选择
+- **系统内置**：ML Kit 离线翻译，首次使用需下载语言包
 - **DeepSeek**：填 API Key，质量最好；免费接口失败时才会用到
 - **SiliconFlow**：国内直连，可自选模型
-- **OpenAI 兼容**：自填 Base URL、模型、Key
+- **OpenRouter**：聚合多家模型，需 OpenRouter Key
+- **OpenAI 兼容**：可保存多套 Base URL、模型和 Key
 
 API Key 存在系统安全存储（iOS Keychain / Android Keystore），不会写进 WebDAV。
 
@@ -117,11 +121,12 @@ https://app.koofr.net/dav/Koofr
 
 ## 播放器说明
 
-- 播放源是 `https://www.youtube.com/watch?v=...` 观看页，不再使用 `embed` iframe；旧方案没有 Referer，会触发 Error 153。
-- 竖屏：视频下方是逐句稿，点任意一句可跳转；当前句橙色高亮，译文灰色。
+- 播放源是 `https://m.youtube.com/watch?v=...` 移动版观看页，不再使用 `embed` iframe；旧方案没有 Referer，会触发 Error 153。
+- 竖屏：视频下方是逐句稿，点任意一句可跳转；当前句原文字幕使用主题色高亮，译文灰色。
 - 横屏：自动锁定横屏，顶部进度条与时间，半透明控制层，底部双语字幕。
-- 字幕底部动作：设置、收藏、分享、全屏。
-- 「更多设置」：翻译开关、字号、翻译引擎、登录 YouTube、收藏、分享、重新翻译。
+- 字幕底部动作：字幕设置（模式）、收藏视频、进入精听、全屏；精听模式提供译文显隐、退出精听与收藏当前句。
+- 「更多设置」：字幕与手势、字幕滚动、搜索字幕、导出字幕 / PDF、定时关闭、跟读录音、播放时屏幕常亮、分享视频、收藏视频、登录 YouTube、重新翻译字幕；字幕样式、字号与翻译引擎在「我的」设置页统一管理。
+- 画质：播放器内可临时切换当前视频画质，默认档位在「我的 → 播放设置」里设置；支持自动自适应与 720P / 1080P / 2K / 4K 等固定档位，视频不支持所选档位时会回落到最高可用画质。
 - 字幕轨通过 YouTube 移动客户端接口获取；网页版 `timedtext` 现在对匿名请求返回空 body，移动端接口仍能拿到正常的逐句数据。
 
 ## 已知限制
@@ -130,23 +135,33 @@ https://app.koofr.net/dav/Koofr
 - 没有字幕轨的视频无法翻译；自动字幕也不一定每句话都有。
 - Google 从 2021 年起禁止 WebView 内登录，App 内登录可能被拦截；订阅可用 CSV 导入。
 - iOS 不支持真正的后台播放；Android 的后台音频也受系统限制，当前只保证屏幕常亮。
-- 不做视频下载、不去广告、不做 4K 强制切换；画质由 YouTube 播放器决定。
+- 不做视频下载、不去广告。画质支持自动自适应和固定档位选择（含 4K）；视频不支持所选档位时会回落到最高可用画质。
 - 国内网络访问 YouTube / 谷歌翻译需要自备网络条件；微软与 DeepSeek 通常可直连。
 
 ## 目录
 
 ```text
 app/                     # expo-router 页面
-  (tabs)/index.tsx       # 发现
-  (tabs)/learning.tsx    # 学习 / 收藏
-  (tabs)/me.tsx          # 我的
+  (tabs)/                # 视频 / 播客 / 学习 / 我的
   player.tsx             # 观看页播放器 + 字幕翻译
-  history.tsx            # 历史记录
-  youtube-account.tsx    # YouTube 登录 / 订阅导入
+  watch.tsx              # kissly://watch 深链别名
+  channel.tsx            # 频道页
+  add-subscription.tsx   # 添加频道 / 视频链接
   subscriptions.tsx      # 订阅管理
-  settings/              # 翻译 / WebDAV / 字幕 / 关于
-src/core/                # YouTube、翻译、同步、存储
+  favorites.tsx          # 视频 / 句子收藏
+  vocabulary.tsx         # 生词本
+  history.tsx            # 历史记录
+  learning-stats.tsx     # 学习统计
+  youtube-account.tsx    # YouTube 登录 / 订阅导入
+  settings/              # 翻译 / 播放 / 字幕 / 外观 / WebDAV / 关于等
+src/core/                # YouTube、翻译、同步、存储与纯逻辑
+src/hooks/               # 数据与交互 hooks
 src/ui/                  # 主题与通用组件
+src/tokens.ts            # 圆角 / 水波纹 token
+src/theme.ts             # 主题色与明暗主题
+plugins/                 # Expo 原生插件
+modules/kissly-system-translate/  # 本地系统翻译原生模块
+scripts/                 # 测试与发布脚本；scripts/dev/ 真机调试工具
 ```
 
 ## 许可

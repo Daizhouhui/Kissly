@@ -202,6 +202,8 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb -s <serial> shell "am start -W -a android.intent.action.VIEW -d 'kissly://player?videoId=<id>&title=<title>' com.kissly.app"
 ```
 
+- `kissly://watch?v=<id>&title=<title>&startAt=<秒>` 是 1.4.0 起的深链别名，会转发到同一播放页；`kissly://player?videoId=<id>` 仍可用。
+
 - 截图与日志优先用脚本，自动使用绑定设备和端口：
 
 ```powershell

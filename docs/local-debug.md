@@ -11,7 +11,7 @@
 
 ## 1. 工作树、设备与端口
 
-每个工作树根目录都有不提交的 `.kissly-local.md`，保存当前工作树的 `workspace`、`branch`、`device_name`、`phone_model`、`serial`、`metro_port`、`cdp_port` 和 `shared_node_modules`。`device.sh` 和 `cdp.mjs` 都自动读取它。
+每个工作树根目录都有不提交的 `.kissly-local.md`，保存当前工作树的 `workspace`、`branch`、`role`、`device_name`、`phone_model`、`serial`、`metro_port`、`cdp_port` 和 `shared_node_modules`。`device.sh` 和 `cdp.mjs` 都自动读取它。
 
 - 固定中文设备名：`dev` 工作树优先 **小米15 Pro**，`dev-b` 工作树优先 **红米K50**；具体型号、序列号和端口以 `.kissly-local.md` 为准。
 - 优先设备在线时使用优先设备；只有一台已授权设备在线时自动适配该设备；多台在线且无法唯一匹配时停止并提示，不自动猜设备。
@@ -53,10 +53,10 @@ ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a \
   npx expo run:android --device <设备序列号> --no-bundler
 ```
 
-- 不能用 Expo Go：项目包含本地原生模块 `modules/kissly-system-translate`。
+- Expo Go 不包含本地原生模块 `modules/kissly-system-translate`（系统内置翻译不可用），也无法可靠测试播放器 WebView；真机调试请使用本地 debug 构建。
 - 设备序列号用 `& $bash scripts/dev/device.sh devices` 查看。
 - `--no-bundler` 让构建命令结束后退出；Metro 在第 4 步单独启动。
-- 项目 release 和 debug 都使用 `android/app/build/outputs/apk/debug/app-debug.apk` 的 debug keystore 签名，所以 `adb -s <序列号> install -r` 可以覆盖安装并保留数据。
+- 项目 release 与 debug 包都使用同一 debug keystore 签名，因此 `adb -s <序列号> install -r` 可以覆盖安装并保留数据。
 - 原生代码、`app.json` 或插件改动后需要重新构建；只改 JS 不需要。
 
 ### Windows 构建常见问题
@@ -132,6 +132,7 @@ npx expo start --port <metro_port>
 & $bash scripts/dev/device.sh logs 500
 & $bash scripts/dev/device.sh reload
 & $bash scripts/dev/device.sh open "player?videoId=4i4TqW9LR2Q"
+& $bash scripts/dev/device.sh open "watch?v=4i4TqW9LR2Q"
 & $bash scripts/dev/device.sh install
 ```
 
