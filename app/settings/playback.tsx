@@ -140,53 +140,7 @@ export default function PlaybackSettingsScreen() {
     );
   };
 
-  const renderChoiceChips = <T extends number,>({
-    options: items,
-    value,
-    onSelect,
-    formatLabel,
-  }: {
-    options: readonly T[];
-    value: T;
-    onSelect: (value: T) => void;
-    formatLabel: (value: T) => string;
-  }) => (
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      {items.map((item) => {
-        const active = value === item;
-        return (
-          <Pressable
-            key={item}
-            radius={RADIUS.control}
-            tone={active ? 'onColor' : 'surface'}
-            onPress={() => onSelect(item)}
-            style={{
-              flex: 1,
-              height: 36,
-              borderRadius: RADIUS.control,
-              backgroundColor: active ? theme.colors.primary : theme.colors.surfaceAlt,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Text
-              style={{
-                color: active ? '#FFFFFF' : theme.colors.textSecondary,
-                fontSize: 12,
-                fontWeight: active ? '700' : '500',
-              }}
-            >
-              {formatLabel(item)}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
-  const repeatCount = Math.min(3, Math.max(1, Math.round(settings.subtitle.repeatCount || 2)));
-  const repeatInterval = Math.min(3, Math.max(0, Math.round(Number(settings.subtitle.repeatInterval) || 0)));
-
+  
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <NavHeader title={tr("播放设置")} subtitle={tr("画质与播放行为")} />
@@ -276,50 +230,8 @@ export default function PlaybackSettingsScreen() {
             desc={tr("隐藏播放页顶部的标题与频道信息")}
             value={settings.subtitle.hideTitle}
             onChange={(value) => setSubtitle({ hideTitle: value })}
+            last
           />
-          <PlaybackToggleRow
-            title={tr("自动播放下一句")}
-            desc={tr("精听时播完自动进入下一句")}
-            value={settings.subtitle.autoNext}
-            onChange={(value) => setSubtitle({ autoNext: value })}
-          />
-          <View
-            style={{
-              paddingVertical: 13,
-              gap: 10,
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderTopColor: theme.colors.border,
-            }}
-          >
-            <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>
-              {tr("每句播放遍数")}
-            </Text>
-            {renderChoiceChips({
-              options: [1, 2, 3] as const,
-              value: repeatCount as 1 | 2 | 3,
-              onSelect: (count) => setSubtitle({ repeatCount: count }),
-              formatLabel: (count) => String(count),
-            })}
-          </View>
-          <View
-            style={{
-              paddingVertical: 13,
-              gap: 10,
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderTopColor: theme.colors.border,
-            }}
-          >
-            <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>
-              {tr("每遍间隔")}
-            </Text>
-            {renderChoiceChips({
-              options: [0, 1, 2, 3] as const,
-              value: repeatInterval as 0 | 1 | 2 | 3,
-              onSelect: (seconds) => setSubtitle({ repeatInterval: seconds }),
-              formatLabel: (seconds) =>
-                seconds === 0 ? tr("不停顿") : tr("{seconds} 秒", { seconds }),
-            })}
-          </View>
         </Card>
       </ScrollView>
     </View>
