@@ -1268,7 +1268,6 @@ export function playerBridgeScript(
       var pref = bridge.qualityPref || 'auto';
       if (!pref || pref === 'auto') return;
       var p = getPlayer();
-      var v = getVideo();
       if (!p) return;
       var opts = getQualityOpts();
       var videoIdNow = '';
@@ -1304,8 +1303,13 @@ export function playerBridgeScript(
         try { available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []; } catch (e) {}
         available = available || [];
         if (!available.length) return;
-        // 等起播第一帧出来再选，避免可用档位列表尚未加载完整时误判不可用。
-        if (v && !isFrameReady(v)) return;
+        // 开启「已是高清就保持」时需要等第一帧拿到真实当前画质，避免把已在播放的高清误降档。
+        if (opts.keepIfAlreadyHigh) {
+          var readyVideo = getVideo();
+          if (readyVideo && !isFrameReady(readyVideo)) return;
+        }
+        // 可用档位列表在起播前就已完整；提前锁档让 YouTube 直接按目标档位起播/平滑升档，
+        // 不再等第一帧后强制切档造成二次加载、黑屏等待和缓冲重置。
         target = pickQualityTarget(pref, available, opts);
         if (!target) {
           bridge.qualityGaveUp = true;
@@ -1320,6 +1324,14 @@ export function playerBridgeScript(
           bridge.qualityGaveUp = true;
           return;
         }
+      }
+      // 实际画质已经是目标档位（例如选 480P 时原生也按 480P 起播）就不再调用选档接口，
+      // 避免无意义的重新缓冲。这里记一次机会，后续若被降档仍可按重试策略拉回一次。
+      if (attempts === 0 && qualitySatisfies(target, current, opts)) {
+        bridge.qualityReached = true;
+        bridge.qualityAttempts = 1;
+        bridge.qualityLastApplyAt = now;
+        return;
       }
       // 固定档位并锁定范围；开启「允许提升到更高画质」时上限放开到最高清晰度。
       var upper = opts.allowHigherQuality ? 'highres' : target;

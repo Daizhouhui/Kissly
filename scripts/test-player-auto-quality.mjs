@@ -169,28 +169,34 @@ check('固定档只下发一次原生选档，不重复锁档', () => {
 });
 
 check('固定档被 YouTube 降档后最多重试 1 次（间隔 20 秒），之后接受实际画质', () => {
+  // 首次检查时 YouTube 已经在目标档：不调用选档接口，避免重新缓冲。
   const h = createQualityHarness({ pref: 'hd1080', current: 'hd1080' });
   h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls.length, 0);
   assert.equal(h.bridge.qualityReached, true);
+  assert.equal(h.bridge.qualityAttempts, 1);
 
   // 被降到 720P：20 秒内不拉回
   h.state.current = 'hd720';
   h.setClock(10000);
   h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.bridge.qualityReached, true);
 
   // 满 20 秒后重试一次
   h.setClock(21000);
   h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 4);
+  assert.deepEqual(h.calls, [
+    ['range', 'hd1080', 'hd1080'],
+    ['set', 'hd1080'],
+  ]);
   assert.equal(h.bridge.qualityAttempts, 2);
 
   // 再次被降档：不再拉回，接受实际画质
   h.state.current = 'hd720';
   h.setClock(60000);
   h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 4);
+  assert.equal(h.calls.length, 2);
   assert.equal(h.bridge.qualityGaveUp, true);
 });
 
@@ -255,21 +261,47 @@ check('allowHigherQuality 开启时上限放开到 highres', () => {
   ]);
 });
 
-check('等第一帧出来后才选档，避免可用档位列表不完整时误判', () => {
+check('可用档位就绪后提前选档，不等第一帧，避免起播后再强制切档造成二次加载', () => {
   const h = createQualityHarness({
     pref: 'hd1080',
-    current: 'hd720',
+    current: 'unknown',
     frameReady: false,
   });
   h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 0);
-  h.state.frameReady = true;
+  assert.deepEqual(h.calls, [
+    ['range', 'hd1080', 'hd1080'],
+    ['set', 'hd1080'],
+  ]);
+  // 第一帧到达时不再重复下发
+  h.setClock(3000);
   h.api.enforceQualityIfNeeded();
   assert.equal(h.calls.length, 2);
+  assert.ok(
+    !scriptSource.includes('if (v && !isFrameReady(v)) return;'),
+    '固定档选档不应再被第一帧条件阻塞'
+  );
+});
+
+check('目标档位与当前实际画质一致时不调用选档接口，避免无意义重新缓冲', () => {
+  const h = createQualityHarness({
+    pref: 'large',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'],
+    current: 'large',
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.bridge.qualityTarget, 'large');
+  assert.equal(h.bridge.qualityReached, true);
+  assert.equal(h.bridge.qualityAttempts, 1);
+  // 稳定后持续不调用
+  h.setClock(5000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.bridge.qualityReached, true);
 });
 
 check('切换视频后按新视频重新下发一次', () => {
-  const h = createQualityHarness({ pref: 'hd1080', current: 'hd1080' });
+  const h = createQualityHarness({ pref: 'hd1080', current: 'hd720' });
   h.api.enforceQualityIfNeeded();
   assert.equal(h.calls.length, 2);
   h.state.videoId = 'vid-b';
