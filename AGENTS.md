@@ -19,10 +19,10 @@
 4. `.kissly-local.md` 不存在、字段不一致、或当前目录是工具自动新建的临时 worktree 时，立即停止修改和调试，先向用户报告实际目录与分支。禁止猜测设备、端口或擅自切换分支。
 5. 通过检查后，在本次对话的第一条进度回复开头明确写出：
 
-   `当前工作树：<workspace>｜分支：<branch>｜设备：<device_name>（<phone_model> / <serial>）｜Metro：<metro_port>｜CDP：<cdp_port>`
+   `分支：<branch>｜设备：<device_name>｜Metro：<metro_port>`
 
-   每次输出设备信息时使用中文设备名（小米15 Pro / 红米K50），不要只写“手机 A / 手机 B”，避免用户认错设备。
-6. 只能读写当前工作树根目录内的文件；禁止 `git checkout`、`git switch`、`git worktree` 操作，禁止修改其他工作树目录。
+   例如：`分支：dev｜设备：小米15 Pro｜Metro：8081`。`dev` 与 `dev-b` 使用同一格式；每次输出设备信息时使用中文设备名（小米15 Pro / 红米K50），不要只写“手机 A / 手机 B”，避免用户认错设备。
+6. 只能读写当前工作树根目录内的文件；禁止 `git checkout`、`git switch`、`git worktree` 操作，禁止修改其他工作树目录。唯一例外：安装本机已有的 debug APK 时，可只读使用用户提供的 APK 绝对路径，不得修改其所在工作树。
 
 ## 分支职责
 
@@ -56,7 +56,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 ```
 
 - `device.sh reverse` 会把手机 `tcp:8081` 映射到当前工作树的 `metro_port`；`device.sh forward` 使用绑定中的 `cdp_port`，`cdp.mjs` 会自动读取 `.kissly-local.md` 的 `cdp_port`。
-- 只改 JS 时使用 Metro 热更新；改原生代码、`app.json` 或插件后，才在当前工作树执行 `npx expo run:android --device <实际序列号> --no-bundler` 重新安装。
+- 只改 JS 时使用 Metro 热更新；改原生代码、`app.json` 或插件后，才在当前工作树执行 `npx expo run:android --device <实际序列号> --no-bundler` 重新安装。只改 JS 且原生配置未变时，新设备可直接安装本机已有的 `app-debug.apk`，无需重复构建；安装后按当前工作树执行 `device.sh reverse` 和 `device.sh reload`。
 - 真机调试结束恢复竖屏、退出全屏、关闭弹层，不留下测试脏数据。
 
 ## 同步、提交与验证

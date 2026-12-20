@@ -59,6 +59,20 @@ ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a \
 - 项目 release 与 debug 包都使用同一 debug keystore 签名，因此 `adb -s <序列号> install -r` 可以覆盖安装并保留数据。
 - 原生代码、`app.json` 或插件改动后需要重新构建；只改 JS 不需要。
 
+### 复用已有 Debug 包（免重新构建）
+
+只改 JS/TS，且当前工作树没有改原生代码、`app.json` 或 `plugins/` 时，不需要重复构建 Debug 包：
+
+- 目标设备已经装过匹配的 debug 包：直接执行第 4 节的 Metro、`device.sh reverse` 和 `device.sh reload`。
+- 新设备还没装过：可直接安装本机已有的 `app-debug.apk`（例如由 `dev` 工作树构建的 `<dev工作树>/android/app/build/outputs/apk/debug/app-debug.apk`，路径以实际工作树为准）：
+
+```powershell
+& $bash scripts/dev/device.sh install "<已有 app-debug.apk 的绝对路径>"
+```
+
+  `device.sh install` 只读取该 APK，不会修改另一个工作树的源码；安装后执行 `device.sh reverse`，设备上的 `tcp:8081` 会映射到**当前工作树**的 `metro_port`，因此加载的是当前分支的 JS，不会串到另一个工作树。
+- 如果当前分支改了原生代码、`app.json` 或插件，仍必须在当前工作树重新执行 `npx expo run:android --device <序列号> --no-bundler`。
+
 ### Windows 构建常见问题
 
 **路径超过 260 字符**：

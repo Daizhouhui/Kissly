@@ -190,7 +190,7 @@ npm test
 
 ## 真机调试速查（Windows）
 
-- 设备绑定：先读当前工作树 `.kissly-local.md`，每次在进度里报告中文设备名（小米15 Pro / 红米K50）。
+- 设备绑定：先读当前工作树 `.kissly-local.md`；每次在本次对话第一条进度回复开头写 `分支：<branch>｜设备：<device_name>｜Metro：<metro_port>`（例如 `分支：dev｜设备：小米15 Pro｜Metro：8081`），`dev` 与 `dev-b` 使用同一格式，设备名用中文名（小米15 Pro / 红米K50）。
 - 设备与端口：以 `AGENTS.md`、`.kissly-local.md` 为准；优先使用 `scripts/dev/device.sh`（自动读取绑定、加 `-s`、适配唯一在线设备），完整操作见 `docs/local-debug.md`。
 - 显式 adb 命令必须带 `-s <实际序列号>`，禁止不带 `-s` 的裸 adb 操作。
 - adb：`$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`
