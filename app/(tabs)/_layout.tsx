@@ -1,6 +1,7 @@
 import { Tabs, router } from 'expo-router';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { GestureResponderEvent, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, {
   Easing,
   useAnimatedStyle,
@@ -12,11 +13,21 @@ import Reanimated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
+import {
+  canUseLiquidGlassTabBar,
+  isLiquidGlassTabBarEnabled,
+} from '../../src/core/tabBarGlass';
 import { useAppStore } from '../../src/core/store';
-import { RADIUS, RIPPLE } from '../../src/tokens';
+import { CONTINUOUS_CORNER, RADIUS, RIPPLE } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { useAppTheme } from '../../src/ui/theme';
 import { useI18n } from '../../src/ui/use-i18n';
+
+const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
+  Platform.OS,
+  isLiquidGlassAvailable(),
+  isGlassEffectAPIAvailable()
+);
 
 type TabAnimValues = {
   pressScale: SharedValue<number>;
@@ -185,9 +196,22 @@ function TabGlyph({
   );
 }
 
-function TabIcon({ name, focused }: { name: string; focused: boolean }) {
+function TabIcon({
+  name,
+  focused,
+  glassActive,
+}: {
+  name: string;
+  focused: boolean;
+  glassActive?: boolean;
+}) {
   const theme = useAppTheme();
   const anim = useContext(TabAnimContext);
+  const focusedBackdrop = glassActive
+    ? theme.dark
+      ? 'rgba(255,255,255,0.16)'
+      : 'rgba(255,255,255,0.6)'
+    : theme.colors.primarySoft;
   const glyphStyle = useAnimatedStyle(() => {
     if (!anim) return {};
     return {
@@ -200,7 +224,7 @@ function TabIcon({ name, focused }: { name: string; focused: boolean }) {
     <View
       style={[
         styles.iconWrap,
-        focused && { backgroundColor: theme.colors.primarySoft },
+        focused && { backgroundColor: focusedBackdrop },
       ]}
     >
       <Reanimated.View style={glyphStyle}>
@@ -208,21 +232,55 @@ function TabIcon({ name, focused }: { name: string; focused: boolean }) {
           name={name}
           focused={focused}
           color={focused ? theme.colors.tabIconActive : theme.colors.textSecondary}
-          backdrop={theme.colors.primarySoft}
+          backdrop={focusedBackdrop}
         />
       </Reanimated.View>
     </View>
   );
 }
 
+function GlassTabBarBackground({ dark }: { dark: boolean }) {
+  return (
+    <GlassView
+      glassEffectStyle="regular"
+      colorScheme={dark ? 'dark' : 'light'}
+      pointerEvents="none"
+      style={styles.tabBarGlass}
+    />
+  );
+}
+
 function TabBarButton(props: any) {
-  const { children, style, onPress, ...rest } = props;
+  const {
+    children,
+    style,
+    onPress,
+    android_ripple: _androidRipple,
+    ...rest
+  } = props;
   const theme = useAppTheme();
   const selected = Boolean(props['aria-selected']);
   const pressScale = useSharedValue(1);
   const selectScale = useSharedValue(1);
   const appear = useSharedValue(1);
   const mounted = useRef(false);
+  const buttonRef = useRef<any>(null);
+  const tabWidthRef = useRef(0);
+  const rippleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rippleTokenRef = useRef(0);
+  const rippleActiveRef = useRef(false);
+  const rippleX = useSharedValue(0);
+  const rippleY = useSharedValue(0);
+  const rippleScale = useSharedValue(0);
+  const rippleOpacity = useSharedValue(0);
+  const rippleStyle = useAnimatedStyle(() => ({
+    opacity: rippleOpacity.value,
+    transform: [
+      { translateX: rippleX.value },
+      { translateY: rippleY.value },
+      { scale: rippleScale.value },
+    ],
+  }));
 
   useEffect(() => {
     if (!mounted.current) {
@@ -248,11 +306,89 @@ function TabBarButton(props: any) {
     }
   }, [selected, selectScale, appear]);
 
-  const handlePressIn = () => {
+  useEffect(() => {
+    return () => {
+      if (rippleTimerRef.current) clearTimeout(rippleTimerRef.current);
+      rippleTokenRef.current += 1;
+      rippleActiveRef.current = false;
+    };
+  }, []);
+
+  const handlePressIn = (event: GestureResponderEvent) => {
     pressScale.value = withTiming(0.86, {
       duration: 90,
       easing: Easing.out(Easing.quad),
     });
+
+    if (rippleTimerRef.current) {
+      clearTimeout(rippleTimerRef.current);
+      rippleTimerRef.current = null;
+    }
+    rippleTokenRef.current += 1;
+    const token = rippleTokenRef.current;
+    rippleActiveRef.current = true;
+    rippleOpacity.value = 0;
+    rippleScale.value = 0;
+
+    const showRipple = (touchX: number, touchY: number, width: number) => {
+      if (token !== rippleTokenRef.current || !rippleActiveRef.current) return;
+      const capsuleLeft = width > 0 ? (width - TAB_CAPSULE_WIDTH) / 2 : 0;
+      const localX = Math.max(
+        0,
+        Math.min(TAB_CAPSULE_WIDTH, touchX - Math.max(0, capsuleLeft))
+      );
+      const localY = Math.max(
+        0,
+        Math.min(TAB_CAPSULE_HEIGHT, touchY - TAB_CAPSULE_TOP)
+      );
+      rippleX.value = localX - TAB_RIPPLE_SIZE / 2;
+      rippleY.value = localY - TAB_RIPPLE_SIZE / 2;
+      rippleOpacity.value = 1;
+      rippleScale.value = 0.2;
+      rippleScale.value = withTiming(1, {
+        duration: RIPPLE.duration,
+        easing: Easing.out(Easing.cubic),
+      });
+    };
+
+    const native = event.nativeEvent;
+    const fallback = () =>
+      showRipple(Number(native.locationX), Number(native.locationY), tabWidthRef.current);
+    const node = buttonRef.current;
+    const pageX = Number(native.pageX);
+    const pageY = Number(native.pageY);
+    if (
+      Platform.OS !== 'web' &&
+      Number.isFinite(pageX) &&
+      Number.isFinite(pageY) &&
+      node &&
+      typeof node.measureInWindow === 'function'
+    ) {
+      // 与 AppPressable 一致：iOS/Android 的 locationX 可能相对命中的子视图，
+      // 用窗口坐标换算成 Tab 内坐标，再把水波纹裁剪在顶部胶囊区域里。
+      let settled = false;
+      rippleTimerRef.current = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        rippleTimerRef.current = null;
+        fallback();
+      }, 80);
+      node.measureInWindow((left: number, top: number, width: number) => {
+        if (settled) return;
+        settled = true;
+        if (rippleTimerRef.current) {
+          clearTimeout(rippleTimerRef.current);
+          rippleTimerRef.current = null;
+        }
+        showRipple(
+          pageX - Number(left),
+          pageY - Number(top),
+          Number(width) > 0 ? Number(width) : tabWidthRef.current
+        );
+      });
+    } else {
+      fallback();
+    }
   };
 
   const handlePressOut = () => {
@@ -261,36 +397,56 @@ function TabBarButton(props: any) {
       stiffness: 320,
       mass: 0.5,
     });
+    if (rippleTimerRef.current) {
+      clearTimeout(rippleTimerRef.current);
+      rippleTimerRef.current = null;
+    }
+    if (rippleActiveRef.current) {
+      rippleActiveRef.current = false;
+      rippleTokenRef.current += 1;
+      rippleOpacity.value = withTiming(0, {
+        duration: RIPPLE.fadeDuration,
+        easing: Easing.out(Easing.quad),
+      });
+    }
   };
 
   const animValue = useMemo(
     () => ({ pressScale, selectScale, appear }),
     [pressScale, selectScale, appear]
   );
-  const androidRipple = (props as any).android_ripple;
   const rippleColor = theme.dark ? RIPPLE.surfaceDark : RIPPLE.surfaceLight;
 
   return (
     <TabAnimContext.Provider value={animValue}>
       <AppPressable
         {...rest}
+        pressableRef={(node: any) => {
+          buttonRef.current = node;
+        }}
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        android_ripple={{
-          ...(androidRipple ?? {}),
-          borderless: androidRipple?.borderless ?? true,
-          color: rippleColor,
+        onLayout={(event) => {
+          tabWidthRef.current = event.nativeEvent.layout.width;
         }}
-        // Android 沿用原生无边界圆形水波纹，仅显式指定深浅主题颜色；
-        // iOS 没有原生水波纹，回退到统一的胶囊形自绘水波纹。
-        feedback={Platform.OS === 'ios' ? 'ripple' : 'none'}
-        tone="surface"
-        radius={RADIUS.pill}
+        // 关闭组件级水波纹，改由内部胶囊独立绘制；整块 Tab 热区仍负责点击。
+        feedback="none"
         accessibilityRole="tab"
         style={[style, styles.tabButton]}
       >
         {children}
+        <View pointerEvents="none" style={styles.tabRippleLayer}>
+          <View style={styles.tabRippleClip}>
+            <Reanimated.View
+              style={[
+                styles.tabRipple,
+                { backgroundColor: rippleColor },
+                rippleStyle,
+              ]}
+            />
+          </View>
+        </View>
       </AppPressable>
     </TabAnimContext.Provider>
   );
@@ -302,6 +458,13 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const hydrated = useAppStore((state) => state.hydrated);
   const defaultTab = useAppStore((state) => state.settings.defaultTab);
+  const liquidGlassPreference = useAppStore(
+    (state) => state.settings.tabBarLiquidGlass
+  );
+  const liquidGlassTabBar = isLiquidGlassTabBarEnabled(
+    LIQUID_GLASS_TAB_BAR_AVAILABLE,
+    liquidGlassPreference
+  );
   const routedRef = useRef(false);
 
   useEffect(() => {
@@ -314,6 +477,43 @@ export default function TabLayout() {
     return () => clearTimeout(timer);
   }, [defaultTab, hydrated]);
 
+  const tabBarStyle: ViewStyle = liquidGlassTabBar
+    ? {
+        position: 'absolute',
+        left: TAB_BAR_GLASS_SIDE_GAP + insets.left,
+        right: TAB_BAR_GLASS_SIDE_GAP + insets.right,
+        bottom: Math.max(
+          insets.bottom - TAB_BAR_GLASS_SAFE_OFFSET,
+          TAB_BAR_GLASS_MIN_BOTTOM
+        ),
+        height: TAB_BAR_GLASS_HEIGHT,
+        borderRadius: TAB_BAR_GLASS_RADIUS,
+        backgroundColor: 'transparent',
+        borderTopWidth: 0,
+        borderTopColor: 'transparent',
+        paddingBottom: 0,
+        paddingTop: 0,
+        elevation: 0,
+        shadowOpacity: 0,
+      }
+    : {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        // 向下多伸 2dp，避免高度取整导致底栏与屏幕最底部之间露出 1px 缝隙；
+        // 高度与 paddingBottom 同步 +2，内容位置保持不变。
+        bottom: -2,
+        height: 64 + insets.bottom + 2,
+        borderRadius: 0,
+        backgroundColor: theme.colors.tabBar,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: theme.colors.border,
+        paddingBottom: insets.bottom + 2,
+        paddingTop: 0,
+        elevation: 0,
+        shadowOpacity: 0,
+      };
+
   return (
     <Tabs
       screenOptions={{
@@ -322,23 +522,10 @@ export default function TabLayout() {
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textSecondary,
-        tabBarStyle: {
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          // 向下多伸 2dp，避免高度取整导致底栏与屏幕最底部之间露出 1px 缝隙；
-          // 高度与 paddingBottom 同步 +2，内容位置保持不变。
-          bottom: -2,
-          height: 64 + insets.bottom + 2,
-          borderRadius: 0,
-          backgroundColor: theme.colors.tabBar,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: theme.colors.border,
-          paddingBottom: insets.bottom + 2,
-          paddingTop: 0,
-          elevation: 0,
-          shadowOpacity: 0,
-        },
+        tabBarBackground: liquidGlassTabBar
+          ? () => <GlassTabBarBackground dark={theme.dark} />
+          : undefined,
+        tabBarStyle,
         tabBarItemStyle: {
           height: 60,
         },
@@ -358,47 +545,98 @@ export default function TabLayout() {
         name="index"
         options={{
           title: t('tab.videos'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="index" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="index" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
       <Tabs.Screen
         name="podcast"
         options={{
           title: t('tab.podcast'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="podcast" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="podcast" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
       <Tabs.Screen
         name="learning"
         options={{
           title: t('tab.learning'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="learning" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="learning" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
       <Tabs.Screen
         name="me"
         options={{
           title: t('tab.me'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="me" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="me" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
     </Tabs>
   );
 }
 
+const TAB_CAPSULE_WIDTH = 56;
+const TAB_CAPSULE_HEIGHT = 32;
+const TAB_CAPSULE_TOP = 7.5;
+const TAB_RIPPLE_SIZE = 72;
+const TAB_BAR_GLASS_HEIGHT = 60;
+const TAB_BAR_GLASS_RADIUS = TAB_BAR_GLASS_HEIGHT / 2;
+const TAB_BAR_GLASS_SIDE_GAP = 16;
+const TAB_BAR_GLASS_SAFE_OFFSET = 12;
+const TAB_BAR_GLASS_MIN_BOTTOM = 10;
+
 const styles = StyleSheet.create({
   tabButton: {
     flex: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    alignSelf: 'stretch',
     alignItems: 'center',
     borderRadius: RADIUS.control,
     justifyContent: 'flex-start',
-    paddingTop: 7.5,
+    paddingTop: TAB_CAPSULE_TOP,
   },
   iconWrap: {
-    width: 56,
-    height: 32,
-    borderRadius: 16,
+    width: TAB_CAPSULE_WIDTH,
+    height: TAB_CAPSULE_HEIGHT,
+    borderRadius: TAB_CAPSULE_HEIGHT / 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tabRippleLayer: {
+    position: 'absolute',
+    top: TAB_CAPSULE_TOP,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  tabRippleClip: {
+    width: TAB_CAPSULE_WIDTH,
+    height: TAB_CAPSULE_HEIGHT,
+    borderRadius: TAB_CAPSULE_HEIGHT / 2,
+    overflow: 'hidden',
+  },
+  tabRipple: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: TAB_RIPPLE_SIZE,
+    height: TAB_RIPPLE_SIZE,
+    borderRadius: TAB_RIPPLE_SIZE / 2,
+  },
+  tabBarGlass: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: TAB_BAR_GLASS_RADIUS,
+    ...CONTINUOUS_CORNER,
   },
 });

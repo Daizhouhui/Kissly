@@ -109,12 +109,13 @@ export function AppToastHost() {
     text: theme.dark ? '#F5F2FF' : '#334155',
     accent: theme.dark ? '#C4B5FD' : '#7C5CFF',
   };
+  // info 提示只显示文字，success/error 保留左侧图标。
   const icon =
     payload.kind === 'success'
       ? ('checkmark-circle' as const)
       : payload.kind === 'error'
         ? ('alert-circle' as const)
-        : ('information-circle' as const);
+        : null;
 
   return (
     <View
@@ -148,7 +149,7 @@ export function AppToastHost() {
           theme.shadow.floating,
         ]}
       >
-        <Ionicons name={icon} size={17} color={palette.accent} />
+        {icon ? <Ionicons name={icon} size={17} color={palette.accent} /> : null}
         <Text
           numberOfLines={4}
           style={{

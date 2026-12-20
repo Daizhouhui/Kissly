@@ -1,17 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
-import { PROVIDER_HINTS, PROVIDER_LABELS } from '../../src/core/defaults';
-import { resolveTitleTranslationState } from '../../src/core/feedPolicy';
+import { PROVIDER_HINTS } from '../../src/core/defaults';
 import {
   REQUEST_TIMEOUT_OPTIONS,
   resolveRequestTimeoutMs,
@@ -19,12 +28,11 @@ import {
 import { getSecret, openaiProfileSecretName, setSecret } from '../../src/core/secrets';
 import { useAppStore } from '../../src/core/store';
 import {
-  AutoFreeProviderId,
-  AutoPaidProviderId,
   OpenAiProfile,
   ProviderId,
 } from '../../src/core/types';
 import { testTranslation } from '../../src/core/translate';
+import { moveAutoOrderItem } from '../../src/core/translate/autoOrder';
 import {
   activeOpenAiProfile,
   newOpenAiProfile,
@@ -41,7 +49,7 @@ import {
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { appAlert as Alert } from '../../src/ui/app-alert';
 import { toast } from '../../src/ui/app-toast';
-import { AppPressable } from '../../src/ui/app-pressable';
+import { AppPressable, triggerHaptic } from '../../src/ui/app-pressable';
 import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
@@ -51,13 +59,330 @@ import { useI18n } from '../../src/ui/use-i18n';
 
 const Pressable = AppPressable;
 
+const ENGINE_ROW_HEIGHT = 56;
+const ENGINE_ROW_HEIGHT_EXPLAINER = 64;
+const ENGINE_HANDLE_WIDTH = 38;
+const ENGINE_REST_DURATION = 170;
+
+const DRAG_IDLE_OWNER = -1;
+
+const clampValue = (value: number, min: number, max: number) => {
+  'worklet';
+  return Math.max(min, Math.min(max, value));
+};
+
+const triggerReorderTick = () => {
+  triggerHaptic('tiny');
+};
+
+type EngineDragShared = {
+  from: SharedValue<number>;
+  to: SharedValue<number>;
+  deltaY: SharedValue<number>;
+  startY: SharedValue<number>;
+  owner: SharedValue<number>;
+};
+
+/**
+ * 拖动排序容器：只负责把某一组引擎的拖拽状态放在 UI 线程，
+ * 行内容由调用方渲染；与订阅页的拖动换位保持同一套弹簧让位手感。
+ */
+function SortableEngineList({
+  engines,
+  rowHeight,
+  onReorder,
+  onDragActiveChange,
+  renderItem,
+}: {
+  engines: Engine[];
+  rowHeight: number;
+  onReorder: (from: number, to: number) => void;
+  onDragActiveChange: (dragging: boolean) => void;
+  renderItem: (
+    engine: Engine,
+    options: { index: number; handle: ReactNode }
+  ) => ReactNode;
+}) {
+  const from = useSharedValue(-1);
+  const to = useSharedValue(-1);
+  const deltaY = useSharedValue(0);
+  const startY = useSharedValue(0);
+  const owner = useSharedValue(DRAG_IDLE_OWNER);
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const pendingCleanupRef = useRef(false);
+  const restTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+  const onDragActiveChangeRef = useRef(onDragActiveChange);
+  onDragActiveChangeRef.current = onDragActiveChange;
+
+  const drag = useMemo<EngineDragShared>(
+    () => ({ from, to, deltaY, startY, owner }),
+    [from, to, deltaY, startY, owner]
+  );
+
+  // 行组件挂载后固定 DOM 顺序，拖动换位只用 translateY 表现，
+  // 松手时不再让 React 重排子视图，避免整组引擎行同时闪一帧。
+  const domOrderRef = useRef(engines);
+  const signatureRef = useRef(engines.map((engine) => engine.id).sort().join('|'));
+  const signature = engines.map((engine) => engine.id).sort().join('|');
+  if (signature !== signatureRef.current) {
+    signatureRef.current = signature;
+    domOrderRef.current = engines;
+  }
+  const domEngines = domOrderRef.current;
+  const slotById = useMemo(() => {
+    const map = new Map<ProviderId, number>();
+    engines.forEach((engine, index) => map.set(engine.id, index));
+    return map;
+  }, [engines]);
+
+  const clearRestTimer = useCallback(() => {
+    if (restTimerRef.current) {
+      clearTimeout(restTimerRef.current);
+      restTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearRestTimer, [clearRestTimer]);
+
+  const startDrag = useCallback((index: number) => {
+    clearRestTimer();
+    pendingCleanupRef.current = false;
+    setDraggingIndex(index);
+    onDragActiveChangeRef.current(true);
+  }, [clearRestTimer]);
+
+  const finishDrag = useCallback((startIndex: number, targetIndex: number) => {
+    pendingCleanupRef.current = true;
+    setDraggingIndex(null);
+    onDragActiveChangeRef.current(false);
+    if (
+      startIndex < 0 ||
+      targetIndex < 0 ||
+      startIndex === targetIndex
+    ) {
+      return;
+    }
+    onReorderRef.current(startIndex, targetIndex);
+  }, []);
+
+  // 松手后先把被拖行用 withTiming 落回目标槽位，等它停稳再提交新顺序，
+  // 避免「松手瞬间归位 + 数据重排」叠加成闪一下的跳帧。
+  const settleDrag = useCallback((startIndex: number, targetIndex: number) => {
+    clearRestTimer();
+    restTimerRef.current = setTimeout(() => {
+      restTimerRef.current = null;
+      finishDrag(startIndex, targetIndex);
+    }, ENGINE_REST_DURATION);
+  }, [clearRestTimer, finishDrag]);
+
+  // 提交新顺序后的 layout effect 再把共享值归位。
+  useLayoutEffect(() => {
+    if (draggingIndex !== null || !pendingCleanupRef.current) return;
+    pendingCleanupRef.current = false;
+    from.value = -1;
+    to.value = -1;
+    deltaY.value = 0;
+    startY.value = 0;
+    owner.value = DRAG_IDLE_OWNER;
+  }, [draggingIndex, from, to, deltaY, startY, owner]);
+
+  return (
+    <View>
+      {domEngines.map((engine, domIndex) => (
+        <SortableEngineRow
+          key={engine.id}
+          domIndex={domIndex}
+          slot={slotById.get(engine.id) ?? domIndex}
+          count={domEngines.length}
+          rowHeight={rowHeight}
+          drag={drag}
+          onDragStart={startDrag}
+          onDragEnd={settleDrag}
+        >
+          {(handle) =>
+            renderItem(engine, {
+              index: slotById.get(engine.id) ?? domIndex,
+              handle,
+            })
+          }
+        </SortableEngineRow>
+      ))}
+    </View>
+  );
+}
+
+function SortableEngineRow({
+  domIndex,
+  slot,
+  count,
+  rowHeight,
+  drag,
+  onDragStart,
+  onDragEnd,
+  children,
+}: {
+  domIndex: number;
+  slot: number;
+  count: number;
+  rowHeight: number;
+  drag: EngineDragShared;
+  onDragStart: (index: number) => void;
+  onDragEnd: (from: number, to: number) => void;
+  children: (handle: ReactNode) => ReactNode;
+}) {
+  const theme = useAppTheme();
+  const baseOffset = (slot - domIndex) * rowHeight;
+  const offsetY = useSharedValue(baseOffset);
+
+  // 外部顺序变化时把偏移对齐到新槽位基准；拖动提交后该值与当前视觉位置相同。
+  useEffect(() => {
+    if (drag.owner.value === DRAG_IDLE_OWNER) {
+      offsetY.value = baseOffset;
+    }
+  }, [baseOffset, drag.owner, offsetY]);
+
+  useAnimatedReaction(
+    () =>
+      [
+        drag.owner.value,
+        drag.from.value,
+        drag.to.value,
+        drag.deltaY.value,
+      ] as const,
+    ([owner, from, to, delta]) => {
+      if (owner === domIndex) {
+        offsetY.value = (from - domIndex) * rowHeight + delta;
+        return;
+      }
+      if (from < 0 || from === to) return;
+      let slotNow = slot;
+      if (from < to && slot > from && slot <= to) {
+        slotNow = slot - 1;
+      } else if (from > to && slot >= to && slot < from) {
+        slotNow = slot + 1;
+      }
+      const target = (slotNow - domIndex) * rowHeight;
+      if (offsetY.value === target) return;
+      offsetY.value = withSpring(target, {
+        damping: 22,
+        stiffness: 280,
+        mass: 0.7,
+      });
+    }
+  );
+
+  const rowStyle = useAnimatedStyle(() => {
+    const dragging = drag.from.value >= 0 && drag.owner.value === domIndex;
+    if (dragging) {
+      return {
+        transform: [{ translateY: offsetY.value }, { scale: 1.015 }],
+        zIndex: 20,
+        elevation: 8,
+        shadowColor: '#000',
+        shadowOpacity: 0.18,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 5 },
+      };
+    }
+    return { transform: [{ translateY: offsetY.value }], zIndex: 0, elevation: 0 };
+  });
+
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .minDistance(0)
+        .maxPointers(1)
+        .shouldCancelWhenOutside(false)
+        .onBegin((event) => {
+          if (drag.owner.value !== DRAG_IDLE_OWNER) return;
+          drag.owner.value = domIndex;
+          drag.from.value = slot;
+          drag.to.value = slot;
+          drag.startY.value = event.absoluteY;
+          drag.deltaY.value = 0;
+          scheduleOnRN(triggerReorderTick);
+          scheduleOnRN(onDragStart, slot);
+        })
+        .onUpdate((event) => {
+          if (drag.owner.value !== domIndex) return;
+          const from = drag.from.value;
+          if (from < 0) return;
+          const min = -from * rowHeight;
+          const max = (count - 1 - from) * rowHeight;
+          const delta = clampValue(
+            event.absoluteY - drag.startY.value,
+            min,
+            max
+          );
+          drag.deltaY.value = delta;
+          const target = clampValue(
+            from + Math.round(delta / rowHeight),
+            0,
+            count - 1
+          );
+          if (target !== drag.to.value) {
+            drag.to.value = target;
+            scheduleOnRN(triggerReorderTick);
+          }
+        })
+        .onFinalize((_event, success) => {
+          if (drag.owner.value !== domIndex) return;
+          const from = drag.from.value;
+          if (from < 0) return;
+          if (!success) {
+            drag.to.value = from;
+            drag.deltaY.value = withTiming(0, {
+              duration: 140,
+              easing: Easing.out(Easing.cubic),
+            });
+            scheduleOnRN(onDragEnd, from, from);
+            return;
+          }
+          const target = drag.to.value;
+          drag.deltaY.value = withTiming((target - from) * rowHeight, {
+            duration: 160,
+            easing: Easing.out(Easing.cubic),
+          });
+          scheduleOnRN(onDragEnd, from, target);
+        }),
+    [count, drag, domIndex, onDragEnd, onDragStart, rowHeight, slot]
+  );
+
+  return (
+    <Animated.View style={[{ height: rowHeight }, rowStyle]}>
+      {children(
+        <GestureDetector gesture={gesture}>
+          <View
+            collapsable={false}
+            accessible
+            accessibilityLabel={tr("拖动排序手柄")}
+            style={{
+              width: ENGINE_HANDLE_WIDTH,
+              height: rowHeight,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons
+              name="reorder-three-outline"
+              size={22}
+              color={theme.colors.textTertiary}
+            />
+          </View>
+        </GestureDetector>
+      )}
+    </Animated.View>
+  );
+}
+
 type Engine = {
   id: ProviderId;
   title: string;
   desc: string;
   icon: any;
   color: string;
-  badge?: string;
 };
 
 const FREE: Engine[] = [
@@ -67,7 +392,6 @@ const FREE: Engine[] = [
     desc: '已缓存优先 · 免费/付费顺序可调',
     icon: 'flash',
     color: '#7C5CFF',
-    badge: '推荐',
   },
   {
     id: 'google',
@@ -75,7 +399,6 @@ const FREE: Engine[] = [
     desc: '网页免费接口 · 国内需代理',
     icon: 'logo-google',
     color: '#EA4335',
-    badge: '免费',
   },
   {
     id: 'system',
@@ -83,7 +406,6 @@ const FREE: Engine[] = [
     desc: 'ML Kit 离线翻译 · 首次下载语言包',
     icon: 'phone-portrait-outline',
     color: '#7C5CFF',
-    badge: '离线',
   },
   {
     id: 'microsoft',
@@ -91,7 +413,6 @@ const FREE: Engine[] = [
     desc: 'Edge 免费接口 · 无需 Key',
     icon: 'logo-windows',
     color: '#2563EB',
-    badge: '免费',
   },
   {
     id: 'google2',
@@ -99,7 +420,6 @@ const FREE: Engine[] = [
     desc: '内置公共预设 · 自动链最后兜底，也可手动选择',
     icon: 'logo-google',
     color: '#34A853',
-    badge: '备用',
   },
 ];
 
@@ -110,7 +430,6 @@ const AI: Engine[] = [
     desc: '字幕翻译质量最好，按 token 计费',
     icon: 'sparkles',
     color: '#12B886',
-    badge: '推荐',
   },
   {
     id: 'siliconflow',
@@ -118,7 +437,6 @@ const AI: Engine[] = [
     desc: '国内直连，可选免费模型',
     icon: 'layers',
     color: '#7C5CFF',
-    badge: '免费额度',
   },
   {
     id: 'openrouter',
@@ -126,7 +444,6 @@ const AI: Engine[] = [
     desc: '聚合多家模型，需 OpenRouter Key',
     icon: 'git-network',
     color: '#FF7A45',
-    badge: '聚合',
   },
   {
     id: 'openai',
@@ -134,15 +451,9 @@ const AI: Engine[] = [
     desc: '可保存多套 Base URL、模型和 Key',
     icon: 'chatbubble-ellipses',
     color: '#111827',
-    badge: '多配置',
   },
 ];
 
-const TITLE_MODE_OPTIONS = [
-  { id: 'none' as const, label: '不翻译', desc: '标题只显示原文' },
-  { id: 'bilingual' as const, label: '双语对照', desc: '原文在上，译文在下' },
-  { id: 'translation' as const, label: '仅显示译文', desc: '优先展示翻译后的标题' },
-];
 
 export default function TranslationSettingsScreen() {
   useI18n();
@@ -162,25 +473,9 @@ export default function TranslationSettingsScreen() {
   const [systemAvailable, setSystemAvailable] = useState(false);
   const [secretsLoaded, setSecretsLoaded] = useState(false);
   const [gateTick, setGateTick] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const activeProfile = activeOpenAiProfile(settings);
-  const titleState = resolveTitleTranslationState(settings);
   const requestTimeoutMs = resolveRequestTimeoutMs(settings);
-
-  const toggleTranslateTitles = (value: boolean) => {
-    if (value && titleState.mode === 'none') {
-      patchSettings({ translateTitles: true, titleTranslationMode: 'bilingual' });
-      return;
-    }
-    patchSettings({ translateTitles: value });
-  };
-
-  const selectTitleMode = (mode: (typeof TITLE_MODE_OPTIONS)[number]['id']) => {
-    if (mode === 'none') {
-      patchSettings({ titleTranslationMode: 'none' });
-      return;
-    }
-    patchSettings({ translateTitles: true, titleTranslationMode: mode });
-  };
 
   useEffect(() => {
     const timer = setInterval(() => setGateTick((value) => value + 1), 1000);
@@ -293,24 +588,14 @@ export default function TranslationSettingsScreen() {
     patchSettings({ provider: id });
   };
 
-  const moveFree = (id: AutoFreeProviderId, delta: number) => {
+  const reorderFree = (from: number, to: number) => {
     const order = useAppStore.getState().settings.autoFreeOrder;
-    const index = order.indexOf(id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= order.length) return;
-    const next = [...order];
-    [next[index], next[target]] = [next[target], next[index]];
-    patchSettings({ autoFreeOrder: next });
+    patchSettings({ autoFreeOrder: moveAutoOrderItem(order, from, to) });
   };
 
-  const movePaid = (id: AutoPaidProviderId, delta: number) => {
+  const reorderPaid = (from: number, to: number) => {
     const order = useAppStore.getState().settings.autoPaidOrder;
-    const index = order.indexOf(id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= order.length) return;
-    const next = [...order];
-    [next[index], next[target]] = [next[target], next[index]];
-    patchSettings({ autoPaidOrder: next });
+    patchSettings({ autoPaidOrder: moveAutoOrderItem(order, from, to) });
   };
 
   const updateActiveProfile = (patch: Partial<OpenAiProfile>) => {
@@ -469,125 +754,149 @@ export default function TranslationSettingsScreen() {
     }
   };
 
-  const renderEngine = (engine: Engine, last: boolean) => {
+  const rowHeight = showExplainer ? ENGINE_ROW_HEIGHT_EXPLAINER : ENGINE_ROW_HEIGHT;
+
+  const renderEngineRow = (
+    engine: Engine,
+    options: { last: boolean; handle: ReactNode | null }
+  ) => {
     const active = provider === engine.id;
+    const health = healthByProvider.get(engine.id);
+    const cooling = Boolean(health?.cooling);
+    const showStatus = cooling || (secretsLoaded && !hasKeyForEngine(engine.id));
     return (
-      <Pressable
+      <View
         key={engine.id}
-        feedback="ripple"
-        radius={0}
-        onPress={() => selectProvider(engine.id)}
-        disabled={preparing}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 12,
-          paddingVertical: 13,
-          paddingHorizontal: 14,
+          height: rowHeight,
           backgroundColor: active ? theme.colors.primarySoft : theme.colors.card,
-          borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
+          borderBottomWidth: options.last ? 0 : StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.border,
-          opacity: preparing ? 0.85 : 1,
         }}
       >
-        <View
+        <Pressable
+          feedback="ripple"
+          radius={0}
+          onPress={() => selectProvider(engine.id)}
+          disabled={preparing}
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: RADIUS.control,
-            backgroundColor: `${engine.color}14`,
+            flex: 1,
+            height: rowHeight,
+            flexDirection: 'row',
             alignItems: 'center',
-            justifyContent: 'center',
+            gap: 11,
+            paddingLeft: 12,
+            paddingRight: 8,
+            opacity: preparing ? 0.85 : 1,
           }}
         >
-          {preparing && engine.id === 'system' ? (
-            <ActivityIndicator size="small" color={engine.color} />
-          ) : (
-            <Ionicons name={engine.icon} size={19} color={engine.color} />
-          )}
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-            <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }}>{tr(engine.title)}</Text>
-            {engine.badge ? (
-              <View
+          <View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: RADIUS.control,
+              backgroundColor: `${engine.color}14`,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {preparing && engine.id === 'system' ? (
+              <ActivityIndicator size="small" color={engine.color} />
+            ) : (
+              <Ionicons name={engine.icon} size={18} color={engine.color} />
+            )}
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text
+                numberOfLines={1}
                 style={{
-                  paddingHorizontal: 6,
-                  paddingVertical: 2,
-                  borderRadius: RADIUS.badge,
-                  backgroundColor: active ? theme.colors.primary : theme.colors.surfaceAlt,
+                  flexShrink: 1,
+                  color: theme.colors.text,
+                  fontSize: 15,
+                  lineHeight: 20,
+                  fontWeight: '700',
                 }}
               >
-                <Text
+                {tr(engine.title)}
+              </Text>
+              {active ? (
+                <View
                   style={{
-                    color: active ? '#FFFFFF' : theme.colors.textTertiary,
-                    fontSize: 9,
-                    fontWeight: '700',
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: RADIUS.badge,
+                    backgroundColor: theme.colors.primary,
                   }}
                 >
-                  {tr(engine.badge)}
-                </Text>
-              </View>
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: '#FFFFFF',
+                      fontSize: 10,
+                      lineHeight: 13,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {tr("当前使用")}</Text>
+                </View>
+              ) : null}
+            </View>
+            {showStatus ? (
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: cooling ? theme.colors.warning : theme.colors.textTertiary,
+                  fontSize: 11,
+                  lineHeight: 15,
+                  fontWeight: cooling ? '700' : '400',
+                  marginTop: 2,
+                }}
+              >
+                {cooling
+                  ? `${tr("冷却中 ·")}${Math.ceil((health?.cooldownRemainingMs ?? 0) / 1000)}${tr("s 后恢复")}`
+                  : tr("未配置 Key")}
+              </Text>
+            ) : showExplainer ? (
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: theme.colors.textTertiary,
+                  fontSize: 11.5,
+                  lineHeight: 16,
+                  marginTop: 2,
+                }}
+              >
+                {tr(engine.desc)}
+              </Text>
             ) : null}
           </View>
-          {showExplainer ? (
-            <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }} numberOfLines={1}>
-              {tr(engine.desc)}
-            </Text>
-          ) : null}
-          {(() => {
-            const health = healthByProvider.get(engine.id);
-            if (health?.cooling) {
-              return (
-                <Text style={{ color: theme.colors.warning, fontSize: 11, fontWeight: '700', marginTop: 3 }}>
-                  {tr("冷却中 ·")}{Math.ceil(health.cooldownRemainingMs / 1000)}{tr("s 后恢复")}</Text>
-              );
-            }
-            if (secretsLoaded && !hasKeyForEngine(engine.id)) {
-              return (
-                <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 3 }}>
-                  {tr("未配置 Key")}</Text>
-              );
-            }
-            return null;
-          })()}
-        </View>
-        <View
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: RADIUS.pill,
-            borderWidth: active ? 0 : 1.5,
-            borderColor: theme.colors.borderStrong,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: active ? theme.colors.primary : 'transparent',
-          }}
-        >
-          {active ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
-        </View>
-      </Pressable>
+        </Pressable>
+        {options.handle ?? <View style={{ width: ENGINE_HANDLE_WIDTH }} />}
+      </View>
     );
   };
 
-  const engineGroup = (engines: Engine[]) => (
-    <View
-      style={{
-        backgroundColor: theme.colors.card,
-        borderRadius: RADIUS.card,
-        ...CONTINUOUS_CORNER,
-        overflow: 'hidden',
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-      }}
-    >
-      {engines.map((engine, index) => renderEngine(engine, index === engines.length - 1))}
-    </View>
-  );
+  const engineCardStyle = {
+    backgroundColor: theme.colors.card,
+    borderRadius: RADIUS.card,
+    ...CONTINUOUS_CORNER,
+    overflow: 'hidden' as const,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.colors.border,
+  };
 
-  const freeEngines = FREE.filter(
-    (engine) => engine.id !== 'system' || systemAvailable
-  );
+  const autoEngine = FREE.find((engine) => engine.id === 'auto')!;
+  const systemEngine = FREE.find((engine) => engine.id === 'system');
+  const showSystemEngine = Boolean(systemEngine && systemAvailable);
+  const sortableFreeEngines = settings.autoFreeOrder
+    .map((id) => FREE.find((engine) => engine.id === id))
+    .filter((engine): engine is Engine => Boolean(engine));
+  const sortablePaidEngines = settings.autoPaidOrder
+    .map((id) => AI.find((engine) => engine.id === id))
+    .filter((engine): engine is Engine => Boolean(engine));
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
@@ -624,12 +933,50 @@ export default function TranslationSettingsScreen() {
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 36 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!dragging}
+        bounces={!dragging}
       >
         <SectionTitle title={tr("免费引擎")} />
-        {engineGroup(freeEngines)}
+        <View style={engineCardStyle}>
+          {renderEngineRow(autoEngine, { last: false, handle: null })}
+          <SortableEngineList
+            engines={sortableFreeEngines}
+            rowHeight={rowHeight}
+            onReorder={reorderFree}
+            onDragActiveChange={setDragging}
+            renderItem={(engine, { index, handle }) =>
+              renderEngineRow(engine, {
+                last:
+                  !showSystemEngine && index === sortableFreeEngines.length - 1,
+                handle,
+              })
+            }
+          />
+          {showSystemEngine && systemEngine
+            ? renderEngineRow(systemEngine, { last: true, handle: null })
+            : null}
+        </View>
 
         <SectionTitle title={tr("高级引擎")} />
-        {engineGroup(AI)}
+        <View style={engineCardStyle}>
+          <SortableEngineList
+            engines={sortablePaidEngines}
+            rowHeight={rowHeight}
+            onReorder={reorderPaid}
+            onDragActiveChange={setDragging}
+            renderItem={(engine, { index, handle }) =>
+              renderEngineRow(engine, {
+                last: index === sortablePaidEngines.length - 1,
+                handle,
+              })
+            }
+          />
+        </View>
+
+        {showExplainer ? (
+          <Text style={{ color: theme.colors.textTertiary, fontSize: 11, lineHeight: 17, marginTop: 8, paddingHorizontal: 4 }}>
+            {tr("自动模式先查已缓存字幕，再按上方列表顺序尝试（未填 Key 的自动跳过，拖动右侧手柄调整优先级）；付费引擎仅在开启“免费失败自动用付费引擎”时尝试。")}</Text>
+        ) : null}
 
         {showExplainer ? (
           <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, lineHeight: 18, marginTop: 10, paddingHorizontal: 4 }}>
@@ -849,74 +1196,6 @@ export default function TranslationSettingsScreen() {
           </Pressable>
         ) : null}
 
-        <SectionTitle title={tr("自动模式顺序")} />
-        {showExplainer ? (
-          <Text
-            style={{
-              color: theme.colors.textTertiary,
-              fontSize: 11.5,
-              lineHeight: 18,
-              marginTop: -2,
-              marginBottom: 10,
-              paddingHorizontal: 4,
-            }}
-          >
-            {tr("自动模式会先查已缓存字幕；没有缓存时按下面顺序尝试，未填 Key 的引擎自动跳过。用箭头调整优先级。")}</Text>
-        ) : null}
-        <Card style={{ paddingVertical: 6, paddingHorizontal: 10 }}>
-          <Text
-            style={{
-              color: theme.colors.textSecondary,
-              fontSize: 12,
-              fontWeight: '700',
-              paddingVertical: 6,
-              paddingHorizontal: 4,
-            }}
-          >
-            {tr("免费引擎")}</Text>
-          {settings.autoFreeOrder.map((id, index) => (
-            <ProviderOrderRow
-              key={id}
-              label={tr(PROVIDER_LABELS[id] ?? id)}
-              index={index}
-              total={settings.autoFreeOrder.length}
-              onUp={() => moveFree(id, -1)}
-              onDown={() => moveFree(id, 1)}
-              last={index === settings.autoFreeOrder.length - 1}
-            />
-          ))}
-        </Card>
-        <View style={{ marginTop: 14 }}>
-          <Card
-            style={{
-              paddingVertical: 6,
-              paddingHorizontal: 10,
-            }}
-          >
-            <Text
-              style={{
-                color: theme.colors.textSecondary,
-                fontSize: 12,
-                fontWeight: '700',
-                paddingVertical: 6,
-                paddingHorizontal: 4,
-              }}
-            >
-              {tr("付费引擎（仅在“免费失败自动用付费引擎”开启时尝试）")}</Text>
-            {settings.autoPaidOrder.map((id, index) => (
-              <ProviderOrderRow
-                key={id}
-                label={tr(PROVIDER_LABELS[id] ?? id)}
-                index={index}
-                total={settings.autoPaidOrder.length}
-                onUp={() => movePaid(id, -1)}
-                onDown={() => movePaid(id, 1)}
-                last={index === settings.autoPaidOrder.length - 1}
-              />
-            ))}
-          </Card>
-        </View>
-
         <SectionTitle title={tr("翻译策略")} />
         <Card style={{ paddingVertical: 4 }}>
           <SettingRow
@@ -971,66 +1250,6 @@ export default function TranslationSettingsScreen() {
                     >
                       {tr("{seconds} 秒", { seconds: Math.round(ms / 1000) })}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-          <SettingRow
-            title={tr("翻译视频标题")}
-            desc={tr("关闭后首页不再翻译标题；开启后按下方模式显示")}
-            value={settings.translateTitles}
-            onChange={toggleTranslateTitles}
-          />
-          <View style={{ paddingTop: 13, paddingBottom: 13, gap: 10 }}>
-            <View>
-              <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>
-                {tr("标题显示方式")}
-              </Text>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {TITLE_MODE_OPTIONS.map((option) => {
-                const active = !titleState.effective
-                  ? option.id === 'none'
-                  : titleState.mode === option.id;
-                return (
-                  <Pressable
-                    key={option.id}
-                    tone={active ? 'onColor' : 'surface'}
-                    onPress={() => selectTitleMode(option.id)}
-                    style={{
-                      flex: 1,
-                      minHeight: 38,
-                      paddingVertical: 6,
-                      borderRadius: RADIUS.control,
-                      backgroundColor: active
-                        ? theme.colors.primary
-                        : theme.colors.surfaceAlt,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: active ? '#FFFFFF' : theme.colors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: active ? '700' : '500',
-                      }}
-                    >
-                      {tr(option.label)}
-                    </Text>
-                    {showExplainer ? (
-                      <Text
-                        style={{
-                          color: active ? 'rgba(255,255,255,0.82)' : theme.colors.textTertiary,
-                          fontSize: 10,
-                          marginTop: 2,
-                          textAlign: 'center',
-                        }}
-                      >
-                        {tr(option.desc)}
-                      </Text>
-                    ) : null}
                   </Pressable>
                 );
               })}
@@ -1188,114 +1407,6 @@ function OpenAiProfileRow({
         />
       </Pressable>
     </View>
-  );
-}
-
-function ProviderOrderRow({
-  label,
-  index,
-  total,
-  onUp,
-  onDown,
-  last,
-}: {
-  label: string;
-  index: number;
-  total: number;
-  onUp: () => void;
-  onDown: () => void;
-  last?: boolean;
-}) {
-  const theme = useAppTheme();
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        paddingVertical: 8,
-        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-        borderBottomColor: theme.colors.border,
-      }}
-    >
-      <View
-        style={{
-          width: 22,
-          height: 22,
-          borderRadius: RADIUS.pill,
-          backgroundColor: theme.colors.surfaceAlt,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text
-          style={{
-            color: theme.colors.textSecondary,
-            fontSize: 10,
-            fontWeight: '700',
-          }}
-        >
-          {index + 1}
-        </Text>
-      </View>
-      <Text
-        numberOfLines={1}
-        style={{ flex: 1, color: theme.colors.text, fontSize: 13, fontWeight: '600' }}
-      >
-        {label}
-      </Text>
-      <OrderArrow
-        direction="up"
-        label={tr("{label} 上移", { label })}
-        disabled={index === 0}
-        onPress={onUp}
-      />
-      <OrderArrow
-        direction="down"
-        label={tr("{label} 下移", { label })}
-        disabled={index === total - 1}
-        onPress={onDown}
-      />
-    </View>
-  );
-}
-
-function OrderArrow({
-  direction,
-  label,
-  disabled,
-  onPress,
-}: {
-  direction: 'up' | 'down';
-  label: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const theme = useAppTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      disabled={disabled}
-      hitSlop={6}
-      feedback="ripple"
-      onPress={onPress}
-      style={{
-        width: 30,
-        height: 30,
-        borderRadius: RADIUS.pill,
-        backgroundColor: theme.colors.surfaceAlt,
-        alignItems: 'center',
-        justifyContent: 'center',
-        opacity: disabled ? 0.35 : 1,
-      }}
-    >
-      <Ionicons
-        name={direction === 'up' ? 'chevron-up' : 'chevron-down'}
-        size={17}
-        color={theme.colors.textSecondary}
-      />
-    </Pressable>
   );
 }
 

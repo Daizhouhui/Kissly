@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   autoCacheProviders,
   buildProviderChain,
+  moveAutoOrderItem,
   normalizeAutoFreeOrder,
   normalizeAutoPaidOrder,
 } from '../src/core/translate/autoOrder.ts';
@@ -51,6 +52,29 @@ check('an old paid order inserts OpenRouter before the old OpenAI tail', () => {
   assert.deepEqual(
     normalizeAutoPaidOrder(['deepseek', 'siliconflow', 'openai']),
     ['deepseek', 'siliconflow', 'openrouter', 'openai']
+  );
+});
+
+check('moveAutoOrderItem moves an engine to the target slot', () => {
+  assert.deepEqual(
+    moveAutoOrderItem(['microsoft', 'google', 'google2'], 0, 2),
+    ['google', 'google2', 'microsoft']
+  );
+  assert.deepEqual(
+    moveAutoOrderItem(['microsoft', 'google', 'google2'], 2, 0),
+    ['google2', 'microsoft', 'google']
+  );
+  assert.deepEqual(
+    moveAutoOrderItem(['microsoft', 'google', 'google2'], 1, 1),
+    ['microsoft', 'google', 'google2']
+  );
+  assert.deepEqual(
+    moveAutoOrderItem(['microsoft', 'google', 'google2'], -1, 0),
+    ['microsoft', 'google', 'google2']
+  );
+  assert.deepEqual(
+    moveAutoOrderItem(['microsoft', 'google', 'google2'], 0, 5),
+    ['microsoft', 'google', 'google2']
   );
 });
 

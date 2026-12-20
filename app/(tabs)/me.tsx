@@ -148,6 +148,12 @@ const TAB_OPTIONS = [
   { id: 'learning' as const, label: '学习', desc: '打开应用进入学习页' },
 ];
 
+const TITLE_MODE_OPTIONS = [
+  { id: 'none' as const, label: '不翻译', desc: '标题只显示原文' },
+  { id: 'bilingual' as const, label: '双语对照', desc: '原文在上，译文在下' },
+  { id: 'translation' as const, label: '仅显示译文', desc: '优先展示翻译后的标题' },
+];
+
 export default function MeScreen() {
   useI18n();
   const theme = useAppTheme();
@@ -173,7 +179,7 @@ export default function MeScreen() {
       };
     }, [])
   );
-  const [dialog, setDialog] = useState<'tab' | null>(null);
+  const [dialog, setDialog] = useState<'tab' | 'title' | null>(null);
   const version = Constants.expoConfig?.version ?? '0.0.0';
 
   const runSync = async () => {
@@ -194,9 +200,16 @@ export default function MeScreen() {
     }
   };
 
-  const titleValue = tr(
-    resolveTitleTranslationState(settings).labelKey
-  );
+  const titleState = resolveTitleTranslationState(settings);
+  const titleValue = tr(titleState.labelKey);
+  const selectTitleMode = (mode: (typeof TITLE_MODE_OPTIONS)[number]['id']) => {
+    patchSettings(
+      mode === 'none'
+        ? { translateTitles: false, titleTranslationMode: 'none' }
+        : { translateTitles: true, titleTranslationMode: mode }
+    );
+    setDialog(null);
+  };
   const tabValue =
     TAB_OPTIONS.find((option) => option.id === settings.defaultTab)?.label
       ? tr(TAB_OPTIONS.find((option) => option.id === settings.defaultTab)!.label)
@@ -292,12 +305,6 @@ export default function MeScreen() {
             onPress={() => router.push('/settings/appearance' as any)}
           />
           <MeRow
-            icon="text-outline"
-            title={tr("标题翻译")}
-            value={titleValue}
-            onPress={() => router.push('/settings/translation' as any)}
-          />
-          <MeRow
             icon="document-text-outline"
             title={tr("字幕样式")}
             subtitle={tr("字号、显示方式与位置")}
@@ -310,6 +317,12 @@ export default function MeScreen() {
             subtitle={tr("画质与播放行为")}
             value={qualityFixedOptionLabel(qualityPref)}
             onPress={() => router.push('/settings/playback' as any)}
+          />
+          <MeRow
+            icon="text-outline"
+            title={tr("标题翻译")}
+            value={titleValue}
+            onPress={() => setDialog('title')}
           />
           <MeRow
             icon="phone-portrait-outline"
@@ -368,7 +381,7 @@ export default function MeScreen() {
         </Text>
       </ScrollView>
 
-      <Modal visible={dialog !== null} transparent animationType="fade">
+      <Modal visible={dialog === 'tab'} transparent animationType="fade">
         <Pressable feedback="none" style={styles.dialogMask} onPress={() => setDialog(null)}>
           <Pressable
             feedback="none"
@@ -424,6 +437,90 @@ export default function MeScreen() {
             </Pressable>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      <Modal
+        visible={dialog === 'title'}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setDialog(null)}
+      >
+        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <Pressable
+            feedback="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,6,14,.55)' }]}
+            onPress={() => setDialog(null)}
+          />
+          <Pressable
+            feedback="none"
+            onPress={() => {}}
+            style={{
+              backgroundColor: theme.colors.surface,
+              borderTopLeftRadius: RADIUS.modal,
+              borderTopRightRadius: RADIUS.modal,
+              ...CONTINUOUS_CORNER,
+              paddingTop: 10,
+              paddingHorizontal: 20,
+              paddingBottom: 20 + insets.bottom,
+            }}
+          >
+            <View
+              style={{
+                alignSelf: 'center',
+                width: 38,
+                height: 4,
+                borderRadius: RADIUS.pill,
+                backgroundColor: theme.colors.border,
+                marginBottom: 14,
+              }}
+            />
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontSize: 19,
+                fontWeight: '800',
+                marginBottom: 4,
+              }}
+            >
+              {tr("翻译视频标题")}
+            </Text>
+            {TITLE_MODE_OPTIONS.map((option) => {
+              const current = !titleState.effective
+                ? option.id === 'none'
+                : titleState.mode === option.id;
+              return (
+                <Pressable
+                  key={option.id}
+                  feedback="ripple"
+                  radius={RADIUS.control}
+                  onPress={() => selectTitleMode(option.id)}
+                  style={styles.dialogRow}
+                >
+                  <View
+                    style={[
+                      styles.radio,
+                      { borderColor: current ? theme.colors.primary : theme.colors.borderStrong },
+                      current && { backgroundColor: theme.colors.primary },
+                    ]}
+                  >
+                    {current ? <View style={styles.radioInner} /> : null}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '600' }}>
+                      {tr(option.label)}
+                    </Text>
+                    {showExplainer ? (
+                      <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
+                        {tr(option.desc)}
+                      </Text>
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </View>
       </Modal>
     </View>
   );
