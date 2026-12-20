@@ -279,6 +279,114 @@ check('切换视频后按新视频重新下发一次', () => {
   assert.equal(h.calls.length, 4);
 });
 
+check('「最高清晰度」在 4K 视频上选中最高可用档位 hd2160', () => {
+  const h = createQualityHarness({
+    pref: 'highres',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'],
+    current: 'hd1440',
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.deepEqual(h.calls, [
+    ['range', 'hd2160', 'hd2160'],
+    ['set', 'hd2160'],
+  ]);
+  assert.equal(h.bridge.qualityTarget, 'hd2160');
+  assert.equal(h.bridge.qualityGaveUp, false);
+  h.state.current = 'hd2160';
+  h.setClock(2000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.qualityReached, true);
+  assert.equal(h.calls.length, 2);
+});
+
+check('「最高清晰度」按可用列表取最高：5K / 8K / 1080P 视频', () => {
+  const fiveK = createQualityHarness({
+    pref: 'highres',
+    available: ['hd2880', 'hd2160', 'hd1080', 'hd720'],
+    current: 'hd1080',
+  });
+  fiveK.api.enforceQualityIfNeeded();
+  assert.equal(fiveK.bridge.qualityTarget, 'hd2880');
+
+  const eightK = createQualityHarness({
+    pref: 'highres',
+    available: ['highres', 'hd2160', 'hd1080'],
+    current: 'hd1080',
+  });
+  eightK.api.enforceQualityIfNeeded();
+  assert.equal(eightK.bridge.qualityTarget, 'highres');
+
+  const fullHd = createQualityHarness({
+    pref: 'highres',
+    available: ['hd1080', 'hd720', 'large'],
+    current: 'hd720',
+  });
+  fullHd.api.enforceQualityIfNeeded();
+  assert.equal(fullHd.bridge.qualityTarget, 'hd1080');
+});
+
+check('降档请求不会因为降档前实际画质更高而提前判定已生效', () => {
+  const h = createQualityHarness({
+    pref: 'hd720',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
+    current: 'hd1440',
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.deepEqual(h.calls, [
+    ['range', 'hd720', 'hd720'],
+    ['set', 'hd720'],
+  ]);
+  assert.equal(h.bridge.qualityReached, false);
+  // 1.5 秒后还未切到 720P：只等待，不重复下发
+  h.setClock(2500);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.qualityReached, false);
+  assert.equal(h.calls.length, 2);
+  // YouTube 确认切到 720P 后才判定达到
+  h.state.current = 'hd720';
+  h.setClock(4000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.qualityReached, true);
+  assert.equal(h.calls.length, 2);
+});
+
+check('降档请求未生效时 20 秒后只重试一次并最终接受实际画质', () => {
+  const h = createQualityHarness({
+    pref: 'hd720',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
+    current: 'hd1440',
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 2);
+  h.setClock(21000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 4);
+  assert.equal(h.bridge.qualityAttempts, 2);
+  h.setClock(42000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 4);
+  assert.equal(h.bridge.qualityGaveUp, true);
+  assert.equal(h.bridge.qualityReached, false);
+});
+
+check('桥接重注入时以 RN 最新偏好与高级选项为准', () => {
+  assert.ok(scriptSource.includes('bridge.qualityPref = initialQuality;'));
+  assert.ok(!scriptSource.includes('bridge.qualityPref = previous && previous.qualityPref ? previous.qualityPref : initialQuality'));
+  assert.ok(scriptSource.includes('var keepQualityState ='));
+  assert.ok(scriptSource.includes('previousQualityPref === initialQuality'));
+});
+
+check('时间消息上报固定档状态，角标待生效时显示所选档位', () => {
+  assert.ok(scriptSource.includes("qualityPref: bridge.qualityPref || 'auto'"));
+  assert.ok(scriptSource.includes("qualityTarget: bridge.qualityTarget || ''"));
+  assert.ok(scriptSource.includes('qualityReached: !!bridge.qualityReached'));
+  assert.ok(scriptSource.includes('qualityGaveUp: !!bridge.qualityGaveUp'));
+  assert.ok(playerSource.includes('qualityApplyState.gaveUp'));
+  assert.ok(playerSource.includes('qualityLabelForPref(qualityPref)'));
+  assert.ok(playerSource.includes('const reachedTarget ='));
+  assert.ok(playerSource.includes('messagePrefMatches'));
+});
+
 check('高级选项 4 项默认全部关闭', () => {
   const block = qualitySource.slice(
     qualitySource.indexOf('DEFAULT_QUALITY_OPTIONS'),

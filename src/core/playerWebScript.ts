@@ -78,14 +78,27 @@ export function playerBridgeScript(
     bridge.problemCheckCount = previous ? previous.problemCheckCount || 0 : 0;
     bridge.problemReported = previous ? !!previous.problemReported : false;
     bridge.problemCheckUrl = previous ? previous.problemCheckUrl || '' : '';
-    bridge.qualityPref = previous && previous.qualityPref ? previous.qualityPref : initialQuality;
+    var previousQualityPref =
+      previous && previous.qualityPref ? previous.qualityPref : '';
+    var previousQualityOptionsJson =
+      previous && previous.qualityOptions
+        ? JSON.stringify(previous.qualityOptions)
+        : '';
+    var nextQualityOptionsJson = JSON.stringify(initialQualityOptions);
+    var keepQualityState =
+      !!previous &&
+      previousQualityPref === initialQuality &&
+      previousQualityOptionsJson === nextQualityOptionsJson;
+    // RN 每次重注入都会带上当前偏好与高级选项，以最新配置为准；
+    // 只有配置完全一致时才保留上一轮选档状态，避免重复锁档。
+    bridge.qualityPref = initialQuality;
     bridge.qualityOptions = initialQualityOptions;
-    bridge.qualityVideoId = previous ? previous.qualityVideoId || '' : '';
-    bridge.qualityTarget = previous ? previous.qualityTarget || '' : '';
-    bridge.qualityAttempts = previous ? previous.qualityAttempts || 0 : 0;
-    bridge.qualityLastApplyAt = previous ? previous.qualityLastApplyAt || 0 : 0;
-    bridge.qualityReached = previous ? !!previous.qualityReached : false;
-    bridge.qualityGaveUp = previous ? !!previous.qualityGaveUp : false;
+    bridge.qualityVideoId = keepQualityState ? previous.qualityVideoId || '' : '';
+    bridge.qualityTarget = keepQualityState ? previous.qualityTarget || '' : '';
+    bridge.qualityAttempts = keepQualityState ? previous.qualityAttempts || 0 : 0;
+    bridge.qualityLastApplyAt = keepQualityState ? previous.qualityLastApplyAt || 0 : 0;
+    bridge.qualityReached = keepQualityState ? !!previous.qualityReached : false;
+    bridge.qualityGaveUp = keepQualityState ? !!previous.qualityGaveUp : false;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
     bridge.lastAvailableCheckAt = 0;
     bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
@@ -518,6 +531,10 @@ export function playerBridgeScript(
         buffering: !!(!v.paused && !v.ended && (bridge.buffering || v.seeking || v.readyState < 3)),
         rate: v.playbackRate,
         quality: quality,
+        qualityPref: bridge.qualityPref || 'auto',
+        qualityTarget: bridge.qualityTarget || '',
+        qualityReached: !!bridge.qualityReached,
+        qualityGaveUp: !!bridge.qualityGaveUp,
         ad: isAdShowing()
       });
       try {
@@ -1179,11 +1196,28 @@ export function playerBridgeScript(
       if (level === 'highres') return 4320;
       return QUALITY_HEIGHTS[level] || 0;
     }
+    function pickHighestQuality(available) {
+      var best = '';
+      var bestHeight = 0;
+      for (var i = 0; i < available.length; i += 1) {
+        var level = available[i];
+        var height = QUALITY_HEIGHTS[level];
+        if (!height) continue;
+        if (height > bestHeight) {
+          bestHeight = height;
+          best = level;
+        }
+      }
+      return best;
+    }
     // 只挑一个目标档位：首选档可用就用首选档；不可用且开启回落时，
     // 取低于首选档的最高可用档，没有则取高于首选档的最低可用档。
     function pickQualityTarget(pref, available, opts) {
       var target = QUALITY_HEIGHTS[pref];
       if (!target || !available || !available.length) return '';
+      // 「最高清晰度」= 当前视频可用的最高档位。YouTube 对 4K 视频上报的是
+      // hd2160，不会出现 highres，因此不能要求 highres 必须精确命中。
+      if (pref === 'highres') return pickHighestQuality(available);
       if (available.indexOf(pref) >= 0) return pref;
       if (!opts || opts.fallbackNextBest !== true) return '';
       var below = [];
@@ -1219,6 +1253,15 @@ export function playerBridgeScript(
         allowHighFps: o.allowHighFps !== false
       };
     }
+    // 固定档位是否已经生效：精确档位要求完全一致；开启「允许提升到更高画质」时
+    // 只要实际画质不低于目标即可。不能用降档前的旧画质提前判定已生效。
+    function qualitySatisfies(target, current, opts) {
+      if (!target || !current) return false;
+      if (opts && opts.allowHigherQuality) {
+        return qualityHeight(current) >= qualityHeight(target);
+      }
+      return current === target;
+    }
     // 固定档位只下发有限次数：每个视频最多 2 次（首次 + 20 秒后重试 1 次），
     // 仍达不到或被 YouTube 降档就接受实际画质，不再反复拉回。
     function applyFixedQuality() {
@@ -1244,8 +1287,7 @@ export function playerBridgeScript(
       var target = bridge.qualityTarget || '';
       var attempts = bridge.qualityAttempts || 0;
       if (attempts > 0 && target) {
-        var targetHeight = qualityHeight(target);
-        if (currentHeight >= targetHeight) {
+        if (qualitySatisfies(target, current, opts)) {
           bridge.qualityReached = true;
           return;
         }
@@ -1285,7 +1327,7 @@ export function playerBridgeScript(
       try { if (p.setPlaybackQuality) p.setPlaybackQuality(target); } catch (e) {}
       bridge.qualityAttempts = attempts + 1;
       bridge.qualityLastApplyAt = now;
-      if (currentHeight >= qualityHeight(target)) bridge.qualityReached = true;
+      if (qualitySatisfies(target, current, opts)) bridge.qualityReached = true;
     }
     // 「自动」档不做任何画质干预，交给 YouTube 原生 ABR；固定档只做一次选档和一次重试。
     function enforceQualityIfNeeded() {
