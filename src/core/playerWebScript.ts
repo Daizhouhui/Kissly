@@ -1254,13 +1254,16 @@ export function playerBridgeScript(
       bridge.autoQualityStarvingSince = 0;
       bridge.autoQualityBlockedUntil = 0;
     }
-    function resetQualityState() {
+    function resetFixedQualityState() {
       bridge.qualityVideoId = '';
       bridge.qualityTarget = '';
       bridge.qualityAttempts = 0;
       bridge.qualityLastApplyAt = 0;
       bridge.qualityReached = false;
       bridge.qualityGaveUp = false;
+    }
+    function resetQualityState() {
+      resetFixedQualityState();
       bridge.autoUnlocked = false;
       resetAutoQualityState();
     }
@@ -1283,8 +1286,8 @@ export function playerBridgeScript(
       }
       return current === target;
     }
-    // 固定档位只下发有限次数：每个视频最多 2 次（首次 + 20 秒后重试 1 次），
-    // 仍达不到或被 YouTube 降档就接受实际画质，不再反复拉回。
+    // 固定档位只下发有限次数：每个视频默认最多 2 次（首次 + 20 秒后重试 1 次），
+    // 开启「仅更改画面质量一次」时最多 1 次；仍达不到或被 YouTube 降档就接受实际画质。
     function applyFixedQuality() {
       var pref = bridge.qualityPref || 'auto';
       if (!pref || pref === 'auto') return;
@@ -1296,7 +1299,7 @@ export function playerBridgeScript(
         videoIdNow = p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
       } catch (e) {}
       if (videoIdNow && bridge.qualityVideoId && videoIdNow !== bridge.qualityVideoId) {
-        resetQualityState();
+        resetFixedQualityState();
       }
       if (videoIdNow) bridge.qualityVideoId = videoIdNow;
       if (bridge.qualityGaveUp) return;
@@ -1312,9 +1315,10 @@ export function playerBridgeScript(
           return;
         }
         // 达到后又被 YouTube 降档，或首次下发后一直没有生效：
-        // 等满 20 秒重试一次；已经用过 2 次机会就接受实际画质。
+        // 等满 20 秒重试一次；开启「仅更改一次」或已经用完 2 次机会就接受实际画质。
         if (now - (bridge.qualityLastApplyAt || 0) < QUALITY_RETRY_INTERVAL) return;
-        if (attempts >= QUALITY_MAX_ATTEMPTS) {
+        var maxAttempts = opts.changeOnce ? 1 : QUALITY_MAX_ATTEMPTS;
+        if (attempts >= maxAttempts) {
           bridge.qualityGaveUp = true;
           return;
         }
@@ -1641,8 +1645,12 @@ export function playerBridgeScript(
         var prev = bridge.qualityOptions || {};
         var changed = JSON.stringify(prev) !== JSON.stringify(next);
         bridge.qualityOptions = next;
-        // 选项本身不触发选档下发；选项变化时允许按新选项重新选一次。
-        if (changed) resetQualityState();
+        // 固定档选项变化只需要重置固定档状态并按新选项重新选档；
+        // 不能重置自动档状态，否则自动播放中切换选项会被拉回 1080P 重新起步。
+        if (changed) {
+          resetFixedQualityState();
+          if ((bridge.qualityPref || 'auto') !== 'auto') applyFixedQuality();
+        }
         return true;
       },
       mute: function(muted){ var v=getVideo(); try{ if(v)v.muted=!!muted; }catch(e){}; return true; },

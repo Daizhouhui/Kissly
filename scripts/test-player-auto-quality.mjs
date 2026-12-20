@@ -471,6 +471,28 @@ check('固定档被 YouTube 降档后最多重试 1 次（间隔 20 秒），之
   assert.equal(h.bridge.qualityGaveUp, true);
 });
 
+check('changeOnce 开启时只更改一次，不执行 20 秒后的重试', () => {
+  const h = createQualityHarness({
+    pref: 'hd1080',
+    available: ['hd1080', 'hd720', 'large'],
+    current: 'hd720',
+    options: { changeOnce: true },
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.deepEqual(h.calls, [
+    ['range', 'hd1080', 'hd1080'],
+    ['set', 'hd1080'],
+  ]);
+  assert.equal(h.bridge.qualityAttempts, 1);
+
+  // 超过 20 秒仍未达到目标档位：只改一次，不再重试
+  h.setClock(30000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.bridge.qualityAttempts, 1);
+  assert.equal(h.bridge.qualityGaveUp, true);
+});
+
 check('首选档不可用时默认不回落（fallbackNextBest 默认关闭）', () => {
   const h = createQualityHarness({
     pref: 'hd2160',
@@ -519,6 +541,19 @@ check('keepIfAlreadyHigh 开启时已在高清档就不干预', () => {
   assert.equal(h.bridge.qualityGaveUp, true);
 });
 
+check('keepIfAlreadyHigh 关闭时仍会把更高画质压回首选档', () => {
+  const h = createQualityHarness({
+    pref: 'hd720',
+    current: 'hd1080',
+    options: { keepIfAlreadyHigh: false },
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.deepEqual(h.calls, [
+    ['range', 'hd720', 'hd720'],
+    ['set', 'hd720'],
+  ]);
+});
+
 check('allowHigherQuality 开启时上限放开到 highres', () => {
   const h = createQualityHarness({
     pref: 'hd1080',
@@ -530,6 +565,36 @@ check('allowHigherQuality 开启时上限放开到 highres', () => {
     ['range', 'hd1080', 'highres'],
     ['set', 'hd1080'],
   ]);
+});
+
+check('allowHigherQuality 开启时当前画质已高于首选档就不降档', () => {
+  const h = createQualityHarness({
+    pref: 'hd720',
+    current: 'hd1080',
+    options: { allowHigherQuality: true },
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.bridge.qualityReached, true);
+});
+
+check('高级选项变化只重置固定档状态，不打断自动档当前档位', () => {
+  assert.ok(
+    /function resetFixedQualityState\(\)/.test(scriptSource),
+    '固定档状态应独立重置'
+  );
+  assert.ok(
+    /function resetQualityState\(\) \{\s*resetFixedQualityState\(\);[\s\S]*?resetAutoQualityState\(\);/.test(
+      scriptSource
+    ),
+    '完整状态重置应同时包含固定档和自动档'
+  );
+  assert.ok(
+    /if \(changed\) \{\s*resetFixedQualityState\(\);\s*if \(\(bridge\.qualityPref \|\| 'auto'\) !== 'auto'\) applyFixedQuality\(\);/.test(
+      scriptSource
+    ),
+    '高级选项变化应只重置固定档并按新选项重新选档'
+  );
 });
 
 check('可用档位就绪后提前选档，不等第一帧，避免起播后再强制切档造成二次加载', () => {
