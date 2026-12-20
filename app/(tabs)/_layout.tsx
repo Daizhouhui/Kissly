@@ -1,6 +1,7 @@
 import { Tabs, router } from 'expo-router';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
-import { GestureResponderEvent, Platform, StyleSheet, View } from 'react-native';
+import { GestureResponderEvent, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, {
   Easing,
   useAnimatedStyle,
@@ -12,11 +13,21 @@ import Reanimated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
+import {
+  canUseLiquidGlassTabBar,
+  isLiquidGlassTabBarEnabled,
+} from '../../src/core/tabBarGlass';
 import { useAppStore } from '../../src/core/store';
-import { RADIUS, RIPPLE } from '../../src/tokens';
+import { CONTINUOUS_CORNER, RADIUS, RIPPLE } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { useAppTheme } from '../../src/ui/theme';
 import { useI18n } from '../../src/ui/use-i18n';
+
+const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
+  Platform.OS,
+  isLiquidGlassAvailable(),
+  isGlassEffectAPIAvailable()
+);
 
 type TabAnimValues = {
   pressScale: SharedValue<number>;
@@ -185,9 +196,22 @@ function TabGlyph({
   );
 }
 
-function TabIcon({ name, focused }: { name: string; focused: boolean }) {
+function TabIcon({
+  name,
+  focused,
+  glassActive,
+}: {
+  name: string;
+  focused: boolean;
+  glassActive?: boolean;
+}) {
   const theme = useAppTheme();
   const anim = useContext(TabAnimContext);
+  const focusedBackdrop = glassActive
+    ? theme.dark
+      ? 'rgba(255,255,255,0.16)'
+      : 'rgba(255,255,255,0.6)'
+    : theme.colors.primarySoft;
   const glyphStyle = useAnimatedStyle(() => {
     if (!anim) return {};
     return {
@@ -200,7 +224,7 @@ function TabIcon({ name, focused }: { name: string; focused: boolean }) {
     <View
       style={[
         styles.iconWrap,
-        focused && { backgroundColor: theme.colors.primarySoft },
+        focused && { backgroundColor: focusedBackdrop },
       ]}
     >
       <Reanimated.View style={glyphStyle}>
@@ -208,10 +232,21 @@ function TabIcon({ name, focused }: { name: string; focused: boolean }) {
           name={name}
           focused={focused}
           color={focused ? theme.colors.tabIconActive : theme.colors.textSecondary}
-          backdrop={theme.colors.primarySoft}
+          backdrop={focusedBackdrop}
         />
       </Reanimated.View>
     </View>
+  );
+}
+
+function GlassTabBarBackground({ dark }: { dark: boolean }) {
+  return (
+    <GlassView
+      glassEffectStyle="regular"
+      colorScheme={dark ? 'dark' : 'light'}
+      pointerEvents="none"
+      style={styles.tabBarGlass}
+    />
   );
 }
 
@@ -423,6 +458,13 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const hydrated = useAppStore((state) => state.hydrated);
   const defaultTab = useAppStore((state) => state.settings.defaultTab);
+  const liquidGlassPreference = useAppStore(
+    (state) => state.settings.tabBarLiquidGlass
+  );
+  const liquidGlassTabBar = isLiquidGlassTabBarEnabled(
+    LIQUID_GLASS_TAB_BAR_AVAILABLE,
+    liquidGlassPreference
+  );
   const routedRef = useRef(false);
 
   useEffect(() => {
@@ -435,6 +477,43 @@ export default function TabLayout() {
     return () => clearTimeout(timer);
   }, [defaultTab, hydrated]);
 
+  const tabBarStyle: ViewStyle = liquidGlassTabBar
+    ? {
+        position: 'absolute',
+        left: TAB_BAR_GLASS_SIDE_GAP + insets.left,
+        right: TAB_BAR_GLASS_SIDE_GAP + insets.right,
+        bottom: Math.max(
+          insets.bottom - TAB_BAR_GLASS_SAFE_OFFSET,
+          TAB_BAR_GLASS_MIN_BOTTOM
+        ),
+        height: TAB_BAR_GLASS_HEIGHT,
+        borderRadius: TAB_BAR_GLASS_RADIUS,
+        backgroundColor: 'transparent',
+        borderTopWidth: 0,
+        borderTopColor: 'transparent',
+        paddingBottom: 0,
+        paddingTop: 0,
+        elevation: 0,
+        shadowOpacity: 0,
+      }
+    : {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        // 向下多伸 2dp，避免高度取整导致底栏与屏幕最底部之间露出 1px 缝隙；
+        // 高度与 paddingBottom 同步 +2，内容位置保持不变。
+        bottom: -2,
+        height: 64 + insets.bottom + 2,
+        borderRadius: 0,
+        backgroundColor: theme.colors.tabBar,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: theme.colors.border,
+        paddingBottom: insets.bottom + 2,
+        paddingTop: 0,
+        elevation: 0,
+        shadowOpacity: 0,
+      };
+
   return (
     <Tabs
       screenOptions={{
@@ -443,23 +522,10 @@ export default function TabLayout() {
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textSecondary,
-        tabBarStyle: {
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          // 向下多伸 2dp，避免高度取整导致底栏与屏幕最底部之间露出 1px 缝隙；
-          // 高度与 paddingBottom 同步 +2，内容位置保持不变。
-          bottom: -2,
-          height: 64 + insets.bottom + 2,
-          borderRadius: 0,
-          backgroundColor: theme.colors.tabBar,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: theme.colors.border,
-          paddingBottom: insets.bottom + 2,
-          paddingTop: 0,
-          elevation: 0,
-          shadowOpacity: 0,
-        },
+        tabBarBackground: liquidGlassTabBar
+          ? () => <GlassTabBarBackground dark={theme.dark} />
+          : undefined,
+        tabBarStyle,
         tabBarItemStyle: {
           height: 60,
         },
@@ -479,28 +545,36 @@ export default function TabLayout() {
         name="index"
         options={{
           title: t('tab.videos'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="index" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="index" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
       <Tabs.Screen
         name="podcast"
         options={{
           title: t('tab.podcast'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="podcast" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="podcast" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
       <Tabs.Screen
         name="learning"
         options={{
           title: t('tab.learning'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="learning" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="learning" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
       <Tabs.Screen
         name="me"
         options={{
           title: t('tab.me'),
-          tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name="me" focused={focused} />,
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <TabIcon name="me" focused={focused} glassActive={liquidGlassTabBar} />
+          ),
         }}
       />
     </Tabs>
@@ -511,6 +585,11 @@ const TAB_CAPSULE_WIDTH = 56;
 const TAB_CAPSULE_HEIGHT = 32;
 const TAB_CAPSULE_TOP = 7.5;
 const TAB_RIPPLE_SIZE = 72;
+const TAB_BAR_GLASS_HEIGHT = 60;
+const TAB_BAR_GLASS_RADIUS = TAB_BAR_GLASS_HEIGHT / 2;
+const TAB_BAR_GLASS_SIDE_GAP = 16;
+const TAB_BAR_GLASS_SAFE_OFFSET = 12;
+const TAB_BAR_GLASS_MIN_BOTTOM = 10;
 
 const styles = StyleSheet.create({
   tabButton: {
@@ -550,5 +629,14 @@ const styles = StyleSheet.create({
     width: TAB_RIPPLE_SIZE,
     height: TAB_RIPPLE_SIZE,
     borderRadius: TAB_RIPPLE_SIZE / 2,
+  },
+  tabBarGlass: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: TAB_BAR_GLASS_RADIUS,
+    ...CONTINUOUS_CORNER,
   },
 });
