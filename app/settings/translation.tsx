@@ -10,10 +10,12 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -58,9 +60,12 @@ import { useI18n } from '../../src/ui/use-i18n';
 
 const Pressable = AppPressable;
 
-const ENGINE_ROW_HEIGHT = 52;
-const ENGINE_ROW_HEIGHT_EXPLAINER = 60;
-const ENGINE_HANDLE_WIDTH = 36;
+const ENGINE_ROW_HEIGHT = 56;
+const ENGINE_ROW_HEIGHT_EXPLAINER = 64;
+const ENGINE_HANDLE_WIDTH = 38;
+const ENGINE_REST_DURATION = 170;
+
+const DRAG_IDLE_OWNER = -1;
 
 const clampValue = (value: number, min: number, max: number) => {
   'worklet';
@@ -76,6 +81,7 @@ type EngineDragShared = {
   to: SharedValue<number>;
   deltaY: SharedValue<number>;
   startY: SharedValue<number>;
+  owner: SharedValue<number>;
 };
 
 /**
@@ -102,23 +108,35 @@ function SortableEngineList({
   const to = useSharedValue(-1);
   const deltaY = useSharedValue(0);
   const startY = useSharedValue(0);
+  const owner = useSharedValue(DRAG_IDLE_OWNER);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const pendingCleanupRef = useRef(false);
+  const restTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
   const onDragActiveChangeRef = useRef(onDragActiveChange);
   onDragActiveChangeRef.current = onDragActiveChange;
 
   const drag = useMemo<EngineDragShared>(
-    () => ({ from, to, deltaY, startY }),
-    [from, to, deltaY, startY]
+    () => ({ from, to, deltaY, startY, owner }),
+    [from, to, deltaY, startY, owner]
   );
 
+  const clearRestTimer = useCallback(() => {
+    if (restTimerRef.current) {
+      clearTimeout(restTimerRef.current);
+      restTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearRestTimer, [clearRestTimer]);
+
   const startDrag = useCallback((index: number) => {
+    clearRestTimer();
     pendingCleanupRef.current = false;
     setDraggingIndex(index);
     onDragActiveChangeRef.current(true);
-  }, []);
+  }, [clearRestTimer]);
 
   const finishDrag = useCallback((startIndex: number, targetIndex: number) => {
     pendingCleanupRef.current = true;
@@ -134,14 +152,24 @@ function SortableEngineList({
     onReorderRef.current(startIndex, targetIndex);
   }, []);
 
+  // 松手后先把被拖行用 withTiming 落回目标槽位，等它停稳再提交新顺序，
+  // 避免「松手瞬间归位 + 数据重排」叠加成闪一下的跳帧。
+  const settleDrag = useCallback((startIndex: number, targetIndex: number) => {
+    clearRestTimer();
+    restTimerRef.current = setTimeout(() => {
+      restTimerRef.current = null;
+      finishDrag(startIndex, targetIndex);
+    }, ENGINE_REST_DURATION);
+  }, [clearRestTimer, finishDrag]);
+
   const cancelDrag = useCallback(() => {
+    clearRestTimer();
     pendingCleanupRef.current = true;
     setDraggingIndex(null);
     onDragActiveChangeRef.current(false);
-  }, []);
+  }, [clearRestTimer]);
 
-  // 松手后先让排序数据和新顺序在同一次提交里落地，提交后的 layout effect
-  // 再把共享值归位，避免先按旧顺序画一帧再跳回新顺序。
+  // 提交新顺序后的 layout effect 再把共享值归位，避免先按旧顺序画一帧。
   useLayoutEffect(() => {
     if (draggingIndex !== null || !pendingCleanupRef.current) return;
     pendingCleanupRef.current = false;
@@ -149,7 +177,8 @@ function SortableEngineList({
     to.value = -1;
     deltaY.value = 0;
     startY.value = 0;
-  }, [draggingIndex, from, to, deltaY, startY]);
+    owner.value = DRAG_IDLE_OWNER;
+  }, [draggingIndex, from, to, deltaY, startY, owner]);
 
   return (
     <View>
@@ -161,7 +190,7 @@ function SortableEngineList({
           rowHeight={rowHeight}
           drag={drag}
           onDragStart={startDrag}
-          onDragEnd={finishDrag}
+          onDragEnd={settleDrag}
           onDragCancel={cancelDrag}
         >
           {(handle) => renderItem(engine, { index, handle })}
@@ -239,6 +268,8 @@ function SortableEngineRow({
         .maxPointers(1)
         .shouldCancelWhenOutside(false)
         .onBegin((event) => {
+          if (drag.owner.value !== DRAG_IDLE_OWNER) return;
+          drag.owner.value = index;
           drag.from.value = index;
           drag.to.value = index;
           drag.startY.value = event.absoluteY;
@@ -247,6 +278,7 @@ function SortableEngineRow({
           scheduleOnRN(onDragStart, index);
         })
         .onUpdate((event) => {
+          if (drag.owner.value !== index) return;
           const from = drag.from.value;
           if (from < 0) return;
           const min = -from * rowHeight;
@@ -268,13 +300,24 @@ function SortableEngineRow({
           }
         })
         .onFinalize((_event, success) => {
+          if (drag.owner.value !== index) return;
           const from = drag.from.value;
           if (from < 0) return;
           if (!success) {
+            drag.to.value = from;
+            drag.deltaY.value = withTiming(0, {
+              duration: 140,
+              easing: Easing.out(Easing.cubic),
+            });
             scheduleOnRN(onDragCancel);
             return;
           }
-          scheduleOnRN(onDragEnd, from, drag.to.value);
+          const target = drag.to.value;
+          drag.deltaY.value = withTiming((target - from) * rowHeight, {
+            duration: 160,
+            easing: Easing.out(Easing.cubic),
+          });
+          scheduleOnRN(onDragEnd, from, target);
         }),
     [count, drag, index, onDragCancel, onDragEnd, onDragStart, rowHeight]
   );
@@ -296,7 +339,7 @@ function SortableEngineRow({
           >
             <Ionicons
               name="reorder-three-outline"
-              size={20}
+              size={22}
               color={theme.colors.textTertiary}
             />
           </View>
@@ -312,7 +355,6 @@ type Engine = {
   desc: string;
   icon: any;
   color: string;
-  badge?: string;
 };
 
 const FREE: Engine[] = [
@@ -322,7 +364,6 @@ const FREE: Engine[] = [
     desc: '已缓存优先 · 免费/付费顺序可调',
     icon: 'flash',
     color: '#7C5CFF',
-    badge: '推荐',
   },
   {
     id: 'google',
@@ -330,7 +371,6 @@ const FREE: Engine[] = [
     desc: '网页免费接口 · 国内需代理',
     icon: 'logo-google',
     color: '#EA4335',
-    badge: '免费',
   },
   {
     id: 'system',
@@ -338,7 +378,6 @@ const FREE: Engine[] = [
     desc: 'ML Kit 离线翻译 · 首次下载语言包',
     icon: 'phone-portrait-outline',
     color: '#7C5CFF',
-    badge: '离线',
   },
   {
     id: 'microsoft',
@@ -346,7 +385,6 @@ const FREE: Engine[] = [
     desc: 'Edge 免费接口 · 无需 Key',
     icon: 'logo-windows',
     color: '#2563EB',
-    badge: '免费',
   },
   {
     id: 'google2',
@@ -354,7 +392,6 @@ const FREE: Engine[] = [
     desc: '内置公共预设 · 自动链最后兜底，也可手动选择',
     icon: 'logo-google',
     color: '#34A853',
-    badge: '备用',
   },
 ];
 
@@ -365,7 +402,6 @@ const AI: Engine[] = [
     desc: '字幕翻译质量最好，按 token 计费',
     icon: 'sparkles',
     color: '#12B886',
-    badge: '推荐',
   },
   {
     id: 'siliconflow',
@@ -373,7 +409,6 @@ const AI: Engine[] = [
     desc: '国内直连，可选免费模型',
     icon: 'layers',
     color: '#7C5CFF',
-    badge: '免费额度',
   },
   {
     id: 'openrouter',
@@ -381,7 +416,6 @@ const AI: Engine[] = [
     desc: '聚合多家模型，需 OpenRouter Key',
     icon: 'git-network',
     color: '#FF7A45',
-    badge: '聚合',
   },
   {
     id: 'openai',
@@ -389,7 +423,6 @@ const AI: Engine[] = [
     desc: '可保存多套 Base URL、模型和 Key',
     icon: 'chatbubble-ellipses',
     color: '#111827',
-    badge: '多配置',
   },
 ];
 
@@ -747,16 +780,16 @@ export default function TranslationSettingsScreen() {
             height: rowHeight,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 10,
+            gap: 11,
             paddingLeft: 12,
-            paddingRight: 6,
+            paddingRight: 8,
             opacity: preparing ? 0.85 : 1,
           }}
         >
           <View
             style={{
-              width: 34,
-              height: 34,
+              width: 36,
+              height: 36,
               borderRadius: RADIUS.control,
               backgroundColor: `${engine.color}14`,
               alignItems: 'center',
@@ -766,7 +799,7 @@ export default function TranslationSettingsScreen() {
             {preparing && engine.id === 'system' ? (
               <ActivityIndicator size="small" color={engine.color} />
             ) : (
-              <Ionicons name={engine.icon} size={17} color={engine.color} />
+              <Ionicons name={engine.icon} size={18} color={engine.color} />
             )}
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -774,33 +807,34 @@ export default function TranslationSettingsScreen() {
               <Text
                 numberOfLines={1}
                 style={{
+                  flexShrink: 1,
                   color: theme.colors.text,
-                  fontSize: 14.5,
-                  lineHeight: 19,
+                  fontSize: 15,
+                  lineHeight: 20,
                   fontWeight: '700',
                 }}
               >
                 {tr(engine.title)}
               </Text>
-              {engine.badge ? (
+              {active ? (
                 <View
                   style={{
                     paddingHorizontal: 6,
-                    paddingVertical: 1,
+                    paddingVertical: 2,
                     borderRadius: RADIUS.badge,
-                    backgroundColor: active ? theme.colors.primary : theme.colors.surfaceAlt,
+                    backgroundColor: theme.colors.primary,
                   }}
                 >
                   <Text
+                    numberOfLines={1}
                     style={{
-                      color: active ? '#FFFFFF' : theme.colors.textTertiary,
-                      fontSize: 9,
-                      lineHeight: 12,
+                      color: '#FFFFFF',
+                      fontSize: 10,
+                      lineHeight: 13,
                       fontWeight: '700',
                     }}
                   >
-                    {tr(engine.badge)}
-                  </Text>
+                    {tr("当前选中")}</Text>
                 </View>
               ) : null}
             </View>
@@ -809,8 +843,8 @@ export default function TranslationSettingsScreen() {
                 numberOfLines={1}
                 style={{
                   color: cooling ? theme.colors.warning : theme.colors.textTertiary,
-                  fontSize: 10.5,
-                  lineHeight: 14,
+                  fontSize: 11,
+                  lineHeight: 15,
                   fontWeight: cooling ? '700' : '400',
                   marginTop: 2,
                 }}
@@ -824,28 +858,14 @@ export default function TranslationSettingsScreen() {
                 numberOfLines={1}
                 style={{
                   color: theme.colors.textTertiary,
-                  fontSize: 11,
-                  lineHeight: 15,
+                  fontSize: 11.5,
+                  lineHeight: 16,
                   marginTop: 2,
                 }}
               >
                 {tr(engine.desc)}
               </Text>
             ) : null}
-          </View>
-          <View
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: RADIUS.pill,
-              borderWidth: active ? 0 : 1.5,
-              borderColor: theme.colors.borderStrong,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: active ? theme.colors.primary : 'transparent',
-            }}
-          >
-            {active ? <Ionicons name="checkmark" size={13} color="#fff" /> : null}
           </View>
         </Pressable>
         {options.handle ?? <View style={{ width: ENGINE_HANDLE_WIDTH }} />}
