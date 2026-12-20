@@ -13,7 +13,6 @@ on:
           - android
           - ios
   push:
-    branches: [main]
     tags: ['v*']
 
 concurrency:
