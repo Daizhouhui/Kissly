@@ -1,5 +1,6 @@
 import { Tabs, router } from 'expo-router';
-import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
+import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { GestureResponderEvent, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, {
@@ -18,8 +19,9 @@ import {
   isLiquidGlassTabBarEnabled,
 } from '../../src/core/tabBarGlass';
 import { useAppStore } from '../../src/core/store';
-import { CONTINUOUS_CORNER, RADIUS, RIPPLE } from '../../src/tokens';
+import { RADIUS, RIPPLE } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
+import { LiquidGlassTabBar } from '../../src/ui/liquid-tab-bar';
 import { useAppTheme } from '../../src/ui/theme';
 import { useI18n } from '../../src/ui/use-i18n';
 
@@ -199,19 +201,13 @@ function TabGlyph({
 function TabIcon({
   name,
   focused,
-  glassActive,
 }: {
   name: string;
   focused: boolean;
-  glassActive?: boolean;
 }) {
   const theme = useAppTheme();
   const anim = useContext(TabAnimContext);
-  const focusedBackdrop = glassActive
-    ? theme.dark
-      ? 'rgba(255,255,255,0.16)'
-      : 'rgba(255,255,255,0.6)'
-    : theme.colors.primarySoft;
+  const focusedBackdrop = theme.colors.primarySoft;
   const glyphStyle = useAnimatedStyle(() => {
     if (!anim) return {};
     return {
@@ -239,15 +235,8 @@ function TabIcon({
   );
 }
 
-function GlassTabBarBackground({ dark }: { dark: boolean }) {
-  return (
-    <GlassView
-      glassEffectStyle="regular"
-      colorScheme={dark ? 'dark' : 'light'}
-      pointerEvents="none"
-      style={styles.tabBarGlass}
-    />
-  );
+function renderLiquidGlassTabBar(props: BottomTabBarProps) {
+  return <LiquidGlassTabBar {...props} />;
 }
 
 function TabBarButton(props: any) {
@@ -477,55 +466,34 @@ export default function TabLayout() {
     return () => clearTimeout(timer);
   }, [defaultTab, hydrated]);
 
-  const tabBarStyle: ViewStyle = liquidGlassTabBar
-    ? {
-        position: 'absolute',
-        left: TAB_BAR_GLASS_SIDE_GAP + insets.left,
-        right: TAB_BAR_GLASS_SIDE_GAP + insets.right,
-        bottom: Math.max(
-          insets.bottom - TAB_BAR_GLASS_SAFE_OFFSET,
-          TAB_BAR_GLASS_MIN_BOTTOM
-        ),
-        height: TAB_BAR_GLASS_HEIGHT,
-        borderRadius: TAB_BAR_GLASS_RADIUS,
-        backgroundColor: 'transparent',
-        borderTopWidth: 0,
-        borderTopColor: 'transparent',
-        paddingBottom: 0,
-        paddingTop: 0,
-        elevation: 0,
-        shadowOpacity: 0,
-      }
-    : {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        // 向下多伸 2dp，避免高度取整导致底栏与屏幕最底部之间露出 1px 缝隙；
-        // 高度与 paddingBottom 同步 +2，内容位置保持不变。
-        bottom: -2,
-        height: 64 + insets.bottom + 2,
-        borderRadius: 0,
-        backgroundColor: theme.colors.tabBar,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: theme.colors.border,
-        paddingBottom: insets.bottom + 2,
-        paddingTop: 0,
-        elevation: 0,
-        shadowOpacity: 0,
-      };
+  const regularTabBarStyle: ViewStyle = {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    // 向下多伸 2dp，避免高度取整导致底栏与屏幕最底部之间露出 1px 缝隙；
+    // 高度与 paddingBottom 同步 +2，内容位置保持不变。
+    bottom: -2,
+    height: 64 + insets.bottom + 2,
+    borderRadius: 0,
+    backgroundColor: theme.colors.tabBar,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.colors.border,
+    paddingBottom: insets.bottom + 2,
+    paddingTop: 0,
+    elevation: 0,
+    shadowOpacity: 0,
+  };
 
   return (
     <Tabs
+      tabBar={liquidGlassTabBar ? renderLiquidGlassTabBar : undefined}
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: true,
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textSecondary,
-        tabBarBackground: liquidGlassTabBar
-          ? () => <GlassTabBarBackground dark={theme.dark} />
-          : undefined,
-        tabBarStyle,
+        tabBarStyle: liquidGlassTabBar ? undefined : regularTabBarStyle,
         tabBarItemStyle: {
           height: 60,
         },
@@ -546,7 +514,7 @@ export default function TabLayout() {
         options={{
           title: t('tab.videos'),
           tabBarIcon: ({ focused }: { focused: boolean }) => (
-            <TabIcon name="index" focused={focused} glassActive={liquidGlassTabBar} />
+            <TabIcon name="index" focused={focused} />
           ),
         }}
       />
@@ -555,7 +523,7 @@ export default function TabLayout() {
         options={{
           title: t('tab.podcast'),
           tabBarIcon: ({ focused }: { focused: boolean }) => (
-            <TabIcon name="podcast" focused={focused} glassActive={liquidGlassTabBar} />
+            <TabIcon name="podcast" focused={focused} />
           ),
         }}
       />
@@ -564,7 +532,7 @@ export default function TabLayout() {
         options={{
           title: t('tab.learning'),
           tabBarIcon: ({ focused }: { focused: boolean }) => (
-            <TabIcon name="learning" focused={focused} glassActive={liquidGlassTabBar} />
+            <TabIcon name="learning" focused={focused} />
           ),
         }}
       />
@@ -573,7 +541,7 @@ export default function TabLayout() {
         options={{
           title: t('tab.me'),
           tabBarIcon: ({ focused }: { focused: boolean }) => (
-            <TabIcon name="me" focused={focused} glassActive={liquidGlassTabBar} />
+            <TabIcon name="me" focused={focused} />
           ),
         }}
       />
@@ -585,11 +553,6 @@ const TAB_CAPSULE_WIDTH = 56;
 const TAB_CAPSULE_HEIGHT = 32;
 const TAB_CAPSULE_TOP = 7.5;
 const TAB_RIPPLE_SIZE = 72;
-const TAB_BAR_GLASS_HEIGHT = 60;
-const TAB_BAR_GLASS_RADIUS = TAB_BAR_GLASS_HEIGHT / 2;
-const TAB_BAR_GLASS_SIDE_GAP = 16;
-const TAB_BAR_GLASS_SAFE_OFFSET = 12;
-const TAB_BAR_GLASS_MIN_BOTTOM = 10;
 
 const styles = StyleSheet.create({
   tabButton: {
@@ -629,14 +592,5 @@ const styles = StyleSheet.create({
     width: TAB_RIPPLE_SIZE,
     height: TAB_RIPPLE_SIZE,
     borderRadius: TAB_RIPPLE_SIZE / 2,
-  },
-  tabBarGlass: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: TAB_BAR_GLASS_RADIUS,
-    ...CONTINUOUS_CORNER,
   },
 });
