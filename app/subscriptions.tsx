@@ -229,12 +229,14 @@ function DragGhost({
 function SortableRow({
   item,
   index,
+  domIndex,
   count,
   manageMode,
   manageProgress,
   selected,
   openSwipe,
   canDrag,
+  hidden,
   dragShared,
   onToggle,
   onSwipeOpen,
@@ -247,13 +249,17 @@ function SortableRow({
   onDragCancel,
 }: {
   item: Subscription;
+  /** 当前视觉槽位（业务排序中的位置） */
   index: number;
+  /** FlatList 中固定的 DOM 位置；换位靠 translateY 表现，不再让原生视图重排 */
+  domIndex: number;
   count: number;
   manageMode: boolean;
   manageProgress: SharedValue<number>;
   selected: boolean;
   openSwipe: boolean;
   canDrag: boolean;
+  hidden: boolean;
   dragShared: DragSharedValues;
   onToggle: () => void;
   onSwipeOpen: () => void;
@@ -359,40 +365,56 @@ function SortableRow({
     [swipeReveal]
   );
 
-  // 让位动画在 UI 线程完成：只读取 DragSharedValues，不触发任何 React 重渲染。
-  const shiftY = useSharedValue(0);
+  // 位置偏移常驻在共享值上：DOM 顺序固定，换位只改变 translateY。
+  // 松手提交新顺序后该值已经正好等于新槽位基准，无需归零，避免闪一帧。
+  const baseOffset = (index - domIndex) * ROW_HEIGHT;
+  const offsetY = useSharedValue(baseOffset);
+  useEffect(() => {
+    offsetY.value = baseOffset;
+  }, [baseOffset, offsetY]);
+
   useAnimatedReaction(
     () => [dragShared.from.value, dragShared.to.value] as const,
     (current) => {
       const from = current[0];
       const to = current[1];
-      if (from < 0) {
-        shiftY.value = 0;
+      if (from < 0) return;
+      if (from === to) {
+        const target = (index - domIndex) * ROW_HEIGHT;
+        if (offsetY.value !== target) {
+          offsetY.value = withSpring(target, {
+            damping: 22,
+            stiffness: 280,
+            mass: 0.7,
+          });
+        }
         return;
       }
-      let target = 0;
-      if (from !== index && from !== to) {
-        if (from < to && index > from && index <= to) {
-          target = -ROW_HEIGHT;
-        } else if (from > to && index >= to && index < from) {
-          target = ROW_HEIGHT;
-        }
+      if (index === from) {
+        // 被拖行由 DragGhost 显示，这里先把原行停到目标槽位，
+        // 松手显示时位置已经对齐。
+        const target = (to - domIndex) * ROW_HEIGHT;
+        if (offsetY.value !== target) offsetY.value = target;
+        return;
       }
-      if (shiftY.value === target) return;
-      shiftY.value =
-        target === 0
-          ? 0
-          : withSpring(target, {
-              damping: 22,
-              stiffness: 280,
-              mass: 0.7,
-            });
+      let slotNow = index;
+      if (from < to && index > from && index <= to) {
+        slotNow = index - 1;
+      } else if (from > to && index >= to && index < from) {
+        slotNow = index + 1;
+      }
+      const target = (slotNow - domIndex) * ROW_HEIGHT;
+      if (offsetY.value === target) return;
+      offsetY.value = withSpring(target, {
+        damping: 22,
+        stiffness: 280,
+        mass: 0.7,
+      });
     }
   );
 
   const rowStyle = useAnimatedStyle(() => ({
-    opacity: dragShared.from.value === index ? 0 : 1,
-    transform: [{ translateY: shiftY.value }],
+    transform: [{ translateY: offsetY.value }],
   }));
 
   const dragGesture = useMemo(
@@ -451,6 +473,7 @@ function SortableRow({
           const from = dragShared.from.value;
           if (from < 0) return;
           if (!success) {
+            dragShared.to.value = from;
             scheduleOnRN(onDragCancel);
             return;
           }
@@ -480,7 +503,13 @@ function SortableRow({
   );
 
   return (
-    <Reanimated.View style={[styles.sortableRow, rowStyle]}>
+    <Reanimated.View
+      style={[
+        styles.sortableRow,
+        rowStyle,
+        hidden ? { opacity: 0 } : null,
+      ]}
+    >
       <Animated.View
         key="swipe-actions"
         pointerEvents={manageMode || !openSwipe ? 'none' : 'auto'}
@@ -764,12 +793,65 @@ export default function SubscriptionsScreen() {
     );
   }, [query, subscriptions]);
 
+  // 行视图的 DOM 顺序固定不变（按首次挂载时的顺序，仅增删条目时同步），
+  // 业务顺序变化只通过每行的 translateY 偏移表现。这样松手提交新顺序时
+  // FlatList 不会重排原生子视图，行内常驻偏移已对准新槽位，不会闪一帧。
+  const slotById = useMemo(() => {
+    const map = new Map<string, number>();
+    filteredSubscriptions.forEach((sub, index) => map.set(sub.channelId, index));
+    return map;
+  }, [filteredSubscriptions]);
+  const subscriptionsById = useMemo(
+    () => new Map(subscriptions.map((sub) => [sub.channelId, sub])),
+    [subscriptions]
+  );
+  const frozenIdsRef = useRef<string[] | null>(null);
+  const storedFrozenIds = frozenIdsRef.current;
+  const frozenIds =
+    storedFrozenIds ?? subscriptions.map((sub) => sub.channelId);
+  if (storedFrozenIds) {
+    const reconciled = frozenIds.filter((id) => subscriptionsById.has(id));
+    const seen = new Set(reconciled);
+    for (const sub of subscriptions) {
+      if (!seen.has(sub.channelId)) {
+        reconciled.push(sub.channelId);
+        seen.add(sub.channelId);
+      }
+    }
+    if (
+      reconciled.length !== frozenIds.length ||
+      reconciled.some((id, index) => id !== frozenIds[index])
+    ) {
+      frozenIdsRef.current = reconciled;
+    }
+  } else {
+    frozenIdsRef.current = frozenIds;
+  }
+  const visibleIdSet = searchActive
+    ? new Set(filteredSubscriptions.map((sub) => sub.channelId))
+    : null;
+  const domSubscriptions = (
+    visibleIdSet ? frozenIds.filter((id) => visibleIdSet.has(id)) : frozenIds
+  )
+    .map((id) => subscriptionsById.get(id))
+    .filter((sub): sub is Subscription => Boolean(sub));
+  // 冻结 DOM 顺序后，行可能在垂直方向跨过若干槽位；按最大偏移量放宽
+  // FlatList 的渲染窗口，避免快速滚动时远处的行还没挂载出现空位。
+  let maxDrift = 0;
+  domSubscriptions.forEach((sub, domIndex) => {
+    const drift = Math.abs((slotById.get(sub.channelId) ?? domIndex) - domIndex);
+    if (drift > maxDrift) maxDrift = drift;
+  });
+  const listWindowSize = Math.min(101, 5 + Math.ceil(maxDrift / 6) * 2);
+
   const selectedKey = useMemo(() => Array.from(selected).join('|'), [selected]);
-  // 拖拽让位完全由 UI 线程共享值驱动，所以 dragIndex 不放进 extraData，
-  // 避免拖拽开始/结束时重渲染所有已挂载的行。
+  const draggingChannelId =
+    dragIndex !== null ? filteredSubscriptions[dragIndex]?.channelId ?? null : null;
   const listExtraData = `${swipeOpenId ?? ''}|${
     manageMode ? 1 : 0
-  }|${searchActive ? 1 : 0}|${selectedKey}|${listReady ? 1 : 0}`;
+  }|${searchActive ? 1 : 0}|${selectedKey}|${listReady ? 1 : 0}|${
+    dragIndex !== null ? draggingChannelId ?? '' : ''
+  }`;
 
   const startDrag = useCallback((index: number) => {
     setSwipeOpenId(null);
@@ -1041,47 +1123,53 @@ export default function SubscriptionsScreen() {
   );
 
   const renderSubscription = useCallback(
-    ({ item, index }: { item: Subscription; index: number }) => (
-      <SortableRow
-        item={item}
-        index={index}
-        count={filteredSubscriptions.length}
-        manageMode={manageMode}
-        manageProgress={manageProgress}
-        selected={selected.has(item.channelId)}
-        openSwipe={swipeOpenId === item.channelId}
-        canDrag={manageMode && !searchActive}
-        dragShared={dragShared}
-        onToggle={() => toggleSelected(item.channelId)}
-        onSwipeOpen={() => setSwipeOpenId(item.channelId)}
-        onSwipeClose={() => setSwipeOpenId(null)}
-        onPin={() => pinToTop(item.channelId)}
-        onDelete={() => confirmRemoveOne(item)}
-        onDragStart={startDrag}
-        onDragEnd={finishDrag}
-        onDragCancel={cancelDrag}
-        onOpen={() => {
-          if (swipeOpenId) {
-            setSwipeOpenId(null);
-            return;
-          }
-          router.push({
-            pathname: '/channel',
-            params: {
-              channelId: item.channelId,
-              title: item.title,
-              avatar: item.avatar ?? '',
-              handle: item.handle ?? '',
-              subscribers: item.subscriberCount ?? '',
-              videos: item.videoCount ?? '',
-            },
-          } as any);
-        }}
-      />
-    ),
+    ({ item, index }: { item: Subscription; index: number }) => {
+      const slot = slotById.get(item.channelId) ?? index;
+      return (
+        <SortableRow
+          item={item}
+          index={slot}
+          domIndex={index}
+          count={filteredSubscriptions.length}
+          manageMode={manageMode}
+          manageProgress={manageProgress}
+          selected={selected.has(item.channelId)}
+          openSwipe={swipeOpenId === item.channelId}
+          canDrag={manageMode && !searchActive}
+          hidden={draggingChannelId === item.channelId}
+          dragShared={dragShared}
+          onToggle={() => toggleSelected(item.channelId)}
+          onSwipeOpen={() => setSwipeOpenId(item.channelId)}
+          onSwipeClose={() => setSwipeOpenId(null)}
+          onPin={() => pinToTop(item.channelId)}
+          onDelete={() => confirmRemoveOne(item)}
+          onDragStart={startDrag}
+          onDragEnd={finishDrag}
+          onDragCancel={cancelDrag}
+          onOpen={() => {
+            if (swipeOpenId) {
+              setSwipeOpenId(null);
+              return;
+            }
+            router.push({
+              pathname: '/channel',
+              params: {
+                channelId: item.channelId,
+                title: item.title,
+                avatar: item.avatar ?? '',
+                handle: item.handle ?? '',
+                subscribers: item.subscriberCount ?? '',
+                videos: item.videoCount ?? '',
+              },
+            } as any);
+          }}
+        />
+      );
+    },
     [
       cancelDrag,
       confirmRemoveOne,
+      draggingChannelId,
       dragShared,
       filteredSubscriptions.length,
       finishDrag,
@@ -1091,6 +1179,7 @@ export default function SubscriptionsScreen() {
       router,
       searchActive,
       selected,
+      slotById,
       startDrag,
       swipeOpenId,
       toggleSelected,
@@ -1251,7 +1340,7 @@ export default function SubscriptionsScreen() {
 
       <Reanimated.FlatList
         ref={listRef}
-        data={listReady ? filteredSubscriptions : []}
+        data={listReady ? domSubscriptions : []}
         keyExtractor={subscriptionKeyExtractor}
         // 拖动时关闭列表自身滚动，边缘自动滚动改用 UI 线程 scrollTo 驱动。
         // 否则 iOS 的 ScrollView 会和拖动手势抢 responder，表现为整页滑动、
@@ -1270,7 +1359,7 @@ export default function SubscriptionsScreen() {
         // cell 裁剪/层级；让位动画在 UI 线程平移，不需要强制多挂载几十行。
         removeClippedSubviews={false}
         getItemLayout={subscriptionItemLayout}
-        windowSize={5}
+        windowSize={listWindowSize}
         maxToRenderPerBatch={8}
         updateCellsBatchingPeriod={32}
         onLayout={(event) => {
