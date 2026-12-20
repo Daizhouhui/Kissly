@@ -367,6 +367,7 @@ export const SOURCE_EN: Record<string, string> = {
   "当前播放：{quality}": "Now playing: {quality}",
   "当前播放：{quality} · 正在获取可用画质…": "Now playing: {quality} · Detecting available quality…",
   "这里只影响当前视频；如需所有视频固定画质，请到「我的 → 视频画质」设置，视频不支持时会自动回落到最高可用画质。": "Applies only to this video. For a fixed quality across all videos, go to Me → Video quality. Unsupported videos fall back to the highest available quality.",
+  "这里只影响当前视频；自动选择或所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时默认保持播放器当前画质。": "Applies only to this video. For Auto or a fixed quality across all videos, go to Me → Playback settings. If a quality is unsupported, the player keeps its current quality.",
   "精听设置": "Intensive listening settings",
   "字幕与手势": "Captions & gestures",
   "显示翻译": "Show translation",

@@ -75,15 +75,39 @@ function createQualityHarness(config = {}) {
     available: config.available || ['hd1080', 'hd720', 'large'],
     current: config.current || 'hd720',
     frameReady: config.frameReady !== false,
+    preferred: config.preferred || 'auto',
   };
   const player = {
     getVideoData: () => ({ video_id: state.videoId }),
     getAvailableQualityLevels: () => state.available,
     getPlaybackQuality: () => state.current,
+    getPreferredQuality: () => state.preferred,
     setPlaybackQualityRange: (min, max) => calls.push(['range', min, max]),
     setPlaybackQuality: (level) => calls.push(['set', level]),
   };
   const video = { readyState: 4, videoWidth: 1280 };
+  const storage = {
+    value:
+      config.storedQuality == null
+        ? null
+        : JSON.stringify({
+            data: JSON.stringify({
+              quality: config.storedQuality,
+              previousQuality: config.previousQuality || 0,
+            }),
+            expiration: 9999999999999,
+            creation: 1,
+          }),
+  };
+  const localStorage = {
+    getItem: (key) => (key === 'yt-player-quality' ? storage.value : null),
+    setItem: (key, value) => {
+      if (key === 'yt-player-quality') storage.value = String(value);
+    },
+    removeItem: (key) => {
+      if (key === 'yt-player-quality') storage.value = null;
+    },
+  };
   const bridge = {
     alive: true,
     qualityPref: config.pref || 'auto',
@@ -101,18 +125,20 @@ function createQualityHarness(config = {}) {
     qualityLastApplyAt: 0,
     qualityReached: false,
     qualityGaveUp: false,
+    autoUnlocked: false,
   };
   const context = {
     bridge,
     state,
     calls,
+    localStorage,
     Date: { now: () => clock },
     getPlayer: () => player,
     getVideo: () => video,
     isFrameReady: () => state.frameReady,
   };
   vm.runInNewContext(
-    `${loadQualityBlock()}\nthis.__quality = { enforceQualityIfNeeded, pickQualityTarget, qualityHeight };`,
+    `${loadQualityBlock()}\nthis.__quality = { enforceQualityIfNeeded, pickQualityTarget, qualityHeight, releaseAutoQuality };`,
     context
   );
   return {
@@ -126,7 +152,7 @@ function createQualityHarness(config = {}) {
   };
 }
 
-check('自动档不再包含自研 ABR 控制器，也不调用任何选档/锁档接口', () => {
+check('自动档不包含自研 ABR 控制器，只通过原生 range(auto,auto) 解除残留固定档', () => {
   assertNoMatch(/function enforceAutoQuality/);
   assertNoMatch(/AUTO_QUALITY_START_HEIGHT/);
   assertNoMatch(/applyAutoQualityLevel/);
@@ -134,19 +160,33 @@ check('自动档不再包含自研 ABR 控制器，也不调用任何选档/锁�
   assertNoMatch(/qualityChangedOnceForVideo/);
   assertNoMatch(/setPlaybackQuality\(['"]default['"]\)/);
   assertNoMatch(/setPlaybackQuality\(['"]auto['"]\)/);
-  assertNoMatch(/setPlaybackQualityRange\(['"]auto['"],\s*['"]auto['"]\)/);
   assert.ok(
-    /if \(!bridge\.qualityPref \|\| bridge\.qualityPref === 'auto'\) return;/.test(scriptSource),
-    '自动档在 enforceQualityIfNeeded 里直接返回，不干预播放器'
+    /setPlaybackQualityRange\(['"]auto['"],\s*['"]auto['"]\)/.test(scriptSource),
+    '自动档应调用原生 setPlaybackQualityRange(auto,auto) 解除固定档记忆'
   );
+  assert.ok(scriptSource.includes('function releaseAutoQuality()'));
+  assert.ok(/else releaseAutoQuality\(\);/.test(scriptSource));
 });
 
-check('自动档完全不调用 setPlaybackQuality / setPlaybackQualityRange', () => {
-  const h = createQualityHarness({ pref: 'auto' });
-  h.api.enforceQualityIfNeeded();
-  h.setClock(5000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 0);
+check('自动档仅在 YouTube 残留固定档时解除一次，原生自动不调用任何画质 API', () => {
+  const nativeAuto = createQualityHarness({ pref: 'auto' });
+  nativeAuto.api.enforceQualityIfNeeded();
+  nativeAuto.setClock(5000);
+  nativeAuto.api.enforceQualityIfNeeded();
+  assert.equal(nativeAuto.calls.length, 0);
+  assert.equal(nativeAuto.bridge.autoUnlocked, true);
+
+  const storedFixed = createQualityHarness({ pref: 'auto', storedQuality: 480 });
+  storedFixed.api.enforceQualityIfNeeded();
+  assert.deepEqual(storedFixed.calls, [['range', 'auto', 'auto']]);
+  storedFixed.setClock(5000);
+  storedFixed.api.enforceQualityIfNeeded();
+  assert.equal(storedFixed.calls.length, 1);
+  assert.equal(storedFixed.bridge.autoUnlocked, true);
+
+  const preferredFixed = createQualityHarness({ pref: 'auto', preferred: 'large' });
+  preferredFixed.api.enforceQualityIfNeeded();
+  assert.deepEqual(preferredFixed.calls, [['range', 'auto', 'auto']]);
 });
 
 check('固定档只下发一次原生选档，不重复锁档', () => {
@@ -449,14 +489,31 @@ check('画质角标防抖：实际画质稳定保持 1.5 秒才更新', () => {
   assert.equal(step.state.since, 0);
 });
 
-check('播放页切回自动会重载 WebView 恢复原生 ABR，画质弹层固定档高亮按偏好档位', () => {
-  assert.ok(playerSource.includes("pref === 'auto' && previousPref !== 'auto'"));
-  assert.ok(playerSource.includes('webRef.current?.reload()'));
+check('播放页画质弹层去掉自动选项，仅保留当前视频固定档，切回自动不再整页重载', () => {
+  assert.ok(!playerSource.includes("pref === 'auto' && previousPref !== 'auto'"));
+  assert.ok(!playerSource.includes("{ value: 'auto', label: tr(\"自动\") }"));
+  assert.ok(
+    /const qualitySheetOptions: \{ value: QualityPref; label: string \}\[\] =\s*availableQualityOptions\(availableQualities\);/.test(
+      playerSource
+    ),
+    '播放页画质选项只来自当前视频可用固定档，不再手工拼接自动'
+  );
   assert.ok(playerSource.includes('nextStableQuality('));
   assert.ok(
     /qualitySheetOptions\.some\(\(option\) => option\.value === qualityPref\)/.test(playerSource),
     '固定档模式下弹层高亮应优先匹配用户选择的偏好档位'
   );
+  assert.ok(
+    playerSource.includes('这里只影响当前视频；自动选择或所有视频固定画质')
+  );
+});
+
+check('播放页画质选项包含 360P，且不展示 240P 及以下档位', () => {
+  const orderMatch = qualitySource.match(/const OPTION_ORDER: QualityPref\[\] = \[([\s\S]*?)\];/);
+  assert.ok(orderMatch, '应能定位播放页画质选项顺序');
+  assert.ok(orderMatch[1].includes("'medium'"), '播放页画质选项应包含 360P');
+  assert.ok(!orderMatch[1].includes("'small'"), '播放页画质选项不应包含 240P');
+  assert.ok(!orderMatch[1].includes("'tiny'"), '播放页画质选项不应包含 144P');
 });
 
 console.log(`player-auto-quality: ${count} assertions passed`);

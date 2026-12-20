@@ -99,6 +99,7 @@ export function playerBridgeScript(
     bridge.qualityLastApplyAt = keepQualityState ? previous.qualityLastApplyAt || 0 : 0;
     bridge.qualityReached = keepQualityState ? !!previous.qualityReached : false;
     bridge.qualityGaveUp = keepQualityState ? !!previous.qualityGaveUp : false;
+    bridge.autoUnlocked = keepQualityState ? !!previous.autoUnlocked : false;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
     bridge.lastAvailableCheckAt = 0;
     bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
@@ -1173,7 +1174,10 @@ export function playerBridgeScript(
     installCaptionInterceptors();
 
     // 画质控制（「方案二 + 方案一」结合版）：
-    // 1. 「自动」档不调用任何选档/锁档接口，完全交给 m.youtube.com 原生 ABR；
+    // 1. 「自动」档不做固定选档，只解除 YouTube 残留的固定档记忆，其余交给原生 ABR；
+    //    设置里从固定档切回自动后，YouTube 会把上次固定档写进 localStorage
+    //    yt-player-quality 并沿用；实测只有 setPlaybackQualityRange('auto','auto')
+    //    能把它重置为 quality:0（旧 setPlaybackQuality 的 auto 参数实测无效）。
     // 2. 固定档位只在进入视频或用户选档时下发一次原生选档，不轮询、不反复拉回；
     //    达到后被 YouTube 降档最多重试 1 次（间隔 20 秒），仍失败就接受实际画质；
     // 3. 首选档位不可用时是否回落到最接近的可用档位由 fallbackNextBest 决定（默认关闭）。
@@ -1242,6 +1246,7 @@ export function playerBridgeScript(
       bridge.qualityLastApplyAt = 0;
       bridge.qualityReached = false;
       bridge.qualityGaveUp = false;
+      bridge.autoUnlocked = false;
     }
     function getQualityOpts() {
       var o = bridge.qualityOptions || {};
@@ -1341,10 +1346,46 @@ export function playerBridgeScript(
       bridge.qualityLastApplyAt = now;
       if (qualitySatisfies(target, current, opts)) bridge.qualityReached = true;
     }
-    // 「自动」档不做任何画质干预，交给 YouTube 原生 ABR；固定档只做一次选档和一次重试。
+    function storedYouTubeQuality() {
+      try {
+        var raw = localStorage.getItem('yt-player-quality');
+        if (!raw) return 0;
+        var outer = JSON.parse(raw);
+        var data = outer && outer.data ? JSON.parse(outer.data) : outer;
+        var value = data && Number(data.quality);
+        return isFinite(value) ? value : 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+    // 自动档：一旦发现 YouTube 还保留着固定档（localStorage quality>0 或
+    // getPreferredQuality() 不是 auto），调用一次原生 range('auto','auto') 解除。
+    // 已经是原生自动时不调用，避免多余的画质重算；每次偏好切换/页面加载最多 1 次。
+    function releaseAutoQuality() {
+      if ((bridge.qualityPref || 'auto') !== 'auto' || bridge.autoUnlocked) return;
+      var p = getPlayer();
+      if (!p || typeof p.setPlaybackQualityRange !== 'function') return;
+      var preferred = '';
+      try {
+        preferred = p.getPreferredQuality ? String(p.getPreferredQuality() || '') : '';
+      } catch (e) {}
+      var stored = storedYouTubeQuality();
+      if (stored <= 0 && (!preferred || preferred === 'auto')) {
+        bridge.autoUnlocked = true;
+        return;
+      }
+      try {
+        p.setPlaybackQualityRange('auto', 'auto');
+        bridge.autoUnlocked = true;
+      } catch (e) {}
+    }
+    // 固定档只做一次选档和一次重试；自动档仅负责解除残留固定档。
     function enforceQualityIfNeeded() {
       if (!bridge.alive) return;
-      if (!bridge.qualityPref || bridge.qualityPref === 'auto') return;
+      if (!bridge.qualityPref || bridge.qualityPref === 'auto') {
+        releaseAutoQuality();
+        return;
+      }
       applyFixedQuality();
     }
 
@@ -1443,6 +1484,7 @@ export function playerBridgeScript(
         bridge.qualityPref = nextPref;
         if (changed) resetQualityState();
         if (nextPref !== 'auto') applyFixedQuality();
+        else releaseAutoQuality();
         setTimeout(function(){ report(true); }, 150);
         return true;
       },

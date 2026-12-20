@@ -132,7 +132,7 @@ export function qualityLabelForActual(actual: string | null | undefined): string
   return tr(QUALITY_ACTUAL_LABELS[key] || QUALITY_PREF_LABELS[key as QualityPref] || '自动');
 }
 
-/** 播放页只展示 480P 及以上画质，更低档位基本用不到。 */
+/** 播放页只展示 360P 及以上画质，更低档位基本用不到。 */
 const OPTION_ORDER: QualityPref[] = [
   'highres',
   'hd2880',
@@ -141,6 +141,7 @@ const OPTION_ORDER: QualityPref[] = [
   'hd1080',
   'hd720',
   'large',
+  'medium',
 ];
 
 /** 根据当前视频可用清晰度生成播放页选项（高→低，去重；不含「自动」）。 */

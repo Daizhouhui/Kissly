@@ -2425,27 +2425,14 @@ export default function PlayerScreen() {
 
   const applyQualityPref = (pref: QualityPref) => {
     if (!isQualityPref(pref)) return;
-    const previousPref = qualityPrefRef.current;
     qualityPrefRef.current = pref;
     setQualityPref(pref);
     setQualitySheet(false);
     // 切换偏好后先按新偏好显示待生效状态，避免残留上一档位/系统默认画质。
     setQualityApplyState({ target: '', reached: false, gaveUp: false });
     qualityPendingRef.current = { value: '', since: 0 };
-    if (pref === 'auto' && previousPref !== 'auto') {
-      // 固定档切回「自动」：旧选档接口无法可靠解除锁定（历史上会把播放器锁在 360P），
-      // 直接重载 WebView 并从当前进度恢复，让播放器回到干净的 YouTube 原生 ABR。
-      startAtRef.current = Math.max(0, progressRef.current.current);
-      setReady(false);
-      setVideoLoading(true);
-      resetVideoBuffering();
-      setPlaying(false);
-      setCurrent(0);
-      setAdShowing(false);
-      armVideoLoadingFallback();
-      webRef.current?.reload();
-      return;
-    }
+    // 切回自动时由桥接调用原生 range('auto','auto') 解除 YouTube 的固定档记忆；
+    // 不再整页重载，避免重新缓冲，也避免 localStorage 里的旧固定档继续被沿用。
     // 播放页里的切换只作用于当前这次播放；全局固定画质在「我的 → 视频画质」里设置。
     send(`window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`);
   };
@@ -3192,7 +3179,8 @@ export default function PlayerScreen() {
     showTranslation &&
     translationHeaderLabel !== tr("加载中");
   const rateLabel = Number.isInteger(rate) ? `${rate}x` : `${rate.toFixed(1)}x`;
-  // 播放页按钮只显示当前实际播放画质；切换也只展示当前视频可用画质 + 自动。
+  // 播放页按钮只显示当前实际播放画质；弹层只提供当前视频的固定档位覆盖，
+  // 「自动」统一在「我的 → 播放设置」里控制，避免这里出现一个名存实亡的自动选项。
   // 固定档位等待生效（或等待重试）时，角标直接显示所选档位；确认生效或失败后显示实际画质。
   const qualityChipLabel =
     qualityPref !== 'auto' &&
@@ -3200,19 +3188,16 @@ export default function PlayerScreen() {
     !(qualityApplyState.target && qualityApplyState.reached)
       ? qualityLabelForPref(qualityPref)
       : qualityLabelForActual(quality);
-  const qualitySheetOptions: { value: QualityPref; label: string }[] = [
-    { value: 'auto', label: tr("自动") },
-    ...availableQualityOptions(availableQualities),
-  ];
+  const qualitySheetOptions: { value: QualityPref; label: string }[] =
+    availableQualityOptions(availableQualities);
   const qualityActualPref = prefFromYouTubeLevel(quality);
   const qualitySelectedValue: QualityPref =
-    qualityPref === 'auto'
-      ? 'auto'
-      : qualitySheetOptions.some((option) => option.value === qualityPref)
-        ? qualityPref
-        : qualitySheetOptions.some((option) => option.value === qualityActualPref)
-          ? (qualityActualPref as QualityPref)
-          : qualityPref;
+    qualityPref !== 'auto' && qualitySheetOptions.some((option) => option.value === qualityPref)
+      ? qualityPref
+      : qualityActualPref &&
+          qualitySheetOptions.some((option) => option.value === qualityActualPref)
+        ? (qualityActualPref as QualityPref)
+        : qualityPref;
   const defaultRate = Math.abs(rate - 1) < 0.001;
   const nativeVideo = Platform.OS !== 'web';
   const videoIssue = videoLoadIssue ? videoIssueCopy(videoLoadIssue) : null;
@@ -4516,7 +4501,7 @@ export default function PlayerScreen() {
             : tr("当前播放：{quality} · 正在获取可用画质…", { quality: qualityChipLabel })}
         </Text>
         <Text style={[styles.qualityHintText, { color: theme.colors.textTertiary }]}>
-          {tr("这里只影响当前视频；如需所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时默认保持播放器当前画质。")}</Text>
+          {tr("这里只影响当前视频；自动选择或所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时默认保持播放器当前画质。")}</Text>
       </Animated.View>
     </View>
   );
