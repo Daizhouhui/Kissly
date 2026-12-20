@@ -1,0 +1,286 @@
+/** F-24：界面语言基础字典（zh-CN / zh-TW / en-US）与纯翻译函数。 */
+
+import { SOURCE_EN } from './i18n-source-en';
+import { SOURCE_TW } from './i18n-source-tw';
+
+export type InterfaceLang = 'zh-CN' | 'zh-TW' | 'en-US';
+
+export const INTERFACE_LANGUAGES: { code: InterfaceLang; label: string; native: string }[] = [
+  { code: 'zh-CN', label: '简体中文', native: '中文（中国）' },
+  { code: 'zh-TW', label: '繁體中文', native: '中文（台灣）' },
+  { code: 'en-US', label: 'English', native: 'English (US)' },
+];
+
+export function normalizeInterfaceLang(value: unknown): InterfaceLang {
+  return INTERFACE_LANGUAGES.some((item) => item.code === value)
+    ? (value as InterfaceLang)
+    : 'zh-CN';
+}
+
+type Dict = Record<string, string>;
+
+const ZH_CN: Dict = {
+  'tab.videos': '视频',
+  'tab.podcast': '播客',
+  'tab.learning': '学习',
+  'tab.me': '我的',
+  'settings.language.title': '语言',
+  'settings.language.subtitle': '学习语言、翻译语言与界面语言',
+  'settings.language.learning': '学习中',
+  'settings.language.target': '翻译语言',
+  'settings.language.interface': '界面语言',
+  'settings.language.chooseLearning': '选择学习语言',
+  'settings.language.chooseTarget': '选择翻译语言',
+  'settings.language.chooseInterface': '选择界面语言',
+  'settings.language.explainer': '学习语言用于选择 YouTube 字幕轨道；翻译语言是字幕译成的目标语言。界面语言会切换底部导航与新增功能的界面文案。',
+  'studyPlan.title': '学习计划',
+  'studyPlan.subtitle': '每日目标与本地提醒',
+  'studyPlan.today': '今日新增目标',
+  'studyPlan.words': '今日新增生词',
+  'studyPlan.sentences': '今日新增句子',
+  'studyPlan.dailyWords': '每天新增生词',
+  'studyPlan.dailySentences': '每天新增句子',
+  'studyPlan.reminderSection': '本地提醒',
+  'studyPlan.reminderTitle': '每日学习提醒',
+  'studyPlan.reminderTime': '提醒时间',
+  'studyPlan.saveTime': '保存时间',
+  'studyPlan.completed': '已完成',
+  'studyPlan.dailyGoals': '每日目标',
+  'studyPlan.scheduled': '已排定 · 下次提醒 {time}',
+  'studyPlan.waitingPermission': '等待系统通知权限',
+  'studyPlan.reminderHint': '开启后每天定时提醒完成今日新增目标',
+  'studyPlan.badTime': '时间格式应为 HH:MM，例如 20:00',
+  'studyPlan.scheduledToast': '已设置每天 {time} 提醒',
+  'studyPlan.disabledToast': '已关闭每日提醒',
+  'studyPlan.deniedToast': '通知权限被拒绝，请到系统设置中允许 Kissly 发送通知',
+  'studyPlan.failedToast': '无法设置提醒：{message}',
+  'studyPlan.goalCard': '今日新增目标',
+  'studyPlan.goalProgress': '今日新增生词 {words}/{wordGoal} · 今日新增句子 {sentences}/{sentenceGoal}',
+  'studyPlan.needWords': '今日新增 {count} 个生词',
+  'studyPlan.needSentences': '今日新增 {count} 个句子',
+  'studyPlan.remaining': '今日目标还差：{items}',
+  'studyPlan.copySeparator': '、',
+  'studyPlan.doneCopy': '今日新增目标已完成，继续保持！',
+  'cache.title': '缓存管理',
+  'cache.subtitle': '按分类查看占用并单独清理，不影响用户数据',
+  'cache.total': '可清理缓存总计',
+  'cache.notCounted': '历史、收藏、生词本、设置与密钥不计入',
+  'cache.clearAll': '清理全部缓存',
+  'cache.clear': '清理',
+  'cache.items': '{count} 项',
+  'cache.cueUsage': '已缓存字幕 {lines} 条，预计节省 {calls} 次翻译调用',
+  'cache.emptyCategory': '该分类暂无缓存',
+  'cache.clearOneTitle': '清理「{label}」缓存？',
+  'cache.clearOneBody': '只清理可自动重建的临时缓存，不影响历史、收藏、生词本和设置。',
+  'cache.cancel': '取消',
+  'cache.clearedOne': '已清理 {label}',
+  'cache.noCache': '当前没有可清理的缓存',
+  'cache.clearAllTitle': '清理全部缓存？',
+  'cache.clearAllBody': '会清理字幕、AI 断句、订阅流、视频信息、标题翻译、查词等临时缓存，之后打开视频时会自动重新获取。',
+  'cache.clearAllConfirm': '全部清理',
+  'cache.clearedAll': '缓存已全部清理',
+  'cache.cat.captions': '字幕与翻译',
+  'cache.cat.ai-seg': 'AI 断句',
+  'cache.cat.feed': '首页与订阅流',
+  'cache.cat.video-meta': '视频信息',
+  'cache.cat.title-cache': '标题翻译',
+  'cache.cat.words': '查词缓存',
+};
+
+const ZH_TW: Dict = {
+  'tab.videos': '影片',
+  'tab.podcast': '播客',
+  'tab.learning': '學習',
+  'tab.me': '我的',
+  'settings.language.title': '語言',
+  'settings.language.subtitle': '學習語言、翻譯語言與介面語言',
+  'settings.language.learning': '學習中',
+  'settings.language.target': '翻譯語言',
+  'settings.language.interface': '介面語言',
+  'settings.language.chooseLearning': '選擇學習語言',
+  'settings.language.chooseTarget': '選擇翻譯語言',
+  'settings.language.chooseInterface': '選擇介面語言',
+  'settings.language.explainer': '學習語言用於選擇 YouTube 字幕軌道；翻譯語言是字幕譯成的目標語言。介面語言會切換底部導覽與新增功能的介面文案。',
+  'studyPlan.title': '學習計畫',
+  'studyPlan.subtitle': '每日目標與本機提醒',
+  'studyPlan.today': '今日新增目標',
+  'studyPlan.words': '今日新增生詞',
+  'studyPlan.sentences': '今日新增句子',
+  'studyPlan.dailyWords': '每天新增生詞',
+  'studyPlan.dailySentences': '每天新增句子',
+  'studyPlan.reminderSection': '本機提醒',
+  'studyPlan.reminderTitle': '每日學習提醒',
+  'studyPlan.reminderTime': '提醒時間',
+  'studyPlan.saveTime': '儲存時間',
+  'studyPlan.completed': '已完成',
+  'studyPlan.dailyGoals': '每日目標',
+  'studyPlan.scheduled': '已排定 · 下次提醒 {time}',
+  'studyPlan.waitingPermission': '等待系統通知權限',
+  'studyPlan.reminderHint': '開啟後每天定時提醒完成今日新增目標',
+  'studyPlan.badTime': '時間格式應為 HH:MM，例如 20:00',
+  'studyPlan.scheduledToast': '已設定每天 {time} 提醒',
+  'studyPlan.disabledToast': '已關閉每日提醒',
+  'studyPlan.deniedToast': '通知權限被拒絕，請到系統設定中允許 Kissly 發送通知',
+  'studyPlan.failedToast': '無法設定提醒：{message}',
+  'studyPlan.goalCard': '今日新增目標',
+  'studyPlan.goalProgress': '今日新增生詞 {words}/{wordGoal} · 今日新增句子 {sentences}/{sentenceGoal}',
+  'studyPlan.needWords': '今日新增 {count} 個生詞',
+  'studyPlan.needSentences': '今日新增 {count} 個句子',
+  'studyPlan.remaining': '今日目標還差：{items}',
+  'studyPlan.copySeparator': '、',
+  'studyPlan.doneCopy': '今日新增目標已完成，繼續保持！',
+  'cache.title': '快取管理',
+  'cache.subtitle': '依分類查看佔用並單獨清理，不影響使用者資料',
+  'cache.total': '可清理快取總計',
+  'cache.notCounted': '歷史、收藏、生詞本、設定與金鑰不計入',
+  'cache.clearAll': '清理全部快取',
+  'cache.clear': '清理',
+  'cache.items': '{count} 項',
+  'cache.cueUsage': '已快取字幕 {lines} 條，預計節省 {calls} 次翻譯呼叫',
+  'cache.emptyCategory': '此分類暫無快取',
+  'cache.clearOneTitle': '清理「{label}」快取？',
+  'cache.clearOneBody': '只清理可自動重建的暫存快取，不影響歷史、收藏、生詞本和設定。',
+  'cache.cancel': '取消',
+  'cache.clearedOne': '已清理 {label}',
+  'cache.noCache': '目前沒有可清理的快取',
+  'cache.clearAllTitle': '清理全部快取？',
+  'cache.clearAllBody': '會清理字幕、AI 斷句、訂閱流、影片資訊、標題翻譯、查詞等暫存快取，之後開啟影片時會自動重新取得。',
+  'cache.clearAllConfirm': '全部清理',
+  'cache.clearedAll': '快取已全部清理',
+  'cache.cat.captions': '字幕與翻譯',
+  'cache.cat.ai-seg': 'AI 斷句',
+  'cache.cat.feed': '首頁與訂閱流',
+  'cache.cat.video-meta': '影片資訊',
+  'cache.cat.title-cache': '標題翻譯',
+  'cache.cat.words': '查詞快取',
+};
+
+const EN_US: Dict = {
+  'tab.videos': 'Videos',
+  'tab.podcast': 'Podcast',
+  'tab.learning': 'Learning',
+  'tab.me': 'Me',
+  'settings.language.title': 'Language',
+  'settings.language.subtitle': 'Learning, translation and interface language',
+  'settings.language.learning': 'Learning',
+  'settings.language.target': 'Translation',
+  'settings.language.interface': 'Interface',
+  'settings.language.chooseLearning': 'Choose learning language',
+  'settings.language.chooseTarget': 'Choose translation language',
+  'settings.language.chooseInterface': 'Choose interface language',
+  'settings.language.explainer': 'Learning language selects the YouTube caption track; translation language is the target for subtitles. Interface language switches the bottom tabs and newer feature screens.',
+  'studyPlan.title': 'Study Plan',
+  'studyPlan.subtitle': 'Daily goals and local reminders',
+  'studyPlan.today': 'Today\'s new goals',
+  'studyPlan.words': 'New words today',
+  'studyPlan.sentences': 'New sentences today',
+  'studyPlan.dailyWords': 'New words per day',
+  'studyPlan.dailySentences': 'New sentences per day',
+  'studyPlan.reminderSection': 'Reminder',
+  'studyPlan.reminderTitle': 'Daily study reminder',
+  'studyPlan.reminderTime': 'Time',
+  'studyPlan.saveTime': 'Save time',
+  'studyPlan.completed': 'Completed',
+  'studyPlan.dailyGoals': 'Daily goals',
+  'studyPlan.scheduled': 'Scheduled · Next reminder {time}',
+  'studyPlan.waitingPermission': 'Waiting for notification permission',
+  'studyPlan.reminderHint': 'Get a daily reminder to reach today\'s new-word and new-sentence goals',
+  'studyPlan.badTime': 'Use HH:MM format, for example 20:00',
+  'studyPlan.scheduledToast': 'Daily reminder set for {time}',
+  'studyPlan.disabledToast': 'Daily reminder turned off',
+  'studyPlan.deniedToast': 'Notification permission denied. Allow Kissly notifications in system settings.',
+  'studyPlan.failedToast': 'Could not set reminder: {message}',
+  'studyPlan.goalCard': 'Today\'s new goals',
+  'studyPlan.goalProgress': 'New words {words}/{wordGoal} · New sentences {sentences}/{sentenceGoal}',
+  'studyPlan.needWords': 'Add {count} new word(s) today',
+  'studyPlan.needSentences': 'Add {count} new sentence(s) today',
+  'studyPlan.remaining': 'Still needed today: {items}',
+  'studyPlan.copySeparator': ', ',
+  'studyPlan.doneCopy': 'Today\'s new goal is complete. Keep it up!',
+  'cache.title': 'Cache management',
+  'cache.subtitle': 'Review usage by category and clear each safely',
+  'cache.total': 'Clearable cache total',
+  'cache.notCounted': 'History, favorites, vocabulary, settings and keys are excluded',
+  'cache.clearAll': 'Clear all cache',
+  'cache.clear': 'Clear',
+  'cache.items': '{count} item(s)',
+  'cache.cueUsage': 'Cached subtitles: {lines} lines · est. {calls} translation calls saved',
+  'cache.emptyCategory': 'No cache in this category',
+  'cache.clearOneTitle': 'Clear "{label}" cache?',
+  'cache.clearOneBody': 'Only temporary cache that rebuilds automatically is removed. History, favorites, vocabulary and settings are untouched.',
+  'cache.cancel': 'Cancel',
+  'cache.clearedOne': 'Cleared {label}',
+  'cache.noCache': 'There is no cache to clear',
+  'cache.clearAllTitle': 'Clear all cache?',
+  'cache.clearAllBody': 'This clears temporary cache for captions, AI segmentation, feeds, video info, title translations and word lookups. It is rebuilt automatically when needed.',
+  'cache.clearAllConfirm': 'Clear all',
+  'cache.clearedAll': 'All cache cleared',
+  'cache.cat.captions': 'Captions & translation',
+  'cache.cat.ai-seg': 'AI segmentation',
+  'cache.cat.feed': 'Home & subscription feeds',
+  'cache.cat.video-meta': 'Video info',
+  'cache.cat.title-cache': 'Title translation',
+  'cache.cat.words': 'Word lookup cache',
+};
+
+const DICTS: Record<InterfaceLang, Dict> = {
+  'zh-CN': ZH_CN,
+  'zh-TW': ZH_TW,
+  'en-US': EN_US,
+};
+
+/**
+ * 历史页面文案以简体中文原文作为 key，迁移时无需为每条临时发明语义 key。
+ * 未收录的文案自动回退为简体中文，保证增量迁移期间界面不丢字。
+ */
+
+function interpolate(template: string, vars?: Record<string, string | number>): string {
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    vars[name] === undefined ? match : String(vars[name])
+  );
+}
+
+export function t(lang: string, key: string, fallback?: string): string {
+  const normalized = normalizeInterfaceLang(lang);
+  return DICTS[normalized][key] ?? ZH_CN[key] ?? fallback ?? key;
+}
+
+let runtimeLang: InterfaceLang = 'zh-CN';
+
+export function setRuntimeLang(value: unknown): void {
+  runtimeLang = normalizeInterfaceLang(value);
+}
+
+export function tr(
+  source: string,
+  vars?: Record<string, string | number>
+): string {
+  if (runtimeLang === 'en-US') {
+    return interpolate(SOURCE_EN[source] ?? source, vars);
+  }
+  if (runtimeLang === 'zh-TW') {
+    return interpolate(SOURCE_TW[source] ?? source, vars);
+  }
+  return interpolate(source, vars);
+}
+
+export function trIn(
+  lang: string,
+  source: string,
+  vars?: Record<string, string | number>
+): string {
+  const normalized = normalizeInterfaceLang(lang);
+  if (normalized === 'en-US') {
+    return interpolate(SOURCE_EN[source] ?? source, vars);
+  }
+  if (normalized === 'zh-TW') {
+    return interpolate(SOURCE_TW[source] ?? source, vars);
+  }
+  return interpolate(source, vars);
+}
+
+export function createTranslator(lang: string): (key: string, fallback?: string) => string {
+  const normalized = normalizeInterfaceLang(lang);
+  return (key, fallback) => t(normalized, key, fallback);
+}
