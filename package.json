@@ -61,6 +61,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "node scripts/run-tests.mjs",
+    "release:preview": "node scripts/release-preview.mjs",
     "prebuild:android": "expo prebuild --platform android --no-install",
     "prebuild:ios": "expo prebuild --platform ios --no-install"
   },

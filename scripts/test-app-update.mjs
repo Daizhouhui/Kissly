@@ -61,6 +61,38 @@ check('semver：预览版可升级正式版，但同核心正式版高于预览�
   assert.equal(isPrereleaseVersion('v1.3.18'), false);
 });
 
+check('日期式预览版号：排序兼容旧预览版与正式版', () => {
+  assert.equal(
+    isNewerVersion('1.3.18-preview.20261220.1', '1.3.18-preview.2'),
+    true
+  );
+  assert.equal(
+    isNewerVersion(
+      '1.3.18-preview.20261220.2',
+      '1.3.18-preview.20261220.1'
+    ),
+    true
+  );
+  assert.equal(
+    isNewerVersion(
+      '1.3.18-preview.20261220.10',
+      '1.3.18-preview.20261220.2'
+    ),
+    true
+  );
+  assert.equal(isNewerVersion('1.3.18', '1.3.18-preview.20261220.2'), true);
+  assert.equal(isNewerVersion('1.3.18-preview.20261220.2', '1.3.18'), false);
+  assert.equal(isNewerVersion('1.3.19-preview.20261220.1', '1.3.18'), true);
+  assert.equal(isPrereleaseVersion('1.3.18-preview.20261220.1'), true);
+  assert.equal(
+    pickLatestTag(
+      ['v1.3.18-preview.2', 'v1.3.18-preview.20261220.1'],
+      true
+    ),
+    'v1.3.18-preview.20261220.1'
+  );
+});
+
 check('正式通道忽略预发布；即使预发布 tag 未标 prerelease 也按版本号识别', () => {
   const stable = release({
     tag_name: 'v1.3.17',

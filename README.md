@@ -58,6 +58,13 @@ npm run prebuild:android
 
 > IPA 是**未签名**的，这是刻意的：GitHub Actions 没有你的证书，Sideloadly 会在本地用你的 Apple ID 完成签名。不要把 IPA 直接传到手机上点安装，iOS 会拒绝。
 
+## 发布版本
+
+- **正式版**：`v<major>.<minor>.<patch>`，例如 `v1.3.18`
+- **预览版**：`v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`，例如 `v1.3.18-preview.20261220.1`（日期按北京时间，同日序号从 1 递增）
+
+准备新版预览时运行 `npm run release:preview`（可先用 `--dry-run` 查看版本号与构建号变化）：脚本会自动更新 `package.json` 的 `version`、递增 `app.json` 的 `ios.buildNumber` / `android.versionCode`，并生成 `.github/release-notes/v<version>.md` 模板。补全发布说明后提交，并推送 `main` 与 `v<version>` 标签即可触发双端构建和 GitHub Pre-release 发布。
+
 ## 首次配置
 
 ### 1. 添加频道
