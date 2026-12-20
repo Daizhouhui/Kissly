@@ -95,3 +95,4 @@ git merge origin/dev-b
 - `main` 保留为历史稳定归档，不要求把 `dev` 的每次改动同步到 `main`，也不要求合并到 `main` 才能发版。
 - 不改写、不覆盖已发布 tag；`dev-b` 不打 tag。
 - 普通推送 `dev`、`dev-b`、`main` 不会触发构建；只有推送 `v*` 标签或手动触发 workflow 才会构建并发布 Release。
+- 发布 Release 后不需要等待 GitHub Actions 构建或 Release 发布结果；推送 `v*` 标签并确认工作流已触发后即可结束，构建耗时较长，由用户在 GitHub 查看最终结果。
