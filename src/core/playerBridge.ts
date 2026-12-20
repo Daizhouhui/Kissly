@@ -111,6 +111,32 @@ export function applyTimeBridgeMessage(
   return { next, changed, adStarted, isAd };
 }
 
+export type QualityStabilityState = { value: string; since: number };
+
+/**
+ * 画质角标防抖：上报的实际画质变化后，需要连续保持 holdMs 才提交显示，
+ * 避免底层瞬时切档导致角标文字来回跳。
+ */
+export function nextStableQuality(
+  current: string,
+  pending: QualityStabilityState,
+  incoming: string,
+  now: number,
+  holdMs: number
+): { state: QualityStabilityState; commit: string | null } {
+  const value = String(incoming || '');
+  if (!value || value === current) {
+    return { state: { value: '', since: 0 }, commit: null };
+  }
+  if (pending.value !== value) {
+    return { state: { value, since: now }, commit: null };
+  }
+  if (now - pending.since < holdMs) {
+    return { state: pending, commit: null };
+  }
+  return { state: { value: '', since: 0 }, commit: value };
+}
+
 /**
  * 归一化 caption-payload / caption-error 里的字幕数组：优先结构化 cues，
  * 没有可用 cues 时再解析纯文本字幕（VTT / json3 / srv3）。

@@ -34,7 +34,7 @@ export const DEFAULT_QUALITY_OPTIONS: QualityOptions = {
   keepIfAlreadyHigh: false,
   changeOnce: false,
   allowHigherQuality: false,
-  fallbackNextBest: true,
+  fallbackNextBest: false,
   allowHighFps: true,
 };
 

@@ -110,6 +110,7 @@ import {
 } from '@/src/core/youtube/captionCache';
 import {
   applyTimeBridgeMessage,
+  nextStableQuality,
   parseCaptionPayloadCues,
   parsePlayerBridgeMessage,
 } from '@/src/core/playerBridge';
@@ -216,11 +217,8 @@ import {
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
 
-
-
-
-
-
+/** 实际画质连续保持这么久，画质角标才更新，避免瞬时切档导致文字来回跳。 */
+const QUALITY_CHIP_HOLD_MS = 1500;
 
 export default function PlayerScreen() {
   useI18n();
@@ -343,6 +341,7 @@ export default function PlayerScreen() {
   const [bufferedStart, setBufferedStart] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [quality, setQuality] = useState('');
+  const qualityPendingRef = useRef<{ value: string; since: number }>({ value: '', since: 0 });
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
   const qualityPrefRef = useRef<QualityPref>('auto');
   const [, setQualityOptions] = useState<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
@@ -2420,9 +2419,24 @@ export default function PlayerScreen() {
 
   const applyQualityPref = (pref: QualityPref) => {
     if (!isQualityPref(pref)) return;
+    const previousPref = qualityPrefRef.current;
     qualityPrefRef.current = pref;
     setQualityPref(pref);
     setQualitySheet(false);
+    if (pref === 'auto' && previousPref !== 'auto') {
+      // 固定档切回「自动」：旧选档接口无法可靠解除锁定（历史上会把播放器锁在 360P），
+      // 直接重载 WebView 并从当前进度恢复，让播放器回到干净的 YouTube 原生 ABR。
+      startAtRef.current = Math.max(0, progressRef.current.current);
+      setReady(false);
+      setVideoLoading(true);
+      resetVideoBuffering();
+      setPlaying(false);
+      setCurrent(0);
+      setAdShowing(false);
+      armVideoLoadingFallback();
+      webRef.current?.reload();
+      return;
+    }
     // 播放页里的切换只作用于当前这次播放；全局固定画质在「我的 → 视频画质」里设置。
     send(`window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`);
   };
@@ -2724,7 +2738,19 @@ export default function PlayerScreen() {
       }
       if (message.quality) {
         const nextQuality = String(message.quality);
-        if (nextQuality !== quality) setQuality(nextQuality);
+        if (nextQuality !== quality) {
+          const stable = nextStableQuality(
+            quality,
+            qualityPendingRef.current,
+            nextQuality,
+            Date.now(),
+            QUALITY_CHIP_HOLD_MS
+          );
+          qualityPendingRef.current = stable.state;
+          if (stable.commit) setQuality(stable.commit);
+        } else if (qualityPendingRef.current.value) {
+          qualityPendingRef.current = { value: '', since: 0 };
+        }
       }
       if (message.ready || message.playing) {
         setReady(true);
@@ -3134,9 +3160,11 @@ export default function PlayerScreen() {
   const qualitySelectedValue: QualityPref =
     qualityPref === 'auto'
       ? 'auto'
-      : qualitySheetOptions.some((option) => option.value === qualityActualPref)
-        ? (qualityActualPref as QualityPref)
-        : qualityPref;
+      : qualitySheetOptions.some((option) => option.value === qualityPref)
+        ? qualityPref
+        : qualitySheetOptions.some((option) => option.value === qualityActualPref)
+          ? (qualityActualPref as QualityPref)
+          : qualityPref;
   const defaultRate = Math.abs(rate - 1) < 0.001;
   const nativeVideo = Platform.OS !== 'web';
   const videoIssue = videoLoadIssue ? videoIssueCopy(videoLoadIssue) : null;
