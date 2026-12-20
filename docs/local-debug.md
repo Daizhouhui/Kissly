@@ -18,9 +18,27 @@
 >
 >  中可用。
 
+## 0. 分支与设备绑定
+
+本机有两个常驻工作树，各自绑定不同分支、手机和端口（序列号写在各工作树根目录的 `.kissly-local.md`，不提交到 Git）：
+
+| 工作树 | 分支 | 优先设备 | 型号 | Metro | CDP |
+|---|---|---|---|---|---|
+| `C:\Users\KNNY\Desktop\Code\Kissly` | `dev` | 小米15 Pro | `2410DPN6CC` | 8081 | 9222 |
+| `C:\Users\KNNY\Desktop\Code\Kissly-dev-b` | `dev-b` | 红米K50 | `22041211AC` | 8082 | 9223 |
+
+- 两台手机同时在线时：`dev` 用小米15 Pro，`dev-b` 用红米K50。
+- 只连接一台手机时：两个工作树都自动使用唯一在线的设备，并打印实际中文设备名。
+- 多台在线且无法按绑定序列号/型号唯一匹配时：`device.sh` 停止并提示，不自动猜设备。
+- 每个工作树使用自己的 Metro / CDP 端口；同一台手机不要同时被两个对话调试。
+- Windows PowerShell 中不要直接敲 `bash`（可能命中 WSL 存根）；先定义 Git 自带 Bash：
+
+```powershell
+$bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe'
+& $bash scripts/dev/device.sh devices
+```
+
 ## 1. 前提
-
-
 
 * Android SDK（`platform-tools`、`build-tools`、CMake）
 
@@ -57,6 +75,8 @@ ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a \
 
 
 * 不能用 Expo Go：项目包含本地原生模块 `modules/kissly-system-translate`。
+
+* 设备序列号用 `& $bash scripts/dev/device.sh devices` 查看；后续所有 adb 操作都必须带 `-s <序列号>`。
 
 * `--no-bundler` 让构建命令结束后退出；Metro 在第 3 步单独启动。
 
@@ -119,10 +139,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 
 ```
+# dev 用 8081；dev-b 用 8082（以 .kissly-local.md 的 metro_port 为准）
 npx expo start --port 8081        # 不要加 CI=1
-adb reverse tcp:8081 tcp:8081
-adb shell am start -n com.kissly.app/.MainActivity
+& $bash scripts/dev/device.sh reverse
+& $bash scripts/dev/device.sh reload
 ```
+
+`device.sh reverse` 会自动把手机的 `tcp:8081` 映射到当前工作树的 Metro 端口（`dev-b` 为 8082），并打印当前使用的设备中文名，无需手动区分手机。
 
 改 `app/*.tsx`、`src/**/*.ts` 后，Metro 自动重打包，手机上 Fast Refresh 立即生效
 
@@ -139,7 +162,7 @@ adb shell am start -n com.kissly.app/.MainActivity
   重载 WebView：
 
 
-  * 简单：`bash scripts/dev/device.sh reload` 或重进播放页
+  * 简单：`& $bash scripts/dev/device.sh reload` 或重进播放页
 
   * 精确：`node scripts/dev/cdp.mjs reload`
 
@@ -150,12 +173,12 @@ adb shell am start -n com.kissly.app/.MainActivity
 
 
 ```
-bash scripts/dev/device.sh devices
-bash scripts/dev/device.sh screenshot /tmp/screen.png
-bash scripts/dev/device.sh tap 500 1200
-bash scripts/dev/device.sh logs 500
-bash scripts/dev/device.sh reload
-bash scripts/dev/device.sh open "player?videoId=4i4TqW9LR2Q"
+& $bash scripts/dev/device.sh devices
+& $bash scripts/dev/device.sh screenshot /tmp/screen.png
+& $bash scripts/dev/device.sh tap 500 1200
+& $bash scripts/dev/device.sh logs 500
+& $bash scripts/dev/device.sh reload
+& $bash scripts/dev/device.sh open "player?videoId=4i4TqW9LR2Q"
 ```
 
 配合 agent 使用时，`screenshot` 的输出图片可以直接交给能读图的模型；`logs` 用来抓
@@ -169,9 +192,11 @@ debug 构建会自动开启 WebView 调试。每次 App 重启后 pid 会变，�
 
 
 ```
-bash scripts/dev/device.sh forward
-# 输出 http://127.0.0.1:9222/json 和当前页面列表
+& $bash scripts/dev/device.sh forward
+# 输出 http://127.0.0.1:<cdp_port>/json 和当前页面列表（dev 9222，dev-b 9223）
 ```
+
+`cdp.mjs` 会自动读取 `.kissly-local.md` 的 `cdp_port`，无需手动设置 `KISSLY_CDP_PORT`；如需临时覆盖再设置该环境变量。
 
 然后：
 
@@ -266,7 +291,7 @@ node scripts/dev/cdp.mjs console 10      # 监听 10 秒 console/异常
 
 | 现象                               | 原因 / 处理                                                    |
 | -------------------------------- | ---------------------------------------------------------- |
-| `Unable to load script` 红屏       | Metro 没启动或 `adb reverse` 丢失：先启动 Metro，再 `device.sh reload` |
+| `Unable to load script` 红屏       | Metro 没启动或端口映射丢失：启动 Metro（dev 8081 / dev-b 8082），再执行 `device.sh reverse` 和 `device.sh reload` |
 | 热更新不生效                           | 检查是否设置了 `CI=1`；改的是 WebView 注入脚本时需要重载 WebView               |
 | `adb devices` 看不到设备              | 换数据线 / 端口，确认 USB 调试和 “USB 调试（安全设置）” 已开                     |
 | `device.sh forward` 后 `/json` 为空 | App/WebView 未显示，或 App 重启后 pid 变了，重新 forward                |

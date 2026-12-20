@@ -78,11 +78,10 @@ description: Use when 修改 Kissly mobile（Expo / React Native，Android 与 i
     - 任务编号优先沿用用户或历史提交中的编号（如 `BUG-xx` / `F-xx` / `O-x` / `A-x`）；没有编号时使用简短主题 slug（如 `player-animation-perf`），同一任务保持一致，便于回滚检索。
 
 11. **Git 纪律**
-    - 只在 `main` 开发与提交（除非用户明确要求其他分支）；不改写历史、不 force push。
-    - 只有用户明确要求时才 `git push`；用户之前说「不推送」的约束若未撤销，不得推送。
-    - 不 `git add -A`；只 stage 本次任务相关文件；绝不提交 `docs/local-debug.md` 等用户自有改动。
+    - 分支职责以根目录 `AGENTS.md` 为准：`main` 只发版，日常开发在 `dev`（主力开发 + 集成 + 小米15 Pro 调试）或 `dev-b`（副线开发 + 红米K50 调试）；不擅自切换分支。
+    - 不改写历史、不 force push；只推送到当前分支，且只在用户要求时 `git push`。
+    - 不 `git add -A`；只 stage 本次任务相关文件；绝不提交 `.kissly-local.md`、密钥、Cookie、`.env`、keystore、签名文件、构建产物。
     - 每个任务都应有独立可回退的 commit；标题格式 `<type>(<scope>): <任务编号或主题slug> <中文摘要>`，正文写清关联、改动、验证、回退。
-    - 不提交密钥、Cookie、`.env`、keystore、签名文件、构建产物。
 
 12. **安全与隐私**
     - 日志、文档、提交里不得出现 API Key、WebDAV 密码、Cookie、用户隐私数据。
@@ -111,14 +110,15 @@ git status --short
 git log --oneline -5
 ```
 
-需要真机时再检查：
+需要真机时先看当前工作树绑定的设备（脚本会自动适配在线设备并打印中文设备名）：
 
 ```powershell
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $adb devices -l
-curl.exe -s --max-time 5 http://127.0.0.1:8081/status   # 期望 packager-status:running
-& $adb reverse --list                                   # 期望含 tcp:8081
+$bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe'
+& $bash scripts/dev/device.sh devices
+& $bash scripts/dev/device.sh reverse
 ```
+
+设备选择、`.kissly-local.md` 字段和单设备自动适配规则以根目录 `AGENTS.md` 为准。
 
 ### Step 1：选任务并收敛范围
 
@@ -195,21 +195,29 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 
 ## 真机调试速查（Windows）
 
+- 设备绑定：先读当前工作树 `.kissly-local.md`，每次在进度里报告中文设备名（小米15 Pro / 红米K50）。
+- 设备选择与端口：以根目录 `AGENTS.md` 和 `.kissly-local.md` 为准；优先使用 `scripts/dev/device.sh`（自动读取绑定、加 `-s`、适配唯一在线设备）。
+- 显式 adb 命令必须带 `-s <实际序列号>`，禁止不带 `-s` 的裸 adb 操作。
 - adb：`$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`
 - 包名：`com.kissly.app`
-- 序列号按 `adb devices -l` 实际输出取，不硬编码其他设备。
-- 深链打开播放器：
+- 深链打开播放器（把 `<serial>` 换成当前绑定设备）：
 
 ```powershell
-& $adb shell "am start -W -a android.intent.action.VIEW -d 'kissly://player?videoId=<id>&title=<title>' com.kissly.app"
+& $adb -s <serial> shell "am start -W -a android.intent.action.VIEW -d 'kissly://player?videoId=<id>&title=<title>' com.kissly.app"
 ```
 
-- 截图：`& $adb exec-out screencap -p > "$env:TEMP\kissly-now.png"`，读取后判断当前真实界面。
-- 日志：`& $adb logcat -d -t 300 | Select-String -Pattern 'ReactNativeJS|FATAL EXCEPTION|RedBox|Unable to load script'`
-- 横屏测试后必须恢复：
+- 截图与日志优先用脚本，自动使用绑定设备和端口：
 
 ```powershell
-& $adb shell "settings put system user_rotation 0; settings put system accelerometer_rotation 1"
+& $bash scripts/dev/device.sh reverse
+& $bash scripts/dev/device.sh screenshot "$env:TEMP\kissly-now.png"
+& $bash scripts/dev/device.sh logs 300
+```
+
+- 横屏测试后必须恢复（`<serial>` 为当前设备）：
+
+```powershell
+& $adb -s <serial> shell "settings put system user_rotation 0; settings put system accelerometer_rotation 1"
 ```
 
 - 改了 WebView 注入脚本：执行 `node scripts/dev/cdp.mjs reload`；改了原生代码/`app.json`/`plugins/`：重打 Debug 包。
@@ -302,7 +310,7 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 
 - 为通过测试删除或放宽断言
 - 用 `any` / `@ts-ignore` 掩盖类型问题
-- 在 `main` 以外的分支提交、force push、覆盖 tag
+- 在 `main` 直接开发功能、在 `dev-b` 把改动合并到其他分支、force push、覆盖 tag
 - `git add -A` 混入用户文件或无关改动
 - 没看清当前界面就连续盲点真机、不恢复系统旋转
 - 把纯样式改动说成逻辑验证通过，或把未跑测试说成通过

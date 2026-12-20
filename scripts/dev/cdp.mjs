@@ -14,7 +14,7 @@
  *   node scripts/dev/cdp.mjs console [seconds] [--match <substring>]
  *
  * Environment:
- *   KISSLY_CDP_PORT   default 9222
+ *   KISSLY_CDP_PORT   override; default reads cdp_port from .kissly-local.md, else 9222
  *
  * Notes:
  * - WebView debugging is only enabled in debug builds.
@@ -27,9 +27,26 @@
  * - `console` attaches without reloading and prints console/exception events.
  */
 
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import process from 'node:process';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+function readLocalCdpPort() {
+  try {
+    const content = fs.readFileSync(path.join(REPO_ROOT, '.kissly-local.md'), 'utf8');
+    const match = content.match(/^cdp_port:\s*(\d+)\s*$/m);
+    return match ? match[1] : '';
+  } catch {
+    return '';
+  }
+}
+
+const PORT = Number(process.env.KISSLY_CDP_PORT || readLocalCdpPort() || 9222);
 
 const require = createRequire(import.meta.url);
 let WebSocket;
@@ -39,8 +56,6 @@ try {
   console.error("Missing dependency 'ws'. Run `npm install` in the repo root first.");
   process.exit(1);
 }
-
-const PORT = Number(process.env.KISSLY_CDP_PORT || 9222);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 function httpGet(path) {
