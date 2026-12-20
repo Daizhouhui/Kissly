@@ -643,6 +643,7 @@ export const SOURCE_EN: Record<string, string> = {
   "正在测试免费接口…": "Testing free endpoint…",
   "测试当前免费接口": "Test current free endpoint",
   "自动模式顺序": "Auto mode order",
+  "自动模式先查已缓存字幕，再按上方列表顺序尝试（未填 Key 的自动跳过，拖动右侧手柄调整优先级）；付费引擎仅在开启“免费失败自动用付费引擎”时尝试。": "Auto mode checks cached captions first, then tries engines in the order listed above (engines without a Key are skipped; drag the handle on the right to reorder). Paid engines are only tried when \"fallback to paid on free failure\" is on.",
   "自动模式会先查已缓存字幕；没有缓存时按下面顺序尝试，未填 Key 的引擎自动跳过。用箭头调整优先级。": "Auto mode checks cached captions first; if none, it tries in this order and skips engines without a Key. Use arrows to reorder.",
   "付费引擎（仅在“免费失败自动用付费引擎”开启时尝试）": "Paid engines (only tried when \"fallback to paid on free failure\" is on)",
   "翻译策略": "Translation strategy",

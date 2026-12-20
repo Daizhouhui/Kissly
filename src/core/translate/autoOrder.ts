@@ -58,6 +58,27 @@ export function normalizeAutoPaidOrder(value: unknown) {
   return result;
 }
 
+/** Moves one engine to another slot while keeping the rest in order. */
+export function moveAutoOrderItem<T extends string>(
+  order: readonly T[],
+  from: number,
+  to: number
+): T[] {
+  const next = [...order];
+  if (
+    from === to ||
+    from < 0 ||
+    to < 0 ||
+    from >= next.length ||
+    to >= next.length
+  ) {
+    return next;
+  }
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 export type AutoPaidProviderId = (typeof AUTO_PAID_PROVIDERS)[number];
 
 function isPaidAiProvider(provider: ProviderId): provider is AutoPaidProviderId {
