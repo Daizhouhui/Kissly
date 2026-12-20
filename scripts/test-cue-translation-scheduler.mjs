@@ -76,6 +76,7 @@ function loadTranslate({ googleTranslate, saveCached }) {
       }
       if (id === './cacheSelection') return { pickBestCueCache: () => null };
       if (id === './credentials') return { getActiveOpenAiKey: async () => '' };
+      if (id === './openaiProfiles') return { activeOpenAiProfile: () => ({ baseUrl: '', model: '' }) };
       if (id === './google') return { googleTranslate };
       if (id === './google2') return { google2Translate: googleTranslate };
       if (id === './microsoft') return { microsoftTranslate: googleTranslate };

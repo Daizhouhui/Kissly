@@ -159,7 +159,7 @@ export type Settings = {
   speechPitch: number;
   /** Default English accent for speech preview and dub-only audio tracks. */
   speechAccent: SpeechAccent;
-  /** Android-reference design migration marker. */
+  /** 设置数据迁移版本：1.4.0 基线为 1，后续版本递增并在 settingsMigration 中追加迁移。 */
   designVersion: number;
   /** 检查更新时包含 GitHub 预发布版本（预览版）；关闭后只检查正式版。 */
   updateUsePreview: boolean;
@@ -190,11 +190,9 @@ export type Settings = {
   deepseekThinking: boolean;
   siliconflowModel: string;
   openrouterModel: string;
-  /** Saved OpenAI-compatible endpoints; the active one mirrors the legacy fields below. */
+  /** Saved OpenAI-compatible endpoints; the active one is selected by openaiProfileId. */
   openaiProfiles: OpenAiProfile[];
   openaiProfileId: string;
-  openaiBaseUrl: string;
-  openaiModel: string;
   requestTimeoutMs: number;
   /** 用户已确认过 AI 详解会调用付费引擎（首次点击时弹确认）。 */
   wordAiDetailConfirmed: boolean;

@@ -14,13 +14,20 @@ function check(name, fn) {
   console.log(`  ok ${count}. ${name}`);
 }
 
+const defaultProfile = {
+  id: 'default',
+  name: 'OpenAI 兼容',
+  baseUrl: 'https://api.openai.com/v1',
+  model: 'gpt-4o-mini',
+};
+
 const base = {
   provider: 'deepseek',
-  deepseekModel: 'deepseek-chat',
+  deepseekModel: 'deepseek-flash',
   siliconflowModel: 'Qwen/Qwen3.5-9B',
   openrouterModel: 'openai/gpt-4o-mini',
-  openaiBaseUrl: 'https://api.openai.com/v1',
-  openaiModel: 'gpt-4o-mini',
+  openaiProfiles: [defaultProfile],
+  openaiProfileId: 'default',
 };
 
 check('the same provider and model reuse one cache scope', () => {
@@ -50,7 +57,7 @@ check('switching the OpenAI endpoint invalidates the cache', () => {
   const after = providerCacheScope({
     ...base,
     provider: 'openai',
-    openaiBaseUrl: 'https://example.com/v1',
+    openaiProfiles: [{ ...defaultProfile, baseUrl: 'https://example.com/v1' }],
   });
   assert.notEqual(before, after);
 });
@@ -60,7 +67,29 @@ check('switching the OpenAI model invalidates the cache', () => {
   const after = providerCacheScope({
     ...base,
     provider: 'openai',
-    openaiModel: 'gpt-4.1-mini',
+    openaiProfiles: [{ ...defaultProfile, model: 'gpt-4.1-mini' }],
+  });
+  assert.notEqual(before, after);
+});
+
+check('switching the active OpenAI profile invalidates the cache', () => {
+  const otherProfile = {
+    id: 'other',
+    name: '其他',
+    baseUrl: 'https://other.example.com/v1',
+    model: 'gpt-4.1-mini',
+  };
+  const before = providerCacheScope({
+    ...base,
+    provider: 'openai',
+    openaiProfiles: [defaultProfile, otherProfile],
+    openaiProfileId: 'default',
+  });
+  const after = providerCacheScope({
+    ...base,
+    provider: 'openai',
+    openaiProfiles: [defaultProfile, otherProfile],
+    openaiProfileId: 'other',
   });
   assert.notEqual(before, after);
 });
@@ -71,7 +100,9 @@ check('a trailing slash on the endpoint is treated as the same server', () => {
     providerCacheScope({
       ...base,
       provider: 'openai',
-      openaiBaseUrl: 'https://api.openai.com/v1/',
+      openaiProfiles: [
+        { ...defaultProfile, baseUrl: 'https://api.openai.com/v1/' },
+      ],
     })
   );
 });
@@ -95,7 +126,7 @@ check('switching the OpenRouter model invalidates the cache', () => {
   const after = providerCacheScope({
     ...base,
     provider: 'openrouter',
-    openrouterModel: 'deepseek/deepseek-chat',
+    openrouterModel: 'deepseek/deepseek-reasoner',
   });
   assert.notEqual(before, after);
   assert.match(before, /^openrouter:/);
@@ -157,7 +188,7 @@ check('automatic mode invalidates its alias cache when provider order changes', 
   assert.notEqual(before, after);
 });
 
-check('deepseek disabled thinking keeps the legacy cache key', () => {
+check('deepseek disabled thinking keeps the default namespace', () => {
   assert.equal(
     providerCacheScope(base),
     providerCacheScope({ ...base, deepseekThinking: false })

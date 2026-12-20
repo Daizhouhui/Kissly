@@ -60,10 +60,10 @@ npm run prebuild:android
 
 ## 发布版本
 
-- **正式版**：`v<major>.<minor>.<patch>`，例如 `v1.3.18`
-- **预览版**：`v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`，例如 `v1.3.18-preview.20261220.1`（日期按北京时间，同日序号从 1 递增）
+- **正式版**：`v<major>.<minor>.<patch>`，例如 `v1.4.0`
+- **预览版**：`v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`，例如 `v1.4.1-preview.20261220.1`（日期按北京时间，同日序号从 1 递增）
 
-准备新版预览时运行 `npm run release:preview`（可先用 `--dry-run` 查看版本号与构建号变化）：脚本会自动更新 `package.json` 的 `version`、递增 `app.json` 的 `ios.buildNumber` / `android.versionCode`，并生成 `.github/release-notes/v<version>.md` 模板。补全发布说明后提交，并推送 `main` 与 `v<version>` 标签即可触发双端构建和 GitHub Pre-release 发布。
+准备新版预览时运行 `npm run release:preview`（可先用 `--dry-run` 查看版本号与构建号变化）：脚本会自动更新 `package.json` 的 `version`、递增 `app.json` 的 `ios.buildNumber` / `android.versionCode`，并生成 `.github/release-notes/v<version>.md` 模板。补全发布说明后提交，并推送 `main` 与 `v<version>` 标签即可触发双端构建和 GitHub Pre-release 发布。正式版则手动更新 `package.json` 的 `version` 与 `app.json` 的双端构建号，并新增对应的 `.github/release-notes/v<version>.md`。
 
 ## 首次配置
 
@@ -98,7 +98,7 @@ API Key 存在系统安全存储（iOS Keychain / Android Keystore），不会�
 https://app.koofr.net/dav/Koofr
 ```
 
-在 Koofr 网页版「设置 → 应用密码」生成一个专用密码，填到 App 里。新安装的同步文件夹默认 `Kissly`，会在首次同步时自动创建；从旧版升级的用户会保留原来的 `KissSubtitle` 文件夹，不会丢数据。
+在 Koofr 网页版「设置 → 应用密码」生成一个专用密码，填到 App 里。同步文件夹默认 `Kissly`，会在首次同步时自动创建。
 
 同步内容：
 

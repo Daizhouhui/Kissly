@@ -4,7 +4,6 @@ export type SecretName =
   | 'deepseek'
   | 'siliconflow'
   | 'openrouter'
-  | 'openai'
   | 'webdavPassword'
   | `openaiProfile-${string}`
   | `webdavProfile-${string}`;
@@ -29,15 +28,6 @@ export function openaiProfileSecretName(id: string): SecretName {
   return `openaiProfile-${safeSecretId(id)}`;
 }
 
-/**
- * Older builds stored OpenAI profile keys as `openaiProfile:<id>`, which
- * SecureStore refuses to write. The name is kept only for a best-effort
- * migration read, since values could never be saved under it.
- */
-export function legacyOpenAiProfileSecretName(id: string): string {
-  return `openaiProfile:${id}`;
-}
-
 export function webdavProfileSecretName(id: string): SecretName {
   return `webdavProfile-${safeSecretId(id)}`;
 }
@@ -53,18 +43,4 @@ export async function getSecret(name: string): Promise<string> {
 export async function setSecret(name: SecretName, value: string): Promise<void> {
   if (value) await SecureStore.setItemAsync(PREFIX + name, value);
   else await SecureStore.deleteItemAsync(PREFIX + name);
-}
-
-export async function getAllSecrets(): Promise<Record<SecretName, string>> {
-  const names: SecretName[] = [
-    'deepseek',
-    'siliconflow',
-    'openrouter',
-    'openai',
-    'webdavPassword',
-  ];
-  const entries = await Promise.all(
-    names.map(async (name) => [name, await getSecret(name)] as const)
-  );
-  return Object.fromEntries(entries) as Record<SecretName, string>;
 }

@@ -219,7 +219,7 @@ export default function TranslationSettingsScreen() {
       Promise.all(
         settings.openaiProfiles.map(async (profile) => [
           profile.id,
-          await getOpenAiProfileKey(profile.id, true),
+          await getOpenAiProfileKey(profile.id),
         ] as const)
       ),
     ]).then(([deepseek, siliconflow, openrouter, profileEntries]) => {
@@ -319,40 +319,24 @@ export default function TranslationSettingsScreen() {
     const profiles = current.openaiProfiles.map((profile) =>
       profile.id === active.id ? { ...profile, ...patch } : profile
     );
-    const updated =
-      profiles.find((profile) => profile.id === active.id) ?? profiles[0];
-    patchSettings({
-      openaiProfiles: profiles,
-      openaiBaseUrl: updated.baseUrl,
-      openaiModel: updated.model,
-    });
+    patchSettings({ openaiProfiles: profiles });
   };
 
   const selectOpenAiProfile = (id: string) => {
     const current = useAppStore.getState().settings;
     const profile = current.openaiProfiles.find((item) => item.id === id);
     if (!profile) return;
-    patchSettings({
-      openaiProfileId: profile.id,
-      openaiBaseUrl: profile.baseUrl,
-      openaiModel: profile.model,
-    });
+    patchSettings({ openaiProfileId: profile.id });
   };
 
   const addOpenAiProfile = () => {
     const current = useAppStore.getState().settings;
-    const profiles = normalizeOpenAiProfiles(
-      current.openaiProfiles,
-      current.openaiBaseUrl,
-      current.openaiModel
-    );
+    const profiles = normalizeOpenAiProfiles(current.openaiProfiles);
     const profile = newOpenAiProfile(profiles.length);
     const next = [...profiles, profile];
     patchSettings({
       openaiProfiles: next,
       openaiProfileId: profile.id,
-      openaiBaseUrl: profile.baseUrl,
-      openaiModel: profile.model,
     });
     setOpenaiKeys((keys) => ({ ...keys, [profile.id]: '' }));
   };
@@ -386,8 +370,6 @@ export default function TranslationSettingsScreen() {
             patchSettings({
               openaiProfiles: remaining,
               openaiProfileId: active.id,
-              openaiBaseUrl: active.baseUrl,
-              openaiModel: active.model,
             });
             setOpenaiKeys((keys) => {
               const next = { ...keys };
@@ -425,16 +407,6 @@ export default function TranslationSettingsScreen() {
           )
         ),
       ]);
-      // Keep the old single-key slot in sync for installs that downgrade.
-      const defaultProfile = settings.openaiProfiles.find(
-        (profile) => profile.id === 'default'
-      );
-      if (defaultProfile) {
-        await setSecret(
-          'openai',
-          (openaiKeys[defaultProfile.id] ?? '').trim()
-        );
-      }
       patchSettings({ provider });
       return true;
     } catch (error) {

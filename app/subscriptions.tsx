@@ -129,12 +129,7 @@ function CheckCircle({ checked }: { checked: boolean }) {
 }
 
 function subscriptionSubtitle(item: Subscription) {
-  const handle = item.handle?.trim();
-  // 旧版本曾把 @handle 存进 subscriberCount，这里一并兼容。
-  const legacyHandle = item.subscriberCount?.trim().startsWith('@')
-    ? item.subscriberCount.trim()
-    : '';
-  return handle || legacyHandle || tr("已订阅频道");
+  return item.handle?.trim() || tr("已订阅频道");
 }
 
 function DragGhost({

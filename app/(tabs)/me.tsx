@@ -174,7 +174,7 @@ export default function MeScreen() {
     }, [])
   );
   const [dialog, setDialog] = useState<'tab' | null>(null);
-  const version = Constants.expoConfig?.version ?? '1.2.11';
+  const version = Constants.expoConfig?.version ?? '0.0.0';
 
   const runSync = async () => {
     if (!settings.webdav.enabled) {

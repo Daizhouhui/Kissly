@@ -36,13 +36,6 @@ export function cleanVersion(value: string) {
   return value.replace(/^v/i, '').trim();
 }
 
-function versionParts(value: string) {
-  return cleanVersion(value)
-    .split(/[^0-9]+/)
-    .filter(Boolean)
-    .map((part) => Number(part));
-}
-
 type ParsedVersion = {
   core: [number, number, number];
   prerelease: string[];
@@ -85,27 +78,18 @@ function comparePrerelease(a: string[], b: string[]) {
 }
 
 /**
- * Semver comparison with a numeric fallback for legacy tags.
- * Returns >0 when a is newer than b, <0 when older, 0 when equal.
+ * Semver comparison. Returns >0 when a is newer than b, <0 when older,
+ * 0 when equal or when either side is not a valid semver string.
  */
 export function compareVersions(a: string, b: string): number {
   const left = parseVersion(a);
   const right = parseVersion(b);
-  if (left && right) {
-    for (let index = 0; index < 3; index += 1) {
-      const diff = left.core[index] - right.core[index];
-      if (diff !== 0) return diff;
-    }
-    return comparePrerelease(left.prerelease, right.prerelease);
-  }
-  const next = versionParts(a);
-  const now = versionParts(b);
-  const length = Math.max(next.length, now.length);
-  for (let index = 0; index < length; index += 1) {
-    const diff = (next[index] ?? 0) - (now[index] ?? 0);
+  if (!left || !right) return 0;
+  for (let index = 0; index < 3; index += 1) {
+    const diff = left.core[index] - right.core[index];
     if (diff !== 0) return diff;
   }
-  return 0;
+  return comparePrerelease(left.prerelease, right.prerelease);
 }
 
 export function isNewerVersion(latest: string, current: string) {
@@ -113,11 +97,7 @@ export function isNewerVersion(latest: string, current: string) {
 }
 
 export function isPrereleaseVersion(value: string) {
-  const parsed = parseVersion(value);
-  if (parsed) return parsed.prerelease.length > 0;
-  return /-(?:alpha|beta|preview|pre|rc|nightly|canary)(?:[.-]|$)/i.test(
-    cleanVersion(value)
-  );
+  return (parseVersion(value)?.prerelease.length ?? 0) > 0;
 }
 
 export function releaseFromAsset(

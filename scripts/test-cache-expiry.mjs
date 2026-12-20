@@ -37,7 +37,7 @@ check('malformed JSON is not deleted', () => {
   assert.equal(shouldPruneCacheEntry('not json', 30 * DAY, NOW), false);
 });
 
-check('a legacy entry without an at field is not deleted', () => {
+check('an entry without an at field is not deleted', () => {
   assert.equal(shouldPruneCacheEntry(JSON.stringify({ value: [] }), 30 * DAY, NOW), false);
 });
 

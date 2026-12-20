@@ -69,16 +69,6 @@ check('title translation state covers 4 switch/mode combinations', () => {
   assert.equal(offTranslation.effective, false);
   assert.equal(offTranslation.labelKey, '不翻译');
 
-  const legacyAuto = resolveTitleTranslationState({
-    translateTitles: true,
-    titleTranslationMode: 'auto',
-  });
-  assert.deepEqual(legacyAuto, {
-    effective: true,
-    mode: 'bilingual',
-    labelKey: '双语对照',
-  });
-
   assert.equal(
     shouldTranslateTitles({ translateTitles: true, titleTranslationMode: 'bilingual' }),
     true

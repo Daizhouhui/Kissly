@@ -74,6 +74,17 @@ function loadTranslateIndex({ settings, providers }) {
           return { pickBestCueCache: () => null };
         case './credentials':
           return { getActiveOpenAiKey: async () => '' };
+        case './openaiProfiles':
+          return {
+            activeOpenAiProfile: (settings) =>
+              (settings.openaiProfiles ?? []).find(
+                (profile) => profile.id === settings.openaiProfileId
+              ) ??
+              (settings.openaiProfiles ?? [])[0] ?? {
+                baseUrl: 'https://api.openai.com/v1',
+                model: 'gpt-4o-mini',
+              },
+          };
         case './google':
           return { googleTranslate: providers.google };
         case './google2':

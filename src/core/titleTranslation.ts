@@ -1,3 +1,5 @@
+import type { OpenAiProfile } from './types';
+
 export type TitleTranslationSettings = {
   translateTitles: boolean;
   titleTranslationMode: string;
@@ -8,13 +10,17 @@ export type TitleTranslationSettings = {
   deepseekThinking?: boolean;
   siliconflowModel: string;
   openrouterModel: string;
-  openaiBaseUrl: string;
-  openaiModel: string;
+  openaiProfiles?: OpenAiProfile[];
+  openaiProfileId?: string;
   autoFreeOrder?: string[];
   autoPaidOrder?: string[];
 };
 
 export function titleScopeOf(settings: TitleTranslationSettings): string {
+  const activeProfile =
+    settings.openaiProfiles?.find(
+      (profile) => profile.id === settings.openaiProfileId
+    ) ?? settings.openaiProfiles?.[0];
   return JSON.stringify([
     settings.translateTitles,
     settings.titleTranslationMode,
@@ -25,8 +31,8 @@ export function titleScopeOf(settings: TitleTranslationSettings): string {
     settings.deepseekThinking ?? false,
     settings.siliconflowModel,
     settings.openrouterModel,
-    settings.openaiBaseUrl,
-    settings.openaiModel,
+    activeProfile?.baseUrl ?? 'https://api.openai.com/v1',
+    activeProfile?.model ?? 'gpt-4o-mini',
     settings.autoFreeOrder ?? [],
     settings.autoPaidOrder ?? [],
   ]);

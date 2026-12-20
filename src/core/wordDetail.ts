@@ -12,6 +12,7 @@ import {
 } from './translate/ai';
 import type { AiConfig } from './translate/ai';
 import { getActiveOpenAiKey } from './translate/credentials';
+import { activeOpenAiProfile } from './translate/openaiProfiles';
 import { resolveWordDetailProviderOrder } from './translate/autoOrder';
 import { normalizeWord } from './vocabulary';
 
@@ -70,13 +71,9 @@ async function resolveAiConfig(): Promise<AiConfig | null> {
         if (key) return openrouterConfig(key, settings.openrouterModel, timeout);
       } else if (provider === 'openai') {
         const key = await getActiveOpenAiKey(settings);
+        const profile = activeOpenAiProfile(settings);
         if (key) {
-          return openaiConfig(
-            key,
-            settings.openaiBaseUrl,
-            settings.openaiModel,
-            timeout
-          );
+          return openaiConfig(key, profile.baseUrl, profile.model, timeout);
         }
       }
     } catch {

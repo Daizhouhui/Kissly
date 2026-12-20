@@ -5,7 +5,6 @@ import { getSettings } from '../store';
 import { resolveRequestTimeoutMs } from '../requestTimeout';
 import {
   loadCachedEntry,
-  loadJson,
   loadJsonEntriesByPrefix,
   removeKey,
   saveCached,
@@ -22,6 +21,7 @@ import { aiTranslate, deepseekConfig, openaiConfig, openrouterConfig, siliconflo
 import { cueCacheKeyForProvider, titleCacheKey } from './cacheKey';
 import { pickBestCueCache } from './cacheSelection';
 import { getActiveOpenAiKey } from './credentials';
+import { activeOpenAiProfile } from './openaiProfiles';
 import { googleTranslate } from './google';
 import { google2Translate } from './google2';
 import { microsoftTranslate } from './microsoft';
@@ -144,35 +144,14 @@ async function ensureTitleCache(): Promise<void> {
   if (!titleCacheLoad) {
     const generation = titleCacheGeneration;
     const load = (async () => {
-      const legacy = await loadJson<Record<string, string>>('title-cache', {});
       const entries = await loadJsonEntriesByPrefix<string>(TITLE_CACHE_ENTRY_PREFIX);
       if (generation !== titleCacheGeneration) return;
-      const merged: Record<string, string> = {};
-      if (legacy && typeof legacy === 'object') {
-        for (const [key, value] of Object.entries(legacy)) {
-          if (typeof value === 'string') merged[key] = value;
-        }
-      }
+      const loaded: Record<string, string> = {};
       for (const [key, value] of Object.entries(entries)) {
-        if (typeof value === 'string') merged[key] = value;
+        if (typeof value === 'string') loaded[key] = value;
       }
-      titleCache = merged;
+      titleCache = loaded;
       titleCacheLoaded = true;
-      // Migrate the single legacy JSON table into per-entry keys once.
-      const legacyEntries = Object.entries(legacy ?? {}).filter(
-        (item): item is [string, string] => typeof item[1] === 'string'
-      );
-      if (legacyEntries.length) {
-        const migrated = await saveJsonEntries(
-          legacyEntries.map(([key, value]) => [
-            `${TITLE_CACHE_ENTRY_PREFIX}${key}`,
-            value,
-          ])
-        );
-        if (migrated && generation === titleCacheGeneration) {
-          await removeKey('title-cache');
-        }
-      }
     })().finally(() => {
       if (titleCacheLoad === load) titleCacheLoad = null;
     });
@@ -272,13 +251,9 @@ async function translateWithProvider(
   if (provider === 'openai') {
     const settings = getSettings();
     const key = await getActiveOpenAiKey(settings);
+    const profile = activeOpenAiProfile(settings);
     return aiTranslate(
-      openaiConfig(
-        key,
-        settings.openaiBaseUrl,
-        settings.openaiModel,
-        timeoutMs
-      ),
+      openaiConfig(key, profile.baseUrl, profile.model, timeoutMs),
       texts,
       from,
       to,
@@ -476,8 +451,7 @@ export async function translateCueList(
           to,
           {
             ...settings,
-            openaiBaseUrl: profile.baseUrl,
-            openaiModel: profile.model,
+            openaiProfileId: profile.id,
           },
           'openai'
         )

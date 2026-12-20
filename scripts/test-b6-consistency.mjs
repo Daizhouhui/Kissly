@@ -60,15 +60,8 @@ vm.runInNewContext(compiled, {
 });
 const { syncDailyReminder } = module.exports;
 
-// K8：死字段 originalTiming 已从类型、默认值、归一化中移除
+// K8：死字段 originalTiming 已不在类型与默认值中
 assert.equal('originalTiming' in defaults.DEFAULT_SETTINGS.subtitle, false);
-const normalized = settingsNormalize.normalizeSettings({
-  subtitle: {
-    ...defaults.DEFAULT_SETTINGS.subtitle,
-    originalTiming: 'broken',
-  },
-});
-assert.equal('originalTiming' in normalized.subtitle, false);
 assert.equal(read('../src/core/types.ts').includes('originalTiming'), false);
 
 // K9：每日目标统一按「今日新增」口径计算与展示

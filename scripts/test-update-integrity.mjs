@@ -87,7 +87,7 @@ check('normalizeSha256 只接受 64 位十六进制', () => {
 check('extractApkSha256 解析 CI release notes 与 API digest', () => {
   const hash = 'b'.repeat(64).toUpperCase();
   const notes = [
-    '# Kissly v1.3.17',
+    '# Kissly v1.4.0',
     '',
     '### 校验值（SHA256）',
     '',

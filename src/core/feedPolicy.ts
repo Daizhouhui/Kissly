@@ -16,7 +16,6 @@ export type TitleTranslationState = {
 function normalizeTitleTranslationMode(value: string): TitleTranslationMode {
   if (value === 'translation') return 'translation';
   if (value === 'none') return 'none';
-  // 旧存档里的 'auto' 或未知值沿用旧逻辑：只要不是 'none' 就按生效处理。
   return 'bilingual';
 }
 

@@ -40,50 +40,26 @@ function languageOf(value: unknown, fallback: string): string {
     : fallback;
 }
 
-/** 兼容旧的 bottom/top 存档，并归一化到 0（顶部）~ 1（底部）的连续位置。 */
+/** 归一化到 0（顶部）~ 1（底部）的连续位置。 */
 export function normalizeLandscapePosition(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return Math.min(1, Math.max(0, value));
   }
-  if (value === 'top') return 0;
-  if (value === 'bottom') return 1;
   return DEFAULT_SETTINGS.subtitle.landscapePosition;
 }
 
-/**
- * `deepseek-chat` was the old default and is deprecated by the DeepSeek API;
- * only replace it when the user never picked a custom model.
- */
 function deepseekModelOf(value: unknown): string {
   const model = typeof value === 'string' ? value.trim() : '';
-  if (!model || model === 'deepseek-chat') {
-    return DEFAULT_SETTINGS.deepseekModel;
-  }
-  return model;
+  return model || DEFAULT_SETTINGS.deepseekModel;
 }
 
 export function normalizeSettings(settings: Settings): Settings {
-  const openaiProfiles = normalizeOpenAiProfiles(
-    settings.openaiProfiles,
-    settings.openaiBaseUrl,
-    settings.openaiModel
-  );
+  const openaiProfiles = normalizeOpenAiProfiles(settings.openaiProfiles);
   const openaiProfileId = normalizeOpenAiProfileId(
     settings.openaiProfileId,
     openaiProfiles
   );
-  const activeOpenAi =
-    openaiProfiles.find((profile) => profile.id === openaiProfileId) ??
-    openaiProfiles[0];
   const subtitle = settings.subtitle;
-  const legacyPosition = (
-    subtitle as (typeof subtitle & { position?: unknown }) | undefined
-  )?.position;
-  const subtitleBase = { ...subtitle };
-  delete (subtitleBase as typeof subtitle & { position?: unknown }).position;
-  delete (subtitleBase as typeof subtitle & { originalTiming?: unknown }).originalTiming;
-  const rawLandscapePosition =
-    legacyPosition !== undefined ? legacyPosition : subtitle?.landscapePosition;
   return {
     ...settings,
     sourceLang: languageOf(settings.sourceLang, DEFAULT_SETTINGS.sourceLang),
@@ -205,7 +181,7 @@ export function normalizeSettings(settings: Settings): Settings {
       settings.customSubtitleTemplates
     ),
     subtitle: {
-      ...subtitleBase,
+      ...subtitle,
       fontSize: numberInRange(
         subtitle?.fontSize,
         16,
@@ -232,7 +208,7 @@ export function normalizeSettings(settings: Settings): Settings {
         ['bilingual', 'original', 'translation'] as const,
         DEFAULT_SETTINGS.subtitle.mode
       ),
-      landscapePosition: normalizeLandscapePosition(rawLandscapePosition),
+      landscapePosition: normalizeLandscapePosition(subtitle?.landscapePosition),
       backgroundOpacity: numberInRange(
         subtitle?.backgroundOpacity,
         0,
@@ -305,9 +281,5 @@ export function normalizeSettings(settings: Settings): Settings {
     },
     openaiProfiles,
     openaiProfileId,
-    // Translation and cache code read the legacy flat fields. Keep them as a
-    // mirror of the active profile so old callers and old caches still work.
-    openaiBaseUrl: activeOpenAi?.baseUrl ?? settings.openaiBaseUrl,
-    openaiModel: activeOpenAi?.model ?? settings.openaiModel,
   };
 }

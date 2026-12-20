@@ -119,7 +119,8 @@ assert.equal(fixed.subtitle.listeningFontSize, 28);
 assert.equal(fixed.subtitle.landscapeFontSize, 14);
 assert.equal(fixed.subtitle.mode, DEFAULT_SETTINGS.subtitle.mode);
 assert.equal(fixed.subtitle.landscapePosition, DEFAULT_SETTINGS.subtitle.landscapePosition);
-assert.equal('position' in fixed.subtitle, false);
+assert.equal('openaiBaseUrl' in fixed, false);
+assert.equal('openaiModel' in fixed, false);
 assert.equal(fixed.subtitle.backgroundOpacity, 1);
 assert.equal(fixed.subtitle.scrollMode, DEFAULT_SETTINGS.subtitle.scrollMode);
 assert.equal(fixed.subtitle.sentenceMode, DEFAULT_SETTINGS.subtitle.sentenceMode);
@@ -167,25 +168,9 @@ assert.equal(withLandscapePosition(1), 1);
 assert.equal(withLandscapePosition(0.37), 0.37);
 assert.equal(withLandscapePosition(9), 1);
 assert.equal(withLandscapePosition(-1), 0);
-assert.equal(withLandscapePosition('top'), 0);
-assert.equal(withLandscapePosition('bottom'), 1);
+assert.equal(
+  withLandscapePosition('invalid'),
+  DEFAULT_SETTINGS.subtitle.landscapePosition
+);
 
-// 旧版 subtitle.position（连续值或 top/bottom）迁移到 landscapePosition。
-const legacySubtitle = { ...DEFAULT_SETTINGS.subtitle, position: 0.42 };
-delete legacySubtitle.landscapePosition;
-const migrated = normalizeSettings({
-  ...DEFAULT_SETTINGS,
-  subtitle: legacySubtitle,
-}).subtitle;
-assert.equal(migrated.landscapePosition, 0.42);
-assert.equal('position' in migrated, false);
-// deepMerge(DEFAULT_SETTINGS, saved) 会先注入新的默认 landscapePosition，
-// 旧存档里的 position 仍必须优先作为迁移来源。
-const legacyAfterDefaultMerge = normalizeSettings({
-  ...DEFAULT_SETTINGS,
-  subtitle: { ...DEFAULT_SETTINGS.subtitle, position: 'top' },
-}).subtitle;
-assert.equal(legacyAfterDefaultMerge.landscapePosition, 0);
-assert.equal('position' in legacyAfterDefaultMerge, false);
-
-console.log('settings-normalize: 53 assertions passed');
+console.log('settings-normalize: passed');

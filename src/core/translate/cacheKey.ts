@@ -1,4 +1,4 @@
-import type { ProviderId } from '../types';
+import type { OpenAiProfile, ProviderId } from '../types';
 
 type CacheSettings = {
   provider: ProviderId;
@@ -7,14 +7,30 @@ type CacheSettings = {
   deepseekThinking?: boolean;
   siliconflowModel?: string;
   openrouterModel?: string;
-  openaiBaseUrl?: string;
-  openaiModel?: string;
+  openaiProfiles?: OpenAiProfile[];
+  openaiProfileId?: string;
   autoFreeOrder?: ProviderId[];
   autoPaidOrder?: ProviderId[];
 };
 
+const FALLBACK_OPENAI_BASE_URL = 'https://api.openai.com/v1';
+const FALLBACK_OPENAI_MODEL = 'gpt-4o-mini';
+
 function normalized(value: string | undefined): string {
   return (value ?? '').trim().replace(/\/+$/, '');
+}
+
+function openaiScopeOf(settings: CacheSettings): {
+  baseUrl: string;
+  model: string;
+} {
+  const profile =
+    settings.openaiProfiles?.find((item) => item.id === settings.openaiProfileId) ??
+    settings.openaiProfiles?.[0];
+  return {
+    baseUrl: normalized(profile?.baseUrl ?? FALLBACK_OPENAI_BASE_URL),
+    model: normalized(profile?.model ?? FALLBACK_OPENAI_MODEL),
+  };
 }
 
 /**
@@ -22,22 +38,21 @@ function normalized(value: string | undefined): string {
  * point at a different model or a different OpenAI-compatible endpoint. Mixing
  * those into one cache key serves month-old translations from the old model.
  *
- * DeepSeek thinking is opt-in. Its disabled key stays byte-identical to the
- * pre-toggle format so turning the switch off never invalidates the cache the
- * user already paid for; turning it on moves the request to a separate
- * namespace, because those translations were produced by a different request.
+ * DeepSeek thinking is opt-in and moves to a separate namespace because the
+ * translations were produced by a different request.
  */
 export function providerCacheScope(
   settings: CacheSettings,
   provider: ProviderId = settings.provider
 ): string {
+  const openai = openaiScopeOf(settings);
   if (provider === 'auto') {
     const scope: Record<string, unknown> = {
       d: normalized(settings.deepseekModel),
       s: normalized(settings.siliconflowModel),
       r: normalized(settings.openrouterModel),
-      b: normalized(settings.openaiBaseUrl).replace(/\/+$/, ''),
-      m: normalized(settings.openaiModel),
+      b: openai.baseUrl,
+      m: openai.model,
       f: settings.autoFreeOrder ?? [],
       p: settings.autoPaidOrder ?? [],
     };
@@ -54,9 +69,7 @@ export function providerCacheScope(
     case 'openrouter':
       return `openrouter:${normalized(settings.openrouterModel)}`;
     case 'openai':
-      return `openai:${normalized(settings.openaiBaseUrl)}:${normalized(
-        settings.openaiModel
-      )}`;
+      return `openai:${openai.baseUrl}:${openai.model}`;
     default:
       return provider;
   }

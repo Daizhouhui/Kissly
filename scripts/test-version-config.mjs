@@ -26,13 +26,6 @@ check('package.json version 符合版本命名规范', () => {
     parsed,
     'version 必须是正式版 x.y.z 或预览版 x.y.z-preview.YYYYMMDD.N'
   );
-  if (parsed.legacy) {
-    assert.equal(
-      pkg.version,
-      '1.3.18-preview.2',
-      '旧式 preview.N 仅允许 1.3.18-preview.2 作为历史例外'
-    );
-  }
 });
 check('app.json 不重复定义 version', () => {
   assert.equal('version' in appJson.expo, false, 'app.json must not duplicate the version');

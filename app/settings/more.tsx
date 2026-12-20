@@ -164,7 +164,7 @@ export default function MoreSettingsScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const currentVersion = cleanVersion(
-    Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? '1.2.11'
+    Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? '0.0.0'
   );
   const resetSettings = useAppStore((state) => state.resetSettings);
   const usePreviewUpdates = useAppStore(
@@ -181,7 +181,7 @@ export default function MoreSettingsScreen() {
       'android.settings.MANAGE_UNKNOWN_APP_SOURCES',
       {
         data: `package:${
-          Constants.expoConfig?.android?.package ?? 'com.knny.kisssubtitle'
+          Constants.expoConfig?.android?.package ?? 'com.kissly.app'
         }`,
       }
     ).catch(() => {

@@ -211,29 +211,9 @@ export default function WebdavSettingsScreen() {
     profilesLoaded.current = true;
     let active = true;
     (async () => {
-      let list = await loadWebdavProfiles();
+      const list = await loadWebdavProfiles();
       const current = useAppStore.getState().settings.webdav;
-      let matched = findMatchingWebdavProfile(list, current);
-      // Preserve the single configuration from older builds as the first
-      // saved profile, including its password in the per-profile secret.
-      if (!matched && current.url.trim() && current.username.trim()) {
-        const id = newWebdavProfileId();
-        const storedPassword = await getSecret('webdavPassword');
-        if (storedPassword) {
-          await setSecret(webdavProfileSecretName(id), storedPassword);
-        }
-        matched = {
-          id,
-          name: profileNameFor(current.url),
-          providerId: findProvider(current.url)?.id ?? '',
-          url: current.url.trim() || KOOFIR_WEBDAV_URL,
-          username: current.username.trim(),
-          folder: current.folder.trim() || 'Kissly',
-          updatedAt: Date.now(),
-        };
-        list = upsertWebdavProfile(list, matched);
-        await saveWebdavProfiles(list);
-      }
+      const matched = findMatchingWebdavProfile(list, current);
       if (!active) return;
       setProfiles(list);
       setSelectedProfileId(matched?.id ?? '');
@@ -281,16 +261,8 @@ export default function WebdavSettingsScreen() {
   };
 
   const switchProfile = async (profile: WebdavSavedProfile) => {
-    const savedPassword = await getSecret(
-      webdavProfileSecretName(profile.id)
-    );
+    const nextPassword = await getSecret(webdavProfileSecretName(profile.id));
     const current = useAppStore.getState().settings.webdav;
-    // Older builds only had the single global secret. Reuse it only if this
-    // is the profile that is already active; never leak it to another account.
-    const fallbackPassword = findMatchingWebdavProfile([profile], current)
-      ? await getSecret('webdavPassword')
-      : '';
-    const nextPassword = savedPassword || fallbackPassword;
     await setSecret('webdavPassword', nextPassword);
     setUrl(profile.url);
     setUsername(profile.username);

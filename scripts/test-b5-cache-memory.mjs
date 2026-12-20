@@ -19,7 +19,7 @@ const compiled = ts.transpileModule(source, {
 
 const storedKeys = [
   'kissmobile:captions:abc',
-  'kissmobile:title-cache',
+  'kissmobile:title-cache:tk:abc',
   'kissmobile:feed:home',
   'kissmobile:settings',
 ];
@@ -57,7 +57,7 @@ const { clearAllCacheCategories, clearCacheCategory } = module.exports;
 assert.equal(await clearAllCacheCategories(), 3);
 assert.deepEqual(removedBatches[0], [
   'kissmobile:captions:abc',
-  'kissmobile:title-cache',
+  'kissmobile:title-cache:tk:abc',
   'kissmobile:feed:home',
 ]);
 assert.equal(resetCount, 1, 'clearAllCacheCategories resets memory caches');

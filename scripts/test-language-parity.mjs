@@ -32,13 +32,13 @@ function sliceUntil(source, from, terminator) {
   return end < 0 ? source.slice(start) : source.slice(start, end);
 }
 
-const js = readFileSync(join(root, 'src/core/translate/language.ts'), 'utf8');
+const js = readFileSync(join(root, 'src/core/translate/language.ts'), 'utf8').replace(/\r\n/g, '\n');
 const jsCodes = codesFrom(sliceUntil(js, 'SYSTEM_TRANSLATE_LANGUAGES', ']);'));
 
 const sw = readFileSync(
   join(root, 'modules/kissly-system-translate/ios/SystemTranslateModule.swift'),
   'utf8'
-);
+).replace(/\r\n/g, '\n');
 const swiftCodes = codesFrom(sliceUntil(sw, 'supportedLanguageCodes', ']\n'));
 
 ok(jsCodes.size > 40, `JS 语言表解析异常（${jsCodes.size} 项）`);

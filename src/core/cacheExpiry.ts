@@ -1,7 +1,7 @@
 /**
  * Decide whether a serialized `{ at, value }` cache entry is older than its
- * TTL. Malformed or legacy entries without `at` are left for the loader to
- * ignore instead of deleting user data blindly.
+ * TTL. Malformed entries without `at` are left for the loader to ignore
+ * instead of deleting user data blindly.
  */
 export function shouldPruneCacheEntry(
   raw: string | null,

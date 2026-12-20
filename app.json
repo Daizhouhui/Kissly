@@ -8,8 +8,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.knny.kisssubtitle",
-      "buildNumber": "26",
+      "bundleIdentifier": "com.kissly.app",
+      "buildNumber": "27",
       "infoPlist": {
         "UIViewControllerBasedStatusBarAppearance": true,
         "NSAppTransportSecurity": {
@@ -18,8 +18,8 @@
       }
     },
     "android": {
-      "package": "com.knny.kisssubtitle",
-      "versionCode": 26,
+      "package": "com.kissly.app",
+      "versionCode": 27,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ],

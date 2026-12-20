@@ -79,8 +79,6 @@ const BASE = {
     },
   ],
   openaiProfileId: 'default',
-  openaiBaseUrl: 'https://api.openai.com/v1',
-  openaiModel: 'gpt-4o-mini',
   requestTimeoutMs: 20000,
 };
 

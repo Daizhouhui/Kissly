@@ -15,13 +15,12 @@ const compiled = ts.transpileModule(indexSource, {
   },
 }).outputText;
 
-function createHarness(options = {}) {
+function createHarness() {
   let nextTimer = 1;
   const timers = new Map();
   const saves = [];
   const saveBatches = [];
   const removals = [];
-  let legacyTitleCache = { ...(options.legacyTitleCache ?? {}) };
   const settings = {
     provider: 'google',
     sourceLang: 'en',
@@ -61,17 +60,11 @@ function createHarness(options = {}) {
         case '../storage':
           return {
             loadCachedEntry: async () => null,
-            loadJson: async (key, fallback) =>
-              key === 'title-cache' ? legacyTitleCache : fallback,
             loadJsonEntriesByPrefix: async () => ({}),
             removeKey: async (key) => {
               removals.push(key);
-              if (key === 'title-cache') legacyTitleCache = {};
             },
             saveCached: async () => {},
-            saveJson: async () => {
-              throw new Error('title cache must not write the legacy full table');
-            },
             saveJsonEntries: async (entries) => {
               const batch = [];
               for (const [key, value] of entries) {
@@ -114,6 +107,8 @@ function createHarness(options = {}) {
           return { pickBestCueCache: () => null };
         case './credentials':
           return { getActiveOpenAiKey: async () => '' };
+        case './openaiProfiles':
+          return { activeOpenAiProfile: () => ({ baseUrl: '', model: '' }) };
         case './google':
           return {
             googleTranslate: async (texts) => texts.map((text) => `T:${text}`),
@@ -214,23 +209,6 @@ await checkAsync('OPT-O4: 后续翻译只写新增的 dirty 项，不重写旧�
     { key: 'title-cache:tk:A', value: 'T:A' },
     { key: 'title-cache:tk:B', value: 'T:B' },
   ]);
-});
-
-await checkAsync('OPT-O4: 旧单表 title-cache 首次加载迁移为逐项 key 并删除旧键', async () => {
-  const h = createHarness({ legacyTitleCache: { 'tk:OLD': '旧译文' } });
-  const output = await h.api.translateTitles(['OLD', 'X']);
-  assert.deepEqual(JSON.parse(JSON.stringify(output)), ['旧译文', 'T:X']);
-  assert.ok(
-    h.saves.some(
-      (item) => item.key === 'title-cache:tk:OLD' && item.value === '旧译文'
-    ),
-    '迁移写入逐项 key'
-  );
-  assert.ok(h.removals.includes('title-cache'), '迁移成功后删除旧单表');
-  h.firePending();
-  assert.ok(
-    h.saves.some((item) => item.key === 'title-cache:tk:X' && item.value === 'T:X')
-  );
 });
 
 await checkAsync('OPT-O6: flushTitleCacheSave 立即落盘并取消待执行定时器', async () => {

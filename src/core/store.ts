@@ -550,8 +550,8 @@ export const useAppStore = create<AppState>()(
         const normalizedSettings = normalizeSettings(
           deepMerge(DEFAULT_SETTINGS, savedSettings)
         );
-        // A fresh install has nothing persisted: keep the new defaults instead
-        // of running legacy migrations with previousDesign = 0.
+        // 1.4.0 是数据迁移基线（designVersion=1）：新安装保持默认值，已有存档才走迁移；
+        // 后续版本在 settingsMigration 中递增 DESIGN_VERSION 并追加迁移分支。
         const mergedSettings =
           savedSettings && typeof savedSettings === 'object'
             ? migrateSettingsForDesign(previousDesign, normalizedSettings)

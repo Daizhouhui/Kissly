@@ -45,23 +45,18 @@ function safeId(value: unknown, index: number): string {
   return raw || `openai-profile-${index + 1}`;
 }
 
-function cleanProfile(
-  value: unknown,
-  index: number,
-  fallbackBase: string,
-  fallbackModel: string
-): OpenAiProfile {
+function cleanProfile(value: unknown, index: number): OpenAiProfile {
   const raw = value && typeof value === 'object'
     ? (value as Partial<OpenAiProfile>)
     : {};
   const baseUrl =
     typeof raw.baseUrl === 'string'
       ? raw.baseUrl.trim()
-      : fallbackBase || DEFAULT_OPENAI_BASE_URL;
+      : DEFAULT_OPENAI_BASE_URL;
   const model =
     typeof raw.model === 'string'
       ? raw.model.trim()
-      : fallbackModel || DEFAULT_OPENAI_MODEL;
+      : DEFAULT_OPENAI_MODEL;
   const name =
     typeof raw.name === 'string'
       ? raw.name.trim()
@@ -77,28 +72,22 @@ function cleanProfile(
 }
 
 /**
- * Profiles are the source of truth. A missing or malformed list is rebuilt from
- * the legacy single profile, so settings written by older app versions still
- * open with a usable entry instead of an empty editor.
+ * Profiles are the single source of truth for OpenAI-compatible endpoints.
+ * A missing or malformed list is rebuilt with one default profile so the
+ * settings editor always has a usable entry.
  */
-export function normalizeOpenAiProfiles(
-  value: unknown,
-  fallbackBase: string,
-  fallbackModel: string
-): OpenAiProfile[] {
+export function normalizeOpenAiProfiles(value: unknown): OpenAiProfile[] {
   const source = Array.isArray(value)
     ? value.filter((item) => item && typeof item === 'object')
     : [];
-  const profiles = source.map((item, index) =>
-    cleanProfile(item, index, fallbackBase, fallbackModel)
-  );
+  const profiles = source.map((item, index) => cleanProfile(item, index));
   if (!profiles.length) {
     return [
       {
         id: DEFAULT_OPENAI_PROFILE_ID,
         name: 'OpenAI 兼容',
-        baseUrl: fallbackBase || DEFAULT_OPENAI_BASE_URL,
-        model: fallbackModel || DEFAULT_OPENAI_MODEL,
+        baseUrl: DEFAULT_OPENAI_BASE_URL,
+        model: DEFAULT_OPENAI_MODEL,
       },
     ];
   }

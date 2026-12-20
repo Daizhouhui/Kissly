@@ -15,6 +15,7 @@ import {
 } from './ai';
 import { resolveSegmentationProvider } from './autoOrder';
 import { getActiveOpenAiKey } from './credentials';
+import { activeOpenAiProfile } from './openaiProfiles';
 
 /** Same lifetime as the source caption cache. */
 const AI_SEGMENTATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -64,13 +65,9 @@ async function selectedAiConfig(): Promise<AiConfig | null> {
   try {
     if (provider === 'openai') {
       const key = await getActiveOpenAiKey(settings);
+      const profile = activeOpenAiProfile(settings);
       return key
-        ? openaiConfig(
-            key,
-            settings.openaiBaseUrl,
-            settings.openaiModel,
-            timeout
-          )
+        ? openaiConfig(key, profile.baseUrl, profile.model, timeout)
         : null;
     }
     const key = await getSecret(provider);

@@ -41,7 +41,7 @@ export default function AboutScreen() {
     ...CONTINUOUS_CORNER,
     ...theme.shadow.floating,
   } as ImageStyle;
-  const currentVersion = cleanVersion(Constants.expoConfig?.version ?? '1.2.11');
+  const currentVersion = cleanVersion(Constants.expoConfig?.version ?? '0.0.0');
   const currentBuild =
     Platform.OS === 'android'
       ? Constants.expoConfig?.android?.versionCode

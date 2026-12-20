@@ -20,16 +20,16 @@
 #
 # Environment:
 #   ANDROID_HOME / ANDROID_SDK_ROOT / ADB   how to find adb
-#   KISSLY_PACKAGE                         default com.knny.kisssubtitle
-#   KISSLY_ACTIVITY                        default com.knny.kisssubtitle/.MainActivity
+#   KISSLY_PACKAGE                         default com.kissly.app
+#   KISSLY_ACTIVITY                        default com.kissly.app/.MainActivity
 #   KISSLY_CDP_PORT                        default 9222
 #
 # This script is development-only. It assumes a debug build.
 
 set -euo pipefail
 
-PKG="${KISSLY_PACKAGE:-com.knny.kisssubtitle}"
-ACTIVITY="${KISSLY_ACTIVITY:-com.knny.kisssubtitle/.MainActivity}"
+PKG="${KISSLY_PACKAGE:-com.kissly.app}"
+ACTIVITY="${KISSLY_ACTIVITY:-com.kissly.app/.MainActivity}"
 CDP_PORT="${KISSLY_CDP_PORT:-9222}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

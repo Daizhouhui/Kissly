@@ -31,6 +31,7 @@ import { getSettings, SENTENCE_FAVORITE_LIMIT, useAppStore } from '@/src/core/st
 import { normalizeLandscapePosition } from '@/src/core/settingsNormalize';
 import { resolveSubtitleTextColor } from '@/src/core/subtitleTemplates';
 import { resolveRequestTimeoutMs } from '@/src/core/requestTimeout';
+import { activeOpenAiProfile } from '@/src/core/translate/openaiProfiles';
 import { playerBridgeScript } from '@/src/core/playerWebScript';
 import { findCueIndexAt } from '@/src/core/cueIndex';
 import { resolveSpeechOptions } from '@/src/core/speechOptions';
@@ -1425,8 +1426,8 @@ export default function PlayerScreen() {
     settings.deepseekModel,
     settings.siliconflowModel,
     settings.openrouterModel,
-    settings.openaiBaseUrl,
-    settings.openaiModel,
+    settings.openaiProfiles,
+    settings.openaiProfileId,
     settings.autoFreeOrder,
     settings.autoPaidOrder,
     settings.requestTimeoutMs,
@@ -2932,6 +2933,7 @@ export default function PlayerScreen() {
   const getConfiguredAiConfig = async (): Promise<AiConfig | null> => {
     const currentSettings = getSettings();
     const timeout = resolveRequestTimeoutMs(currentSettings);
+    const activeOpenAi = activeOpenAiProfile(currentSettings);
     const [deepseekKey, siliconflowKey, openrouterKey, openaiKey] =
       await Promise.all([
         getSecret('deepseek'),
@@ -2965,8 +2967,8 @@ export default function PlayerScreen() {
       currentSettings.provider === 'openai' && openaiKey
         ? openaiConfig(
             openaiKey,
-            currentSettings.openaiBaseUrl,
-            currentSettings.openaiModel,
+            activeOpenAi.baseUrl,
+            activeOpenAi.model,
             timeout
           )
         : null,
@@ -2998,8 +3000,8 @@ export default function PlayerScreen() {
     if (openaiKey) {
       return openaiConfig(
         openaiKey,
-        currentSettings.openaiBaseUrl,
-        currentSettings.openaiModel,
+        activeOpenAi.baseUrl,
+        activeOpenAi.model,
         currentSettings.requestTimeoutMs
       );
     }

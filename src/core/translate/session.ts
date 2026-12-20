@@ -127,7 +127,7 @@ function retryableBatchError(error: unknown): boolean {
  *   by two workers, current line first.
  * - Above 90% coverage the remaining lines are filled by one background task.
  * - Results are merged by original cue index, so a seek never scrambles order.
- * - Cache keys and payload format stay `cues:v4:…` compatible with older builds.
+ * - Cache keys use the current `cues:v4:…` format; bump the version when the payload shape changes.
  */
 export function createSubtitleSession(
   options: SubtitleSessionOptions
@@ -291,8 +291,7 @@ export function createSubtitleSession(
             to,
             {
               ...settings,
-              openaiBaseUrl: profile.baseUrl,
-              openaiModel: profile.model,
+              openaiProfileId: profile.id,
             },
             'openai'
           )

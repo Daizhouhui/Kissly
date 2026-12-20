@@ -121,7 +121,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 npx expo start --port 8081        # 不要加 CI=1
 adb reverse tcp:8081 tcp:8081
-adb shell am start -n com.knny.kisssubtitle/.MainActivity
+adb shell am start -n com.kissly.app/.MainActivity
 ```
 
 改 `app/*.tsx`、`src/**/*.ts` 后，Metro 自动重打包，手机上 Fast Refresh 立即生效

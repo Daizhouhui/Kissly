@@ -30,8 +30,6 @@ export type AppPressableProps = Omit<PressableProps, 'style' | 'children'> & {
   tone?: RippleTone;
   rippleColor?: string;
   radius?: number | RadiusToken;
-  /** Legacy fixed diameter; normal use should let the ripple size itself. */
-  rippleSize?: number;
   haptic?: HapticStrength;
   pressableRef?: any;
   collapsable?: boolean;
@@ -118,7 +116,6 @@ export function AppPressable({
   tone = 'surface',
   rippleColor,
   radius,
-  rippleSize,
   haptic = false,
   pressableRef,
   collapsable,
@@ -196,7 +193,7 @@ export function AppPressable({
           Math.hypot(x, Math.max(0, height - y)),
           Math.hypot(Math.max(0, width - x), Math.max(0, height - y))
         );
-        const size = rippleSize ?? Math.max(24, maxDistance * 2);
+        const size = Math.max(24, maxDistance * 2);
         rippleOpacity.stopAnimation();
         rippleOpacity.setValue(1);
         setRipple({ x, y, size });

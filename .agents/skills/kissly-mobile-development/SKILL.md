@@ -178,7 +178,7 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 
 - 常用 type：`fix` / `feat` / `perf` / `refactor` / `style` / `test` / `docs` / `chore`。
 - 用户要求上传/发布时才执行 `git push`；发布前运行 `npm run release:preview`（自动更新 `package.json` 的日期式预览版号、`app.json` 的 `ios.buildNumber` / `android.versionCode`，并生成 `.github/release-notes/v<version>.md` 模板），补全 release note 后提交并推送 `v<version>` 标签触发 `.github/workflows/build.yml`。
-- 版本号规范：正式版 `v<major>.<minor>.<patch>`；预览版 `v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`（如 `v1.3.18-preview.20261220.1`，日期按 Asia/Shanghai，同日序号从 1 递增）；不再使用旧式 `preview.1/.2`，历史 `v1.3.18-preview.1/.2` 保持不动。
+- 版本号规范：正式版 `v<major>.<minor>.<patch>`；预览版 `v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`（如 `v1.4.1-preview.20261220.1`，日期按 Asia/Shanghai，同日序号从 1 递增）。
 
 ### Step 7：交付回复
 
@@ -196,12 +196,12 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 ## 真机调试速查（Windows）
 
 - adb：`$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`
-- 包名：`com.knny.kisssubtitle`
+- 包名：`com.kissly.app`
 - 序列号按 `adb devices -l` 实际输出取，不硬编码其他设备。
 - 深链打开播放器：
 
 ```powershell
-& $adb shell "am start -W -a android.intent.action.VIEW -d 'kissly://player?videoId=<id>&title=<title>' com.knny.kisssubtitle"
+& $adb shell "am start -W -a android.intent.action.VIEW -d 'kissly://player?videoId=<id>&title=<title>' com.kissly.app"
 ```
 
 - 截图：`& $adb exec-out screencap -p > "$env:TEMP\kissly-now.png"`，读取后判断当前真实界面。
@@ -213,7 +213,7 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 ```
 
 - 改了 WebView 注入脚本：执行 `node scripts/dev/cdp.mjs reload`；改了原生代码/`app.json`/`plugins/`：重打 Debug 包。
-- HMR 结构性改动后若出现 `Property 'useRef' doesn't exist` 之类 Render Error：先 `am force-stop com.knny.kisssubtitle` 再用深链重启，并在日志确认不是代码错误。
+- HMR 结构性改动后若出现 `Property 'useRef' doesn't exist` 之类 Render Error：先 `am force-stop com.kissly.app` 再用深链重启，并在日志确认不是代码错误。
 - 真机点击无效先查：系统弹窗/权限弹窗是否遮挡、控制栏是否已隐藏、坐标是否按当前横竖屏换算、是否正处转场动画；不连续盲点。
 - 真机测试视频可能自动跳推荐或切换清晰度，优先暂停或选较长/可控视频，截图前确认当前视频状态。
 
@@ -268,7 +268,7 @@ if ($failed.Count -gt 0) { "FAILED: $($failed -join ', ')" } else { "ALL TESTS P
 
 - WebView `originWhitelist` 收紧、注入仅主框架、bridge 消息先校验来源再分发。
 - 安装包更新校验 SHA256，不一致删包并报错。
-- 版本发布：遵循上述版本号规范；预览版用 `npm run release:preview` 生成版本号、递增双端构建号并生成 release note 模板，推送 `v<version>` 标签触发 `.github/workflows/build.yml`；不改写/覆盖已发布 tag，历史 `v1.3.18-preview.1/.2` 保持原样。
+- 版本发布：遵循上述版本号规范；预览版用 `npm run release:preview` 生成版本号、递增双端构建号并生成 release note 模板，推送 `v<version>` 标签触发 `.github/workflows/build.yml`；不改写/覆盖已发布 tag。
 
 ### 7. UX 成熟度检查
 

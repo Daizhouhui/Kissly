@@ -85,7 +85,7 @@ assert.equal(
 console.log('home-has-more-policy: 3 assertions passed');
 
 assert.equal(
-  shouldTranslateTitles({ translateTitles: false, titleTranslationMode: 'auto' }),
+  shouldTranslateTitles({ translateTitles: false, titleTranslationMode: 'bilingual' }),
   false
 );
 assert.equal(
@@ -93,7 +93,7 @@ assert.equal(
   false
 );
 assert.equal(
-  shouldTranslateTitles({ translateTitles: true, titleTranslationMode: 'auto' }),
+  shouldTranslateTitles({ translateTitles: true, titleTranslationMode: 'bilingual' }),
   true
 );
 console.log('title-translation-policy: 3 assertions passed');

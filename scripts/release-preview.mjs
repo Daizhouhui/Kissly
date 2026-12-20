@@ -18,14 +18,10 @@ const STABLE_RE = new RegExp(`^${NUM}\\.${NUM}\\.${NUM}$`);
 const PREVIEW_DATE_RE = new RegExp(
   `^(${NUM})\\.(${NUM})\\.(${NUM})-preview\\.(\\d{8})\\.([1-9]\\d*)$`
 );
-const LEGACY_PREVIEW_RE = new RegExp(
-  `^(${NUM})\\.(${NUM})\\.(${NUM})-preview\\.([1-9]\\d{0,2})$`
-);
 
 /**
  * 解析版本号。
- * 新预览版：x.y.z-preview.YYYYMMDD.N
- * 历史预览版：x.y.z-preview.N（仅兼容 1.3.18-preview.1/.2 这类旧 tag）
+ * 预览版：x.y.z-preview.YYYYMMDD.N
  * 正式版：x.y.z
  */
 export function parseReleaseVersion(value) {
@@ -37,19 +33,8 @@ export function parseReleaseVersion(value) {
     return {
       version,
       stable: false,
-      legacy: false,
       core: [Number(match[1]), Number(match[2]), Number(match[3])],
       preview: { date: match[4], sequence: Number(match[5]) },
-    };
-  }
-  match = LEGACY_PREVIEW_RE.exec(version);
-  if (match) {
-    return {
-      version,
-      stable: false,
-      legacy: true,
-      core: [Number(match[1]), Number(match[2]), Number(match[3])],
-      preview: { date: null, sequence: Number(match[4]) },
     };
   }
   match = STABLE_RE.exec(version);
@@ -57,7 +42,6 @@ export function parseReleaseVersion(value) {
     return {
       version,
       stable: true,
-      legacy: false,
       core: version.split('.').map(Number),
       preview: null,
     };
@@ -145,7 +129,6 @@ export function nextPreviewVersion({
   }
   if (
     current.preview &&
-    !current.legacy &&
     coreDiff === 0 &&
     current.preview.date &&
     date < current.preview.date
@@ -171,7 +154,6 @@ export function nextPreviewVersion({
   }
   if (
     current.preview &&
-    !current.legacy &&
     coreDiff === 0 &&
     current.preview.date === date
   ) {
@@ -242,8 +224,8 @@ function printHelp() {
   -h, --help         显示帮助
 
 命名规范:
-  正式版  v<major>.<minor>.<patch>，例如 v1.3.18
-  预览版  v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>，例如 v1.3.18-preview.20261220.1`);
+  正式版  v<major>.<minor>.<patch>，例如 v1.5.0
+  预览版  v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>，例如 v1.5.1-preview.20261220.1`);
 }
 
 function readJson(filePath) {

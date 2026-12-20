@@ -50,9 +50,9 @@ assert.equal(store.size, 0, 'temporary check key is removed');
 const release = await checkReleaseSource(async () => ({
   ok: true,
   status: 200,
-  json: async () => ({ tag_name: 'v1.3.17' }),
+  json: async () => ({ tag_name: 'v1.4.0' }),
 }));
-assert.equal(release, '最新版本 v1.3.17');
+assert.equal(release, '最新版本 v1.4.0');
 await assert.rejects(
   checkReleaseSource(async () => ({
     ok: false,
