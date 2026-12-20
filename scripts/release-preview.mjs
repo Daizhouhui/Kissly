@@ -19,6 +19,10 @@ const PREVIEW_DATE_RE = new RegExp(
   `^(${NUM})\\.(${NUM})\\.(${NUM})-preview\\.(\\d{8})\\.([1-9]\\d*)$`
 );
 
+export function isReleaseBranch(branch) {
+  return branch === 'dev' || branch === 'main';
+}
+
 /**
  * 解析版本号。
  * 预览版：x.y.z-preview.YYYYMMDD.N
@@ -228,7 +232,7 @@ function printHelp() {
   预览版  v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>，例如 v1.5.1-preview.20261220.1
 
 分支:
-  只在 dev 分支运行（dev 直接发版）`);
+  只在 dev 或 main 分支运行（两者都可以发版）`);
 }
 
 function readJson(filePath) {
@@ -282,8 +286,8 @@ function main() {
   }
 
   const branch = currentGitBranch();
-  if (branch !== 'dev') {
-    console.error(`预览版发版只在 dev 分支进行（当前分支：${branch || '未知'}）。`);
+  if (!isReleaseBranch(branch)) {
+    console.error(`发版只在 dev 或 main 分支进行（当前分支：${branch || '未知'}）。`);
     process.exitCode = 1;
     return;
   }
@@ -365,7 +369,7 @@ function main() {
   1. 编辑 ${notesRelativePath}
   2. npm run typecheck && npm test
   3. git add package.json app.json ${notesRelativePath} && git commit -m "chore(release): prepare Kissly v${version}"
-  4. git push origin dev
+  4. git push origin ${branch}
   5. git tag -a v${version} -m "Kissly v${version}" && git push origin v${version}`);
 }
 

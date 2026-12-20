@@ -76,7 +76,7 @@
     - 任务编号优先沿用用户或历史提交中的编号（如 `BUG-xx` / `F-xx` / `O-x` / `A-x`）；没有编号时使用简短主题 slug（如 `player-animation-perf`），同一任务保持一致，便于回滚检索。
 
 11. **Git 纪律**
-    - 分支职责以根目录 `AGENTS.md` 为准：`dev` 负责主力开发、集成、真机调试和直接发版；`dev-b` 负责副线开发；`main` 仅历史归档。
+    - 分支职责以根目录 `AGENTS.md` 为准：`dev` 负责主力开发、集成、真机调试和直接发版；`dev-b` 负责副线开发；`main` 作为历史稳定归档保留，也可发版，但不做日常功能开发。
     - 验证通过后按 `AGENTS.md` 提交并推送当前分支；不改写历史、不 force push、不覆盖已发布 tag。
     - 不 `git add -A`；只 stage 本次任务相关文件；绝不提交 `.kissly-local.md`、密钥、Cookie、`.env`、keystore、签名文件、构建产物。
     - 每个任务都应有独立可回退的 commit；标题格式 `<type>(<scope>): <任务编号或主题slug> <中文摘要>`，正文写清关联、改动、验证、回退。
@@ -172,8 +172,8 @@ npm test
 ```
 
 - 常用 type：`fix` / `feat` / `perf` / `refactor` / `style` / `test` / `docs` / `chore`。
-- 验证通过后按 `AGENTS.md` 提交并推送当前分支（`dev` / `dev-b`）；只推当前分支。`dev-b` 不合并到其他分支，也不打 tag。
-- 发版只在 `dev` 分支直接进行：合并 `origin/dev-b` 并验证通过后，按 `README.md`「发布版本」更新版本号、构建号和发布说明，提交并推送 `dev`，再在 `dev` 提交上打并推送 `v<version>` tag；不改写或覆盖已发布 tag，不再合并到 `main`。
+- 验证通过后按 `AGENTS.md` 提交并推送当前分支（`dev` / `dev-b`；`main` 仅发版时提交）；只推当前分支。`dev-b` 不合并到其他分支，也不打 tag。
+- `dev` 和 `main` 都可以发版：`dev` 发版前先合并 `origin/dev-b` 并验证通过；`main` 仅做版本号、构建号和发布说明等发版提交。按 `README.md`「发布版本」更新版本并提交推送当前发版分支，再在当前分支提交上打并推送 `v<version>` tag；不改写或覆盖已发布 tag，`dev-b` 不打 tag。
 
 ### Step 7：交付回复
 
@@ -273,7 +273,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 
 - WebView `originWhitelist` 收紧、注入仅主框架、bridge 消息先校验来源再分发。
 - 安装包更新校验 SHA256，不一致删包并报错。
-- 发布遵循 `AGENTS.md` 与 `README.md`「发布版本」：`dev` 直接发版，版本号规则与操作步骤以 README 为准，不改写/覆盖已发布 tag。
+- 发布遵循 `AGENTS.md` 与 `README.md`「发布版本」：`dev` 和 `main` 均可发版（`main` 不做日常功能开发），版本号规则与操作步骤以 README 为准，不改写/覆盖已发布 tag。
 
 ### 7. UX 成熟度检查
 
@@ -298,7 +298,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 - [ ] 性能/动画任务有卡顿根因、改前改后验证与流畅度检查
 - [ ] 无密钥、Cookie、隐私数据进入日志或提交
 - [ ] commit 带任务编号或主题 slug 与四要素正文
-- [ ] 提交与推送符合 `AGENTS.md`（`dev-b` 不合并、不打 tag；发版只在 `dev`）
+- [ ] 提交与推送符合 `AGENTS.md`（`dev-b` 不合并、不打 tag；`dev` 和 `main` 均可发版）
 - [ ] 交付写明未验证项与回退方式
 
 ---
@@ -307,7 +307,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 
 - 为通过测试删除或放宽断言
 - 用 `any` / `@ts-ignore` 掩盖类型问题
-- 在 `main` 直接开发功能、在 `dev-b` 把改动合并到其他分支或打 tag、force push、覆盖已发布 tag
+- 在 `main` 做日常功能开发（仅发版提交除外）、在 `dev-b` 把改动合并到其他分支或打 tag、force push、覆盖已发布 tag
 - 在 `dev-b` 运行 `npm install` / `npm ci` / `npm update` 或破坏共享 `node_modules`
 - `git add -A` 混入用户文件或无关改动
 - 没看清当前界面就连续盲点真机、不恢复系统旋转

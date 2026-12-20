@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   getShanghaiDateStamp,
+  isReleaseBranch,
   isValidDateStamp,
   nextBuildNumber,
   nextPreviewVersion,
@@ -153,6 +154,13 @@ check('双端构建号递增', () => {
   assert.equal(nextBuildNumber(26), '27');
   assert.throws(() => nextBuildNumber('0'), /正整数/);
   assert.throws(() => nextBuildNumber('abc'), /正整数/);
+});
+
+check('发版分支允许 dev 与 main', () => {
+  assert.equal(isReleaseBranch('dev'), true);
+  assert.equal(isReleaseBranch('main'), true);
+  assert.equal(isReleaseBranch('dev-b'), false);
+  assert.equal(isReleaseBranch(''), false);
 });
 
 check('release note 模板使用版本化文件名标题', () => {
