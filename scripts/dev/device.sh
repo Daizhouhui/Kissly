@@ -20,6 +20,7 @@
 #   targets                 list WebView debug targets (via cdp.mjs)
 #
 # Device selection (from this worktree's .kissly-local.md):
+#   0) no device bound (device_name / phone_model / serial all empty) -> stop; code-only worktree
 #   1) bound serial online -> use it
 #   2) only one authorized device online -> auto use it
 #   3) multiple online -> bound model unique match; otherwise stop
@@ -210,6 +211,11 @@ print_online_devices() {
 resolve_device() {
   if [ -n "$SERIAL" ]; then
     return 0
+  fi
+
+  if [ -z "$BOUND_DEVICE_NAME" ] && [ -z "$BOUND_MODEL" ] && [ -z "$BOUND_SERIAL" ]; then
+    echo "当前工作树未绑定设备：.kissly-local.md 的 device_name / phone_model / serial 为空，该分支不做真机调试。如需真机调试请先在 .kissly-local.md 中绑定设备。" >&2
+    exit 1
   fi
 
   ONLINE_INFO="$(online_devices)"

@@ -15,7 +15,7 @@
 
 1. 执行 `git rev-parse --show-toplevel`、`git branch --show-current`、`git status --short`，确认当前工作树路径和分支。
 2. 读取当前工作树根目录的 `.kissly-local.md`。它不提交到 Git，保存当前工作树的路径、分支、设备名、型号、序列号和端口。字段为 `workspace`、`branch`、`role`、`device_name`、`phone_model`、`serial`、`metro_port`、`cdp_port`、`shared_node_modules`。
-3. 文件中 `workspace` 和 `branch` 必须与当前目录和 `git branch --show-current` 完全一致；`device_name`、`phone_model`、`serial` 必须是同一台设备。
+3. 文件中 `workspace` 和 `branch` 必须与当前目录和 `git branch --show-current` 完全一致；`device_name`、`phone_model`、`serial` 必须是同一台设备；三者同时为空表示该工作树不绑定设备、不做真机调试（如 `dev-c`）。
 4. `.kissly-local.md` 不存在、字段不一致、或当前目录是工具自动新建的临时 worktree 时，立即停止修改和调试，先向用户报告实际目录与分支。禁止猜测设备、端口或擅自切换分支。
 5. 通过检查后，在本次对话的第一条进度回复开头明确写出：
 
@@ -29,8 +29,8 @@
 | 分支 | 允许 | 禁止 |
 |---|---|---|
 | `dev` | 主力开发 + 集成合并（合并 `origin/dev-b`、`origin/dev-c`）+ 真机调试（优先小米15 Pro）+ 直接发版：验证后更新版本号、构建号、发布说明，提交推送 `dev`，打并推送 `v*` tag | force push；覆盖已发布 tag；两台手机同时在线时操作红米K50；占用另一工作树端口 |
-| `dev-b` | 副线开发：功能/修复/样式 + 真机调试（优先红米K50）；提交并推送 `dev-b` | 合并到 `dev`/`main`；打 tag；两台手机同时在线时操作小米15 Pro；运行 `npm install`/`npm ci`/`npm update`；占用另一工作树端口；与 `dev-c` 同时调试红米K50 |
-| `dev-c` | 副线开发：功能/修复/样式 + 真机调试（优先红米K50，与 `dev-b` 共用）；提交并推送 `dev-c` | 合并到 `dev`/`main`；打 tag；两台手机同时在线时操作小米15 Pro；运行 `npm install`/`npm ci`/`npm update`；占用另一工作树端口；与 `dev-b` 同时调试红米K50 |
+| `dev-b` | 副线开发：功能/修复/样式 + 真机调试（优先红米K50）；提交并推送 `dev-b` | 合并到 `dev`/`main`；打 tag；两台手机同时在线时操作小米15 Pro；运行 `npm install`/`npm ci`/`npm update`；占用另一工作树端口 |
+| `dev-c` | 副线开发：功能/修复/样式（不绑定设备，不做真机调试）；提交并推送 `dev-c` | 合并到 `dev`/`main`；打 tag；真机调试或操作任何手机；运行 `npm install`/`npm ci`/`npm update`；占用另一工作树端口 |
 | `main` | 历史稳定归档 + 发版：可在 `main` 更新版本号、构建号、发布说明，提交推送 `main`，打并推送 `v*` tag | 日常功能开发（仅发版提交除外）；force push；覆盖已发布 tag |
 
 - 在 `dev-b` 或 `dev-c` 对话中，不执行合并到 `dev` 或 `main` 的操作；开发完成后提交并推送当前分支（`dev-b` / `dev-c`），由主目录 `dev` 的对话或用户合并。
@@ -38,7 +38,7 @@
 
 ## 设备与调试锁定
 
-- 设备中文名固定为 **小米15 Pro** / **红米K50**；默认 `dev` 优先小米15 Pro，`dev-b`、`dev-c` 优先红米K50（两者共用红米K50，同一台手机不要被两个 AI 对话并发调试）。具体的 `workspace`、`phone_model`、`serial`、`metro_port`、`cdp_port` 只从当前工作树 `.kissly-local.md` 读取，不在跟踪文档中重复维护。
+- 设备中文名固定为 **小米15 Pro** / **红米K50**；默认 `dev` 优先小米15 Pro，`dev-b` 优先红米K50；`dev-c` 不绑定设备、不做真机调试，只做代码修改与 `npx tsc --noEmit` / `npm test` 静态验证（`.kissly-local.md` 的设备字段留空，`device.sh` 的设备操作会直接停止）。具体的 `workspace`、`phone_model`、`serial`、`metro_port`、`cdp_port` 只从当前工作树 `.kissly-local.md` 读取，不在跟踪文档中重复维护。
 - 自动适配规则：
   1. `.kissly-local.md` 的优先序列号在线时，使用它。
   2. 优先序列号不在线且只有一台已授权设备在线时，自动使用唯一在线设备，并明确报告实际设备名、型号和序列号。
