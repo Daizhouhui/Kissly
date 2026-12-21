@@ -118,7 +118,10 @@ export function VideoStage({
           <AnyWebView
             key="watch"
             ref={webRef}
-            source={{ uri: webUrl }}
+            source={{
+              uri: webUrl,
+              headers: { Referer: 'https://kissly.app/' },
+            }}
             style={
               hideVideo && !landscape
                 ? [

@@ -104,11 +104,13 @@ check('BUG-P2-5: allowedWatchHost 仅放行白名单 https 主机', () => {
   }
 });
 
-check('观看页使用桌面版 www.youtube.com 与桌面 UA，启用原生 ABR', () => {
+check('日常播放使用轻量 YouTube 嵌入播放器，保留桌面 UA 与原生 ABR', () => {
   assert.ok(
-    source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
-    '播放页应加载桌面版 www.youtube.com 观看页'
+    source.includes('https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0'),
+    '播放页日常只加载轻量嵌入播放器，不拉取完整观看页'
   );
+  const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
+  assert.ok(stage.includes("Referer: 'https://kissly.app/'"), '嵌入播放器需要合法 Referer 才能绕过 YouTube 的 152 限制');
   assert.ok(!source.includes('https://m.youtube.com/watch?v=${videoId}'), '播放页不应再请求移动版 m.youtube.com');
   assert.ok(source.includes('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'iOS 应使用桌面 Safari UA');
   assert.ok(source.includes('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Android 应使用桌面 Chrome UA');
@@ -146,6 +148,36 @@ check('单一加载转圈：首次加载复用缓冲白色转圈，去掉主题�
     /progressTouch: \{ height: 34,/.test(styles) &&
       source.includes('onStartShouldSetResponderCapture={() => true}'),
     '进度条热区加大并捕获起手事件，防止拖动失效'
+  );
+});
+
+check('进度条与手势跳转走桌面播放器原生 seekTo，避免 SABR 卡缓冲', () => {
+  const webScript = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
+  assert.ok(
+    /function seekPlayerTo\(seconds\)\{[\s\S]*?p\.seekTo\(target, true\)/.test(webScript),
+    '应优先调用 YouTube 播放器原生 seekTo(target, true) 触发新分段请求'
+  );
+  assert.ok(
+    /seek: function\(seconds\)\{[\s\S]*?seekPlayerTo\(seconds\)/.test(webScript) &&
+      !/seek: function\(seconds\)\{[\s\S]*?v\.currentTime\s*=/.test(webScript),
+    '进度条拖动必须走 seekPlayerTo，不能再直接设置 video.currentTime'
+  );
+  assert.ok(
+    /var target = Math\.max\(0, Math\.min\(cur\.duration \|\| next, next\)\);[\s\S]*?seekPlayerTo\(target\)/.test(webScript),
+    '双击左右快进/快退也必须走 seekPlayerTo'
+  );
+  assert.ok(
+    /function armSeekWatch\(target\)/.test(webScript) &&
+      /send\(\{ type: 'seek-stalled', current: wanted, paused: paused \}\)/.test(webScript) &&
+      !/recoverSeekWithPlayer/.test(webScript),
+    '原生 seekTo 超过等待阈值仍卡住时，通知 RN 用带 t 的观看页重载，不能反复 loadVideoById'
+  );
+  assert.ok(
+    /message\.type === 'seek-stalled'/.test(source) &&
+      /&t=\$\{Math\.max\(0, Math\.floor\(webRecovery\.target\)\)\}s&kiss_seek=/.test(source) &&
+      source.includes('webBridgeStartPreset') &&
+      webScript.includes('startPreset = false'),
+    'RN 收到 seek-stalled 后应以整数目标秒数重载观看页，并让桥接跳过起点直写'
   );
 });
 

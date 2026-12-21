@@ -322,6 +322,17 @@ export default function PlayerScreen() {
   const [videoLoading, setVideoLoading] = useState(true);
   const [videoPosterVisible, setVideoPosterVisible] = useState(true);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [webRecovery, setWebRecovery] = useState<{
+    target: number;
+    nonce: number;
+    paused: boolean;
+  } | null>(null);
+  const seekRecoveryRef = useRef<{ target: number; count: number; at: number }>({
+    target: -1,
+    count: 0,
+    at: 0,
+  });
+  const suppressPosterOnNextLoadRef = useRef(false);
   const { videoBuffering, applyVideoBuffering, resetVideoBuffering } = usePlayerBuffering();
   const videoLoadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 断网不用干等 10 秒：加载后 1.2 秒做一次快速探测。
@@ -2557,6 +2568,30 @@ export default function PlayerScreen() {
       runPrecisionBoundary(true);
       return;
     }
+    if (message.type === 'seek-stalled') {
+      const rawTarget = Number(message.current);
+      if (!Number.isFinite(rawTarget) || rawTarget <= 0) return;
+      const target = Math.floor(rawTarget);
+      const now = Date.now();
+      const prev = seekRecoveryRef.current;
+      const count = prev.target === target && now - prev.at < 15000 ? prev.count : 0;
+      if (count >= 2) return;
+      seekRecoveryRef.current = { target, count: count + 1, at: now };
+      // 恢复重载期间保留海报遮罩，避免 WebView 重建流会话时露出黑屏闪烁。
+      suppressPosterOnNextLoadRef.current = false;
+      clearPendingSeek();
+      seekPreviewRef.current = null;
+      setSeekPreview(null);
+      startAtRef.current = target;
+      progressRef.current.current = target;
+      setCurrent(target);
+      setWebRecovery({
+        target,
+        nonce: now,
+        paused: message.paused === true,
+      });
+      return;
+    }
     if (message.type === 'ready') {
       webReadyRef.current = true;
       clearVideoLoadIssue();
@@ -3215,13 +3250,23 @@ export default function PlayerScreen() {
     gestureHoldActiveRef.current = false;
     applyRate(gestureBaseRateRef.current);
   };
-  const webUrl = `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
+  // 只加载 YouTube 官方嵌入播放器，不拉取完整观看页的推荐、评论等数据。
+  const baseWebUrl = `https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0`;
+  // 拖动跳转如果桌面嵌入播放器卡在 SABR 缓冲，用带 t 起点的观看页重建流会话；
+  // 只在需要恢复时加载观看页，日常打开播放页只加载轻量嵌入播放器。
+  const webUrl = webRecovery
+    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek=${webRecovery.nonce}`
+    : baseWebUrl;
+  // 恢复重载的起点已经由观看页的 t= 参数交给 YouTube 原生定位，
+  // 桥接标记为已预设起点，不再直接写 video.currentTime，否则会打断 SABR 首段拉取。
+  const webBridgeStartPreset = webRecovery != null;
   const handleWebViewLoadStart = () => {
+    const suppressPoster = suppressPosterOnNextLoadRef.current;
     webReadyRef.current = false;
     setReady(false);
     setVideoProblem('');
     setVideoLoading(true);
-    setVideoPosterVisible(true);
+    setVideoPosterVisible(!suppressPoster);
     resetVideoBuffering();
     setAvailableQualities([]);
     qualityPendingRef.current = { value: '', since: 0 };
@@ -3238,9 +3283,12 @@ export default function PlayerScreen() {
       playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        settings.playerGestures !== false
+        settings.playerGestures !== false,
+        webRecovery?.paused === true,
+        webBridgeStartPreset
       )
     );
+    suppressPosterOnNextLoadRef.current = false;
     armVideoLoadingFallback();
   };
   const handleWebViewError = () => {
@@ -3290,7 +3338,9 @@ export default function PlayerScreen() {
       injectedJavaScript={playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        settings.playerGestures !== false
+        settings.playerGestures !== false,
+        webRecovery?.paused === true,
+        webBridgeStartPreset
       )}
       handleMessage={handleMessage}
       onLoadStart={handleWebViewLoadStart}

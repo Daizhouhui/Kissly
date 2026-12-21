@@ -23,7 +23,9 @@ video{object-fit:contain!important;background:#000!important;}
 export function playerBridgeScript(
   startAt = 0,
   initialQuality = 'auto',
-  gesturesEnabled = true
+  gesturesEnabled = true,
+  startPaused = false,
+  startPreset = false
 ) {
   return `
 (function(){
@@ -41,6 +43,7 @@ export function playerBridgeScript(
       if (previous.startTimer) clearTimeout(previous.startTimer);
       if (previous.qualityRetryTimer) clearTimeout(previous.qualityRetryTimer);
       if (previous.qualityWatchTimer) clearInterval(previous.qualityWatchTimer);
+      if (previous.seekWatchTimer) clearInterval(previous.seekWatchTimer);
     }
     // Re-injections into the same document (orientation changes / Fast Refresh)
     // must keep one shared bridge object. Event listeners from the previous
@@ -50,8 +53,8 @@ export function playerBridgeScript(
     window.__kissBridge = bridge;
     bridge.mode = 'desktop-watch';
     bridge.alive = true;
-    bridge.wantPlay = previous ? previous.wantPlay : true;
-    bridge.userPaused = previous ? previous.userPaused : false;
+    bridge.wantPlay = previous ? previous.wantPlay : !startPaused;
+    bridge.userPaused = previous ? previous.userPaused : !!startPaused;
     bridge.frameReady = previous ? !!previous.frameReady : false;
     bridge.buffering = previous ? !!previous.buffering : false;
     bridge.timer = null;
@@ -61,6 +64,7 @@ export function playerBridgeScript(
     bridge.captionCache = previous ? previous.captionCache : null;
     bridge.startAt = requestedStart;
     bridge.startApplied =
+      !!${startPreset ? 'true' : 'false'} ||
       requestedStart <= 0 ||
       (previous &&
         previous.startAt === requestedStart &&
@@ -92,6 +96,9 @@ export function playerBridgeScript(
     bridge.qualityRetryCount = 0;
     bridge.qualityWatchTimer = null;
     bridge.qualityFastUntil = keepQualityState ? previous.qualityFastUntil || 0 : 0;
+    bridge.seekWatchTimer = null;
+    bridge.seekWatchTarget = -1;
+    bridge.seekWatchAt = 0;
     bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
     function injectCss(){
       try {
@@ -387,6 +394,63 @@ export function playerBridgeScript(
     function isFrameReady(v){
       return !!(v && v.readyState >= 2 && v.videoWidth > 0);
     }
+    function clearSeekWatch(){
+      if (bridge.seekWatchTimer) {
+        clearInterval(bridge.seekWatchTimer);
+        bridge.seekWatchTimer = null;
+      }
+      bridge.seekWatchTarget = -1;
+      bridge.seekWatchAt = 0;
+    }
+    function armSeekWatch(target){
+      clearSeekWatch();
+      bridge.seekWatchTarget = Math.max(0, Number(target) || 0);
+      bridge.seekWatchAt = Date.now();
+      bridge.seekWatchTimer = setInterval(function(){
+        if (!bridge.alive) { clearSeekWatch(); return; }
+        var wanted = bridge.seekWatchTarget;
+        if (!isFinite(wanted) || wanted < 0) { clearSeekWatch(); return; }
+        var v = getVideo();
+        var p = getPlayer();
+        if (!v || !p) return;
+        if (typeof isAdShowing === 'function' && isAdShowing()) {
+          clearSeekWatch();
+          return;
+        }
+        var cur = Number(v.currentTime) || 0;
+        var ready = !v.seeking && v.readyState >= 3;
+        if (ready && Math.abs(cur - wanted) <= 12) {
+          clearSeekWatch();
+          report(true);
+          return;
+        }
+        if (Date.now() - bridge.seekWatchAt < 2400) return;
+        // 原生 seekTo 后仍停在 seeking/缓冲：交给 RN 用带 t 起点的观看页重载，
+        // 不在卡死的 SABR 会话里反复 loadVideoById（会让播放器直接卸载）。
+        var paused = !!(bridge.userPaused || !bridge.wantPlay);
+        clearSeekWatch();
+        bridge.buffering = true;
+        report(true);
+        send({ type: 'seek-stalled', current: wanted, paused: paused });
+      }, 350);
+    }
+    function seekPlayerTo(seconds){
+      var target = Math.max(0, Number(seconds) || 0);
+      var p = getPlayer();
+      // 桌面版 YouTube 使用 SABR 分段：必须走原生 seekTo，直接改 video.currentTime
+      // 只会改变元素时间，播放器不会请求新分段，画面会一直卡在缓冲转圈。
+      if (p && typeof p.seekTo === 'function') {
+        try {
+          p.seekTo(target, true);
+          armSeekWatch(target);
+          return target;
+        } catch(e) {}
+      }
+      var v = getVideo();
+      try { if (v) v.currentTime = target; } catch(e) {}
+      armSeekWatch(target);
+      return target;
+    }
     function applyStart(v){
       if (bridge.startApplied) return;
       if (!v || v.readyState < 1) return;
@@ -585,8 +649,9 @@ export function playerBridgeScript(
           if (side !== 'center' && now - lastTapAt < 300 && side === lastTapSide) {
             try {
               var next = cur.currentTime + (side === 'right' ? 10 : -10);
-              cur.currentTime = Math.max(0, Math.min(cur.duration || next, next));
-              if (typeof send === 'function') send({ type: 'gesture-seek', side: side, current: cur.currentTime });
+              var target = Math.max(0, Math.min(cur.duration || next, next));
+              seekPlayerTo(target);
+              if (typeof send === 'function') send({ type: 'gesture-seek', side: side, current: target });
             } catch(err2) {}
             lastTapAt = 0;
             lastTapSide = '';
@@ -1421,8 +1486,7 @@ export function playerBridgeScript(
       },
       seek: function(seconds){
         clearPauseAt();
-        var v=getVideo();
-        try{ if(v){ v.currentTime=Math.max(0, Number(seconds)||0); } }catch(e){}
+        seekPlayerTo(seconds);
         return true;
       },
       pauseAt: function(seconds){
