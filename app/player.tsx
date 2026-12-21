@@ -3270,14 +3270,13 @@ export default function PlayerScreen() {
     gestureHoldActiveRef.current = false;
     applyRate(gestureBaseRateRef.current);
   };
-  // 直接加载 YouTube 桌面观看页：播放器就是网页版原生播放器，拖动进度条
-  // 由它自己的分段流逻辑处理，比嵌入播放器的 seekTo 更快，也不需要再整页重载兜底。
-  // 完整页面中的推荐、评论等区域由桥接注入的 WATCH_CSS 隐藏。
-  const baseWebUrl = `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
+  // 直接加载手机版 YouTube 观看页（m.youtube.com）：页面是轻量播放器，拖动进度条
+  // 使用移动网页原生分段流，比桌面观看页大 DOM 和嵌入播放器 SABR seekTo 都更快。
+  // 页面其余头部/推荐/评论等区域由桥接注入的 WATCH_CSS 隐藏。
+  const baseWebUrl = `https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
   // 极少数情况下原生 seekTo 超过等待阈值仍未出帧时，用带 t 起点的观看页重建流会话。
-  // 观看页的推荐、评论等区域由桥接注入的 WATCH_CSS 隐藏。
   const webUrl = webRecovery
-    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek=${webRecovery.nonce}`
+    ? `https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek=${webRecovery.nonce}`
     : baseWebUrl;
   // 恢复重载的起点已经由观看页的 t= 参数交给 YouTube 原生定位，
   // 桥接标记为已预设起点，不再直接写 video.currentTime，否则会打断 SABR 首段拉取。

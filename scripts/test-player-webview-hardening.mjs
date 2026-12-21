@@ -104,14 +104,19 @@ check('BUG-P2-5: allowedWatchHost 仅放行白名单 https 主机', () => {
   }
 });
 
-check('日常播放直接加载 YouTube 桌面观看页，保留桌面 UA 与原生 ABR', () => {
+check('日常播放加载轻量手机版 YouTube 网页（m.youtube.com），拖动与网页版一致', () => {
   assert.ok(
-    source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
-    '播放页应直接加载桌面观看页，跳转进度与网页版一致使用原生播放器'
+    source.includes('https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
+    '播放页应直接加载手机版 YouTube 观看页，使用与手机网页一致的轻量播放器和原生分段流'
   );
   assert.ok(
-    !source.includes('youtube.com/embed/'),
-    '不再使用拖动跳转缓慢的嵌入播放器'
+    source.includes('https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek='),
+    '恢复重载也走手机版观看页'
+  );
+  assert.ok(
+    !source.includes('youtube.com/embed/') &&
+      !source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
+    '不再使用拖动缓慢的嵌入播放器或重型桌面观看页'
   );
   assert.ok(
     !source.includes('embedFallback') && !source.includes('useWatchFallback'),
@@ -126,13 +131,28 @@ check('日常播放直接加载 YouTube 桌面观看页，保留桌面 UA 与原
     !webScriptFallback.includes(': !startPaused;') && !webScriptFallback.includes(': !!startPaused;'),
     '注入脚本必须把 startPaused 编译成字面量，不能残留未定义变量'
   );
-  assert.ok(!source.includes('https://m.youtube.com/watch?v=${videoId}'), '播放页不应再请求移动版 m.youtube.com');
-  assert.ok(source.includes('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'iOS 应使用桌面 Safari UA');
-  assert.ok(source.includes('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Android 应使用桌面 Chrome UA');
-  assert.ok(!source.includes('Version/17.4 Mobile/15E148'), 'iOS 不应再使用移动 Safari UA');
-  assert.ok(!source.includes('Chrome/124.0.0.0 Mobile Safari'), 'Android 不应再使用移动 Chrome UA');
+  assert.ok(source.includes('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)'), 'iOS 应使用移动 Safari UA');
+  assert.ok(source.includes('Chrome/130.0.0.0 Mobile Safari'), 'Android 应使用移动 Chrome UA');
+  assert.ok(
+    !source.includes('Mozilla/5.0 (Windows NT 10.0') && !source.includes('Mozilla/5.0 (Macintosh;'),
+    '不应再使用桌面 UA'
+  );
   const webScript = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
   assert.ok(webScript.includes('.ytp-spinner'), '应隐藏 YouTube 自带缓冲转圈，统一使用 Kissly 加载与缓冲提示');
+  assert.ok(
+    webScript.includes('setAutonavState(2)'),
+    '应关闭 YouTube 自动播放下一条，播完后不自动切换视频、不弹出相关视频卡片'
+  );
+  assert.ok(
+    webScript.includes('deepQueryAutonavButton') &&
+      webScript.includes('ytwAutonavToggleButtonHost') &&
+      webScript.includes('aria-pressed'),
+    '手机版应穿透 shadow DOM 找到自动播放开关并点击关闭，避免片尾自动切下一条'
+  );
+  assert.ok(
+    webScript.includes("document.querySelector('ytm-app')") && webScript.includes('app.contains(currentPlayer)'),
+    '手机版页面应隐藏播放器之外的 ytm-app 内容，避免透出页面其他元素'
+  );
 });
 
 check('单一加载转圈：首次加载复用缓冲白色转圈，去掉主题小圈与缓冲防抖', () => {
