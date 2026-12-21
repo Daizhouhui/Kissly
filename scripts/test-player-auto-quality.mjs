@@ -354,6 +354,31 @@ check('keepIfAlreadyHigh 开启时已在高清档就不干预', () => {
   assert.equal(h.bridge.qualityGaveUp, true);
 });
 
+check('keepIfAlreadyHigh 开启时用户仍可从 720P 升级到 1080P / 4K', () => {
+  const to1080 = createQualityHarness({
+    pref: 'hd1080',
+    current: 'hd720',
+    options: { keepIfAlreadyHigh: true },
+  });
+  to1080.api.enforceQualityIfNeeded();
+  assert.deepEqual(to1080.calls, [
+    ['range', 'hd1080', 'hd1080'],
+    ['set', 'hd1080'],
+  ]);
+
+  const to4k = createQualityHarness({
+    pref: 'hd2160',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
+    current: 'hd720',
+    options: { keepIfAlreadyHigh: true },
+  });
+  to4k.api.enforceQualityIfNeeded();
+  assert.deepEqual(to4k.calls, [
+    ['range', 'hd2160', 'hd2160'],
+    ['set', 'hd2160'],
+  ]);
+});
+
 check('keepIfAlreadyHigh 关闭时仍会把更高画质压回首选档', () => {
   const h = createQualityHarness({
     pref: 'hd720',
@@ -367,7 +392,7 @@ check('keepIfAlreadyHigh 关闭时仍会把更高画质压回首选档', () => {
   ]);
 });
 
-check('allowHigherQuality 开启时上限放开到 highres', () => {
+check('allowHigherQuality 开启时先精确切到目标档，达到后再放开 highres 上限', () => {
   const h = createQualityHarness({
     pref: 'hd1080',
     current: 'hd720',
@@ -375,9 +400,20 @@ check('allowHigherQuality 开启时上限放开到 highres', () => {
   });
   h.api.enforceQualityIfNeeded();
   assert.deepEqual(h.calls, [
-    ['range', 'hd1080', 'highres'],
+    ['range', 'hd1080', 'hd1080'],
     ['set', 'hd1080'],
   ]);
+  // 达到 1080P 后放开上限 highres 一次，允许播放器继续升高画质
+  h.state.current = 'hd1080';
+  h.setClock(2000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.bridge.qualityReached, true);
+  assert.equal(h.bridge.qualityUpperApplied, true);
+  assert.deepEqual(h.calls.slice(-1), [['range', 'hd1080', 'highres']]);
+  const total = h.calls.length;
+  h.setClock(4000);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, total);
 });
 
 check('allowHigherQuality 开启时当前画质已高于首选档就不降档', () => {

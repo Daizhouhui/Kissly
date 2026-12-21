@@ -114,6 +114,8 @@ check('观看页使用桌面版 www.youtube.com 与桌面 UA，启用原生 ABR'
   assert.ok(source.includes('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Android 应使用桌面 Chrome UA');
   assert.ok(!source.includes('Version/17.4 Mobile/15E148'), 'iOS 不应再使用移动 Safari UA');
   assert.ok(!source.includes('Chrome/124.0.0.0 Mobile Safari'), 'Android 不应再使用移动 Chrome UA');
+  const webScript = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
+  assert.ok(webScript.includes('.ytp-spinner'), '应隐藏 YouTube 自带缓冲转圈，统一使用 Kissly 加载与缓冲提示');
 });
 
 console.log(`player-webview-hardening: ${count} checks passed`);

@@ -14,7 +14,7 @@ ytm-item-section-renderer,ytd-comments,ytd-item-section-renderer,ytd-playlist-pa
 ytm-clarification-renderer,ytd-clarification-renderer,ytm-merch-shelf-renderer,ytd-merch-shelf-renderer,ytm-donation-shelf-renderer,ytd-donation-shelf-renderer,#ticker,ytm-miniplayer,
 #player-control-container,#player-endscreen-container,#player-shorts-container,#player-thumbnail-overlay,#player-cinematics-container,
 .app-promo,ytm-app-promo,#app-promo,.ytp-chrome-top,.ytp-gradient-top,.ytp-chrome-bottom,.ytp-gradient-bottom,.ytp-caption-window-container,
-.ytp-pause-overlay,.ytp-ce-element,.ytp-ce-covering-overlay,.ytp-endscreen-content,.ytp-suggested-action,.ytp-cards-teaser,
+.ytp-pause-overlay,.ytp-ce-element,.ytp-ce-covering-overlay,.ytp-endscreen-content,.ytp-suggested-action,.ytp-cards-teaser,.ytp-spinner,
 .ytp-ad-overlay-container,.ytp-paid-content-overlay,.ytp-share-button,
 .ytp-watch-later-button,.ytp-title,.ytp-watermark,.ytp-large-play-button,.ytm-player-controls,.player-controls,
 ytm-pivot-bar-renderer,ytm-pivot-bar,ytm-topbar,[class*="pivot-bar"],[class*="topbar"],[id*="watch-next"],[class*="watch-next"]{display:none!important;}
@@ -100,6 +100,7 @@ export function playerBridgeScript(
     bridge.qualityLastApplyAt = keepQualityState ? previous.qualityLastApplyAt || 0 : 0;
     bridge.qualityReached = keepQualityState ? !!previous.qualityReached : false;
     bridge.qualityGaveUp = keepQualityState ? !!previous.qualityGaveUp : false;
+    bridge.qualityUpperApplied = keepQualityState ? !!previous.qualityUpperApplied : false;
     bridge.autoUnlocked = keepQualityState ? !!previous.autoUnlocked : false;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
     bridge.lastAvailableCheckAt = 0;
@@ -1244,6 +1245,7 @@ export function playerBridgeScript(
       bridge.qualityLastApplyAt = 0;
       bridge.qualityReached = false;
       bridge.qualityGaveUp = false;
+      bridge.qualityUpperApplied = false;
     }
     function resetQualityState() {
       resetFixedQualityState();
@@ -1294,6 +1296,12 @@ export function playerBridgeScript(
       if (attempts > 0 && target) {
         if (qualitySatisfies(target, current, opts)) {
           bridge.qualityReached = true;
+          // 桌面版 YouTube 只有精确 range(target,target) 才会立刻切到目标档；
+          // 达到目标后再放开上限 highres，避免一开始就因上限过宽而停留在低档。
+          if (opts.allowHigherQuality && !bridge.qualityUpperApplied) {
+            try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, 'highres'); } catch (e) {}
+            bridge.qualityUpperApplied = true;
+          }
           return;
         }
         // 达到后又被 YouTube 降档，或首次下发后一直没有生效：
@@ -1326,8 +1334,15 @@ export function playerBridgeScript(
         bridge.qualityAttempts = 0;
         bridge.qualityReached = false;
         attempts = 0;
-        // 当前已经在高清档且首选也是高清时保持现值，不干预。
-        if (opts.keepIfAlreadyHigh && currentHeight >= 720 && qualityHeight(pref) >= 720) {
+        // 「已是高清就保持」只避免把当前高清降成更低首选档；
+        // 如果用户选择的是更高高清档（例如 720P 升 1080P/4K），仍应正常切换。
+        var targetHeight = qualityHeight(target);
+        if (
+          opts.keepIfAlreadyHigh &&
+          currentHeight >= 720 &&
+          targetHeight >= 720 &&
+          currentHeight >= targetHeight
+        ) {
           bridge.qualityGaveUp = true;
           return;
         }
@@ -1340,10 +1355,11 @@ export function playerBridgeScript(
         bridge.qualityLastApplyAt = now;
         return;
       }
-      // 固定档位并锁定范围；开启「允许提升到更高画质」时上限放开到最高清晰度。
-      var upper = opts.allowHigherQuality ? 'highres' : target;
-      try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, upper); } catch (e) {}
+      // 先用精确 range 锁定目标档，桌面版才会立刻切换；
+      // 达到目标后由下一轮检查再放开「允许提升到更高画质」的上限。
+      try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, target); } catch (e) {}
       try { if (p.setPlaybackQuality) p.setPlaybackQuality(target); } catch (e) {}
+      bridge.qualityUpperApplied = false;
       bridge.qualityAttempts = attempts + 1;
       bridge.qualityLastApplyAt = now;
       if (qualitySatisfies(target, current, opts)) bridge.qualityReached = true;
