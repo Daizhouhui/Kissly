@@ -322,6 +322,7 @@ export default function HomeScreen() {
           videoId: item.videoId,
           title: item.title,
           author: item.channelTitle,
+          poster: item.thumbnail || '',
         },
       } as any);
     },

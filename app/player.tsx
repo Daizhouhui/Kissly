@@ -224,10 +224,12 @@ export default function PlayerScreen() {
     title?: string;
     author?: string;
     startAt?: string;
+    poster?: string;
   }>();
   const videoId = String(params.videoId ?? '');
   const initialTitle = String(params.title ?? '');
   const initialAuthor = String(params.author ?? '');
+  const initialPoster = String(params.poster ?? '');
   const initialStartAt = useMemo(
     () => parseStartAt(params.startAt),
     [params.startAt]
@@ -3377,6 +3379,7 @@ export default function PlayerScreen() {
       onGestureRateHoldEnd={handleGestureRateHoldEnd}
       videoLoading={videoLoading}
       posterVisible={videoPosterVisible}
+      posterUrl={initialPoster}
       posterFailed={posterFailed}
       setPosterFailed={setPosterFailed}
       controlsVisible={controlsVisible}
