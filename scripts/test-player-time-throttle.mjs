@@ -25,7 +25,7 @@ function loadBridgeReport() {
 function createBridgeHarness() {
   let clock = 1000;
   const sent = [];
-  const bridge = { lastReportAt: 0, buffering: false, availableQualities: [] };
+  const bridge = { lastReportAt: 0, buffering: false, availableQualities: [], qualityFastUntil: 0 };
   const video = {
     currentTime: 5.5,
     duration: 20,
@@ -88,6 +88,22 @@ check('OPT-O1: 非强制 report 按 850ms 节流，force=true 立即发送', () 
   assert.equal(payload.current, 5.5);
   assert.equal(payload.duration, 20);
   assert.equal(payload.playing, true);
+});
+
+check('OPT-O1: report 心跳只同步状态，不再兜底执行画质或每秒查询档位', () => {
+  const block = loadBridgeReport();
+  assert.ok(!block.includes('enforceQualityIfNeeded'), 'report 不应调用 enforceQualityIfNeeded');
+  assert.ok(!block.includes('getAvailableQualityLevels'), 'report 不应查询可用档位');
+  assert.ok(!block.includes('lastAvailableCheckAt'), '已移除每秒档位刷新标记');
+  assert.ok(block.includes('qualitySwitching: Date.now() < (bridge.qualityFastUntil || 0)'));
+  assert.ok(
+    source.includes('function startQualityWatch(target)'),
+    '手动选档后由短暂 watch 触发强制上报'
+  );
+  assert.ok(
+    source.includes('enforceQualityIfNeeded();\n              sendAvailableQualities();'),
+    '播放器就绪事件触发一次选档与档位上报'
+  );
 });
 
 check('OPT-O1: timeupdate 走节流，关键媒体事件与定时上报强制立即发送', () => {

@@ -10,7 +10,6 @@ import type { LoadIssueCopy } from '@/src/ui/playerHelpers';
 import { PlayerGestureLayer } from '@/src/ui/PlayerGestureLayer';
 import { AnyWebView, Pressable, WATCH_ORIGIN_WHITELIST, WATCH_UA } from '@/src/ui/playerRuntime';
 import { styles } from '@/src/ui/playerStyles';
-import { useAppTheme } from '@/src/ui/theme';
 
 type VideoStageProps = {
   videoId: string;
@@ -91,7 +90,8 @@ export function VideoStage({
   adShowing,
   videoLoadIssue,
 }: VideoStageProps) {
-  const theme = useAppTheme();
+  const showCenterSpinner =
+    !landscape && !hideVideo && nativeVideo && (videoLoading || showVideoBuffering);
 
   return (
     <View
@@ -192,18 +192,20 @@ export function VideoStage({
             </View>
           ) : null}
           <View style={styles.videoLoadingScrim} />
-          <ActivityIndicator color={theme.colors.primary} />
         </View>
       ) : null}
-      {!landscape && videoTappable && (controlsVisible || showVideoBuffering) ? (
+      {showCenterSpinner || (!landscape && videoTappable && controlsVisible) ? (
         <Pressable
           style={styles.centerPlay}
           tone="onColor"
+          disabled={!videoTappable || videoLoading}
           onPress={togglePlay}
           accessibilityRole="button"
-          accessibilityLabel={showVideoBuffering ? tr("正在缓冲") : playing ? tr("暂停") : tr("播放")}
+          accessibilityLabel={
+            showCenterSpinner ? tr("正在缓冲") : playing ? tr("暂停") : tr("播放")
+          }
         >
-          {showVideoBuffering ? (
+          {showCenterSpinner ? (
             <ActivityIndicator size="large" color="#FFFFFF" />
           ) : (
             <PlayPauseIcon playing={playing} size={34} />

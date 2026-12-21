@@ -92,12 +92,22 @@ function createQualityHarness(config = {}) {
     qualityTarget: '',
     qualityAppliedKey: '',
     autoApplied: false,
+    availableQualities: [],
+    qualityRetryTimer: null,
+    qualityRetryCount: 0,
+    qualityWatchTimer: null,
+    qualityFastUntil: 0,
   };
   const context = {
     bridge,
     state,
     calls,
     getPlayer: () => player,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
+    report: () => {},
   };
   vm.runInNewContext(
     `${loadQualityBlock()}\nthis.__quality = { enforceQualityIfNeeded, applyNativeQuality, pickQualityTarget, resetAppliedQualityState };`,
@@ -122,9 +132,16 @@ check('画质架构：只保留一次原生选档，不再实现自定义 ABR/�
   assert.ok(!scriptSource.includes('qualityUpperApplied'));
   assert.ok(!scriptSource.includes('releaseAutoQuality'));
   assert.ok(!scriptSource.includes('yt-player-quality'), '不再解析 YouTube 私有 localStorage 键');
+  assert.ok(!scriptSource.includes('lastAvailableCheckAt'), 'report 心跳不再每秒查询可用档位');
+  assert.ok(!scriptSource.includes('QUALITY_RETRY_INTERVAL'));
   assert.ok(scriptSource.includes('function applyNativeQuality(pref)'));
   assert.ok(scriptSource.includes('qualitySettings: function(pref)'));
   assert.ok(scriptSource.includes('quality: function(pref)'));
+  assert.ok(scriptSource.includes('qualities: function()'));
+  assert.ok(scriptSource.includes('function startQualityWatch(target)'));
+  assert.ok(scriptSource.includes('qualitySwitching: Date.now() < (bridge.qualityFastUntil || 0)'));
+  assert.ok(playerSource.includes('message.qualitySwitching'));
+  assert.ok(playerSource.includes('window.__kiss.qualities'));
   assert.ok(playerSource.includes('window.__kiss.qualitySettings'));
   assert.ok(!playerSource.includes('qualityTarget'));
   assert.ok(!playerSource.includes('qualityReached'));

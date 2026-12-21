@@ -118,4 +118,18 @@ check('观看页使用桌面版 www.youtube.com 与桌面 UA，启用原生 ABR'
   assert.ok(webScript.includes('.ytp-spinner'), '应隐藏 YouTube 自带缓冲转圈，统一使用 Kissly 加载与缓冲提示');
 });
 
+check('单一加载转圈：首次加载复用缓冲白色转圈，去掉主题小圈与缓冲防抖', () => {
+  const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
+  const bufferingHook = readFileSync(new URL('../src/ui/usePlayerBuffering.ts', import.meta.url), 'utf8');
+  assert.equal((stage.match(/<ActivityIndicator/g) || []).length, 1, 'VideoStage 只能渲染一个转圈');
+  assert.ok(!stage.includes('theme.colors.primary'), '首次加载层不再渲染主题色小圈');
+  assert.ok(stage.includes('showCenterSpinner'), '首次加载与缓冲共用同一个显示条件');
+  assert.ok(!bufferingHook.includes('setTimeout'), '缓冲状态立即同步，不再延时显示/隐藏');
+  assert.ok(
+    /showUnifiedSpinner && controlsVisible/.test(source) &&
+      /showUnifiedSpinner && !controlsVisible/.test(source),
+    '横屏控制栏显示与隐藏两种状态互斥，只保留一个白色转圈'
+  );
+});
+
 console.log(`player-webview-hardening: ${count} checks passed`);

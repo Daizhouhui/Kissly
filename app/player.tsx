@@ -214,7 +214,7 @@ import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
 
 /** 实际画质连续保持这么久，画质角标才更新，避免瞬时切档导致文字来回跳。 */
-const QUALITY_CHIP_HOLD_MS = 1500;
+const QUALITY_CHIP_HOLD_MS = 700;
 
 export default function PlayerScreen() {
   useI18n();
@@ -2424,6 +2424,7 @@ export default function PlayerScreen() {
   const openQualitySheet = () => {
     setModeMenu(false);
     setRateSheet(false);
+    send('window.__kiss && window.__kiss.qualities && window.__kiss.qualities(); true;');
     setQualitySheet(true);
   };
 
@@ -2715,7 +2716,11 @@ export default function PlayerScreen() {
       }
       if (message.quality) {
         const nextQuality = String(message.quality);
-        if (nextQuality !== quality) {
+        if (message.qualitySwitching) {
+          // 用户/设置刚切换画质：桥接检测到实际变化后会立即强制上报，角标直接同步。
+          qualityPendingRef.current = { value: '', since: 0 };
+          if (nextQuality !== quality) setQuality(nextQuality);
+        } else if (nextQuality !== quality) {
           const stable = nextStableQuality(
             quality,
             qualityPendingRef.current,
@@ -3157,6 +3162,14 @@ export default function PlayerScreen() {
     !hideVideo;
   const showVideoBuffering =
     videoBuffering && !adShowing && !videoProblem && !videoLoadIssue;
+  // 首次加载与中途缓冲共用同一个白色转圈，横屏始终只显示其中一个。
+  const showUnifiedSpinner =
+    (videoLoading || showVideoBuffering) &&
+    !hideVideo &&
+    nativeVideo &&
+    !adShowing &&
+    !videoProblem &&
+    !videoLoadIssue;
   const gestureBaseRateRef = useRef(1);
   const gestureHoldActiveRef = useRef(false);
   const handleGestureSeek = (side: 'left' | 'right') => {
@@ -3192,6 +3205,7 @@ export default function PlayerScreen() {
     setReady(false);
     setVideoProblem('');
     setVideoLoading(true);
+    resetVideoBuffering();
     setAvailableQualities([]);
     qualityPendingRef.current = { value: '', since: 0 };
     // 新的一次加载：清掉上一次的超时提示并重新计时。
@@ -3610,7 +3624,7 @@ export default function PlayerScreen() {
 
   const landscapeOverlay = landscape ? (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {showVideoBuffering && !controlsVisible ? (
+      {showUnifiedSpinner && !controlsVisible ? (
         <View style={styles.landBuffering} pointerEvents="none">
           <ActivityIndicator size="large" color="#FFFFFF" />
         </View>
@@ -3830,7 +3844,7 @@ export default function PlayerScreen() {
               haptic="tiny"
               style={styles.landPlay}
             >
-              {showVideoBuffering ? (
+              {showUnifiedSpinner && controlsVisible ? (
                 <ActivityIndicator size="large" color="#FFFFFF" />
               ) : (
                 <PlayPauseIcon playing={playing} size={30} />

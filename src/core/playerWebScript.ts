@@ -39,6 +39,8 @@ export function playerBridgeScript(
       if (previous.timer) clearInterval(previous.timer);
       if (previous.cssTimer) clearInterval(previous.cssTimer);
       if (previous.startTimer) clearTimeout(previous.startTimer);
+      if (previous.qualityRetryTimer) clearTimeout(previous.qualityRetryTimer);
+      if (previous.qualityWatchTimer) clearInterval(previous.qualityWatchTimer);
     }
     // Re-injections into the same document (orientation changes / Fast Refresh)
     // must keep one shared bridge object. Event listeners from the previous
@@ -86,7 +88,10 @@ export function playerBridgeScript(
     bridge.qualityAppliedKey = keepQualityState ? previous.qualityAppliedKey || '' : '';
     bridge.autoApplied = keepQualityState ? !!previous.autoApplied : false;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
-    bridge.lastAvailableCheckAt = 0;
+    bridge.qualityRetryTimer = null;
+    bridge.qualityRetryCount = 0;
+    bridge.qualityWatchTimer = null;
+    bridge.qualityFastUntil = keepQualityState ? previous.qualityFastUntil || 0 : 0;
     bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
     function injectCss(){
       try {
@@ -518,23 +523,9 @@ export function playerBridgeScript(
         rate: v.playbackRate,
         quality: quality,
         qualityPref: bridge.qualityPref || 'auto',
+        qualitySwitching: Date.now() < (bridge.qualityFastUntil || 0),
         ad: isAdShowing()
       });
-      try {
-        var nowAvail = Date.now();
-        if (!bridge.lastAvailableCheckAt || nowAvail - bridge.lastAvailableCheckAt > 1000) {
-          var ppAvail = getPlayer();
-          if (ppAvail && ppAvail.getAvailableQualityLevels) {
-            var lv = ppAvail.getAvailableQualityLevels();
-            if (lv && lv.length) {
-              bridge.availableQualities = lv;
-              bridge.lastAvailableCheckAt = nowAvail;
-              send({ type: 'qualities', available: lv });
-            }
-          }
-        }
-      } catch (e) {}
-      enforceQualityIfNeeded();
     }
     var bindTries = 0;
     function installGestures(v){
@@ -629,13 +620,18 @@ export function playerBridgeScript(
       }
       applyStart(v);
       enforceQualityIfNeeded();
+      sendAvailableQualities();
       if (!v.__kissBound) {
         v.__kissBound = true;
-        ['timeupdate','play','playing','pause','ended','durationchange','loadedmetadata','seeking','seeked','ratechange'].forEach(function(name){
+        ['timeupdate','play','playing','pause','ended','durationchange','loadedmetadata','canplay','seeking','seeked','ratechange','resize'].forEach(function(name){
           v.addEventListener(name, function(){
             if (name === 'seeking') bridge.buffering = true;
             if (name === 'playing' || name === 'pause' || name === 'ended' || name === 'seeked') {
               bridge.buffering = false;
+            }
+            if (name === 'loadedmetadata' || name === 'canplay' || name === 'playing') {
+              enforceQualityIfNeeded();
+              sendAvailableQualities();
             }
             report(name !== 'timeupdate');
           });
@@ -1212,10 +1208,97 @@ export function playerBridgeScript(
       if (above.length) return above[0].level;
       return '';
     }
+    function sameQualityList(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (var qi = 0; qi < a.length; qi += 1) {
+        if (a[qi] !== b[qi]) return false;
+      }
+      return true;
+    }
+    // 可用档位只在首次绑定、播放器就绪事件、选档和手动打开弹层时上报；
+    // 不再跟着 report 心跳每秒查询。
+    function sendAvailableQualities(force, levels) {
+      try {
+        var list = levels;
+        if (!list) {
+          var pp = getPlayer();
+          if (!pp || !pp.getAvailableQualityLevels) return;
+          list = pp.getAvailableQualityLevels();
+        }
+        if (!list || !list.length) return;
+        if (!force && sameQualityList(bridge.availableQualities, list)) return;
+        bridge.availableQualities = list.slice ? list.slice() : list;
+        send({ type: 'qualities', available: bridge.availableQualities });
+      } catch (e) {}
+    }
+    function clearQualityRetry() {
+      if (bridge.qualityRetryTimer) {
+        clearTimeout(bridge.qualityRetryTimer);
+        bridge.qualityRetryTimer = null;
+      }
+    }
+    // 仅在「一次原生选档」尚未执行成功时做有限等待（播放器尚未返回可用档位），
+    // 执行完成后立即停止，不参与之后任何 ABR 行为。
+    function scheduleQualityRetry() {
+      if (!bridge.alive || bridge.qualityRetryTimer) return;
+      if ((bridge.qualityRetryCount || 0) >= 20) return;
+      bridge.qualityRetryCount = (bridge.qualityRetryCount || 0) + 1;
+      bridge.qualityRetryTimer = setTimeout(function(){
+        bridge.qualityRetryTimer = null;
+        enforceQualityIfNeeded();
+      }, 150);
+    }
+    function clearQualityWatch() {
+      if (bridge.qualityWatchTimer) {
+        clearInterval(bridge.qualityWatchTimer);
+        bridge.qualityWatchTimer = null;
+      }
+      bridge.qualityFastUntil = 0;
+    }
+    // 只在用户/设置发起选档后短暂观察实际画质，变化时立即强制上报，
+    // 用来同步左上角角标；不做任何画质控制，约 2 秒内必停。
+    function startQualityWatch(target) {
+      clearQualityWatch();
+      if (!target || target === 'auto') return;
+      var p = getPlayer();
+      if (!p) return;
+      var startActual = '';
+      try {
+        startActual = p.getPlaybackQuality ? p.getPlaybackQuality() : '';
+      } catch (e) {}
+      if (startActual && startActual === target) return;
+      var startedAt = Date.now();
+      var ticks = 0;
+      bridge.qualityFastUntil = startedAt + 3000;
+      bridge.qualityWatchTimer = setInterval(function(){
+        if (!bridge.alive) {
+          clearQualityWatch();
+          return;
+        }
+        var pp = getPlayer();
+        if (!pp) return;
+        var actual = '';
+        try {
+          actual = pp.getPlaybackQuality ? pp.getPlaybackQuality() : '';
+        } catch (e) {}
+        ticks += 1;
+        if ((actual && actual !== startActual) || actual === target) {
+          report(true);
+          clearQualityWatch();
+          return;
+        }
+        if (Date.now() - startedAt > 2200 || ticks >= 18) {
+          clearQualityWatch();
+        }
+      }, 120);
+    }
     function resetAppliedQualityState() {
       bridge.qualityAppliedKey = '';
       bridge.qualityTarget = '';
       bridge.autoApplied = false;
+      bridge.qualityRetryCount = 0;
+      clearQualityRetry();
+      clearQualityWatch();
     }
     function currentVideoId(p) {
       try {
@@ -1251,6 +1334,7 @@ export function playerBridgeScript(
       } catch (e) {}
       available = available || [];
       if (!available.length) return false;
+      sendAvailableQualities(false, available);
       var target = pickQualityTarget(pref, available);
       bridge.qualityTarget = target || '';
       if (!target) {
@@ -1278,7 +1362,14 @@ export function playerBridgeScript(
       var globalPref = bridge.globalQualityPref || 'auto';
       var effective = manual || globalPref;
       bridge.qualityPref = effective;
-      applyNativeQuality(effective);
+      var done = applyNativeQuality(effective);
+      if (done) {
+        bridge.qualityRetryCount = 0;
+        clearQualityRetry();
+      } else {
+        scheduleQualityRetry();
+      }
+      return done;
     }
     window.__kiss = {
       play: function(){
@@ -1380,6 +1471,7 @@ export function playerBridgeScript(
           resetAppliedQualityState();
         }
         enforceQualityIfNeeded();
+        startQualityWatch(bridge.qualityTarget || after);
         setTimeout(function(){ report(true); }, 150);
         return true;
       },
@@ -1389,6 +1481,7 @@ export function playerBridgeScript(
         var changed = (bridge.globalQualityPref || 'auto') !== nextGlobal;
         if (!changed) {
           enforceQualityIfNeeded();
+          startQualityWatch(bridge.qualityTarget || nextGlobal);
           return true;
         }
         bridge.globalQualityPref = nextGlobal;
@@ -1396,7 +1489,13 @@ export function playerBridgeScript(
         bridge.qualityPref = nextGlobal;
         resetAppliedQualityState();
         enforceQualityIfNeeded();
+        startQualityWatch(bridge.qualityTarget || nextGlobal);
         setTimeout(function(){ report(true); }, 150);
+        return true;
+      },
+      // 播放页打开画质弹层时按需刷新当前可用档位（替代每秒轮询）。
+      qualities: function(){
+        sendAvailableQualities(true);
         return true;
       },
       mute: function(muted){ var v=getVideo(); try{ if(v)v.muted=!!muted; }catch(e){}; return true; },

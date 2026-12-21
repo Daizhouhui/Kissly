@@ -46,12 +46,22 @@
     <node TEXT="删掉：直接解析 YouTube 私有 localStorage 键 yt-player-quality"/>
     <node TEXT="删掉：隐藏且没起作用的 allowHighFps 字段"/>
   </node>
-  <node TEXT="五、加载转圈现在有哪几种">
-    <node TEXT="Kissly 首次加载层：封面图 + 黑色遮罩 + 主题色小圈"/>
-    <node TEXT="Kissly 缓冲提示：中心播放键变成白色大圈；横屏有居中白色缓冲圈"/>
-    <node TEXT="YouTube 自带转圈：已隐藏"/>
+  <node TEXT="五、加载与缓冲转圈：全程只保留 1 个">
+    <node TEXT="YouTube 自带转圈 .ytp-spinner：隐藏"/>
+    <node TEXT="Kissly 首次加载层：只保留封面图 + 黑色遮罩，不再显示主题色小圈"/>
+    <node TEXT="唯一白色转圈：首次加载时直接显示在视频中央，加载完成后无缝接替中途缓冲状态"/>
+    <node TEXT="中途缓冲：同一个白色转圈显示在中央；横屏同理，控制栏显示时在播放键位置，控制栏隐藏时显示居中缓冲圈"/>
+    <node TEXT="缓冲状态不再做 120ms/250ms 防抖，跟随真实播放事件立即显示/消失"/>
+    <node TEXT="首次加载层与缓冲共用同一个显示条件，切换时不会闪现第二个转圈"/>
   </node>
-  <node TEXT="六、常见疑问">
+  <node TEXT="六、状态心跳与角标同步">
+    <node TEXT="report() 约 900ms 只是向 RN 同步播放时间、缓冲、实际画质等状态"/>
+    <node TEXT="画质选档不再放在心跳里；改为绑定、播放器就绪事件和选档未成功时的有限重试"/>
+    <node TEXT="可用画质档位不再每秒查询；进入视频、播放器就绪、选档和打开画质弹层时按需刷新"/>
+    <node TEXT="播放页手选/设置切换后短暂观察实际画质，变化时立即强制上报，角标直接同步（约 0.1～0.3 秒）"/>
+    <node TEXT="自动 ABR 状态角标仍保留防抖（700ms）避免升降档时文字抖动"/>
+  </node>
+  <node TEXT="七、常见疑问">
     <node TEXT="为什么自动档刚进视频是 720P 不是 360P？">
       <node TEXT="桌面版 YouTube 原生 ABR 起播更高；之后由网络情况决定升不升"/>
     </node>
