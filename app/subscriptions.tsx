@@ -45,6 +45,7 @@ import { EmptyState, PrimaryButton } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { RipplePressable } from '../src/ui/ripple-pressable';
 import { useAppTheme } from '../src/ui/theme';
+import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
 
@@ -185,9 +186,9 @@ function DragGhost({
         }}
       >
         <View style={{ marginLeft: CHECKBOX_GAP }}>
-          {item.avatar ? (
+          {upgradeYoutubeAvatarUrl(item.avatar) ? (
             <Image
-              source={{ uri: item.avatar }}
+              source={{ uri: upgradeYoutubeAvatarUrl(item.avatar) }}
               style={{ width: 54, height: 54, borderRadius: RADIUS.pill } as any}
               contentFit="cover"
             />
@@ -611,9 +612,9 @@ function SortableRow({
           {/* 头像始终是第一个子节点，只移动外层容器；如果直接把勾选框插到
               头像前面，React 会重建 Image，进入管理态时头像会闪一下。 */}
           <Reanimated.View style={avatarShiftStyle}>
-            {item.avatar ? (
+            {upgradeYoutubeAvatarUrl(item.avatar) ? (
               <Image
-                source={{ uri: item.avatar }}
+                source={{ uri: upgradeYoutubeAvatarUrl(item.avatar) }}
                 style={{ width: 54, height: 54, borderRadius: RADIUS.pill } as any}
                 contentFit="cover"
               />
@@ -1156,7 +1157,7 @@ export default function SubscriptionsScreen() {
               params: {
                 channelId: item.channelId,
                 title: item.title,
-                avatar: item.avatar ?? '',
+                avatar: upgradeYoutubeAvatarUrl(item.avatar) || item.avatar || '',
                 handle: item.handle ?? '',
                 subscribers: item.subscriberCount ?? '',
                 videos: item.videoCount ?? '',

@@ -21,7 +21,10 @@ import { resolveChannelInput } from '@/src/core/youtube/channel';
 import { CONTINUOUS_CORNER, RADIUS } from '@/src/tokens';
 import { AppPressable } from '@/src/ui/app-pressable';
 import { useAppTheme } from '@/src/ui/theme';
-import { normalizeYoutubeAvatarUrl } from '@/src/ui/youtube-avatar-url';
+import {
+  normalizeYoutubeAvatarUrl,
+  upgradeYoutubeAvatarUrl,
+} from '@/src/ui/youtube-avatar-url';
 import { isAllowedYoutubeProbeUrl } from '@/src/ui/youtube-login-probe-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
@@ -372,7 +375,8 @@ type ExtractDebug = {
 function ImportAvatar({ uri, title }: { uri?: string; title: string }) {
   const theme = useAppTheme();
   const [failed, setFailed] = useState(false);
-  if (!uri || failed) {
+  const src = upgradeYoutubeAvatarUrl(uri);
+  if (!src || failed) {
     return (
       <View
         style={{
@@ -392,7 +396,7 @@ function ImportAvatar({ uri, title }: { uri?: string; title: string }) {
   }
   return (
     <Image
-      source={{ uri }}
+      source={{ uri: src }}
       style={{ width: 42, height: 42, borderRadius: RADIUS.pill }}
       contentFit="cover"
       transition={120}
@@ -508,7 +512,7 @@ export default function YoutubeAccountScreen() {
       channelId: item.channelId,
       title: item.title,
       handle: item.handle || undefined,
-      avatar: item.avatar || undefined,
+      avatar: upgradeYoutubeAvatarUrl(item.avatar) || item.avatar || undefined,
       addedAt: Date.now(),
     }));
     let failed = raw.length - direct.length - pending.length;
@@ -531,7 +535,10 @@ export default function YoutubeAccountScreen() {
               channelId: sub.channelId,
               title: sub.title || item.title,
               handle: sub.handle || item.handle,
-              avatar: sub.avatar || item.avatar,
+              avatar:
+                upgradeYoutubeAvatarUrl(sub.avatar || item.avatar) ||
+                sub.avatar ||
+                item.avatar,
               addedAt: Date.now(),
             });
           } catch {

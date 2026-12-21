@@ -46,6 +46,7 @@ import {
 } from '../../src/ui/VideoActionMenu';
 import { VideoCard } from '../../src/ui/VideoCard';
 import { VideoListSkeleton } from '../../src/ui/VideoListSkeleton';
+import { upgradeYoutubeAvatarUrl } from '../../src/ui/youtube-avatar-url';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
 
@@ -643,6 +644,7 @@ export default function HomeScreen() {
       >
         {subscriptions.map((sub) => {
           const active = channelFilter === sub.channelId;
+          const avatarUri = upgradeYoutubeAvatarUrl(sub.avatar);
           return (
             <View
               key={sub.channelId}
@@ -667,13 +669,13 @@ export default function HomeScreen() {
                     {
                       width: SUB_AVATAR_SIZE,
                       height: SUB_AVATAR_SIZE,
-                      backgroundColor: sub.avatar ? 'transparent' : theme.colors.surfaceAlt,
+                      backgroundColor: avatarUri ? 'transparent' : theme.colors.surfaceAlt,
                     },
                   ]}
                 >
-                  {sub.avatar ? (
+                  {avatarUri ? (
                     <Image
-                      source={{ uri: sub.avatar }}
+                      source={{ uri: avatarUri }}
                       style={{
                         width: SUB_AVATAR_SIZE,
                         height: SUB_AVATAR_SIZE,
