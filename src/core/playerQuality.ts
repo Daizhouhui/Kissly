@@ -18,24 +18,12 @@ export const QUALITY_PREF_KEY = 'playerQualityPref';
 export const QUALITY_OPTIONS_KEY = 'playerQualityOptions';
 
 export type QualityOptions = {
-  /** 如果当前已经是高清质量且首选也是高清，则不再改动视频质量 */
+  /** 当前已是 1080P 及以上，且首选画质不高于当前时，不再更改视频质量（只作用于全局固定档） */
   keepIfAlreadyHigh: boolean;
-  /** 仅更改播放机的质量一次，之后不再反复纠正 */
-  changeOnce: boolean;
-  /** 允许播放机自适应提升到比首选更高的质量 */
-  allowHigherQuality: boolean;
-  /** 首选质量不可用时，自动选择下一个最高可用质量 */
-  fallbackNextBest: boolean;
-  /** 允许播放机使用高于 30FPS 的帧率 */
-  allowHighFps: boolean;
 };
 
 export const DEFAULT_QUALITY_OPTIONS: QualityOptions = {
   keepIfAlreadyHigh: false,
-  changeOnce: false,
-  allowHigherQuality: false,
-  fallbackNextBest: false,
-  allowHighFps: true,
 };
 
 export function normalizeQualityOptions(value: unknown): QualityOptions {
@@ -63,7 +51,7 @@ export async function saveQualityOptions(options: QualityOptions): Promise<void>
 }
 
 /** 「我的 → 视频画质」里可选的全局固定档位；播放页临时切换只展示当前视频可用档位。 */
-// 顺序与播放设置分组一致：前 2 项为首选，接着 3 项为高清质量，其余为标清质量。
+// 顺序：自动/最高清晰度 → 高清质量（1080P 起）→ 标准质量（720P 及以下）。
 export const QUALITY_FIXED_OPTIONS: { value: QualityPref; label: string }[] = [
   { value: 'auto', label: '自动' },
   { value: 'highres', label: '最高清晰度' },

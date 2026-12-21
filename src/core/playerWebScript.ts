@@ -91,17 +91,15 @@ export function playerBridgeScript(
       previousQualityPref === initialQuality &&
       previousQualityOptionsJson === nextQualityOptionsJson;
     // RN 每次重注入都会带上当前偏好与高级选项，以最新配置为准；
-    // 只有配置完全一致时才保留上一轮选档状态，避免重复锁档。
+    // 只有配置完全一致时才保留上一轮的执行标记，避免重复下发同一次原生选档。
     bridge.qualityPref = initialQuality;
+    bridge.globalQualityPref = initialQuality;
+    bridge.manualQualityPref = keepQualityState ? previous.manualQualityPref || '' : '';
     bridge.qualityOptions = initialQualityOptions;
     bridge.qualityVideoId = keepQualityState ? previous.qualityVideoId || '' : '';
     bridge.qualityTarget = keepQualityState ? previous.qualityTarget || '' : '';
-    bridge.qualityAttempts = keepQualityState ? previous.qualityAttempts || 0 : 0;
-    bridge.qualityLastApplyAt = keepQualityState ? previous.qualityLastApplyAt || 0 : 0;
-    bridge.qualityReached = keepQualityState ? !!previous.qualityReached : false;
-    bridge.qualityGaveUp = keepQualityState ? !!previous.qualityGaveUp : false;
-    bridge.qualityUpperApplied = keepQualityState ? !!previous.qualityUpperApplied : false;
-    bridge.autoUnlocked = keepQualityState ? !!previous.autoUnlocked : false;
+    bridge.qualityAppliedKey = keepQualityState ? previous.qualityAppliedKey || '' : '';
+    bridge.autoApplied = keepQualityState ? !!previous.autoApplied : false;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
     bridge.lastAvailableCheckAt = 0;
     bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
@@ -535,9 +533,6 @@ export function playerBridgeScript(
         rate: v.playbackRate,
         quality: quality,
         qualityPref: bridge.qualityPref || 'auto',
-        qualityTarget: bridge.qualityTarget || '',
-        qualityReached: !!bridge.qualityReached,
-        qualityGaveUp: !!bridge.qualityGaveUp,
         ad: isAdShowing()
       });
       try {
@@ -1176,10 +1171,12 @@ export function playerBridgeScript(
     installCaptionInterceptors();
 
     // 画质控制（桌面版 www.youtube.com）：
-    // 1. 「自动」档完全交给 YouTube 原生 ABR，只解除残留固定档记忆，不再定时强制切档；
-    // 2. 固定档位只在进入视频或用户选档时下发一次原生选档，不轮询、不反复拉回；
-    //    达到后被 YouTube 降档最多重试 1 次（间隔 20 秒），仍失败就接受实际画质；
-    // 3. 首选档位不可用时是否回落到最接近的可用档位由 fallbackNextBest 决定（默认关闭）。
+    // Kissly 不实现 ABR 控制器，也不做定时纠正或重试；只把用户选择翻译成
+    // YouTube 原生播放器的一次选档命令，之后完全由原生播放器决定如何加载和升降档。
+    // 1. 自动：调用一次 range('auto','auto')，等价于在 YouTube 原生菜单点 Auto；
+    // 2. 全局固定档/播放页手选：解析目标档（不可用时自动回退最接近的可用档），
+    //    调用一次 range(target,target) + setPlaybackQuality(target)；
+    // 3. 每个视频每个偏好只执行一次；手动选择不受“已是高清就保持”限制。
     var QUALITY_HEIGHTS = {
       highres: 4320,
       hd2880: 2880,
@@ -1192,8 +1189,7 @@ export function playerBridgeScript(
       small: 240,
       tiny: 144
     };
-    var QUALITY_RETRY_INTERVAL = 20000;
-    var QUALITY_MAX_ATTEMPTS = 2;
+    var QUALITY_HD_MIN_HEIGHT = 1080;
     function qualityHeight(level) {
       if (!level) return 0;
       if (level === 'highres') return 4320;
@@ -1213,16 +1209,15 @@ export function playerBridgeScript(
       }
       return best;
     }
-    // 只挑一个目标档位：首选档可用就用首选档；不可用且开启回落时，
-    // 取低于首选档的最高可用档，没有则取高于首选档的最低可用档。
-    function pickQualityTarget(pref, available, opts) {
+    // 首选档可用就用首选档；不可用时固定自带回退：优先低于首选档的最高可用档，
+    // 没有更低档才选高于首选档的最低可用档。
+    function pickQualityTarget(pref, available) {
       var target = QUALITY_HEIGHTS[pref];
       if (!target || !available || !available.length) return '';
       // 「最高清晰度」= 当前视频可用的最高档位。YouTube 对 4K 视频上报的是
       // hd2160，不会出现 highres，因此不能要求 highres 必须精确命中。
       if (pref === 'highres') return pickHighestQuality(available);
       if (available.indexOf(pref) >= 0) return pref;
-      if (!opts || opts.fallbackNextBest !== true) return '';
       var below = [];
       var above = [];
       for (var i = 0; i < available.length; i++) {
@@ -1238,176 +1233,94 @@ export function playerBridgeScript(
       if (above.length) return above[0].level;
       return '';
     }
-    function resetFixedQualityState() {
-      bridge.qualityVideoId = '';
-      bridge.qualityTarget = '';
-      bridge.qualityAttempts = 0;
-      bridge.qualityLastApplyAt = 0;
-      bridge.qualityReached = false;
-      bridge.qualityGaveUp = false;
-      bridge.qualityUpperApplied = false;
-    }
-    function resetQualityState() {
-      resetFixedQualityState();
-      bridge.autoUnlocked = false;
-    }
     function getQualityOpts() {
       var o = bridge.qualityOptions || {};
       return {
-        keepIfAlreadyHigh: o.keepIfAlreadyHigh === true,
-        changeOnce: o.changeOnce === true,
-        allowHigherQuality: o.allowHigherQuality === true,
-        fallbackNextBest: o.fallbackNextBest === true,
-        allowHighFps: o.allowHighFps !== false
+        keepIfAlreadyHigh: o.keepIfAlreadyHigh === true
       };
     }
-    // 固定档位是否已经生效：精确档位要求完全一致；开启「允许提升到更高画质」时
-    // 只要实际画质不低于目标即可。不能用降档前的旧画质提前判定已生效。
-    function qualitySatisfies(target, current, opts) {
-      if (!target || !current) return false;
-      if (opts && opts.allowHigherQuality) {
-        return qualityHeight(current) >= qualityHeight(target);
-      }
-      return current === target;
+    function resetAppliedQualityState() {
+      bridge.qualityAppliedKey = '';
+      bridge.qualityTarget = '';
+      bridge.autoApplied = false;
     }
-    // 固定档位只下发有限次数：每个视频默认最多 2 次（首次 + 20 秒后重试 1 次），
-    // 开启「仅更改画面质量一次」时最多 1 次；仍达不到或被 YouTube 降档就接受实际画质。
-    function applyFixedQuality() {
-      var pref = bridge.qualityPref || 'auto';
-      if (!pref || pref === 'auto') return;
-      var p = getPlayer();
-      if (!p) return;
-      var opts = getQualityOpts();
-      var videoIdNow = '';
+    function currentVideoId(p) {
       try {
-        videoIdNow = p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
-      } catch (e) {}
-      if (videoIdNow && bridge.qualityVideoId && videoIdNow !== bridge.qualityVideoId) {
-        resetFixedQualityState();
-      }
-      if (videoIdNow) bridge.qualityVideoId = videoIdNow;
-      if (bridge.qualityGaveUp) return;
-      var now = Date.now();
-      var current = '';
-      try { current = p.getPlaybackQuality ? p.getPlaybackQuality() : ''; } catch (e) {}
-      var currentHeight = qualityHeight(current);
-      var target = bridge.qualityTarget || '';
-      var attempts = bridge.qualityAttempts || 0;
-      if (attempts > 0 && target) {
-        if (qualitySatisfies(target, current, opts)) {
-          bridge.qualityReached = true;
-          // 桌面版 YouTube 只有精确 range(target,target) 才会立刻切到目标档；
-          // 达到目标后再放开上限 highres，避免一开始就因上限过宽而停留在低档。
-          if (opts.allowHigherQuality && !bridge.qualityUpperApplied) {
-            try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, 'highres'); } catch (e) {}
-            bridge.qualityUpperApplied = true;
-          }
-          return;
-        }
-        // 达到后又被 YouTube 降档，或首次下发后一直没有生效：
-        // 等满 20 秒重试一次；开启「仅更改一次」或已经用完 2 次机会就接受实际画质。
-        if (now - (bridge.qualityLastApplyAt || 0) < QUALITY_RETRY_INTERVAL) return;
-        var maxAttempts = opts.changeOnce ? 1 : QUALITY_MAX_ATTEMPTS;
-        if (attempts >= maxAttempts) {
-          bridge.qualityGaveUp = true;
-          return;
-        }
-      }
-      if (!target) {
-        var available = [];
-        try { available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []; } catch (e) {}
-        available = available || [];
-        if (!available.length) return;
-        // 开启「已是高清就保持」时需要等第一帧拿到真实当前画质，避免把已在播放的高清误降档。
-        if (opts.keepIfAlreadyHigh) {
-          var readyVideo = getVideo();
-          if (readyVideo && !isFrameReady(readyVideo)) return;
-        }
-        // 可用档位列表在起播前就已完整；提前锁档让 YouTube 直接按目标档位起播/平滑升档，
-        // 不再等第一帧后强制切档造成二次加载、黑屏等待和缓冲重置。
-        target = pickQualityTarget(pref, available, opts);
-        if (!target) {
-          bridge.qualityGaveUp = true;
-          return;
-        }
-        bridge.qualityTarget = target;
-        bridge.qualityAttempts = 0;
-        bridge.qualityReached = false;
-        attempts = 0;
-        // 「已是高清就保持」只避免把当前高清降成更低首选档；
-        // 如果用户选择的是更高高清档（例如 720P 升 1080P/4K），仍应正常切换。
-        var targetHeight = qualityHeight(target);
-        if (
-          opts.keepIfAlreadyHigh &&
-          currentHeight >= 720 &&
-          targetHeight >= 720 &&
-          currentHeight >= targetHeight
-        ) {
-          bridge.qualityGaveUp = true;
-          return;
-        }
-      }
-      // 实际画质已经是目标档位（例如选 480P 时原生也按 480P 起播）就不再调用选档接口，
-      // 避免无意义的重新缓冲。这里记一次机会，后续若被降档仍可按重试策略拉回一次。
-      if (attempts === 0 && qualitySatisfies(target, current, opts)) {
-        bridge.qualityReached = true;
-        bridge.qualityAttempts = 1;
-        bridge.qualityLastApplyAt = now;
-        return;
-      }
-      // 先用精确 range 锁定目标档，桌面版才会立刻切换；
-      // 达到目标后由下一轮检查再放开「允许提升到更高画质」的上限。
-      try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, target); } catch (e) {}
-      try { if (p.setPlaybackQuality) p.setPlaybackQuality(target); } catch (e) {}
-      bridge.qualityUpperApplied = false;
-      bridge.qualityAttempts = attempts + 1;
-      bridge.qualityLastApplyAt = now;
-      if (qualitySatisfies(target, current, opts)) bridge.qualityReached = true;
-    }
-    function storedYouTubeQuality() {
-      try {
-        var raw = localStorage.getItem('yt-player-quality');
-        if (!raw) return 0;
-        var outer = JSON.parse(raw);
-        var data = outer && outer.data ? JSON.parse(outer.data) : outer;
-        var value = data && Number(data.quality);
-        return isFinite(value) ? value : 0;
+        return p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
       } catch (e) {
-        return 0;
+        return '';
       }
     }
-    // 自动档：一旦发现 YouTube 还保留着固定档（localStorage quality>0 或
-    // getPreferredQuality() 不是 auto），调用一次原生 range('auto','auto') 解除。
-    // 已经是原生自动时不调用，避免多余的画质重算；每次偏好切换/页面加载最多 1 次。
-    function releaseAutoQuality() {
-      if ((bridge.qualityPref || 'auto') !== 'auto' || bridge.autoUnlocked) return;
+    // 把一个偏好翻译成一次 YouTube 原生选档；返回 true 表示本轮已处理完成。
+    function applyNativeQuality(pref, isGlobalFixed) {
       var p = getPlayer();
-      if (!p || typeof p.setPlaybackQualityRange !== 'function') return;
-      var preferred = '';
-      try {
-        preferred = p.getPreferredQuality ? String(p.getPreferredQuality() || '') : '';
-      } catch (e) {}
-      var stored = storedYouTubeQuality();
-      if (stored <= 0 && (!preferred || preferred === 'auto')) {
-        bridge.autoUnlocked = true;
-        return;
+      if (!p) return false;
+      if (pref === 'auto') {
+        if (bridge.autoApplied) return true;
+        try {
+          if (p.setPlaybackQualityRange) p.setPlaybackQualityRange('auto', 'auto');
+        } catch (e) {}
+        bridge.autoApplied = true;
+        bridge.qualityTarget = '';
+        return true;
       }
+      var vid = currentVideoId(p);
+      if (vid && bridge.qualityVideoId && vid !== bridge.qualityVideoId) {
+        resetAppliedQualityState();
+      }
+      if (vid) bridge.qualityVideoId = vid;
+      var key = (vid || '') + '|' + pref;
+      if (bridge.qualityAppliedKey === key) return true;
+      var available = [];
       try {
-        p.setPlaybackQualityRange('auto', 'auto');
-        bridge.autoUnlocked = true;
+        available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : [];
       } catch (e) {}
+      available = available || [];
+      if (!available.length) return false;
+      var target = pickQualityTarget(pref, available);
+      bridge.qualityTarget = target || '';
+      if (!target) {
+        bridge.qualityAppliedKey = key;
+        return true;
+      }
+      var current = '';
+      try {
+        current = p.getPlaybackQuality ? p.getPlaybackQuality() : '';
+      } catch (e) {}
+      var opts = getQualityOpts();
+      // 「已是高清就保持」只对全局固定档生效，门槛 1080P；
+      // 需要等首帧拿到真实当前画质后再判断，避免误判起播画质。
+      if (isGlobalFixed && opts.keepIfAlreadyHigh) {
+        var readyVideo = getVideo();
+        if (readyVideo && !isFrameReady(readyVideo)) return false;
+        if (
+          qualityHeight(current) >= QUALITY_HD_MIN_HEIGHT &&
+          qualityHeight(target) >= QUALITY_HD_MIN_HEIGHT &&
+          qualityHeight(current) >= qualityHeight(target)
+        ) {
+          bridge.qualityAppliedKey = key;
+          return true;
+        }
+      }
+      if (current !== target) {
+        try {
+          if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, target);
+        } catch (e) {}
+        try {
+          if (p.setPlaybackQuality) p.setPlaybackQuality(target);
+        } catch (e) {}
+      }
+      bridge.qualityAppliedKey = key;
+      return true;
     }
-    // 自动档直接交给桌面版 YouTube 原生 ABR：只解除残留的固定档记忆，
-    // 不再由 Kissly 定时改档，避免强制切档导致黑屏转圈和来回跳档。
     function enforceQualityIfNeeded() {
       if (!bridge.alive) return;
-      if (!bridge.qualityPref || bridge.qualityPref === 'auto') {
-        releaseAutoQuality();
-        return;
-      }
-      applyFixedQuality();
+      var manual = bridge.manualQualityPref || '';
+      var globalPref = bridge.globalQualityPref || 'auto';
+      var effective = manual || globalPref;
+      bridge.qualityPref = effective;
+      applyNativeQuality(effective, !manual);
     }
-
     window.__kiss = {
       play: function(){
         clearPauseAt();
@@ -1497,34 +1410,40 @@ export function playerBridgeScript(
         return true;
       },
       rate: function(rate){ var v=getVideo(); try{ if(v)v.playbackRate=Number(rate)||1; }catch(e){}; return true; },
+      // 播放页弹层手选画质：只覆盖当前这次播放，等价于在 YouTube 原生菜单点一次档位。
       quality: function(pref){
-        var nextPref = String(pref || 'auto');
-        var changed = bridge.qualityPref !== nextPref;
-        bridge.qualityPref = nextPref;
-        if (changed) resetQualityState();
-        if (nextPref !== 'auto') applyFixedQuality();
-        else releaseAutoQuality();
+        var next = String(pref || 'auto');
+        var nextManual = next === 'auto' ? '' : next;
+        var before = bridge.manualQualityPref || bridge.globalQualityPref || 'auto';
+        bridge.manualQualityPref = nextManual;
+        var after = nextManual || bridge.globalQualityPref || 'auto';
+        if (after !== before) {
+          resetAppliedQualityState();
+        }
+        enforceQualityIfNeeded();
         setTimeout(function(){ report(true); }, 150);
         return true;
       },
-      qualityOptions: function(opts){
+      // 全局播放设置（「我的 → 播放设置」）下发的偏好与高级选项。
+      qualitySettings: function(pref, opts){
+        var nextGlobal = String(pref || 'auto');
         var o = opts || {};
-        var next = {
-          keepIfAlreadyHigh: o.keepIfAlreadyHigh === true,
-          changeOnce: o.changeOnce === true,
-          allowHigherQuality: o.allowHigherQuality === true,
-          fallbackNextBest: o.fallbackNextBest === true,
-          allowHighFps: o.allowHighFps !== false
-        };
-        var prev = bridge.qualityOptions || {};
-        var changed = JSON.stringify(prev) !== JSON.stringify(next);
-        bridge.qualityOptions = next;
-        // 固定档选项变化只需要重置固定档状态并按新选项重新选档；
-        // 不能重置自动档状态，否则自动播放中切换选项会被拉回 1080P 重新起步。
-        if (changed) {
-          resetFixedQualityState();
-          if ((bridge.qualityPref || 'auto') !== 'auto') applyFixedQuality();
+        var nextOpts = { keepIfAlreadyHigh: o.keepIfAlreadyHigh === true };
+        var prevOpts = bridge.qualityOptions || {};
+        var changed =
+          (bridge.globalQualityPref || 'auto') !== nextGlobal ||
+          JSON.stringify(prevOpts) !== JSON.stringify(nextOpts);
+        if (!changed) {
+          enforceQualityIfNeeded();
+          return true;
         }
+        bridge.globalQualityPref = nextGlobal;
+        bridge.qualityOptions = nextOpts;
+        bridge.manualQualityPref = '';
+        bridge.qualityPref = nextGlobal;
+        resetAppliedQualityState();
+        enforceQualityIfNeeded();
+        setTimeout(function(){ report(true); }, 150);
         return true;
       },
       mute: function(muted){ var v=getVideo(); try{ if(v)v.muted=!!muted; }catch(e){}; return true; },

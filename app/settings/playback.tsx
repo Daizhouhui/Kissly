@@ -104,11 +104,14 @@ export default function PlaybackSettingsScreen() {
   const CHECK_ITEMS: { key: keyof QualityOptions; label: string }[] = [
     {
       key: 'keepIfAlreadyHigh',
-      label: tr("如果已选择高清质量且首选质量也是高清，则不再更改视频质量"),
+      label: tr("当前已是 1080P 及以上，且首选质量不高于当前时，不再更改视频质量"),
     },
-    { key: 'changeOnce', label: tr("仅更改画面质量一次") },
-    { key: 'allowHigherQuality', label: tr("允许播放器提升到更高画质") },
-    { key: 'fallbackNextBest', label: tr("如果首选质量不可用，选择下一个最高质量") },
+  ];
+
+  const QUALITY_GROUPS: { title: string; values: QualityPref[] }[] = [
+    { title: tr("首选视频画质"), values: ['auto', 'highres'] },
+    { title: tr("高清质量"), values: ['hd2160', 'hd1440', 'hd1080'] },
+    { title: tr("标准质量"), values: ['hd720', 'large', 'medium', 'small', 'tiny'] },
   ];
 
   const renderOption = (option: { value: QualityPref; label: string }) => {
@@ -149,24 +152,24 @@ export default function PlaybackSettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <SectionTitle title={tr("画质")} />
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary, marginTop: 4 }]}>
-          {tr("首选视频画质")}
-        </Text>
-        <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(0, 2).map(renderOption)}
-        </View>
-
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
-          {tr("高清质量")}</Text>
-        <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(2, 5).map(renderOption)}
-        </View>
-
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
-          {tr("标清质量")}</Text>
-        <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(5).map(renderOption)}
-        </View>
+        {QUALITY_GROUPS.map((group, groupIndex) => (
+          <View key={group.title}>
+            <Text
+              style={[
+                styles.groupLabel,
+                { color: theme.colors.textSecondary, marginTop: groupIndex === 0 ? 4 : 14 },
+              ]}
+            >
+              {group.title}
+            </Text>
+            <View style={styles.optionRow}>
+              {group.values.map((value) => {
+                const option = QUALITY_FIXED_OPTIONS.find((item) => item.value === value);
+                return option ? renderOption(option) : null;
+              })}
+            </View>
+          </View>
+        ))}
 
         <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
           {tr("高级选项")}</Text>

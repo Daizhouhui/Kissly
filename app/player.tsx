@@ -91,7 +91,6 @@ import {
   normalizeQualityOptions,
   prefFromYouTubeLevel,
   qualityLabelForActual,
-  qualityLabelForPref,
   type QualityOptions,
   type QualityPref,
 } from '@/src/core/playerQuality';
@@ -345,11 +344,6 @@ export default function PlayerScreen() {
   const qualityPendingRef = useRef<{ value: string; since: number }>({ value: '', since: 0 });
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
   const qualityPrefRef = useRef<QualityPref>('auto');
-  const [qualityApplyState, setQualityApplyState] = useState<{
-    target: string;
-    reached: boolean;
-    gaveUp: boolean;
-  }>({ target: '', reached: false, gaveUp: false });
   const [, setQualityOptions] = useState<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
   const qualityOptionsRef = useRef<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
   const [qualitySheet, setQualitySheet] = useState(false);
@@ -2428,12 +2422,8 @@ export default function PlayerScreen() {
     qualityPrefRef.current = pref;
     setQualityPref(pref);
     setQualitySheet(false);
-    // 切换偏好后先按新偏好显示待生效状态，避免残留上一档位/系统默认画质。
-    setQualityApplyState({ target: '', reached: false, gaveUp: false });
-    qualityPendingRef.current = { value: '', since: 0 };
-    // 切回自动时由桥接调用原生 range('auto','auto') 解除 YouTube 的固定档记忆；
-    // 不再整页重载，避免重新缓冲，也避免 localStorage 里的旧固定档继续被沿用。
-    // 播放页里的切换只作用于当前这次播放；全局固定画质在「我的 → 视频画质」里设置。
+    // 播放页弹层只是当前这次播放的手动覆盖，等价于在 YouTube 原生菜单点一次档位；
+    // 全局默认画质与高级选项统一在「我的 → 播放设置」里维护。
     send(`window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`);
   };
 
@@ -2447,7 +2437,7 @@ export default function PlayerScreen() {
     const pref = qualityPrefRef.current || 'auto';
     const opts = normalizeQualityOptions(qualityOptionsRef.current);
     send(
-      `window.__kiss && window.__kiss.qualityOptions && window.__kiss.qualityOptions(${JSON.stringify(opts)}); window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`
+      `window.__kiss && window.__kiss.qualitySettings && window.__kiss.qualitySettings(${JSON.stringify(pref)}, ${JSON.stringify(opts)}); true;`
     );
   };
 
@@ -2732,42 +2722,9 @@ export default function PlayerScreen() {
       if (typeof message.playing === 'boolean' && message.playing !== playing) {
         setPlaying(message.playing);
       }
-      const messagePrefMatches =
-        String(message.qualityPref || 'auto') === qualityPrefRef.current;
-      if (
-        typeof message.qualityPref === 'string' ||
-        typeof message.qualityTarget === 'string' ||
-        typeof message.qualityReached === 'boolean' ||
-        typeof message.qualityGaveUp === 'boolean'
-      ) {
-        if (messagePrefMatches) {
-          const nextApply = {
-            target: typeof message.qualityTarget === 'string' ? message.qualityTarget : '',
-            reached: message.qualityReached === true,
-            gaveUp: message.qualityGaveUp === true,
-          };
-          setQualityApplyState((prev) =>
-            prev.target === nextApply.target &&
-            prev.reached === nextApply.reached &&
-            prev.gaveUp === nextApply.gaveUp
-              ? prev
-              : nextApply
-          );
-        }
-      }
       if (message.quality) {
         const nextQuality = String(message.quality);
-        const reachedTarget =
-          messagePrefMatches &&
-          message.qualityReached === true &&
-          typeof message.qualityTarget === 'string' &&
-          message.qualityTarget !== '' &&
-          nextQuality === message.qualityTarget;
-        if (reachedTarget) {
-          // 固定档位已确认生效：直接显示目标档位，不再等 1.5 秒防抖。
-          qualityPendingRef.current = { value: '', since: 0 };
-          if (nextQuality !== quality) setQuality(nextQuality);
-        } else if (nextQuality !== quality) {
+        if (nextQuality !== quality) {
           const stable = nextStableQuality(
             quality,
             qualityPendingRef.current,
@@ -3179,15 +3136,9 @@ export default function PlayerScreen() {
     showTranslation &&
     translationHeaderLabel !== tr("加载中");
   const rateLabel = Number.isInteger(rate) ? `${rate}x` : `${rate.toFixed(1)}x`;
-  // 播放页按钮只显示当前实际播放画质；弹层只提供当前视频的固定档位覆盖，
-  // 「自动」统一在「我的 → 播放设置」里控制，避免这里出现一个名存实亡的自动选项。
-  // 固定档位等待生效（或等待重试）时，角标直接显示所选档位；确认生效或失败后显示实际画质。
-  const qualityChipLabel =
-    qualityPref !== 'auto' &&
-    !qualityApplyState.gaveUp &&
-    !(qualityApplyState.target && qualityApplyState.reached)
-      ? qualityLabelForPref(qualityPref)
-      : qualityLabelForActual(quality);
+  // 播放页角标只显示 YouTube 当前实际播放画质；弹层只提供当前视频的原生档位手选，
+  // 「自动」统一在「我的 → 播放设置」里控制。
+  const qualityChipLabel = qualityLabelForActual(quality);
   const qualitySheetOptions: { value: QualityPref; label: string }[] =
     availableQualityOptions(availableQualities);
   const qualityActualPref = prefFromYouTubeLevel(quality);
@@ -3251,7 +3202,6 @@ export default function PlayerScreen() {
     setVideoProblem('');
     setVideoLoading(true);
     setAvailableQualities([]);
-    setQualityApplyState({ target: '', reached: false, gaveUp: false });
     qualityPendingRef.current = { value: '', since: 0 };
     // 新的一次加载：清掉上一次的超时提示并重新计时。
     clearVideoLoadIssue();
@@ -4501,7 +4451,7 @@ export default function PlayerScreen() {
             : tr("当前播放：{quality} · 正在获取可用画质…", { quality: qualityChipLabel })}
         </Text>
         <Text style={[styles.qualityHintText, { color: theme.colors.textTertiary }]}>
-          {tr("这里只影响当前视频；自动选择或所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时默认保持播放器当前画质。")}</Text>
+          {tr("这里只影响当前视频；自动选择或所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时会自动选择最接近的可用画质。")}</Text>
       </Animated.View>
     </View>
   );
