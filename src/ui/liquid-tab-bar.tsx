@@ -27,9 +27,11 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  interpolateColor,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
+  withDelay,
   withSequence,
   withSpring,
   withTiming,
@@ -84,6 +86,12 @@ const SQUISH_SPRING = {
   damping: 11,
   stiffness: 190,
   mass: 0.6,
+} as const;
+/** 长按选中项时，内层玻璃胶囊弹出的弹簧 */
+const LONG_PRESS_SPRING = {
+  damping: 14,
+  stiffness: 320,
+  mass: 0.55,
 } as const;
 /** 越界拉出后回正弹簧 */
 const OVERFLOW_SPRING = {
@@ -364,14 +372,12 @@ function LiquidTabItem({
 }) {
   // 深色态对照 Trancy 截图：选中图标与文字为白色、未选中图标为半透明白；
   // 浅色态沿用当前主题色作为选中强调色，未选中图标深灰、文字黑色。
+  // 这里的颜色全部使用不透明色：拖拽时只切换/混合不透明颜色，不再用双层
+  // 半透明叠字，避免 iOS 在弹簧回弹结束前出现发虚、重影和低对比模糊。
   const activeColor = dark ? '#FFFFFF' : primaryColor;
-  const inactiveColor = dark
-    ? 'rgba(255,255,255,0.58)'
-    : 'rgba(60,60,67,0.78)';
+  const inactiveColor = dark ? '#A3A3AB' : '#5A5A60';
   const activeLabelColor = dark ? '#FFFFFF' : primaryColor;
-  const inactiveLabelColor = dark
-    ? 'rgba(255,255,255,0.94)'
-    : 'rgba(0,0,0,0.92)';
+  const inactiveLabelColor = dark ? '#F2F2F7' : '#101010';
 
   // 指示器靠近/经过该 Tab 时图标同步被「涟漪」托起：选中 1.09，
   // 擦选经过两槽位之间时两边各自平滑鼓起，离开后回落。
@@ -381,12 +387,25 @@ function LiquidTabItem({
       transform: [{ scale: 1 + proximity * 0.09 }],
     };
   });
-  const activeLayerStyle = useAnimatedStyle(() => ({
-    opacity: tabTintAmount(liveProgress.value, index),
+  // 图标在激活/未激活两套矢量造型间做硬切（仅在跨过半格时切换），
+  // 不做透明度交叉淡入淡出，因此任何拖动瞬间都只有一层完全不透明的图标。
+  const activeGlyphStyle = useAnimatedStyle(() => ({
+    opacity: Math.round(liveProgress.value) === index ? 1 : 0,
   }));
-  const inactiveLayerStyle = useAnimatedStyle(() => ({
-    opacity: 1 - tabTintAmount(liveProgress.value, index),
+  const inactiveGlyphStyle = useAnimatedStyle(() => ({
+    opacity: Math.round(liveProgress.value) === index ? 0 : 1,
   }));
+  // 文字保持单层完全不透明，仅对颜色做连续插值；拖动时文字不会发虚。
+  const labelColorStyle = useAnimatedStyle(() => {
+    const proximity = tabTintAmount(liveProgress.value, index);
+    return {
+      color: interpolateColor(
+        proximity,
+        [0, 1],
+        [inactiveLabelColor, activeLabelColor]
+      ),
+    };
+  });
 
   return (
     <View
@@ -400,13 +419,13 @@ function LiquidTabItem({
       <Animated.View style={[styles.iconBox, iconWrapStyle]}>
         <Animated.View
           pointerEvents="none"
-          style={[styles.glyphLayer, inactiveLayerStyle]}
+          style={[styles.glyphLayer, inactiveGlyphStyle]}
         >
           <LiquidTabGlyph name={glyph} active={false} color={inactiveColor} />
         </Animated.View>
         <Animated.View
           pointerEvents="none"
-          style={[styles.glyphLayer, activeLayerStyle]}
+          style={[styles.glyphLayer, activeGlyphStyle]}
         >
           <LiquidTabGlyph name={glyph} active color={activeColor} />
         </Animated.View>
@@ -417,14 +436,8 @@ function LiquidTabItem({
           style={[
             styles.label,
             { color: inactiveLabelColor },
-            inactiveLayerStyle,
+            labelColorStyle,
           ]}
-        >
-          {label}
-        </Animated.Text>
-        <Animated.Text
-          numberOfLines={1}
-          style={[styles.label, { color: activeLabelColor }, activeLayerStyle]}
         >
           {label}
         </Animated.Text>
@@ -475,6 +488,8 @@ export function LiquidGlassTabBar({
   );
   /** 0..1：按压进度（指示器自身微微放大） */
   const pressed = useSharedValue(0);
+  /** 0..1：长按进度（长按选中项时内层玻璃胶囊明显放大） */
+  const longPress = useSharedValue(0);
   /** 手指拖出首尾槽位中心的越界距离（px） */
   const overflowX = useSharedValue(0);
   /** 手指水平速度（px/s），驱动拖动时横向拉伸 */
@@ -586,19 +601,30 @@ export function LiquidGlassTabBar({
   );
 
   const gesture = useMemo(() => {
-    return Gesture.Pan()
-      // 与参考项目一致：minDistance 0，按下即进入按压/擦选状态，整条底栏都是热区。
-      .minDistance(0)
+    // 拖动擦选：横向移动超过阈值才激活，避免像 minDistance(0) 那样直接吃掉点击。
+    const pan = Gesture.Pan()
+      .activeOffsetX([
+        -LIQUID_TAB_BAR.panActivateDistance,
+        LIQUID_TAB_BAR.panActivateDistance,
+      ])
+      .failOffsetY([
+        -LIQUID_TAB_BAR.panFailYDistance,
+        LIQUID_TAB_BAR.panFailYDistance,
+      ])
       .maxPointers(1)
       .shouldCancelWhenOutside(false)
       .onBegin((event) => {
-        dragging.value = 1;
         const hovered = tabIndexFromX(event.x, barWidth, routeCount);
         hoveredIndex.value = hovered;
         lastHapticIndex.value = hovered;
         overflowX.value = pillOverflowFromX(event.x, barWidth, routeCount);
         velocityX.value = 0;
         pressed.value = withTiming(1, PRESS_IN_TIMING);
+        // 长按选中项：稍作延迟后，内层玻璃胶囊弹性放大（对照 Trancy 长按态）。
+        longPress.value = withDelay(
+          LIQUID_TAB_BAR.longPressDelayMs,
+          withSpring(1, LONG_PRESS_SPRING)
+        );
         // 全栏脉动：先快速微缩，再弹性放大到按住比例。
         barScale.value = withSequence(
           withTiming(0.972, { duration: 70 }),
@@ -609,6 +635,11 @@ export function LiquidGlassTabBar({
           pillCenterFromX(event.x, barWidth, routeCount),
           PILL_SPRING
         );
+      })
+      .onStart(() => {
+        // 进入横向拖动擦选：取消长按放大，回到跟手拖动状态。
+        dragging.value = 1;
+        longPress.value = withTiming(0, PRESS_OUT_TIMING);
       })
       .onUpdate((event) => {
         // 拖动擦选：指示器 1:1 跟手，不经过弹簧（必须像黏在手指上）。
@@ -628,10 +659,15 @@ export function LiquidGlassTabBar({
         const wasDragging = dragging.value === 1;
         dragging.value = 0;
         pressed.value = withTiming(0, PRESS_OUT_TIMING);
+        longPress.value = withTiming(0, PRESS_OUT_TIMING);
         barScale.value = withSpring(1, BAR_RELEASE_SPRING);
         overflowX.value = withSpring(0, OVERFLOW_SPRING);
         velocityX.value = withTiming(0, VELOCITY_RELEASE_TIMING);
-        if (!wasDragging) return;
+        if (!wasDragging) {
+          // 点击由 Tap 手势处理；这里只收尾按压视觉。
+          hoveredIndex.value = -1;
+          return;
+        }
         const target = hoveredIndex.value;
         hoveredIndex.value = -1;
         if (!success) {
@@ -645,6 +681,19 @@ export function LiquidGlassTabBar({
         const safeTarget = target >= 0 ? target : activeIndexSv.value;
         scheduleOnRN(selectTab, safeTarget);
       });
+
+    // 点击切换：与 Pan 竞速，轻触/长按松开都能选中对应 Tab；
+    // 一旦横向拖动超过阈值则由 Pan 接管擦选。
+    const tap = Gesture.Tap()
+      .maxDistance(LIQUID_TAB_BAR.tapMaxDistance)
+      .maxDuration(LIQUID_TAB_BAR.tapMaxDurationMs)
+      .onEnd((event, success) => {
+        if (!success) return;
+        const target = tabIndexFromX(event.x, barWidth, routeCount);
+        scheduleOnRN(selectTab, target);
+      });
+
+    return Gesture.Race(pan, tap);
   }, [
     activeIndexSv,
     barScale,
@@ -652,12 +701,12 @@ export function LiquidGlassTabBar({
     dragging,
     hoveredIndex,
     lastHapticIndex,
+    longPress,
     overflowX,
     pillCenter,
     pressed,
     routeCount,
     selectTab,
-    squish,
     velocityX,
   ]);
 
@@ -672,7 +721,8 @@ export function LiquidGlassTabBar({
       overflowX.value,
       halfWidth,
       velocityX.value,
-      squish.value
+      squish.value,
+      longPress.value
     );
     return {
       transform: [

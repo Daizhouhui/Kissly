@@ -30,6 +30,17 @@ export const LIQUID_TAB_BAR = {
   pressBarScale: 1.035,
   /** 按下时选中指示器自身的放大比例 */
   pressPillScale: 1.03,
+  /** 长按选中项时，指示器放大到的最终比例（对照 Trancy 长按态截图） */
+  longPressPillScale: 1.18,
+  /** 按住多久后触发长按放大 */
+  longPressDelayMs: 180,
+  /** 横向移动超过该距离才进入拖动擦选，避免抢走点击 */
+  panActivateDistance: 6,
+  /** 纵向偏移超过该距离则判定为误触并放弃擦选 */
+  panFailYDistance: 14,
+  /** 点击允许的最大位移与最长按住时间（长按查看放大态后松开仍可选中） */
+  tapMaxDistance: 16,
+  tapMaxDurationMs: 30000,
   /** 拖到首尾槽位外侧时，最大弹性拉出距离（px） */
   maxOverflowPull: 56,
   /** 越界拉到极限时的最大横向拉伸比例 */
@@ -228,6 +239,7 @@ export type LiquidPillTransform = {
  * - overflowX：拖出首尾槽位外的越界距离，按递减曲线拉长并压扁，越拉越「黏」
  * - velocityX：拖动速度越快，横向拉得越长、纵向同步收窄
  * - squish：切换 Tab 时的拉伸-挤压-回弹进度（弹簧回弹过冲时可略为负值，产生反向微颤）
+ * - hold：长按放大进度（0=普通按压，1=长按最大放大）
  * 返回可直接放进 transform 的 translateX / scaleX / scaleY。
  */
 export function liquidGlassPillTransform(
@@ -235,12 +247,16 @@ export function liquidGlassPillTransform(
   overflowX: number,
   halfWidth: number,
   velocityX: number,
-  squish: number
+  squish: number,
+  hold = 0
 ): LiquidPillTransform {
   'worklet';
+  const pressRatio = clampNumber(pressed, 0, 1);
+  const holdRatio = clampNumber(hold, 0, 1);
   const press =
     1 +
-    clampNumber(pressed, 0, 1) * (LIQUID_TAB_BAR.pressPillScale - 1);
+    pressRatio * (LIQUID_TAB_BAR.pressPillScale - 1) +
+    holdRatio * (LIQUID_TAB_BAR.longPressPillScale - LIQUID_TAB_BAR.pressPillScale);
 
   // 越界拉力：阻尼递减曲线，越往外拉增量越小。
   const overflow = Number.isFinite(overflowX) ? overflowX : 0;
