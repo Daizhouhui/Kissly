@@ -49,12 +49,12 @@ check('顶部头像高优先级，中间普通，靠后的降低优先级', () =
   assert.equal(avatarLoadPriority(100), 'low');
 });
 
-check('逐行加载延迟顶部为 0，按 100ms 递增并封顶 800ms', () => {
+check('逐行加载延迟顶部为 0，按 20ms 递增并封顶 160ms', () => {
   assert.equal(avatarLoadDelayMs(0), 0);
-  assert.equal(avatarLoadDelayMs(1), 100);
-  assert.equal(avatarLoadDelayMs(3), 300);
-  assert.equal(avatarLoadDelayMs(8), 800);
-  assert.equal(avatarLoadDelayMs(100), 800);
+  assert.equal(avatarLoadDelayMs(1), 20);
+  assert.equal(avatarLoadDelayMs(3), 60);
+  assert.equal(avatarLoadDelayMs(8), 160);
+  assert.equal(avatarLoadDelayMs(100), 160);
   assert.equal(avatarLoadDelayMs(-1), 0);
 });
 
