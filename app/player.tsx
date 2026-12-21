@@ -1,8 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import * as NavigationBar from 'expo-navigation-bar';
 import * as Speech from 'expo-speech';
-import { StatusBar } from 'expo-status-bar';
+import { StatusBar, setStatusBarHidden } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReactNode, forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -226,10 +227,12 @@ export default function PlayerScreen() {
     title?: string;
     author?: string;
     startAt?: string;
+    poster?: string;
   }>();
   const videoId = String(params.videoId ?? '');
   const initialTitle = String(params.title ?? '');
   const initialAuthor = String(params.author ?? '');
+  const initialPoster = String(params.poster ?? '');
   const initialStartAt = useMemo(
     () => parseStartAt(params.startAt),
     [params.startAt]
@@ -330,12 +333,6 @@ export default function PlayerScreen() {
     nonce: number;
     paused: boolean;
   } | null>(null);
-  // 嵌入播放器遇到“禁止站外嵌入/不可播放”等限制时，当前视频自动切回完整观看页一次。
-  const [embedFallback, setEmbedFallback] = useState<{
-    videoId: string;
-    target: number;
-  } | null>(null);
-  const useWatchFallback = embedFallback?.videoId === videoId;
   const seekRecoveryRef = useRef<{ target: number; count: number; at: number }>({
     target: -1,
     count: 0,
@@ -2005,6 +2002,25 @@ export default function PlayerScreen() {
     });
   }, [playing, adShowing, seeking, appActive]);
 
+  // 真全屏（物理横屏）时隐藏系统状态栏和导航栏（含底部手势小横条），退出横屏后恢复。
+  useEffect(() => {
+    if (!landscape) return;
+    try {
+      if (Platform.OS === 'android') {
+        NavigationBar.setVisibilityAsync('hidden').catch(() => {});
+      }
+      setStatusBarHidden(true, 'fade');
+    } catch {}
+    return () => {
+      try {
+        if (Platform.OS === 'android') {
+          NavigationBar.setVisibilityAsync('visible').catch(() => {});
+        }
+        setStatusBarHidden(false, 'fade');
+      } catch {}
+    };
+  }, [landscape]);
+
   const exitFullscreen = async () => {
     const wasPlaying = playing;
     try {
@@ -2597,8 +2613,8 @@ export default function PlayerScreen() {
       const count = prev.target === target && now - prev.at < 15000 ? prev.count : 0;
       if (count >= 2) return;
       seekRecoveryRef.current = { target, count: count + 1, at: now };
-      // 恢复重载期间保留海报遮罩，避免 WebView 重建流会话时露出黑屏闪烁。
-      suppressPosterOnNextLoadRef.current = false;
+      // 恢复重载期间保持海报隐藏，避免跳转加载时又闪回视频封面。
+      suppressPosterOnNextLoadRef.current = true;
       clearPendingSeek();
       seekPreviewRef.current = null;
       setSeekPreview(null);
@@ -2815,19 +2831,6 @@ export default function PlayerScreen() {
     }
     if (message.type === 'problem') {
       clearVideoLoadIssue();
-      if (message.reason !== 'bridge' && !useWatchFallback && !webRecovery) {
-        const target = Math.max(0, Math.floor(progressRef.current.current || 0));
-        setPlaying(false);
-        setAdShowing(false);
-        resetVideoBuffering();
-        setVideoLoading(true);
-        setVideoPosterVisible(true);
-        setReady(false);
-        webReadyRef.current = false;
-        startAtRef.current = target;
-        setEmbedFallback({ videoId, target });
-        return;
-      }
       setPlaying(false);
       setReady(false);
       setAdShowing(false);
@@ -3284,18 +3287,17 @@ export default function PlayerScreen() {
     gestureHoldActiveRef.current = false;
     applyRate(gestureBaseRateRef.current);
   };
-  // 只加载 YouTube 官方嵌入播放器，不拉取完整观看页的推荐、评论等数据。
-  const baseWebUrl = useWatchFallback
-    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0${embedFallback && embedFallback.target > 0 ? `&t=${embedFallback.target}s` : ''}`
-    : `https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0`;
-  // 拖动跳转如果桌面嵌入播放器卡在 SABR 缓冲，用带 t 起点的观看页重建流会话；
-  // 只在需要恢复时加载观看页，日常打开播放页只加载轻量嵌入播放器。
+  // 直接加载手机版 YouTube 观看页（m.youtube.com）：页面是轻量播放器，拖动进度条
+  // 使用移动网页原生分段流，比桌面观看页大 DOM 和嵌入播放器 SABR seekTo 都更快。
+  // 页面其余头部/推荐/评论等区域由桥接注入的 WATCH_CSS 隐藏。
+  const baseWebUrl = `https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
+  // 极少数情况下原生 seekTo 超过等待阈值仍未出帧时，用带 t 起点的观看页重建流会话。
   const webUrl = webRecovery
-    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek=${webRecovery.nonce}`
+    ? `https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek=${webRecovery.nonce}`
     : baseWebUrl;
   // 恢复重载的起点已经由观看页的 t= 参数交给 YouTube 原生定位，
   // 桥接标记为已预设起点，不再直接写 video.currentTime，否则会打断 SABR 首段拉取。
-  const webBridgeStartPreset = webRecovery != null || useWatchFallback;
+  const webBridgeStartPreset = webRecovery != null;
   const handleWebViewLoadStart = () => {
     const suppressPoster = suppressPosterOnNextLoadRef.current;
     webReadyRef.current = false;
@@ -3392,6 +3394,7 @@ export default function PlayerScreen() {
       onGestureRateHoldEnd={handleGestureRateHoldEnd}
       videoLoading={videoLoading}
       posterVisible={videoPosterVisible}
+      posterUrl={initialPoster}
       posterFailed={posterFailed}
       setPosterFailed={setPosterFailed}
       controlsVisible={controlsVisible}

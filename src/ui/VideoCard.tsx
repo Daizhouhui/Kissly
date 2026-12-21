@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   GestureResponderEvent,
   StyleSheet,
@@ -13,6 +13,7 @@ import { tr } from '../core/i18n';
 import { VideoItem } from '../core/types';
 import { formatTime, relativeTime } from '../core/utils';
 import { useAppStore } from '../core/store';
+import { videoThumbnailCandidates } from '../core/videoThumbnails';
 import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
 import { useAppTheme } from './theme';
@@ -63,6 +64,32 @@ export function VideoCard({
   };
   const titleMode = useAppStore((state) => state.settings.titleTranslationMode);
   const { width } = useWindowDimensions();
+  const large = variant === 'large';
+  // 大图海报铺满整行，必须优先请求 720P/最高档封面；原地址是 480x360 时
+  // 会明显发糊。列表/网格仍沿用原地址，避免不必要的流量。加载失败按候选顺序回退。
+  const thumbnailCandidates = useMemo(
+    () =>
+      large
+        ? videoThumbnailCandidates(item.videoId, item.thumbnail)
+        : item.thumbnail
+          ? [item.thumbnail]
+          : [],
+    [item.thumbnail, item.videoId, large]
+  );
+  const [thumbnailIndex, setThumbnailIndex] = useState(0);
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
+  useEffect(() => {
+    setThumbnailIndex(0);
+    setThumbnailFailed(false);
+  }, [thumbnailCandidates]);
+  const thumbnailUri = thumbnailCandidates[thumbnailIndex] ?? '';
+  const handleThumbnailError = () => {
+    if (thumbnailIndex + 1 < thumbnailCandidates.length) {
+      setThumbnailIndex(thumbnailIndex + 1);
+      return;
+    }
+    setThumbnailFailed(true);
+  };
   // 对齐 Trancy 列表项：缩略图占内容宽度约 44.2%（353dp 内容宽 → 156dp）。
   const thumbWidth = Math.min(
     180,
@@ -73,7 +100,6 @@ export function VideoCard({
   const secondaryTitle =
     titleMode === 'bilingual' && item.translatedTitle ? item.translatedTitle : undefined;
 
-  const large = variant === 'large';
   const scale = large ? 1.1 : 1;
   const titleStyle = {
     color: theme.colors.text,
@@ -127,13 +153,14 @@ export function VideoCard({
             backgroundColor: theme.colors.surfaceAlt,
           }}
         >
-          {item.thumbnail ? (
+          {thumbnailUri && !thumbnailFailed ? (
             <Image
-              source={{ uri: item.thumbnail }}
+              source={{ uri: thumbnailUri }}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
               transition={THUMBNAIL_TRANSITION}
               cachePolicy="memory-disk"
+              onError={handleThumbnailError}
             />
           ) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -215,13 +242,14 @@ export function VideoCard({
           backgroundColor: theme.colors.surfaceAlt,
         }}
       >
-        {item.thumbnail ? (
+        {thumbnailUri && !thumbnailFailed ? (
           <Image
-            source={{ uri: item.thumbnail }}
+            source={{ uri: thumbnailUri }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             transition={THUMBNAIL_TRANSITION}
             cachePolicy="memory-disk"
+            onError={handleThumbnailError}
           />
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>

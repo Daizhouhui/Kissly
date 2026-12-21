@@ -29,6 +29,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { AppPressable } from '../src/ui/app-pressable';
 import { RecommendationListSkeleton } from '../src/ui/ContentSkeletons';
 import { useAppTheme } from '../src/ui/theme';
+import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
 
@@ -482,11 +483,13 @@ function ChannelAvatar({
 }) {
   const theme = useAppTheme();
   const [failed, setFailed] = useState(false);
-  const src = uri
-    ? uri.startsWith('//')
-      ? `https:${uri}`
-      : uri.replace(/^http:\/\//i, 'https://')
-    : uri;
+  const src =
+    upgradeYoutubeAvatarUrl(uri) ||
+    (uri
+      ? uri.startsWith('//')
+        ? `https:${uri}`
+        : uri.replace(/^http:\/\//i, 'https://')
+      : uri);
 
   useEffect(() => {
     setFailed(false);
@@ -782,7 +785,7 @@ export default function SearchChannelsScreen() {
       channelId: channel.channelId,
       title: channel.title,
       handle: channel.handle,
-      avatar: channel.avatar,
+      avatar: upgradeYoutubeAvatarUrl(channel.avatar) || channel.avatar,
       subscriberCount: channel.subscriberCount,
       videoCount: channel.videoCount,
       addedAt: Date.now(),
@@ -1051,7 +1054,7 @@ export default function SearchChannelsScreen() {
                         params: {
                           channelId: channel.channelId,
                           title: channel.title,
-                          avatar: channel.avatar ?? '',
+                          avatar: upgradeYoutubeAvatarUrl(channel.avatar) || channel.avatar || '',
                           handle: channel.handle ?? '',
                           subscribers: channel.subscriberCount ?? '',
                           videos: channel.videoCount ?? '',

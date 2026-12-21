@@ -12,7 +12,7 @@ ytm-clarification-renderer,ytd-clarification-renderer,ytm-merch-shelf-renderer,y
 .ytp-pause-overlay,.ytp-ce-element,.ytp-ce-covering-overlay,.ytp-endscreen-content,.ytp-suggested-action,.ytp-cards-teaser,.ytp-spinner,
 .ytp-ad-overlay-container,.ytp-paid-content-overlay,.ytp-share-button,
 .ytp-watch-later-button,.ytp-title,.ytp-watermark,.ytp-large-play-button,.ytm-player-controls,.player-controls,
-ytm-pivot-bar-renderer,ytm-pivot-bar,ytm-topbar,[class*="pivot-bar"],[class*="topbar"],[id*="watch-next"],[class*="watch-next"]{display:none!important;}
+ytm-pivot-bar-renderer,ytm-pivot-bar,ytm-topbar,ytm-watch-next-item,ytm-compact-video-renderer,ytm-video-with-context-renderer,ytm-rich-section-renderer,ytm-reel-shelf-renderer,ytm-shelf-renderer,ytm-engagement-panel-section-list-renderer,ytm-bottom-sheet-container,#global-loader,[class*="pivot-bar"],[class*="topbar"],[id*="watch-next"],[class*="watch-next"]{display:none!important;}
 #columns,#primary,#primary-inner,#player-base,#player-container,#player-container-id,#player-container-outer,#player-container-inner,#player,ytd-player,
 ytm-player,.html5-video-player{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;
 max-width:none!important;max-height:none!important;min-height:0!important;padding:0!important;margin:0!important;z-index:2!important;}
@@ -91,6 +91,13 @@ export function playerBridgeScript(
     bridge.qualityTarget = keepQualityState ? previous.qualityTarget || '' : '';
     bridge.qualityAppliedKey = keepQualityState ? previous.qualityAppliedKey || '' : '';
     bridge.autoApplied = keepQualityState ? !!previous.autoApplied : false;
+    bridge.autoQualityVideoId = keepQualityState ? previous.autoQualityVideoId || '' : '';
+    bridge.autoQualityLevel = keepQualityState ? previous.autoQualityLevel || '' : '';
+    bridge.autoQualityAt = keepQualityState ? previous.autoQualityAt || 0 : 0;
+    bridge.autoQualityStarvingSince = keepQualityState ? previous.autoQualityStarvingSince || 0 : 0;
+    bridge.autoQualityBlockedUntil = keepQualityState ? previous.autoQualityBlockedUntil || 0 : 0;
+    bridge.autoRangeKey = keepQualityState ? previous.autoRangeKey || '' : '';
+    bridge.lastAutoQualityAt = keepQualityState ? previous.lastAutoQualityAt || 0 : 0;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
     bridge.qualityRetryTimer = null;
     bridge.qualityRetryCount = 0;
@@ -103,11 +110,22 @@ export function playerBridgeScript(
     function injectCss(){
       try {
         var old = document.getElementById('kiss-watch-css');
-        if (old) return;
-        var style = document.createElement('style');
-        style.id = 'kiss-watch-css';
-        style.textContent = ${JSON.stringify(WATCH_CSS)};
-        (document.head || document.documentElement).appendChild(style);
+        if (!old) {
+          var style = document.createElement('style');
+          style.id = 'kiss-watch-css';
+          style.textContent = ${JSON.stringify(WATCH_CSS)};
+          (document.head || document.documentElement).appendChild(style);
+        }
+        // 手机版页面：播放器容器位于 ytm-app 之外时，整个 ytm-app（头部/推荐/评论）
+        // 直接隐藏，避免横屏全屏或播完后透出页面其他元素。
+        var app = document.querySelector('ytm-app');
+        var currentPlayer = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+        if (app && (!currentPlayer || !app.contains(currentPlayer))) {
+          if (app.style.getPropertyValue('display') !== 'none') {
+            app.style.setProperty('display', 'none', 'important');
+          }
+        }
+        disableAutonav();
       } catch(e) {}
     }
     injectCss();
@@ -428,8 +446,9 @@ export function playerBridgeScript(
           report(true);
           return;
         }
-        if (Date.now() - bridge.seekWatchAt < 2400) return;
-        // 原生 seekTo 后仍停在 seeking/缓冲：交给 RN 用带 t 起点的观看页重载，
+        // 观看页原生 seekTo 通常 1 秒内出帧；给慢网/高码率分段留足 8 秒，
+        // 只有确实卡死才交给 RN 用带 t 起点的观看页重建流会话。
+        if (Date.now() - bridge.seekWatchAt < 8000) return;
         // 不在卡死的 SABR 会话里反复 loadVideoById（会让播放器直接卸载）。
         var paused = !!(bridge.userPaused || !bridge.wantPlay);
         clearSeekWatch();
@@ -463,7 +482,13 @@ export function playerBridgeScript(
       if (duration > 0) target = Math.min(target, Math.max(0, duration - 1));
       try {
         if (Math.abs((Number(v.currentTime) || 0) - target) > 0.5) {
-          v.currentTime = target;
+          var startPlayer = getPlayer();
+          if (startPlayer && typeof startPlayer.seekTo === 'function') {
+            startPlayer.seekTo(target, true);
+            armSeekWatch(target);
+          } else {
+            v.currentTime = target;
+          }
         }
         bridge.startApplied = true;
         report(true);
@@ -594,6 +619,16 @@ export function playerBridgeScript(
         qualitySwitching: Date.now() < (bridge.qualityFastUntil || 0),
         ad: isAdShowing()
       });
+      try {
+        var effectivePref = bridge.manualQualityPref || bridge.globalQualityPref || 'auto';
+        if (bridge.alive && effectivePref === 'auto') {
+          var nowAuto = Date.now();
+          if (!bridge.lastAutoQualityAt || nowAuto - bridge.lastAutoQualityAt >= 900) {
+            bridge.lastAutoQualityAt = nowAuto;
+            enforceAutoQuality();
+          }
+        }
+      } catch (e) {}
     }
     var bindTries = 0;
     function installGestures(v){
@@ -669,6 +704,44 @@ export function playerBridgeScript(
         document.addEventListener('touchcancel', onEnd, true);
       }, { passive: true });
     }
+    function deepQueryAutonavButton(){
+      try {
+        function find(root, depth){
+          if (!root || depth > 6) return null;
+          var direct = null;
+          try { direct = root.querySelector('.ytwAutonavToggleButtonHost'); } catch(e) {}
+          if (direct) return direct;
+          var all = root.querySelectorAll ? root.querySelectorAll('*') : [];
+          for (var i = 0; i < all.length; i++) {
+            var el = all[i];
+            if (el.shadowRoot) {
+              var hit = find(el.shadowRoot, depth + 1);
+              if (hit) return hit;
+            }
+          }
+        }
+        return find(document, 0);
+      } catch(e) { return null; }
+    }
+    function disableAutonav(){
+      // 关闭手机版观看页的「自动播放下一条」。移动页实际的自动切换逻辑只看
+      // 控件里的开关（普通 setAutonavState 不会同步它的内部状态），所以找到
+      // 播放器控件（含 shadow DOM）里的开关，在开启状态时点一下关掉。
+      try {
+        var now = Date.now();
+        if (!bridge.autonavClickedAt || now - bridge.autonavClickedAt > 1500) {
+          var btn = deepQueryAutonavButton();
+          if (btn && btn.getAttribute('aria-pressed') === 'true') {
+            bridge.autonavClickedAt = now;
+            btn.click();
+          }
+        }
+      } catch(e) {}
+      try {
+        var p = getPlayer();
+        if (p && typeof p.setAutonavState === 'function') p.setAutonavState(2);
+      } catch(e) {}
+    }
     function bind(){
       if (!bridge.alive) return;
       var v = getVideo();
@@ -677,6 +750,7 @@ export function playerBridgeScript(
         if (bindTries < 14) setTimeout(bind, 700);
         return;
       }
+      disableAutonav();
       installPauseGuard(v);
       installGestures(v);
       if (bridge.videoRef !== v) {
@@ -1365,9 +1439,74 @@ export function playerBridgeScript(
       bridge.qualityAppliedKey = '';
       bridge.qualityTarget = '';
       bridge.autoApplied = false;
+      bridge.autoQualityVideoId = '';
+      bridge.autoQualityLevel = '';
+      bridge.autoQualityAt = 0;
+      bridge.autoQualityStarvingSince = 0;
+      bridge.autoQualityBlockedUntil = 0;
+      bridge.autoRangeKey = '';
+      bridge.lastAutoQualityAt = 0;
       bridge.qualityRetryCount = 0;
       clearQualityRetry();
       clearQualityWatch();
+    }
+    function qualityHeight(level) {
+      if (!level) return 0;
+      if (level === 'highres') return 4320;
+      return QUALITY_HEIGHTS[level] || 0;
+    }
+    // 手机版 YouTube 网页（m.youtube.com）原生 auto 在未登录的小窗 WebView 里会
+    // 长期停在 360P 不回升。自动档改成给原生播放器设置「画质范围」：
+    // 下限 720P（网速很低时 480P）、上限为当前视频最高可用档（最高到 4K）。
+    // 范围内由 YouTube 原生 ABR 自己无缝升降档；不再像固定档那样反复调用
+    // setPlaybackQualityRange(level, level) 触发流重建，从而避免播放中一次次
+    // 闪回缓冲/0:00，也不会把原生 auto 锁死在 360P。
+    var AUTO_QUALITY_ORDER = [
+      'tiny', 'small', 'medium', 'large', 'hd720', 'hd1080', 'hd1440', 'hd2160', 'hd2880', 'highres'
+    ];
+    function readBandwidthEstimate(){
+      // YouTube 把平滑带宽估计存成 localStorage: yt-player-bandwidth
+      // {"data":"{\"byterate\":4932405,...}"}，单位约 bytes/s。
+      try {
+        var raw = localStorage.getItem('yt-player-bandwidth');
+        if (!raw) return 0;
+        var outer = JSON.parse(raw);
+        var inner = outer && outer.data ? JSON.parse(outer.data) : outer;
+        return Number(inner && inner.byterate) || 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+    function enforceAutoQuality() {
+      if (isAdShowing()) return;
+      var p = getPlayer();
+      var v = getVideo();
+      if (!p || !v) return;
+      var available = [];
+      try { available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []; } catch (e) {}
+      available = available || [];
+      var levels = [];
+      for (var i = 0; i < AUTO_QUALITY_ORDER.length; i++) {
+        if (available.indexOf(AUTO_QUALITY_ORDER[i]) >= 0) levels.push(AUTO_QUALITY_ORDER[i]);
+      }
+      if (!levels.length) return;
+      var videoIdNow = currentVideoId(p) || 'pending';
+      var rate = readBandwidthEstimate();
+      var minHeight = rate > 0 && rate < 700000 ? 480 : 720;
+      var minIdx = 0;
+      for (var s = 0; s < levels.length; s++) {
+        if (qualityHeight(levels[s]) <= minHeight) minIdx = s;
+      }
+      var minLevel = levels[minIdx];
+      var maxLevel = levels[levels.length - 1];
+      var key = videoIdNow + '|' + minLevel + '|' + maxLevel;
+      if (bridge.autoRangeKey === key) return;
+      bridge.autoRangeKey = key;
+      bridge.autoQualityVideoId = videoIdNow;
+      bridge.autoQualityLevel = maxLevel;
+      try {
+        if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(minLevel, maxLevel);
+      } catch (e) {}
     }
     function currentVideoId(p) {
       try {
@@ -1382,12 +1521,8 @@ export function playerBridgeScript(
       var p = getPlayer();
       if (!p) return false;
       if (pref === 'auto') {
-        if (bridge.autoApplied) return true;
-        try {
-          if (p.setPlaybackQualityRange) p.setPlaybackQualityRange('auto', 'auto');
-        } catch (e) {}
-        bridge.autoApplied = true;
-        bridge.qualityTarget = '';
+        enforceAutoQuality();
+        bridge.qualityTarget = bridge.autoQualityLevel || '';
         return true;
       }
       var vid = currentVideoId(p);

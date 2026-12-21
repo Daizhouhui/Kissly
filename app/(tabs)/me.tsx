@@ -28,6 +28,7 @@ import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
+import { upgradeYoutubeAvatarUrl } from '../../src/ui/youtube-avatar-url';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
 
@@ -165,6 +166,7 @@ export default function MeScreen() {
   const youtubeLoginStatus = useAppStore((state) => state.youtubeLoginStatus);
   const showExplainer = useShowExplainerCopy();
   const youtubeAvatar = useAppStore((state) => state.youtubeAvatar);
+  const youtubeAvatarUri = upgradeYoutubeAvatarUrl(youtubeAvatar) || youtubeAvatar;
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [syncing, setSyncing] = useState(false);
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
@@ -249,9 +251,9 @@ export default function MeScreen() {
           <MeRow
             icon="person-circle-outline"
             leading={
-              youtubeLoginStatus === 'loggedIn' && youtubeAvatar ? (
+              youtubeLoginStatus === 'loggedIn' && youtubeAvatarUri ? (
                 <Image
-                  source={{ uri: youtubeAvatar }}
+                  source={{ uri: youtubeAvatarUri }}
                   style={styles.rowAvatar}
                   contentFit="cover"
                   transition={150}

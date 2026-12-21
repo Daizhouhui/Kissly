@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import type { WebViewMessageEvent } from 'react-native-webview';
 
 import { tr } from '@/src/core/i18n';
+import { videoThumbnailCandidates } from '@/src/core/videoThumbnails';
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { PlayPauseIcon } from '@/src/ui/playerChrome';
 import type { LoadIssueCopy } from '@/src/ui/playerHelpers';
@@ -35,6 +37,7 @@ type VideoStageProps = {
   onGestureRateHoldEnd: () => void;
   videoLoading: boolean;
   posterVisible: boolean;
+  posterUrl?: string;
   posterFailed: boolean;
   setPosterFailed: (failed: boolean) => void;
   controlsVisible: boolean;
@@ -76,6 +79,7 @@ export function VideoStage({
   onGestureRateHoldEnd,
   videoLoading,
   posterVisible,
+  posterUrl,
   posterFailed,
   setPosterFailed,
   controlsVisible,
@@ -94,6 +98,24 @@ export function VideoStage({
 }: VideoStageProps) {
   const showCenterSpinner =
     !landscape && !hideVideo && nativeVideo && (videoLoading || showVideoBuffering);
+  // 加载海报与首页大图使用同一套高清封面候选；失败时依次回退，避免停在
+  // 480x360 的 hqdefault 放大后被用户看到明显模糊。
+  const posterCandidates = useMemo(
+    () => videoThumbnailCandidates(videoId, posterUrl),
+    [posterUrl, videoId]
+  );
+  const [posterCandidateIndex, setPosterCandidateIndex] = useState(0);
+  useEffect(() => {
+    setPosterCandidateIndex(0);
+  }, [posterCandidates]);
+  const posterUri = posterCandidates[posterCandidateIndex] ?? '';
+  const handlePosterError = () => {
+    if (posterCandidateIndex + 1 < posterCandidates.length) {
+      setPosterCandidateIndex(posterCandidateIndex + 1);
+      return;
+    }
+    setPosterFailed(true);
+  };
 
   return (
     <View
@@ -185,19 +207,22 @@ export function VideoStage({
       ) : null}
       {posterVisible && !hideVideo && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
         <View style={styles.videoLoading} pointerEvents="none">
-          {!posterFailed ? (
+          {!posterFailed && posterUri ? (
             <View style={styles.videoLoadingPoster}>
               <Image
-                source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }}
+                source={{ uri: posterUri }}
                 style={styles.videoLoadingPosterImage}
                 resizeMode="cover"
                 fadeDuration={160}
-                onError={() => setPosterFailed(true)}
+                onError={handlePosterError}
               />
             </View>
           ) : null}
           <View style={styles.videoLoadingScrim} />
         </View>
+      ) : null}
+      {!hideVideo && !posterVisible && videoLoading && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
+        <View style={styles.videoLoading} pointerEvents="none" />
       ) : null}
       {showCenterSpinner || (!landscape && videoTappable && controlsVisible) ? (
         <Pressable

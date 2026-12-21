@@ -31,12 +31,13 @@ export const SEEK_CONFIRM_TIMEOUT_MS = 900;
 
 export const AnyWebView: any = WebView;
 
-// 使用桌面版 UA 请求 www.youtube.com，避免 YouTube 按移动端 UA 重定向到
-// m.youtube.com 并把原生 ABR 固定低清；iOS 保持 Safari 引擎对应的桌面 Safari UA。
+// 使用手机版 YouTube 网页（m.youtube.com）与移动 UA：页面只有轻量播放器
+// （无桌面观看页的大型推荐/评论 DOM），拖动进度条使用移动网页原生分段流，
+// 与手机浏览器里的 YouTube 网页版一致。iOS 使用对应的移动 Safari UA。
 export const WATCH_UA =
   Platform.OS === 'ios'
-    ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15'
-    : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+    ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1'
+    : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 
 // 观看页 WebView 只允许停留在 YouTube 播放/登录相关域名，避免被广告或跳转带离。
 export const WATCH_ALLOWED_HOSTS = [

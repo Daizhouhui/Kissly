@@ -82,6 +82,14 @@ function createQualityHarness(config = {}) {
     setPlaybackQualityRange: (min, max) => calls.push(['range', min, max]),
     setPlaybackQuality: (level) => calls.push(['set', level]),
   };
+  const video = {
+    paused: false,
+    ended: false,
+    seeking: false,
+    readyState: 4,
+    currentTime: 10,
+    buffered: { length: 1, end: () => 30 },
+  };
   const globalPref = config.globalPref || config.pref || 'auto';
   const bridge = {
     alive: true,
@@ -92,6 +100,12 @@ function createQualityHarness(config = {}) {
     qualityTarget: '',
     qualityAppliedKey: '',
     autoApplied: false,
+    autoQualityVideoId: '',
+    autoQualityLevel: '',
+    autoQualityAt: 0,
+    autoQualityStarvingSince: 0,
+    autoQualityBlockedUntil: 0,
+    lastAutoQualityAt: 0,
     availableQualities: [],
     qualityRetryTimer: null,
     qualityRetryCount: 0,
@@ -102,7 +116,18 @@ function createQualityHarness(config = {}) {
     bridge,
     state,
     calls,
+    localStorage: {
+      getItem: (key) => {
+        if (key !== 'yt-player-bandwidth' || config.bandwidth == null) return null;
+        return JSON.stringify({
+          data: JSON.stringify({ byterate: config.bandwidth }),
+          creation: Date.now(),
+        });
+      },
+    },
     getPlayer: () => player,
+    getVideo: () => video,
+    isAdShowing: () => false,
     setTimeout: () => 0,
     clearTimeout: () => {},
     setInterval: () => 0,
@@ -117,13 +142,17 @@ function createQualityHarness(config = {}) {
     bridge,
     state,
     calls,
+    setVideoTime: (t) => {
+      video.currentTime = t;
+    },
     api: context.__quality,
   };
 }
 
-check('画质架构：只保留一次原生选档，不再实现自定义 ABR/重试控制器', () => {
-  assert.ok(!scriptSource.includes('function enforceAutoQuality()'));
-  assert.ok(!scriptSource.includes('AUTO_QUALITY_ORDER'));
+check('画质架构：固定档一次原生选档；手机版网页自动档用轻量自适应阶梯', () => {
+  assert.ok(scriptSource.includes('function enforceAutoQuality()'));
+  assert.ok(scriptSource.includes('AUTO_QUALITY_ORDER'));
+  assert.ok(scriptSource.includes('setPlaybackQualityRange(minLevel, maxLevel)'), '自动档应下发画质范围，交给原生 ABR 无缝升降档');
   assert.ok(!scriptSource.includes('QUALITY_RETRY_INTERVAL'));
   assert.ok(!scriptSource.includes('QUALITY_MAX_ATTEMPTS'));
   assert.ok(!scriptSource.includes('qualityAttempts'));
@@ -189,23 +218,46 @@ check('播放设置分组：720P 位于标准质量，高清质量从 1080P 起'
   assert.ok(!playbackSettingsSource.includes('当前已是 1080P'));
 });
 
-check('自动档：只调用一次原生 Auto，之后完全交给 YouTube 原生 ABR', () => {
-  const h = createQualityHarness({ globalPref: 'auto' });
-  h.api.enforceQualityIfNeeded();
-  assert.deepEqual(h.calls, [['range', 'auto', 'auto']]);
-  assert.equal(h.bridge.autoApplied, true);
-  for (let i = 0; i < 5; i += 1) h.api.enforceQualityIfNeeded();
-  assert.deepEqual(h.calls, [['range', 'auto', 'auto']]);
+check('自动档：用画质范围交给原生 ABR 自适应，不再播放中固定档位反复切档', () => {
+  const available = ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium'];
+
+  const unknown = createQualityHarness({ globalPref: 'auto', available, current: 'medium' });
+  unknown.api.enforceQualityIfNeeded();
+  assert.deepEqual(unknown.calls, [['range', 'hd720', 'hd2160']]);
+  unknown.state.current = 'hd1080';
+  for (let i = 0; i < 5; i += 1) unknown.api.enforceQualityIfNeeded();
+  assert.equal(unknown.calls.length, 1, '同一视频只下发一次范围，之后交给原生 ABR');
+
+  const slow = createQualityHarness({
+    globalPref: 'auto',
+    available,
+    current: 'medium',
+    bandwidth: 400_000,
+  });
+  slow.api.enforceQualityIfNeeded();
+  assert.deepEqual(slow.calls, [['range', 'large', 'hd2160']], '极慢网络下限降到 480P');
 });
 
-check('播放页手选：全局自动时也能一次性切到所选档位，并覆盖当前播放', () => {
+check('自动档：原生档位已经在范围内时不额外下发固定档', () => {
   const h = createQualityHarness({
     globalPref: 'auto',
     available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium'],
     current: 'hd720',
   });
   h.api.enforceQualityIfNeeded();
-  assert.deepEqual(h.calls, [['range', 'auto', 'auto']]);
+  assert.deepEqual(h.calls, [['range', 'hd720', 'hd2160']]);
+  h.api.enforceQualityIfNeeded();
+  assert.equal(h.calls.length, 1);
+});
+
+check('播放页手选：全局自动时也能一次性切到所选档位，并覆盖当前播放', () => {
+  const h = createQualityHarness({
+    globalPref: 'auto',
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium'],
+    current: 'medium',
+  });
+  h.api.enforceQualityIfNeeded();
+  assert.deepEqual(h.calls, [['range', 'hd720', 'hd2160']]);
 
   h.bridge.manualQualityPref = 'hd1080';
   h.api.resetAppliedQualityState();

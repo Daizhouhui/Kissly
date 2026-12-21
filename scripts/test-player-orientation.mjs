@@ -46,6 +46,18 @@ check('播放页左上返回按钮改用 leavePlayer，避免横屏直接 pop', 
   assert.ok(!player.includes('onPress={() => router.back()}'), '播放页不应再保留裸 router.back 返回按钮');
 });
 
+check('真全屏（物理横屏）隐藏状态栏与底部手势条，退出横屏恢复', () => {
+  matches(/if \(!landscape\) return;/, '仅在横屏时隐藏系统栏');
+  matches(/NavigationBar\.setVisibilityAsync\('hidden'\)/, '横屏隐藏导航栏（手势条）');
+  matches(/NavigationBar\.setVisibilityAsync\('visible'\)/, '退出横屏恢复导航栏');
+  matches(/setStatusBarHidden\(true, 'fade'\)/, '横屏隐藏状态栏');
+  matches(/setStatusBarHidden\(false, 'fade'\)/, '退出横屏恢复状态栏');
+  matches(
+    /OrientationLock\.LANDSCAPE\)/,
+    '进入全屏使用系统真横屏'
+  );
+});
+
 check('P2-3: 根布局冷启动即锁竖屏，主页不随设备横屏', () => {
   assert.match(
     rootLayout,

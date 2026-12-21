@@ -35,6 +35,7 @@ import {
 } from '../src/ui/ContentSkeletons';
 import { useAppTheme } from '../src/ui/theme';
 import { VideoListCard } from '../src/ui/VideoListCard';
+import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
 
@@ -69,7 +70,7 @@ export default function ChannelScreen() {
   }>();
   const channelId = String(params.channelId ?? '');
   const title = String(params.title ?? tr("频道"));
-  const avatar = String(params.avatar ?? '');
+  const avatar = upgradeYoutubeAvatarUrl(params.avatar) || String(params.avatar ?? '');
   const handle = String(params.handle ?? '');
   const subscribers = String(params.subscribers ?? '');
   const videos = String(params.videos ?? '');
