@@ -19,8 +19,8 @@ function matches(pattern, label) {
 
 check('P2-3: 卸载播放页时双端显式锁回竖屏，不再 unlockAsync', () => {
   matches(
-    /return \(\) => \{[\s\S]{0,300}?orientationResumeTimers\.current\.forEach[\s\S]{0,500}?ScreenOrientation\.lockAsync\(ScreenOrientation\.OrientationLock\.PORTRAIT_UP\)/,
-    'unmount locks PORTRAIT_UP'
+    /return \(\) => \{[\s\S]{0,300}?resumeCheckTimer\.current[\s\S]{0,500}?ScreenOrientation\.lockAsync\(ScreenOrientation\.OrientationLock\.PORTRAIT_UP\)/,
+    'unmount clears resume timer and locks PORTRAIT_UP'
   );
   const unlockCalls = player.match(/ScreenOrientation\.unlockAsync\(\)/g) || [];
   assert.equal(unlockCalls.length, 0, 'unlockAsync 会让 Android 主页跟随系统横屏，应移除');
@@ -29,8 +29,12 @@ check('P2-3: 卸载播放页时双端显式锁回竖屏，不再 unlockAsync', (
 check('P2-3: 双端横屏/全屏态点返回先锁竖屏再 router.back', () => {
   matches(/const leavePlayer = \(\) => \{/);
   matches(
-    /if \(fullscreen \|\| landscape\) \{[\s\S]{0,260}?OrientationLock\.PORTRAIT_UP[\s\S]{0,180}?router\.back\(\)/,
-    'leavePlayer locks PORTRAIT_UP before router.back'
+    /if \(landscape\) \{[\s\S]{0,160}?OrientationLock\.PORTRAIT_UP[\s\S]{0,160}?router\.back\(\)/,
+    'leavePlayer locks PORTRAIT_UP before router.back in physical landscape'
+  );
+  matches(
+    /if \(fakeFullscreen\) \{\s*fsAnim\.value = 0;\s*setFakeFullscreen\(false\);\s*\}/,
+    'leavePlayer exits fake fullscreen before navigating back'
   );
   assert.ok(
     !player.includes("Platform.OS === 'ios' && (fullscreen || landscape)"),

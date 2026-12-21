@@ -117,7 +117,7 @@ check('F-11: 手势开关透传、运行期切换与横屏手势层', () => {
 check('F-18: 横屏字幕无切换动画、连续位置可调，颜色可自定义且默认纯白', () => {
   assert.doesNotMatch(playerSrc, /subtitleEnterStyle/);
   assert.doesNotMatch(playerSrc, /subEnterOpacity/);
-  assert.doesNotMatch(playerSrc, /<Reanimated\.View/);
+  assert.match(playerSrc, /<Animated\.View\s+style=\{\[\s*styles\.landSubWrap,/);
   assert.match(playerSrc, /styles\.landSubWrap,[\s\S]{0,180}top: landSubMinTop/);
   assert.match(playerSrc, /transform: \[\{ translateY: landSubTranslateY \}\]/);
   assert.doesNotMatch(playerSrc, /styles\.landSubWrap,[\s\S]{0,260}controlsVisible/);
