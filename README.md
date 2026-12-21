@@ -49,7 +49,7 @@ npm run prebuild:android
 
 仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
-1. 发版分支为 `dev` 或 `main`；平时推送 `dev`、`dev-b`、`main` 不会自动构建，发版时在准备发版的分支上推送 `v*` 标签（如 `v1.4.0`）会自动构建并发布 Release，也可以手动触发 **Actions → Build Kissly apps → Run workflow**。
+1. 发版分支为 `dev` 或 `main`；平时推送 `dev`、`dev-b`、`dev-c`、`main` 不会自动构建，发版时在准备发版的分支上推送 `v*` 标签（如 `v1.4.0`）会自动构建并发布 Release，也可以手动触发 **Actions → Build Kissly apps → Run workflow**。
 2. 等两个 Job 完成：
    - `kissly-android` → `app-release.apk`（已内置 JS，可离线独立启动）
    - `kissly-ios-unsigned` → `Kissly-unsigned.ipa`
@@ -63,7 +63,7 @@ npm run prebuild:android
 
 ## 发布版本
 
-发版分支为 `dev` 和 `main`：`dev` 是主力开发与发版分支，发版前先合并通过验证的 `dev-b`；`main` 保留为历史稳定归档，不做日常功能开发，但也可以在 `main` 上做版本号、构建号与发布说明提交后发版。
+发版分支为 `dev` 和 `main`：`dev` 是主力开发与发版分支，发版前先合并通过验证的 `dev-b`、`dev-c`；`main` 保留为历史稳定归档，不做日常功能开发，但也可以在 `main` 上做版本号、构建号与发布说明提交后发版。
 
 - **正式版**：`v<major>.<minor>.<patch>`，例如 `v1.4.0`
 - **预览版**：`v<major>.<minor>.<patch>-preview.<YYYYMMDD>.<N>`，例如 `v1.4.1-preview.20261220.1`（日期按北京时间，同日序号从 1 递增）

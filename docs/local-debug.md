@@ -13,7 +13,7 @@
 
 每个工作树根目录都有不提交的 `.kissly-local.md`，保存当前工作树的 `workspace`、`branch`、`role`、`device_name`、`phone_model`、`serial`、`metro_port`、`cdp_port` 和 `shared_node_modules`。`device.sh` 和 `cdp.mjs` 都自动读取它。
 
-- 固定中文设备名：`dev` 工作树优先 **小米15 Pro**，`dev-b` 工作树优先 **红米K50**；具体型号、序列号和端口以 `.kissly-local.md` 为准。
+- 固定中文设备名：`dev` 工作树优先 **小米15 Pro**，`dev-b`、`dev-c` 工作树优先 **红米K50**（两者共用红米K50，不要用两个对话同时调试同一台手机）；具体型号、序列号和端口以 `.kissly-local.md` 为准。
 - 优先设备在线时使用优先设备；只有一台已授权设备在线时自动适配该设备；多台在线且无法唯一匹配时停止并提示，不自动猜设备。
 - 每个工作树只使用自己的 Metro / CDP 端口；同一台手机不要同时被两个对话调试。
 

@@ -76,7 +76,7 @@
     - 任务编号优先沿用用户或历史提交中的编号（如 `BUG-xx` / `F-xx` / `O-x` / `A-x`）；没有编号时使用简短主题 slug（如 `player-animation-perf`），同一任务保持一致，便于回滚检索。
 
 11. **Git 纪律**
-    - 分支职责以根目录 `AGENTS.md` 为准：`dev` 负责主力开发、集成、真机调试和直接发版；`dev-b` 负责副线开发；`main` 作为历史稳定归档保留，也可发版，但不做日常功能开发。
+    - 分支职责以根目录 `AGENTS.md` 为准：`dev` 负责主力开发、集成、真机调试和直接发版；`dev-b`、`dev-c` 负责副线开发（两者共用红米K50，不要同时调试）；`main` 作为历史稳定归档保留，也可发版，但不做日常功能开发。
     - 验证通过后按 `AGENTS.md` 提交并推送当前分支；不改写历史、不 force push、不覆盖已发布 tag。
     - 不 `git add -A`；只 stage 本次任务相关文件；绝不提交 `.kissly-local.md`、密钥、Cookie、`.env`、keystore、签名文件、构建产物。
     - 每个任务都应有独立可回退的 commit；标题格式 `<type>(<scope>): <任务编号或主题slug> <中文摘要>`，正文写清关联、改动、验证、回退。
@@ -172,8 +172,8 @@ npm test
 ```
 
 - 常用 type：`fix` / `feat` / `perf` / `refactor` / `style` / `test` / `docs` / `chore`。
-- 验证通过后按 `AGENTS.md` 提交并推送当前分支（`dev` / `dev-b`；`main` 仅发版时提交）；只推当前分支。`dev-b` 不合并到其他分支，也不打 tag。
-- `dev` 和 `main` 都可以发版：`dev` 发版前先合并 `origin/dev-b` 并验证通过；`main` 仅做版本号、构建号和发布说明等发版提交。按 `README.md`「发布版本」更新版本并提交推送当前发版分支，再在当前分支提交上打并推送 `v<version>` tag；不改写或覆盖已发布 tag，`dev-b` 不打 tag。
+- 验证通过后按 `AGENTS.md` 提交并推送当前分支（`dev` / `dev-b` / `dev-c`；`main` 仅发版时提交）；只推当前分支。`dev-b`、`dev-c` 不合并到其他分支，也不打 tag。
+- `dev` 和 `main` 都可以发版：`dev` 发版前先合并 `origin/dev-b`、`origin/dev-c` 并验证通过；`main` 仅做版本号、构建号和发布说明等发版提交。按 `README.md`「发布版本」更新版本并提交推送当前发版分支，再在当前分支提交上打并推送 `v<version>` tag；不改写或覆盖已发布 tag，`dev-b`、`dev-c` 不打 tag。
 
 ### Step 7：交付回复
 
@@ -190,7 +190,7 @@ npm test
 
 ## 真机调试速查（Windows）
 
-- 设备绑定：先读当前工作树 `.kissly-local.md`；每次在本次对话第一条进度回复开头写 `分支：<branch>｜设备：<device_name>｜Metro：<metro_port>`（例如 `分支：dev｜设备：小米15 Pro｜Metro：8081`），`dev` 与 `dev-b` 使用同一格式，设备名用中文名（小米15 Pro / 红米K50）。
+- 设备绑定：先读当前工作树 `.kissly-local.md`；每次在本次对话第一条进度回复开头写 `分支：<branch>｜设备：<device_name>｜Metro：<metro_port>`（例如 `分支：dev｜设备：小米15 Pro｜Metro：8081`），`dev`、`dev-b`、`dev-c` 使用同一格式，设备名用中文名（小米15 Pro / 红米K50）。
 - 设备与端口：以 `AGENTS.md`、`.kissly-local.md` 为准；优先使用 `scripts/dev/device.sh`（自动读取绑定、加 `-s`、适配唯一在线设备），完整操作见 `docs/local-debug.md`。
 - 显式 adb 命令必须带 `-s <实际序列号>`，禁止不带 `-s` 的裸 adb 操作。
 - adb：`$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`
@@ -300,7 +300,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 - [ ] 性能/动画任务有卡顿根因、改前改后验证与流畅度检查
 - [ ] 无密钥、Cookie、隐私数据进入日志或提交
 - [ ] commit 带任务编号或主题 slug 与四要素正文
-- [ ] 提交与推送符合 `AGENTS.md`（`dev-b` 不合并、不打 tag；`dev` 和 `main` 均可发版）
+- [ ] 提交与推送符合 `AGENTS.md`（`dev-b`、`dev-c` 不合并、不打 tag；`dev` 和 `main` 均可发版）
 - [ ] 交付写明未验证项与回退方式
 
 ---
@@ -309,8 +309,8 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 
 - 为通过测试删除或放宽断言
 - 用 `any` / `@ts-ignore` 掩盖类型问题
-- 在 `main` 做日常功能开发（仅发版提交除外）、在 `dev-b` 把改动合并到其他分支或打 tag、force push、覆盖已发布 tag
-- 在 `dev-b` 运行 `npm install` / `npm ci` / `npm update` 或破坏共享 `node_modules`
+- 在 `main` 做日常功能开发（仅发版提交除外）、在 `dev-b` / `dev-c` 把改动合并到其他分支或打 tag、force push、覆盖已发布 tag
+- 在 `dev-b` / `dev-c` 运行 `npm install` / `npm ci` / `npm update` 或破坏共享 `node_modules`
 - `git add -A` 混入用户文件或无关改动
 - 没看清当前界面就连续盲点真机、不恢复系统旋转
 - 把纯样式改动说成逻辑验证通过，或把未跑测试说成通过
