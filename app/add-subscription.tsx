@@ -28,7 +28,11 @@ import { ChannelSearchResult, searchChannels } from '../src/core/youtube/search'
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { AppPressable } from '../src/ui/app-pressable';
 import { RecommendationListSkeleton } from '../src/ui/ContentSkeletons';
-import { ImageLoadPriority, avatarLoadPriority } from '../src/ui/image-load-priority';
+import {
+  ImageLoadPriority,
+  avatarLoadDelayMs,
+  avatarLoadPriority,
+} from '../src/ui/image-load-priority';
 import { useAppTheme } from '../src/ui/theme';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
@@ -477,15 +481,18 @@ function ChannelAvatar({
   uri,
   title,
   size = 56,
+  index = 0,
   priority = 'normal',
 }: {
   uri?: string;
   title: string;
   size?: number;
+  index?: number;
   priority?: ImageLoadPriority;
 }) {
   const theme = useAppTheme();
   const [failed, setFailed] = useState(false);
+  const [loadStarted, setLoadStarted] = useState(false);
   const src =
     upgradeYoutubeAvatarUrl(uri) ||
     (uri
@@ -496,7 +503,15 @@ function ChannelAvatar({
 
   useEffect(() => {
     setFailed(false);
-  }, [src]);
+    setLoadStarted(false);
+    const delay = avatarLoadDelayMs(index);
+    if (delay <= 0) {
+      setLoadStarted(true);
+      return;
+    }
+    const timer = setTimeout(() => setLoadStarted(true), delay);
+    return () => clearTimeout(timer);
+  }, [src, index]);
 
   if (!src || failed) {
     return (
@@ -514,6 +529,19 @@ function ChannelAvatar({
           {(title || '?').slice(0, 1).toUpperCase()}
         </Text>
       </View>
+    );
+  }
+
+  if (!loadStarted) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: RADIUS.pill,
+          backgroundColor: theme.colors.primarySoft,
+        }}
+      />
     );
   }
 
@@ -1083,6 +1111,7 @@ export default function SearchChannelsScreen() {
                       uri={channel.avatar}
                       title={channel.title}
                       size={56}
+                      index={index}
                       priority={avatarLoadPriority(index)}
                     />
                     <View style={{ flex: 1, minWidth: 0 }}>

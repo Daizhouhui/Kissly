@@ -9,3 +9,12 @@ export function avatarLoadPriority(index: number): ImageLoadPriority {
   if (index < 8) return 'normal';
   return 'low';
 }
+
+/**
+ * 原生列表批量挂载子视图时可能从后往前触发图片请求，
+ * 单靠 priority 仍会出现同一优先级内底部先完成；用逐行延迟强制从上往下发起请求。
+ */
+export function avatarLoadDelayMs(index: number): number {
+  const safeIndex = Number.isFinite(index) ? Math.max(0, Math.floor(index)) : 0;
+  return Math.min(safeIndex, 8) * 100;
+}
