@@ -199,6 +199,9 @@ export function VideoStage({
           <View style={styles.videoLoadingScrim} />
         </View>
       ) : null}
+      {!hideVideo && !posterVisible && videoLoading && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
+        <View style={styles.videoLoading} pointerEvents="none" />
+      ) : null}
       {showCenterSpinner || (!landscape && videoTappable && controlsVisible) ? (
         <Pressable
           style={styles.centerPlay}

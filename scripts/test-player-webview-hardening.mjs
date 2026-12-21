@@ -104,18 +104,18 @@ check('BUG-P2-5: allowedWatchHost 仅放行白名单 https 主机', () => {
   }
 });
 
-check('日常播放使用轻量 YouTube 嵌入播放器，保留桌面 UA 与原生 ABR', () => {
+check('日常播放直接加载 YouTube 桌面观看页，保留桌面 UA 与原生 ABR', () => {
   assert.ok(
-    source.includes('https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0'),
-    '播放页日常只加载轻量嵌入播放器，不拉取完整观看页'
+    source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
+    '播放页应直接加载桌面观看页，跳转进度与网页版一致使用原生播放器'
   );
-  const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
-  assert.ok(stage.includes("Referer: 'https://kissly.app/'"), '嵌入播放器需要合法 Referer 才能绕过 YouTube 的 152 限制');
   assert.ok(
-    source.includes('setEmbedFallback') &&
-      source.includes("message.reason !== 'bridge' && !useWatchFallback && !webRecovery") &&
-      source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
-    '嵌入播放器不可播放时应自动切回完整观看页一次'
+    !source.includes('youtube.com/embed/'),
+    '不再使用拖动跳转缓慢的嵌入播放器'
+  );
+  assert.ok(
+    !source.includes('embedFallback') && !source.includes('useWatchFallback'),
+    '移除嵌入播放器专用的回退状态'
   );
   const webScriptFallback = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
   assert.ok(
@@ -193,6 +193,16 @@ check('进度条与手势跳转走桌面播放器原生 seekTo，避免 SABR 卡
       source.includes('webBridgeStartPreset') &&
       webScript.includes('startPreset = false'),
     'RN 收到 seek-stalled 后应以整数目标秒数重载观看页，并让桥接跳过起点直写'
+  );
+  assert.ok(
+    source.includes('suppressPosterOnNextLoadRef.current = true') &&
+      /bridge\.seekWatchAt < 8000/.test(webScript),
+    '观看页原生跳转给足 8 秒等待，恢复重载期间不显示视频封面'
+  );
+  const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
+  assert.ok(
+    stage.includes('!hideVideo && !posterVisible && videoLoading'),
+    '跳转恢复加载时用深色遮罩代替封面，避免加载时闪回视频封面'
   );
 });
 

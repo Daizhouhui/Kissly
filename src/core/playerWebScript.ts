@@ -428,8 +428,9 @@ export function playerBridgeScript(
           report(true);
           return;
         }
-        if (Date.now() - bridge.seekWatchAt < 2400) return;
-        // 原生 seekTo 后仍停在 seeking/缓冲：交给 RN 用带 t 起点的观看页重载，
+        // 观看页原生 seekTo 通常 1 秒内出帧；给慢网/高码率分段留足 8 秒，
+        // 只有确实卡死才交给 RN 用带 t 起点的观看页重建流会话。
+        if (Date.now() - bridge.seekWatchAt < 8000) return;
         // 不在卡死的 SABR 会话里反复 loadVideoById（会让播放器直接卸载）。
         var paused = !!(bridge.userPaused || !bridge.wantPlay);
         clearSeekWatch();

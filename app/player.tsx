@@ -328,12 +328,6 @@ export default function PlayerScreen() {
     nonce: number;
     paused: boolean;
   } | null>(null);
-  // 嵌入播放器遇到“禁止站外嵌入/不可播放”等限制时，当前视频自动切回完整观看页一次。
-  const [embedFallback, setEmbedFallback] = useState<{
-    videoId: string;
-    target: number;
-  } | null>(null);
-  const useWatchFallback = embedFallback?.videoId === videoId;
   const seekRecoveryRef = useRef<{ target: number; count: number; at: number }>({
     target: -1,
     count: 0,
@@ -2603,8 +2597,8 @@ export default function PlayerScreen() {
       const count = prev.target === target && now - prev.at < 15000 ? prev.count : 0;
       if (count >= 2) return;
       seekRecoveryRef.current = { target, count: count + 1, at: now };
-      // 恢复重载期间保留海报遮罩，避免 WebView 重建流会话时露出黑屏闪烁。
-      suppressPosterOnNextLoadRef.current = false;
+      // 恢复重载期间保持海报隐藏，避免跳转加载时又闪回视频封面。
+      suppressPosterOnNextLoadRef.current = true;
       clearPendingSeek();
       seekPreviewRef.current = null;
       setSeekPreview(null);
@@ -2821,19 +2815,6 @@ export default function PlayerScreen() {
     }
     if (message.type === 'problem') {
       clearVideoLoadIssue();
-      if (message.reason !== 'bridge' && !useWatchFallback && !webRecovery) {
-        const target = Math.max(0, Math.floor(progressRef.current.current || 0));
-        setPlaying(false);
-        setAdShowing(false);
-        resetVideoBuffering();
-        setVideoLoading(true);
-        setVideoPosterVisible(true);
-        setReady(false);
-        webReadyRef.current = false;
-        startAtRef.current = target;
-        setEmbedFallback({ videoId, target });
-        return;
-      }
       setPlaying(false);
       setReady(false);
       setAdShowing(false);
@@ -3289,18 +3270,18 @@ export default function PlayerScreen() {
     gestureHoldActiveRef.current = false;
     applyRate(gestureBaseRateRef.current);
   };
-  // 只加载 YouTube 官方嵌入播放器，不拉取完整观看页的推荐、评论等数据。
-  const baseWebUrl = useWatchFallback
-    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0${embedFallback && embedFallback.target > 0 ? `&t=${embedFallback.target}s` : ''}`
-    : `https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0`;
-  // 拖动跳转如果桌面嵌入播放器卡在 SABR 缓冲，用带 t 起点的观看页重建流会话；
-  // 只在需要恢复时加载观看页，日常打开播放页只加载轻量嵌入播放器。
+  // 直接加载 YouTube 桌面观看页：播放器就是网页版原生播放器，拖动进度条
+  // 由它自己的分段流逻辑处理，比嵌入播放器的 seekTo 更快，也不需要再整页重载兜底。
+  // 完整页面中的推荐、评论等区域由桥接注入的 WATCH_CSS 隐藏。
+  const baseWebUrl = `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
+  // 极少数情况下原生 seekTo 超过等待阈值仍未出帧时，用带 t 起点的观看页重建流会话。
+  // 观看页的推荐、评论等区域由桥接注入的 WATCH_CSS 隐藏。
   const webUrl = webRecovery
     ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek=${webRecovery.nonce}`
     : baseWebUrl;
   // 恢复重载的起点已经由观看页的 t= 参数交给 YouTube 原生定位，
   // 桥接标记为已预设起点，不再直接写 video.currentTime，否则会打断 SABR 首段拉取。
-  const webBridgeStartPreset = webRecovery != null || useWatchFallback;
+  const webBridgeStartPreset = webRecovery != null;
   const handleWebViewLoadStart = () => {
     const suppressPoster = suppressPosterOnNextLoadRef.current;
     webReadyRef.current = false;
