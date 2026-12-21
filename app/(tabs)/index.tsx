@@ -45,7 +45,7 @@ import {
   VideoMenuAnchor,
 } from '../../src/ui/VideoActionMenu';
 import { VideoCard } from '../../src/ui/VideoCard';
-import { VideoListSkeleton } from '../../src/ui/VideoListSkeleton';
+import { VideoListSkeleton } from '../../src/ui/ContentSkeletons';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
 

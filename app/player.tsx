@@ -201,7 +201,10 @@ import {
 import { usePopoverTransition } from '@/src/ui/use-popover-transition';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from '@/src/ui/motion';
 import { PopIcon } from '@/src/ui/PopIcon';
-import { SkeletonBlock } from '@/src/ui/Skeleton';
+import {
+  PlayerHeaderMetaSkeleton,
+  SentenceAnalysisSkeleton,
+} from '@/src/ui/PlayerSkeletons';
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { VideoStage } from '@/src/ui/VideoStage';
 import { LandscapeSubtitlePositionControl } from '@/src/ui/LandscapeSubtitlePositionControl';
@@ -4623,14 +4626,7 @@ export default function PlayerScreen() {
             <View style={{ flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 6 }}>
               {!hideTitle ? (
                 showMetaSkeleton ? (
-                  <View
-                    pointerEvents="none"
-                    accessibilityLabel={tr("正在加载视频信息")}
-                    style={{ alignItems: 'center', gap: 7 }}
-                  >
-                    <SkeletonBlock style={{ width: 172, height: 14, borderRadius: 7 }} />
-                    <SkeletonBlock style={{ width: 92, height: 10, borderRadius: 5 }} />
-                  </View>
+                  <PlayerHeaderMetaSkeleton />
                 ) : (
                   <>
                   <Text
@@ -6150,24 +6146,7 @@ export default function PlayerScreen() {
                   ) : null}
                 </View>
 
-                {analysisLoading ? (
-                  <View
-                    pointerEvents="none"
-                    accessibilityLabel={tr("正在分析句子结构…")}
-                    style={[
-                      styles.sheetGroup,
-                      { backgroundColor: theme.colors.surfaceAlt, padding: 16, marginTop: 12 },
-                    ]}
-                  >
-                    <SkeletonBlock style={{ width: 78, height: 12, borderRadius: 6 }} />
-                    <View style={{ marginTop: 12, gap: 9 }}>
-                      <SkeletonBlock style={{ width: '96%', height: 11, borderRadius: 5.5 }} />
-                      <SkeletonBlock style={{ width: '88%', height: 11, borderRadius: 5.5 }} />
-                      <SkeletonBlock style={{ width: '94%', height: 11, borderRadius: 5.5 }} />
-                      <SkeletonBlock style={{ width: '58%', height: 11, borderRadius: 5.5 }} />
-                    </View>
-                  </View>
-                ) : null}
+                {analysisLoading ? <SentenceAnalysisSkeleton /> : null}
 
                 {analysisError ? (
                   <View

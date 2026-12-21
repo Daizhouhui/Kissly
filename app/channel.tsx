@@ -28,11 +28,13 @@ import { useTranslatedTitles } from '../src/hooks/useTranslatedTitles';
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { AppPressable } from '../src/ui/app-pressable';
 import { NavHeader } from '../src/ui/components';
-import { PlaylistListSkeleton } from '../src/ui/ContentSkeletons';
-import { SkeletonBlock } from '../src/ui/Skeleton';
+import {
+  ChannelDescriptionSkeleton,
+  PlaylistListSkeleton,
+  VideoListSkeleton,
+} from '../src/ui/ContentSkeletons';
 import { useAppTheme } from '../src/ui/theme';
 import { VideoListCard } from '../src/ui/VideoListCard';
-import { VideoListSkeleton } from '../src/ui/VideoListSkeleton';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
 
@@ -455,14 +457,7 @@ export default function ChannelScreen() {
             </Text>
           </AppPressable>
         ) : descriptionLoading ? (
-          <View
-            pointerEvents="none"
-            accessibilityLabel={tr("正在加载频道简介")}
-            style={{ marginTop: 12, alignItems: 'center', gap: 7 }}
-          >
-            <SkeletonBlock style={{ width: '76%', height: 10, borderRadius: 5 }} />
-            <SkeletonBlock style={{ width: '52%', height: 10, borderRadius: 5 }} />
-          </View>
+          <ChannelDescriptionSkeleton />
         ) : null}
       </View>
 

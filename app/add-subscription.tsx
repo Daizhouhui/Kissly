@@ -27,7 +27,7 @@ import {
 import { ChannelSearchResult, searchChannels } from '../src/core/youtube/search';
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { AppPressable } from '../src/ui/app-pressable';
-import { RecommendationListSkeleton } from '../src/ui/ChannelListSkeleton';
+import { RecommendationListSkeleton } from '../src/ui/ContentSkeletons';
 import { useAppTheme } from '../src/ui/theme';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
