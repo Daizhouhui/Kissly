@@ -156,6 +156,23 @@ check('VideoStage: WebView 尺寸来自恒定布局函数，伪全屏不再渲�
   // 伪全屏下竖屏叠层（手势/海报/全屏按钮）不渲染。
   assert.ok(stageSource.includes('{!fakeFullscreen ? ('), '伪全屏应隐藏竖屏叠层');
   assert.ok(!stageSource.includes('setVideoStageSize'), '不再上报视频尺寸');
+  // 伪全屏期间冻结播放区测量结果，退出动画不会回落到错误位置。
+  assert.ok(/onLayout=\{\(event\) => \{\s*\/\/[^\n]*\n\s*if \(fakeFullscreen\) return;/.test(stageSource), '伪全屏期间应忽略 onLayout 更新');
+});
+
+check('player.tsx: 伪全屏不隐藏 header 占位（避免退出时视频先回到顶部再被拉下）', () => {
+  // header 用 opacity:0 占位，不再用 display:'none' 让播放区上移。
+  assert.ok(/fakeFs && \{ opacity: 0 \}/.test(playerSource), 'header 应以 opacity:0 隐藏占位');
+  assert.ok(!/immersive && \{ display: 'none' \}/.test(playerSource), 'header 不应在伪全屏时 display:none');
+  assert.ok(playerSource.includes('portraitTopInsetRef'), '应冻结竖屏顶部 inset 保持 header 高度稳定');
+  assert.ok(/paddingTop: headerPadTop/.test(playerSource), 'header 应使用冻结后的 paddingTop');
+});
+
+check('player.tsx: 伪全屏隐藏系统状态栏与底部手势条', () => {
+  assert.ok(playerSource.includes("NavigationBar.setVisibilityAsync('hidden')"), '伪全屏应隐藏导航栏');
+  assert.ok(playerSource.includes("NavigationBar.setVisibilityAsync('visible')"), '退出伪全屏应恢复导航栏');
+  assert.ok(playerSource.includes("setStatusBarHidden(true, 'fade')"), '伪全屏应隐藏状态栏');
+  assert.ok(playerSource.includes("setStatusBarHidden(false, 'fade')"), '退出伪全屏应恢复状态栏');
 });
 
 console.log(`\nplayer-fullscreen: ${count} checks passed`);

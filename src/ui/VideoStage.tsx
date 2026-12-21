@@ -119,6 +119,8 @@ export function VideoStage({
     <Animated.View
       key="video-stage"
       onLayout={(event) => {
+        // 伪全屏/退出动画期间保持竖屏测量结果，避免布局位移导致退出动画走偏。
+        if (fakeFullscreen) return;
         const { x, y, width, height } = event.nativeEvent.layout;
         setStageRect((current) =>
           current.x === x &&

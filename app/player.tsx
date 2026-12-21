@@ -1,8 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import * as NavigationBar from 'expo-navigation-bar';
 import * as Speech from 'expo-speech';
-import { StatusBar } from 'expo-status-bar';
+import { StatusBar, setStatusBarHidden } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReactNode, forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -260,6 +261,11 @@ export default function PlayerScreen() {
   const viewInsets = fakeFs ? fakeCanvasInsets(insets) : insets;
   const fakeCanvas = fakeCanvasLayout(windowSize.width, windowSize.height);
   const fsAnim = useSharedValue(0);
+  // 伪全屏会隐藏系统栏，safe-area insets 会变化；冻结竖屏时的顶部 inset，
+  // 保证 header 占位高度不变、播放区布局不位移（否则退出全屏时视频会先回到屏幕顶部再被拉下来）。
+  const portraitTopInsetRef = useRef(insets.top);
+  if (!immersive && insets.top > 0) portraitTopInsetRef.current = insets.top;
+  const headerPadTop = Math.max(8, portraitTopInsetRef.current);
   const settings = useAppStore((state) => state.settings);
   const showExplainerCopy = settings.showExplainerCopy === true;
   const patchSettings = useAppStore((state) => state.patchSettings);
@@ -2050,6 +2056,25 @@ export default function PlayerScreen() {
       fsAnim.value = 0;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fakeFs]);
+
+  // 伪全屏时隐藏系统状态栏和导航栏（含底部手势小横条）。
+  useEffect(() => {
+    if (!fakeFs) return;
+    try {
+      if (Platform.OS === 'android') {
+        NavigationBar.setVisibilityAsync('hidden').catch(() => {});
+      }
+      setStatusBarHidden(true, 'fade');
+    } catch {}
+    return () => {
+      try {
+        if (Platform.OS === 'android') {
+          NavigationBar.setVisibilityAsync('visible').catch(() => {});
+        }
+        setStatusBarHidden(false, 'fade');
+      } catch {}
+    };
   }, [fakeFs]);
 
   // 全屏中视频出错或被用户切换为「隐藏画面」时，自动退回竖屏展示状态。
@@ -4700,10 +4725,12 @@ export default function PlayerScreen() {
       <StatusBar hidden={immersive} style={immersive || theme.dark ? 'light' : 'dark'} />
 
       <View
+        pointerEvents={fakeFs ? 'none' : 'auto'}
         style={[
           styles.header,
-          { paddingTop: Math.max(8, insets.top) },
-          immersive && { display: 'none' },
+          { paddingTop: headerPadTop },
+          fakeFs && { opacity: 0 },
+          landscape && { display: 'none' },
         ]}
       >
         {blindMode ? (
