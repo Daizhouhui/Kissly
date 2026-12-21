@@ -27,7 +27,6 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  interpolateColor,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -48,7 +47,6 @@ import {
   pillOverflowFromX,
   tabIndexFromX,
   tabProgressFromPillCenter,
-  tabTintAmount,
 } from '../core/tabBarGlass';
 import { CONTINUOUS_CORNER } from '../tokens';
 import { useAppTheme } from './theme';
@@ -363,42 +361,32 @@ function LiquidTabItem({
   liveProgress: SharedValue<number>;
   onAccessibilityActivate: () => void;
 }) {
-  // 深色态对照 Trancy 截图：选中图标与文字为白色、未选中图标为半透明白；
+  // 深色态对照 Trancy 截图：选中图标与文字为白色、未选中图标为灰白；
   // 浅色态沿用当前主题色作为选中强调色，未选中图标深灰、文字黑色。
-  // 这里的颜色全部使用不透明色：拖拽时只切换/混合不透明颜色，不再用双层
-  // 半透明叠字，避免 iOS 在弹簧回弹结束前出现发虚、重影和低对比模糊。
+  // 关键：图标与文字不做任何 transform: scale（父级也不缩放），
+  // 拖动时只在跨过半格时硬切两套纯色造型，避免矢量/文字图层被
+  // 非整数倍率拉伸后在 iOS 上发虚，直到弹簧结束才恢复清晰。
   const activeColor = dark ? '#FFFFFF' : primaryColor;
   const inactiveColor = dark ? '#A3A3AB' : '#5A5A60';
   const activeLabelColor = dark ? '#FFFFFF' : primaryColor;
   const inactiveLabelColor = dark ? '#F2F2F7' : '#101010';
 
-  // 指示器靠近/经过该 Tab 时图标同步被「涟漪」托起：选中 1.09，
-  // 擦选经过两槽位之间时两边各自平滑鼓起，离开后回落。
-  const iconWrapStyle = useAnimatedStyle(() => {
-    const proximity = tabTintAmount(liveProgress.value, index);
-    return {
-      transform: [{ scale: 1 + proximity * 0.09 }],
-    };
-  });
   // 图标在激活/未激活两套矢量造型间做硬切（仅在跨过半格时切换），
-  // 不做透明度交叉淡入淡出，因此任何拖动瞬间都只有一层完全不透明的图标。
+  // 始终以 1:1 原始尺寸渲染，不随指示器距离缩放。
   const activeGlyphStyle = useAnimatedStyle(() => ({
     opacity: Math.round(liveProgress.value) === index ? 1 : 0,
   }));
   const inactiveGlyphStyle = useAnimatedStyle(() => ({
     opacity: Math.round(liveProgress.value) === index ? 0 : 1,
   }));
-  // 文字保持单层完全不透明，仅对颜色做连续插值；拖动时文字不会发虚。
-  const labelColorStyle = useAnimatedStyle(() => {
-    const proximity = tabTintAmount(liveProgress.value, index);
-    return {
-      color: interpolateColor(
-        proximity,
-        [0, 1],
-        [inactiveLabelColor, activeLabelColor]
-      ),
-    };
-  });
+  // 文字保持单层、原尺寸，只在跨过半格时硬切纯色，不做逐帧颜色混合，
+  // 避免拖动回弹的约 1 秒内文字持续重绘造成发虚观感。
+  const labelColorStyle = useAnimatedStyle(() => ({
+    color:
+      Math.round(liveProgress.value) === index
+        ? activeLabelColor
+        : inactiveLabelColor,
+  }));
 
   return (
     <View
@@ -409,7 +397,7 @@ function LiquidTabItem({
       onAccessibilityTap={onAccessibilityActivate}
       style={styles.item}
     >
-      <Animated.View style={[styles.iconBox, iconWrapStyle]}>
+      <View style={styles.iconBox}>
         <Animated.View
           pointerEvents="none"
           style={[styles.glyphLayer, inactiveGlyphStyle]}
@@ -422,7 +410,7 @@ function LiquidTabItem({
         >
           <LiquidTabGlyph name={glyph} active color={activeColor} />
         </Animated.View>
-      </Animated.View>
+      </View>
       <View pointerEvents="none" style={styles.labelBox}>
         <Animated.Text
           numberOfLines={1}
@@ -745,7 +733,7 @@ export function LiquidGlassTabBar({
 
   return (
     <View pointerEvents="box-none" style={[styles.host, { bottom }]}>
-      <Animated.View
+      <View
         style={[
           styles.dock,
           {
@@ -754,77 +742,87 @@ export function LiquidGlassTabBar({
             marginRight: LIQUID_TAB_BAR.sideGap + insets.right,
             shadowOpacity: dark ? 0.32 : 0.14,
           },
-          dockPulseStyle,
         ]}
       >
-        <GlassContainer
-          spacing={LIQUID_TAB_BAR.glassContainerSpacing}
+        {/*
+         * 脉动缩放只作用于玻璃底板与胶囊，不作用于图标/文字所在的 row。
+         * 之前把 scale 加在整条 dock 上，虽然只有 1.035，却让 iOS 把
+         * 文字和矢量图标先按 1x 栅格化再放大，拖动全程发虚，回弹约 1 秒后
+         * 才变清晰。拆层后底板仍会脉动，图标与文字始终保持 1:1 清晰渲染。
+         */}
+        <Animated.View
           pointerEvents="none"
-          style={StyleSheet.absoluteFill}
+          style={[styles.glassShell, dockPulseStyle]}
         >
-          <GlassView
-            glassEffectStyle="clear"
-            colorScheme={dark ? 'dark' : 'light'}
-            tintColor={barTintColor}
-            style={[
-              styles.glassBar,
-              {
-                borderRadius: TAB_BAR_RADIUS,
-                ...CONTINUOUS_CORNER,
-              },
-            ]}
+          <GlassContainer
+            spacing={LIQUID_TAB_BAR.glassContainerSpacing}
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+          >
+            <GlassView
+              glassEffectStyle="clear"
+              colorScheme={dark ? 'dark' : 'light'}
+              tintColor={barTintColor}
+              style={[
+                styles.glassBar,
+                {
+                  borderRadius: TAB_BAR_RADIUS,
+                  ...CONTINUOUS_CORNER,
+                },
+              ]}
+            />
+            {layout.pillWidth > 0 ? (
+              <AnimatedGlassView
+                glassEffectStyle="regular"
+                colorScheme={dark ? 'dark' : 'light'}
+                tintColor={pillTintColor}
+                pointerEvents="none"
+                style={[
+                  styles.pill,
+                  {
+                    top: layout.innerPadding,
+                    width: layout.pillWidth,
+                    height: layout.pillHeight,
+                    borderRadius: layout.pillHeight / 2,
+                    ...CONTINUOUS_CORNER,
+                  },
+                  pillStyle,
+                ]}
+              />
+            ) : null}
+          </GlassContainer>
+          <LinearGradient
+            pointerEvents="none"
+            colors={outerSheenColors}
+            start={GLASS_SHEEN_GRADIENT.start}
+            end={GLASS_SHEEN_GRADIENT.end}
+            style={[styles.sheen, { borderRadius: TAB_BAR_RADIUS }]}
           />
           {layout.pillWidth > 0 ? (
-            <AnimatedGlassView
-              glassEffectStyle="regular"
-              colorScheme={dark ? 'dark' : 'light'}
-              tintColor={pillTintColor}
+            <Animated.View
               pointerEvents="none"
               style={[
-                styles.pill,
+                styles.pillRim,
                 {
                   top: layout.innerPadding,
                   width: layout.pillWidth,
                   height: layout.pillHeight,
                   borderRadius: layout.pillHeight / 2,
+                  borderColor: pillBorderColor,
                   ...CONTINUOUS_CORNER,
                 },
                 pillStyle,
               ]}
             />
           ) : null}
-        </GlassContainer>
-        <LinearGradient
-          pointerEvents="none"
-          colors={outerSheenColors}
-          start={GLASS_SHEEN_GRADIENT.start}
-          end={GLASS_SHEEN_GRADIENT.end}
-          style={[styles.sheen, { borderRadius: TAB_BAR_RADIUS }]}
-        />
-        {layout.pillWidth > 0 ? (
-          <Animated.View
+          <View
             pointerEvents="none"
             style={[
-              styles.pillRim,
-              {
-                top: layout.innerPadding,
-                width: layout.pillWidth,
-                height: layout.pillHeight,
-                borderRadius: layout.pillHeight / 2,
-                borderColor: pillBorderColor,
-                ...CONTINUOUS_CORNER,
-              },
-              pillStyle,
+              styles.outerBorder,
+              { borderRadius: TAB_BAR_RADIUS, borderColor: outerBorderColor },
             ]}
           />
-        ) : null}
-        <View
-          pointerEvents="none"
-          style={[
-            styles.outerBorder,
-            { borderRadius: TAB_BAR_RADIUS, borderColor: outerBorderColor },
-          ]}
-        />
+        </Animated.View>
         <GestureDetector gesture={gesture}>
           <View style={styles.row}>
             {state.routes.map((route, index) => {
@@ -849,7 +847,7 @@ export function LiquidGlassTabBar({
             })}
           </View>
         </GestureDetector>
-      </Animated.View>
+      </View>
     </View>
   );
 }
@@ -866,6 +864,9 @@ const styles = StyleSheet.create({
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
     shadowRadius: 18,
+  },
+  glassShell: {
+    ...ABSOLUTE_FILL,
   },
   glassBar: {
     ...ABSOLUTE_FILL,
