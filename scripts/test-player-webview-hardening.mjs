@@ -104,4 +104,16 @@ check('BUG-P2-5: allowedWatchHost 仅放行白名单 https 主机', () => {
   }
 });
 
+check('观看页使用桌面版 www.youtube.com 与桌面 UA，启用原生 ABR', () => {
+  assert.ok(
+    source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
+    '播放页应加载桌面版 www.youtube.com 观看页'
+  );
+  assert.ok(!source.includes('https://m.youtube.com/watch?v=${videoId}'), '播放页不应再请求移动版 m.youtube.com');
+  assert.ok(source.includes('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'iOS 应使用桌面 Safari UA');
+  assert.ok(source.includes('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Android 应使用桌面 Chrome UA');
+  assert.ok(!source.includes('Version/17.4 Mobile/15E148'), 'iOS 不应再使用移动 Safari UA');
+  assert.ok(!source.includes('Chrome/124.0.0.0 Mobile Safari'), 'Android 不应再使用移动 Chrome UA');
+});
+
 console.log(`player-webview-hardening: ${count} checks passed`);

@@ -162,7 +162,7 @@ function createQualityHarness(config = {}) {
     isAdShowing: () => state.adShowing,
   };
   vm.runInNewContext(
-    `${loadQualityBlock()}\nthis.__quality = { enforceQualityIfNeeded, pickQualityTarget, qualityHeight, releaseAutoQuality, enforceAutoQuality };`,
+    `${loadQualityBlock()}\nthis.__quality = { enforceQualityIfNeeded, pickQualityTarget, qualityHeight, releaseAutoQuality };`,
     context
   );
   return {
@@ -176,250 +176,63 @@ function createQualityHarness(config = {}) {
   };
 }
 
-check('自动档使用 Kissly 自定义策略，逐档升级到最高可用档且不再受屏幕分辨率上限限制', () => {
-  assert.ok(scriptSource.includes('function enforceAutoQuality()'));
-  assert.ok(scriptSource.includes('AUTO_QUALITY_ORDER'));
-  assert.ok(scriptSource.includes('AUTO_QUALITY_UPGRADE_DWELL'));
-  assert.ok(scriptSource.includes('AUTO_QUALITY_DOWNGRADE_COOLDOWN'));
-  assert.ok(!scriptSource.includes('screenCap'), '自动档不应按屏幕物理分辨率封顶');
-  assert.ok(!scriptSource.includes('AUTO_QUALITY_FALLBACK_CAP'), '自动档不应有 1080P 回落上限');
+check('自动档交给桌面版 YouTube 原生 ABR，不再由 Kissly 定时强制选档', () => {
+  assert.ok(!scriptSource.includes('function enforceAutoQuality()'));
+  assert.ok(!scriptSource.includes('enforceAutoQuality()'));
+  assert.ok(!scriptSource.includes('AUTO_QUALITY_ORDER'));
+  assert.ok(!scriptSource.includes('AUTO_QUALITY_UPGRADE_DWELL'));
+  assert.ok(!scriptSource.includes('AUTO_QUALITY_DOWNGRADE_COOLDOWN'));
+  assert.ok(scriptSource.includes('function releaseAutoQuality()'));
+  assert.ok(
+    /if \(!bridge\.qualityPref \|\| bridge\.qualityPref === 'auto'\) \{\s*releaseAutoQuality\(\);\s*return;/.test(
+      scriptSource
+    ),
+    '自动档只解除残留固定档，然后交还 YouTube 原生 ABR'
+  );
   assertNoMatch(/setPlaybackQuality\(['"]default['"]\)/);
   assertNoMatch(/setPlaybackQuality\(['"]auto['"]\)/);
   assert.ok(
     /setPlaybackQualityRange\(['"]auto['"],\s*['"]auto['"]\)/.test(scriptSource),
     '自动档应先用原生 range(auto,auto) 解除旧固定档记忆'
   );
-  assert.ok(scriptSource.includes('function releaseAutoQuality()'));
-  assert.ok(
-    /releaseAutoQuality\(\);\s*enforceAutoQuality\(\);/.test(scriptSource),
-    '自动档应先解除残留固定档，再执行自定义自适应升级'
-  );
 });
 
-check('自动档从 1080P 内最高可用档起步，逐档升到 4K 视频的 hd2160 后稳定不再切档', () => {
+check('自动档已是原生自动时不调用任何选档接口', () => {
   const h = createQualityHarness({
     pref: 'auto',
     available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'],
     current: 'medium',
-    bufferAhead: 12,
+    preferred: 'auto',
+    storedQuality: 0,
   });
   h.api.enforceQualityIfNeeded();
   assert.equal(h.bridge.autoUnlocked, true);
-  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
-  assert.deepEqual(h.calls, [
-    ['range', 'hd1080', 'hd1080'],
-    ['set', 'hd1080'],
-  ]);
-
-  // 切换尚未完成：等待，不重复下发
-  h.setClock(3000);
+  assert.equal(h.calls.length, 0);
+  h.setClock(60000);
   h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 2);
-
-  // 实际切到 1080P 后，稳定播放满 5 秒且缓冲充足 → 升 1440P
-  h.state.current = 'hd1080';
-  h.setClock(6000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.equal(h.calls.length, 4);
-
-  h.state.current = 'hd1440';
-  h.setClock(11000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd2160');
-  assert.equal(h.calls.length, 6);
-
-  // 到达 4K 最高可用档后持续播放不再下发选档，避免反复切档
-  h.state.current = 'hd2160';
-  for (const now of [16000, 21000, 45000, 60000]) {
-    h.setClock(now);
-    h.api.enforceQualityIfNeeded();
-  }
-  assert.equal(h.bridge.autoQualityLevel, 'hd2160');
-  assert.equal(h.calls.length, 6);
-  assert.deepEqual(
-    h.calls.filter((call) => call[0] === 'range'),
-    [
-      ['range', 'hd1080', 'hd1080'],
-      ['range', 'hd1440', 'hd1440'],
-      ['range', 'hd2160', 'hd2160'],
-    ]
-  );
+  assert.equal(h.calls.length, 0);
 });
 
-check('自动档检测到旧固定档时先解除锁定，再按自定义策略从 1080P 起步', () => {
+check('自动档发现残留固定档时只解除一次锁定，之后交由原生 ABR 自适应', () => {
   const h = createQualityHarness({
     pref: 'auto',
     storedQuality: 480,
     preferred: 'large',
-    available: ['hd1080', 'hd720', 'large'],
+    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
     current: 'large',
     bufferAhead: 12,
   });
   h.api.enforceQualityIfNeeded();
   assert.equal(h.bridge.autoUnlocked, true);
-  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
-  assert.deepEqual(h.calls, [
-    ['range', 'auto', 'auto'],
-    ['range', 'hd1080', 'hd1080'],
-    ['set', 'hd1080'],
-  ]);
+  assert.deepEqual(h.calls, [['range', 'auto', 'auto']]);
 
-  // 视频最高只有 1080P，到达后不再切档
-  h.state.current = 'hd1080';
-  h.setClock(6000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
-  assert.equal(h.calls.length, 3);
+  // 解除锁定后不再定时升档或降档，由 YouTube 原生 ABR 接管
+  for (const now of [6000, 12000, 30000, 60000]) {
+    h.setClock(now);
+    h.api.enforceQualityIfNeeded();
+  }
+  assert.deepEqual(h.calls, [['range', 'auto', 'auto']]);
 });
-
-check('自动档在最高可用低于 1080P 时从最高可用档起步', () => {
-  const h = createQualityHarness({
-    pref: 'auto',
-    available: ['hd720', 'large', 'medium'],
-    current: 'medium',
-    bufferAhead: 12,
-  });
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd720');
-  assert.deepEqual(h.calls, [
-    ['range', 'hd720', 'hd720'],
-    ['set', 'hd720'],
-  ]);
-  h.state.current = 'hd720';
-  h.setClock(7000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd720');
-  assert.equal(h.calls.length, 2);
-});
-
-check('自动档保留当前更高的实际画质并继续升档，不先降回 1080P', () => {
-  const h = createQualityHarness({
-    pref: 'auto',
-    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
-    current: 'hd1440',
-    bufferAhead: 12,
-  });
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.deepEqual(h.calls, [
-    ['range', 'hd1440', 'hd1440'],
-    ['set', 'hd1440'],
-  ]);
-
-  h.setClock(6000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd2160');
-  assert.deepEqual(h.calls.slice(-2), [
-    ['range', 'hd2160', 'hd2160'],
-    ['set', 'hd2160'],
-  ]);
-});
-
-check('自动档缓冲不足时不升档，缓冲充足后再升档', () => {
-  const h = createQualityHarness({
-    pref: 'auto',
-    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
-    current: 'hd1080',
-    bufferAhead: 2,
-  });
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 0);
-  h.setClock(7000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
-  assert.equal(h.calls.length, 0);
-
-  h.state.bufferAhead = 8;
-  h.setClock(8000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.equal(h.calls.length, 2);
-});
-
-check('自动档切档加载期不误降档，真正卡顿持续 4 秒才降一档并进入冷却', () => {
-  const h = createQualityHarness({
-    pref: 'auto',
-    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
-    current: 'hd1080',
-    bufferAhead: 12,
-  });
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 0);
-  h.setClock(6000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.equal(h.calls.length, 2);
-
-  // 切档过程中卡住：12 秒保护期内不降档
-  h.state.readyState = 2;
-  h.setClock(12000);
-  h.api.enforceQualityIfNeeded();
-  h.setClock(17000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.equal(h.calls.length, 2);
-
-  // 切档完成后仍持续卡顿：从 18 秒开始计时，满 4 秒才降一档
-  h.state.current = 'hd1440';
-  h.setClock(18000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  h.setClock(22000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
-  assert.equal(h.bridge.autoQualityBlockedUntil, 52000);
-  assert.deepEqual(h.calls.slice(-2), [
-    ['range', 'hd1080', 'hd1080'],
-    ['set', 'hd1080'],
-  ]);
-
-  // 冷却期内即使缓冲恢复也不马上再升档
-  h.state.current = 'hd1080';
-  h.state.readyState = 4;
-  h.setClock(35000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
-  assert.equal(h.calls.length, 4);
-
-  h.setClock(53000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.equal(h.calls.length, 6);
-});
-
-check('自动档升档 12 秒未生效则接受实际档位并冷却，不反复强制切档', () => {
-  const h = createQualityHarness({
-    pref: 'auto',
-    available: ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'],
-    current: 'hd1080',
-    bufferAhead: 12,
-  });
-  h.api.enforceQualityIfNeeded();
-  h.setClock(6000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.equal(h.calls.length, 2);
-
-  // YouTube 未按请求切到 1440P：等待 12 秒后接受实际 1080P 并冷却 30 秒
-  h.setClock(12000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  h.setClock(18000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1080');
-  assert.equal(h.bridge.autoQualityBlockedUntil, 48000);
-  assert.equal(h.calls.length, 2);
-
-  h.setClock(30000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.calls.length, 2);
-  h.setClock(49000);
-  h.api.enforceQualityIfNeeded();
-  assert.equal(h.bridge.autoQualityLevel, 'hd1440');
-  assert.equal(h.calls.length, 4);
-});
-
 check('固定档只下发一次原生选档，不重复锁档', () => {
   const h = createQualityHarness({ pref: 'hd1080', current: 'hd720' });
   h.api.enforceQualityIfNeeded();
@@ -584,10 +397,10 @@ check('高级选项变化只重置固定档状态，不打断自动档当前档�
     '固定档状态应独立重置'
   );
   assert.ok(
-    /function resetQualityState\(\) \{\s*resetFixedQualityState\(\);[\s\S]*?resetAutoQualityState\(\);/.test(
+    /function resetQualityState\(\) \{\s*resetFixedQualityState\(\);[\s\S]*?bridge\.autoUnlocked = false;/.test(
       scriptSource
     ),
-    '完整状态重置应同时包含固定档和自动档'
+    '完整状态重置应同时包含固定档与自动档解锁状态'
   );
   assert.ok(
     /if \(changed\) \{\s*resetFixedQualityState\(\);\s*if \(\(bridge\.qualityPref \|\| 'auto'\) !== 'auto'\) applyFixedQuality\(\);/.test(

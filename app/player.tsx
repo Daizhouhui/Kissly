@@ -3244,7 +3244,7 @@ export default function PlayerScreen() {
     gestureHoldActiveRef.current = false;
     applyRate(gestureBaseRateRef.current);
   };
-  const webUrl = `https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
+  const webUrl = `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
   const handleWebViewLoadStart = () => {
     webReadyRef.current = false;
     setReady(false);
