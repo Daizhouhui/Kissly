@@ -60,40 +60,40 @@ const PILL_SPRING = {
   stiffness: 250,
   mass: 0.72,
 } as const;
-/** 松手吸附的弹簧：略欠阻尼，带一点「吸住再稳住」的弹性 */
+/** 松手吸附的弹簧：欠阻尼更明显，吸附时带一点回弹 */
 const PILL_RELEASE_SPRING = {
-  damping: 16,
+  damping: 14,
   stiffness: 230,
   mass: 0.7,
 } as const;
-/** 按下时整条底栏先微缩再弹到 pressBarScale，形成全栏脉动 */
+/** 按下时玻璃外壳先微缩再弹到 pressBarScale，形成外壳脉动 */
 const BAR_GRAB_SPRING = {
-  damping: 15,
+  damping: 13,
   stiffness: 320,
   mass: 0.55,
 } as const;
-/** 松手时全栏回弹的欠阻尼弹簧 */
+/** 松手时外壳回弹的欠阻尼弹簧 */
 const BAR_RELEASE_SPRING = {
-  damping: 11,
+  damping: 9,
   stiffness: 200,
   mass: 0.65,
 } as const;
 /** 切换时拉伸-挤压之后回弹的弹簧 */
 const SQUISH_SPRING = {
-  damping: 11,
-  stiffness: 190,
+  damping: 9,
+  stiffness: 200,
   mass: 0.6,
 } as const;
 /** 越界拉出后回正弹簧 */
 const OVERFLOW_SPRING = {
-  damping: 16,
+  damping: 13,
   stiffness: 260,
   mass: 0.7,
 } as const;
-const SQUISH_IN_TIMING = { duration: 80 } as const;
-const PRESS_IN_TIMING = { duration: 90 } as const;
+const SQUISH_IN_TIMING = { duration: 70 } as const;
+const PRESS_IN_TIMING = { duration: 75 } as const;
 const PRESS_OUT_TIMING = { duration: 140 } as const;
-const VELOCITY_RELEASE_TIMING = { duration: 220 } as const;
+const VELOCITY_RELEASE_TIMING = { duration: 180 } as const;
 const GLASS_SHEEN_GRADIENT = {
   start: { x: 0.5, y: 0 },
   end: { x: 0.5, y: 1 },
@@ -599,7 +599,7 @@ export function LiquidGlassTabBar({
         overflowX.value = pillOverflowFromX(event.x, barWidth, routeCount);
         velocityX.value = 0;
         pressed.value = withTiming(1, PRESS_IN_TIMING);
-        // 全栏脉动：先快速微缩，再弹性放大到按住比例。
+        // 玻璃外壳脉动：先快速微缩，再弹性放大到 pressBarScale。
         barScale.value = withSequence(
           withTiming(0.972, { duration: 70 }),
           withSpring(LIQUID_TAB_BAR.pressBarScale, BAR_GRAB_SPRING)
