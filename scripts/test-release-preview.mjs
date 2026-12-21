@@ -160,6 +160,7 @@ check('发版分支允许 dev 与 main', () => {
   assert.equal(isReleaseBranch('dev'), true);
   assert.equal(isReleaseBranch('main'), true);
   assert.equal(isReleaseBranch('dev-b'), false);
+  assert.equal(isReleaseBranch('dev-c'), false);
   assert.equal(isReleaseBranch(''), false);
 });
 
