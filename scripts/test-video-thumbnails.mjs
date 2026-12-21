@@ -43,39 +43,49 @@ function check(name, fn) {
   console.log(`  ok ${count}. ${name}`);
 }
 
-check('低清原地址会先升级到 maxresdefault / hq720，再回退原地址和 hqdefault', () => {
+check('低清原地址会先升级到带缓存版本号的 maxresdefault / hq720，再回退原地址和 hqdefault', () => {
   const low = 'https://i.ytimg.com/vi/abc123/hqdefault.jpg';
   assert.deepEqual(Array.from(videoThumbnailCandidates('abc123', low)), [
-    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg',
-    'https://i.ytimg.com/vi/abc123/hq720.jpg',
+    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg?kissly_thumb=v2',
+    'https://i.ytimg.com/vi/abc123/hq720.jpg?kissly_thumb=v2',
     low,
   ], '低清原地址与 hqdefault 相同，应去重后保留一份兜底');
-  assert.equal(highResolutionThumbnail('abc123', low), 'https://i.ytimg.com/vi/abc123/maxresdefault.jpg');
+  assert.equal(
+    highResolutionThumbnail('abc123', low),
+    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg?kissly_thumb=v2'
+  );
 });
 
-check('原地址已是高清图时优先保留，避免丢失自定义封面或签名地址', () => {
-  const custom = 'https://i.ytimg.com/vi/abc123/hq720_custom_1.jpg?sqp=xyz&rs=abc';
-  assert.deepEqual(Array.from(videoThumbnailCandidates('abc123', custom)), [
-    custom,
-    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg',
-    'https://i.ytimg.com/vi/abc123/hq720.jpg',
+check('YouTube 签名 hq720 地址可能只有 720 宽，必须排在正式 1280P 封面之后', () => {
+  const signed = 'https://i.ytimg.com/vi/abc123/hq720.jpg?sqp=xyz&rs=abc';
+  assert.deepEqual(Array.from(videoThumbnailCandidates('abc123', signed)), [
+    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg?kissly_thumb=v2',
+    'https://i.ytimg.com/vi/abc123/hq720.jpg?kissly_thumb=v2',
+    signed,
     'https://i.ytimg.com/vi/abc123/hqdefault.jpg',
   ]);
-  const maxres = 'https://i.ytimg.com/vi/abc123/maxresdefault.webp';
-  assert.equal(videoThumbnailCandidates('abc123', maxres)[0], maxres);
+  const maxres = 'https://i.ytimg.com/vi/abc123/maxresdefault.webp?sqp=xyz';
+  assert.equal(
+    videoThumbnailCandidates('abc123', maxres)[0],
+    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg?kissly_thumb=v2'
+  );
 });
 
 check('没有原地址也能按 videoId 生成高清候选并去重', () => {
   assert.deepEqual(Array.from(videoThumbnailCandidates('abc123')), [
-    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg',
-    'https://i.ytimg.com/vi/abc123/hq720.jpg',
+    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg?kissly_thumb=v2',
+    'https://i.ytimg.com/vi/abc123/hq720.jpg?kissly_thumb=v2',
     'https://i.ytimg.com/vi/abc123/hqdefault.jpg',
   ]);
   assert.deepEqual(Array.from(videoThumbnailCandidates('', '')), []);
-  assert.equal(
-    highResolutionThumbnail('', 'https://example.com/poster.jpg'),
-    'https://example.com/poster.jpg'
-  );
+  const custom = 'https://example.com/poster.jpg';
+  assert.deepEqual(Array.from(videoThumbnailCandidates('abc123', custom)), [
+    custom,
+    'https://i.ytimg.com/vi/abc123/maxresdefault.jpg?kissly_thumb=v2',
+    'https://i.ytimg.com/vi/abc123/hq720.jpg?kissly_thumb=v2',
+    'https://i.ytimg.com/vi/abc123/hqdefault.jpg',
+  ]);
+  assert.equal(highResolutionThumbnail('', custom), custom);
 });
 
 check('首页大图卡片和播放页加载海报都接入高清候选与失败回退', () => {
