@@ -28,6 +28,7 @@ import { ChannelSearchResult, searchChannels } from '../src/core/youtube/search'
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { AppPressable } from '../src/ui/app-pressable';
 import { RecommendationListSkeleton } from '../src/ui/ContentSkeletons';
+import { ImageLoadPriority, avatarLoadPriority } from '../src/ui/image-load-priority';
 import { useAppTheme } from '../src/ui/theme';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
@@ -476,10 +477,12 @@ function ChannelAvatar({
   uri,
   title,
   size = 56,
+  priority = 'normal',
 }: {
   uri?: string;
   title: string;
   size?: number;
+  priority?: ImageLoadPriority;
 }) {
   const theme = useAppTheme();
   const [failed, setFailed] = useState(false);
@@ -519,6 +522,8 @@ function ChannelAvatar({
       source={{ uri: src }}
       style={{ width: size, height: size, borderRadius: RADIUS.pill }}
       contentFit="cover"
+      cachePolicy="memory-disk"
+      priority={priority}
       transition={140}
       onError={() => setFailed(true)}
     />
@@ -1074,7 +1079,12 @@ export default function SearchChannelsScreen() {
                       borderBottomColor: theme.colors.border,
                     }}
                   >
-                    <ChannelAvatar uri={channel.avatar} title={channel.title} size={56} />
+                    <ChannelAvatar
+                      uri={channel.avatar}
+                      title={channel.title}
+                      size={56}
+                      priority={avatarLoadPriority(index)}
+                    />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <Text
