@@ -76,18 +76,6 @@ export const styles = StyleSheet.create({
     backgroundColor: '#000000',
     ...radiusStyle(PLAYER_VIDEO_RADIUS),
   },
-  // 伪横屏全屏时播放层已旋转铺满屏幕，去掉竖屏圆角。
-  fakeFsStage: {
-    borderRadius: 0,
-    position: 'relative',
-    zIndex: 30,
-    elevation: 30,
-  },
-  fakeFsCanvas: {
-    position: 'absolute',
-    zIndex: 40,
-    elevation: 40,
-  },
   webview: { flex: 1, backgroundColor: '#000000' },
   videoLoading: {
     position: 'absolute',
