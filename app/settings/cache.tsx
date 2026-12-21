@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -35,6 +36,20 @@ export default function CacheSettingsScreen() {
     categories: [],
   });
   const [loading, setLoading] = useState(true);
+  const [imageClearing, setImageClearing] = useState(false);
+
+  const clearImageCaches = useCallback(async () => {
+    try {
+      await Image.clearMemoryCache();
+    } catch {
+      // 某些平台不提供内存缓存清理，继续清理磁盘缓存。
+    }
+    try {
+      await Image.clearDiskCache();
+    } catch {
+      // 清理失败时由调用方提示，避免中断整个清理流程。
+    }
+  }, []);
 
   const refresh = useCallback(async () => {
     const next = await getCacheStats();
@@ -69,11 +84,27 @@ export default function CacheSettingsScreen() {
     );
   };
 
+  const clearImageCacheOnly = () => {
+    Alert.alert(
+      t('cache.imageClearTitle'),
+      t('cache.imageClearBody'),
+      [
+        { text: t('cache.cancel'), style: 'cancel' },
+        {
+          text: t('cache.clear'),
+          style: 'destructive',
+          onPress: async () => {
+            setImageClearing(true);
+            await clearImageCaches();
+            setImageClearing(false);
+            toast.success(t('cache.imageCleared'));
+          },
+        },
+      ]
+    );
+  };
+
   const clearAll = () => {
-    if (stats.totalBytes === 0) {
-      toast.info(t('cache.noCache'));
-      return;
-    }
     Alert.alert(
       t('cache.clearAllTitle'),
       t('cache.clearAllBody'),
@@ -83,7 +114,9 @@ export default function CacheSettingsScreen() {
           text: t('cache.clearAllConfirm'),
           style: 'destructive',
           onPress: async () => {
-            await clearAllCacheCategories();
+            setImageClearing(true);
+            await Promise.all([clearAllCacheCategories(), clearImageCaches()]);
+            setImageClearing(false);
             await refresh();
             toast.success(t('cache.clearedAll'));
           },
@@ -118,6 +151,33 @@ export default function CacheSettingsScreen() {
         </Card>
 
         <View style={{ marginTop: 16, gap: 10 }}>
+          <Card style={{ padding: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={[styles.iconBox, { backgroundColor: theme.colors.primarySoft }]}>
+                <Ionicons name="images-outline" size={19} color={theme.colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '800' }}>
+                  {t('cache.imageTitle')}
+                </Text>
+                <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 2, lineHeight: 16 }}>
+                  {t('cache.imageSubtitle')}
+                </Text>
+              </View>
+              <Pressable
+                onPress={clearImageCacheOnly}
+                disabled={imageClearing}
+                style={[
+                  styles.clearBtn,
+                  { borderColor: theme.colors.border, opacity: imageClearing ? 0.45 : 1 },
+                ]}
+              >
+                <Text style={{ color: theme.colors.text, fontSize: 12.5, fontWeight: '700' }}>
+                  {imageClearing ? '…' : t('cache.clear')}
+                </Text>
+              </Pressable>
+            </View>
+          </Card>
           {stats.categories.map((category) => (
             <Card key={category.id} style={{ padding: 14 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
