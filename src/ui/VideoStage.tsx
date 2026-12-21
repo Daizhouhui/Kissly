@@ -34,6 +34,7 @@ type VideoStageProps = {
   onGestureRateHoldStart: () => void;
   onGestureRateHoldEnd: () => void;
   videoLoading: boolean;
+  posterVisible: boolean;
   posterFailed: boolean;
   setPosterFailed: (failed: boolean) => void;
   controlsVisible: boolean;
@@ -74,6 +75,7 @@ export function VideoStage({
   onGestureRateHoldStart,
   onGestureRateHoldEnd,
   videoLoading,
+  posterVisible,
   posterFailed,
   setPosterFailed,
   controlsVisible,
@@ -178,7 +180,7 @@ export function VideoStage({
           style={{ zIndex: 2 }}
         />
       ) : null}
-      {videoLoading && !hideVideo && nativeVideo ? (
+      {posterVisible && !hideVideo && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
         <View style={styles.videoLoading} pointerEvents="none">
           {!posterFailed ? (
             <View style={styles.videoLoadingPoster}>

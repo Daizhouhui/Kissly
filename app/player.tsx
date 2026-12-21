@@ -320,6 +320,7 @@ export default function PlayerScreen() {
   // 153, which was the root cause of the old "video unavailable" screen.
   const [ready, setReady] = useState(false);
   const [videoLoading, setVideoLoading] = useState(true);
+  const [videoPosterVisible, setVideoPosterVisible] = useState(true);
   const [posterFailed, setPosterFailed] = useState(false);
   const { videoBuffering, applyVideoBuffering, resetVideoBuffering } = usePlayerBuffering();
   const videoLoadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -2073,6 +2074,7 @@ export default function PlayerScreen() {
     void diagnoseLoadFailure().then((kind) => {
       if (token !== videoLoadTokenRef.current || webReadyRef.current) return;
       setVideoLoading(false);
+      setVideoPosterVisible(false);
       setVideoLoadIssue(kind);
       if (kind === 'offline') setTranslationOffline(true);
     });
@@ -2098,6 +2100,7 @@ export default function PlayerScreen() {
         videoLoadFailedRef.current = true;
         clearVideoLoadingTimer();
         setVideoLoading(false);
+        setVideoPosterVisible(false);
         setVideoLoadIssue('offline');
         setTranslationOffline(true);
       });
@@ -2740,7 +2743,17 @@ export default function PlayerScreen() {
         // 视频已经能播了，说明网络没问题：收起任何加载提示（包括提前探测
         // 万一误判的“未连接”），保证不会出现“实际能播却一直提示没网”。
         clearVideoLoadIssue();
+        const stillBuffering =
+          typeof message.buffering === 'boolean'
+            ? message.buffering
+            : message.ready === false
+              ? !videoLoading
+              : false;
         setVideoLoading(false);
+        // 海报遮罩只在首次播放真正出帧前保留；一旦出帧，后续切画质/卡顿缓冲不再出现。
+        if (!stillBuffering && message.ready !== false) {
+          setVideoPosterVisible(false);
+        }
         setTranslationOffline(false);
       }
       return;
@@ -2758,6 +2771,7 @@ export default function PlayerScreen() {
       // VPN 不通，先探测网络，拿到结论后再显示，避免误报“限制了站内播放”。
       if (unavailableText) {
         setVideoLoading(false);
+        setVideoPosterVisible(false);
         setVideoProblem(
           tr("这个视频限制了站内播放，可能需要登录、年龄验证或作者关闭了外站播放。")
         );
@@ -2768,6 +2782,7 @@ export default function PlayerScreen() {
       void diagnoseLoadFailure().then((kind) => {
         if (token !== videoLoadTokenRef.current) return;
         setVideoLoading(false);
+        setVideoPosterVisible(false);
         if (kind === 'slow') {
           // YouTube 能连上，说明是视频本身不可播放。
           setVideoProblem(
@@ -2791,6 +2806,7 @@ export default function PlayerScreen() {
     setCurrent(0);
     startAtRef.current = Math.max(0, progressRef.current.current);
     setVideoLoading(true);
+    setVideoPosterVisible(true);
     if (captionLoadIssue) retryCaptions();
     armVideoLoadingFallback();
     webRef.current?.reload();
@@ -3205,6 +3221,7 @@ export default function PlayerScreen() {
     setReady(false);
     setVideoProblem('');
     setVideoLoading(true);
+    setVideoPosterVisible(true);
     resetVideoBuffering();
     setAvailableQualities([]);
     qualityPendingRef.current = { value: '', since: 0 };
@@ -3233,6 +3250,7 @@ export default function PlayerScreen() {
     videoLoadFailedRef.current = true;
     setReady(false);
     setVideoProblem('');
+    setVideoPosterVisible(false);
     failVideoLoad(token);
   };
   const handleShouldStartLoadWithRequest = (request: any) => {
@@ -3287,6 +3305,7 @@ export default function PlayerScreen() {
       onGestureRateHoldStart={handleGestureRateHoldStart}
       onGestureRateHoldEnd={handleGestureRateHoldEnd}
       videoLoading={videoLoading}
+      posterVisible={videoPosterVisible}
       posterFailed={posterFailed}
       setPosterFailed={setPosterFailed}
       controlsVisible={controlsVisible}
@@ -3335,6 +3354,8 @@ export default function PlayerScreen() {
         if (seekDragRef.current) return;
         setProgressWidth(event.nativeEvent.layout.width);
       }}
+      onStartShouldSetResponderCapture={() => true}
+      onMoveShouldSetResponderCapture={() => true}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderGrant={(event) => {
@@ -3678,6 +3699,8 @@ export default function PlayerScreen() {
                   if (seekDragRef.current) return;
                   setProgressWidth(event.nativeEvent.layout.width);
                 }}
+                onStartShouldSetResponderCapture={() => true}
+                onMoveShouldSetResponderCapture={() => true}
                 onStartShouldSetResponder={() => true}
                 onMoveShouldSetResponder={() => true}
                 onResponderGrant={(event) => {

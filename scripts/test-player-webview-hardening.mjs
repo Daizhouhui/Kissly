@@ -130,6 +130,23 @@ check('单一加载转圈：首次加载复用缓冲白色转圈，去掉主题�
       /showUnifiedSpinner && !controlsVisible/.test(source),
     '横屏控制栏显示与隐藏两种状态互斥，只保留一个白色转圈'
   );
+  assert.ok(
+    source.includes('posterVisible={videoPosterVisible}') &&
+      source.includes('if (!stillBuffering && message.ready !== false)'),
+    '首次加载阶段的海报遮罩要持续到真正出帧，之后才永久关闭'
+  );
+  assert.ok(
+    stage.includes('posterVisible && !hideVideo && nativeVideo') &&
+      !stage.includes('{videoLoading && !hideVideo && nativeVideo'),
+    '海报层由独立首次播放状态控制，不再仅绑定 videoLoading'
+  );
+  const styles = readFileSync(new URL('../src/ui/playerStyles.ts', import.meta.url), 'utf8');
+  assert.ok(styles.includes("backgroundColor: 'rgba(5,3,9,0.08)'"), '首次加载遮罩保持非常不明显');
+  assert.ok(
+    /progressTouch: \{ height: 34,/.test(styles) &&
+      source.includes('onStartShouldSetResponderCapture={() => true}'),
+    '进度条热区加大并捕获起手事件，防止拖动失效'
+  );
 });
 
 console.log(`player-webview-hardening: ${count} checks passed`);
