@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { WebViewMessageEvent } from 'react-native-webview';
 
 import { tr } from '@/src/core/i18n';
@@ -212,8 +213,9 @@ export function VideoStage({
               <Image
                 source={{ uri: posterUri }}
                 style={styles.videoLoadingPosterImage}
-                resizeMode="cover"
-                fadeDuration={160}
+                contentFit="cover"
+                transition={160}
+                cachePolicy="memory-disk"
                 onError={handlePosterError}
               />
             </View>
