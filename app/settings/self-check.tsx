@@ -18,6 +18,7 @@ import { WebdavClient } from '../../src/core/sync/webdav';
 import { RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader } from '../../src/ui/components';
+import { SelfCheckListSkeleton } from '../../src/ui/ContentSkeletons';
 import { useAppTheme } from '../../src/ui/theme';
 import { useI18n } from '../../src/ui/use-i18n';
 import {
@@ -196,7 +197,10 @@ export default function SelfCheckScreen() {
         </Card>
 
         <View style={{ marginTop: 14, gap: 10 }}>
-          {results.map((item) => (
+          {running && results.length === 0 ? (
+            <SelfCheckListSkeleton count={5} />
+          ) : (
+            results.map((item) => (
             <Card key={item.id} style={{ padding: 14 }}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
                 <Ionicons
@@ -237,7 +241,8 @@ export default function SelfCheckScreen() {
                 </View>
               </View>
             </Card>
-          ))}
+          ))
+          )}
         </View>
       </ScrollView>
     </View>

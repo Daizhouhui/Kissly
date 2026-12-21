@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
+import { SkeletonBlock } from './Skeleton';
 import { useAppTheme } from './theme';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
@@ -140,9 +140,14 @@ export function WordLookupSheet({
             ) : null}
 
             {loading ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 }}>
-                <ActivityIndicator size="small" color={theme.colors.primary} />
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>{tr("正在查询释义…")}</Text>
+              <View
+                pointerEvents="none"
+                accessibilityLabel={tr("正在查询释义…")}
+                style={{ marginTop: 16, gap: 9 }}
+              >
+                <SkeletonBlock style={{ width: '92%', height: 13, borderRadius: 6.5 }} />
+                <SkeletonBlock style={{ width: '78%', height: 13, borderRadius: 6.5 }} />
+                <SkeletonBlock style={{ width: '56%', height: 13, borderRadius: 6.5 }} />
               </View>
             ) : error ? (
               <View style={{ marginTop: 16 }}>
@@ -232,9 +237,16 @@ export function WordLookupSheet({
                   </Text>
                 </View>
               ) : aiLoading ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color={theme.colors.primary} />
-                  <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5 }}>{tr("AI 正在生成详解…")}</Text>
+                <View pointerEvents="none" accessibilityLabel={tr("AI 正在生成详解…")}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+                    <Ionicons name="sparkles" size={15} color={theme.colors.primary} />
+                    <Text style={{ color: theme.colors.text, fontSize: 13.5, fontWeight: '800' }}>{tr("AI 详解")}</Text>
+                  </View>
+                  <View style={{ gap: 9 }}>
+                    <SkeletonBlock style={{ width: '96%', height: 12, borderRadius: 6 }} />
+                    <SkeletonBlock style={{ width: '88%', height: 12, borderRadius: 6 }} />
+                    <SkeletonBlock style={{ width: '64%', height: 12, borderRadius: 6 }} />
+                  </View>
                 </View>
               ) : (
                 <View>
