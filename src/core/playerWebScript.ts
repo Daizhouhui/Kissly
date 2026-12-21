@@ -1,9 +1,4 @@
-import {
-  DEFAULT_QUALITY_OPTIONS,
-  isQualityPref,
-  normalizeQualityOptions,
-  type QualityOptions,
-} from './playerQuality';
+import { isQualityPref } from './playerQuality';
 
 const WATCH_CSS = `
 html, body, ytd-app, ytd-page-manager, ytd-watch-flexy, ytm-app, ytm-app-root, #page-container, #content{background:#000!important;margin:0!important;padding:0!important;overflow:hidden!important;height:100%!important;width:100%!important;}
@@ -28,7 +23,6 @@ video{object-fit:contain!important;background:#000!important;}
 export function playerBridgeScript(
   startAt = 0,
   initialQuality = 'auto',
-  initialQualityOptions: QualityOptions = DEFAULT_QUALITY_OPTIONS,
   gesturesEnabled = true
 ) {
   return `
@@ -39,7 +33,6 @@ export function playerBridgeScript(
     var initialQuality = ${JSON.stringify(
       isQualityPref(initialQuality) ? initialQuality : 'auto'
     )};
-    var initialQualityOptions = ${JSON.stringify(normalizeQualityOptions(initialQualityOptions))};
     var previous = window.__kissBridge;
     if (previous) {
       previous.alive = false;
@@ -81,21 +74,13 @@ export function playerBridgeScript(
     bridge.problemCheckUrl = previous ? previous.problemCheckUrl || '' : '';
     var previousQualityPref =
       previous && previous.qualityPref ? previous.qualityPref : '';
-    var previousQualityOptionsJson =
-      previous && previous.qualityOptions
-        ? JSON.stringify(previous.qualityOptions)
-        : '';
-    var nextQualityOptionsJson = JSON.stringify(initialQualityOptions);
     var keepQualityState =
-      !!previous &&
-      previousQualityPref === initialQuality &&
-      previousQualityOptionsJson === nextQualityOptionsJson;
-    // RN 每次重注入都会带上当前偏好与高级选项，以最新配置为准；
-    // 只有配置完全一致时才保留上一轮的执行标记，避免重复下发同一次原生选档。
+      !!previous && previousQualityPref === initialQuality;
+    // RN 每次重注入都会带上当前偏好，以最新配置为准；
+    // 只有配置一致时才保留上一轮的执行标记，避免重复下发同一次原生选档。
     bridge.qualityPref = initialQuality;
     bridge.globalQualityPref = initialQuality;
     bridge.manualQualityPref = keepQualityState ? previous.manualQualityPref || '' : '';
-    bridge.qualityOptions = initialQualityOptions;
     bridge.qualityVideoId = keepQualityState ? previous.qualityVideoId || '' : '';
     bridge.qualityTarget = keepQualityState ? previous.qualityTarget || '' : '';
     bridge.qualityAppliedKey = keepQualityState ? previous.qualityAppliedKey || '' : '';
@@ -1189,12 +1174,6 @@ export function playerBridgeScript(
       small: 240,
       tiny: 144
     };
-    var QUALITY_HD_MIN_HEIGHT = 1080;
-    function qualityHeight(level) {
-      if (!level) return 0;
-      if (level === 'highres') return 4320;
-      return QUALITY_HEIGHTS[level] || 0;
-    }
     function pickHighestQuality(available) {
       var best = '';
       var bestHeight = 0;
@@ -1233,12 +1212,6 @@ export function playerBridgeScript(
       if (above.length) return above[0].level;
       return '';
     }
-    function getQualityOpts() {
-      var o = bridge.qualityOptions || {};
-      return {
-        keepIfAlreadyHigh: o.keepIfAlreadyHigh === true
-      };
-    }
     function resetAppliedQualityState() {
       bridge.qualityAppliedKey = '';
       bridge.qualityTarget = '';
@@ -1252,7 +1225,8 @@ export function playerBridgeScript(
       }
     }
     // 把一个偏好翻译成一次 YouTube 原生选档；返回 true 表示本轮已处理完成。
-    function applyNativeQuality(pref, isGlobalFixed) {
+    // 自动档只发一次原生 Auto；固定档/手选只点一次目标档位，之后全交给 YouTube。
+    function applyNativeQuality(pref) {
       var p = getPlayer();
       if (!p) return false;
       if (pref === 'auto') {
@@ -1287,21 +1261,6 @@ export function playerBridgeScript(
       try {
         current = p.getPlaybackQuality ? p.getPlaybackQuality() : '';
       } catch (e) {}
-      var opts = getQualityOpts();
-      // 「已是高清就保持」只对全局固定档生效，门槛 1080P；
-      // 需要等首帧拿到真实当前画质后再判断，避免误判起播画质。
-      if (isGlobalFixed && opts.keepIfAlreadyHigh) {
-        var readyVideo = getVideo();
-        if (readyVideo && !isFrameReady(readyVideo)) return false;
-        if (
-          qualityHeight(current) >= QUALITY_HD_MIN_HEIGHT &&
-          qualityHeight(target) >= QUALITY_HD_MIN_HEIGHT &&
-          qualityHeight(current) >= qualityHeight(target)
-        ) {
-          bridge.qualityAppliedKey = key;
-          return true;
-        }
-      }
       if (current !== target) {
         try {
           if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, target);
@@ -1319,7 +1278,7 @@ export function playerBridgeScript(
       var globalPref = bridge.globalQualityPref || 'auto';
       var effective = manual || globalPref;
       bridge.qualityPref = effective;
-      applyNativeQuality(effective, !manual);
+      applyNativeQuality(effective);
     }
     window.__kiss = {
       play: function(){
@@ -1424,21 +1383,15 @@ export function playerBridgeScript(
         setTimeout(function(){ report(true); }, 150);
         return true;
       },
-      // 全局播放设置（「我的 → 播放设置」）下发的偏好与高级选项。
-      qualitySettings: function(pref, opts){
+      // 全局播放设置（「我的 → 播放设置」）下发画质偏好。
+      qualitySettings: function(pref){
         var nextGlobal = String(pref || 'auto');
-        var o = opts || {};
-        var nextOpts = { keepIfAlreadyHigh: o.keepIfAlreadyHigh === true };
-        var prevOpts = bridge.qualityOptions || {};
-        var changed =
-          (bridge.globalQualityPref || 'auto') !== nextGlobal ||
-          JSON.stringify(prevOpts) !== JSON.stringify(nextOpts);
+        var changed = (bridge.globalQualityPref || 'auto') !== nextGlobal;
         if (!changed) {
           enforceQualityIfNeeded();
           return true;
         }
         bridge.globalQualityPref = nextGlobal;
-        bridge.qualityOptions = nextOpts;
         bridge.manualQualityPref = '';
         bridge.qualityPref = nextGlobal;
         resetAppliedQualityState();

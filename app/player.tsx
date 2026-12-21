@@ -82,16 +82,12 @@ import {
 } from '@/src/core/translate/session';
 import { removeKeysByPrefix } from '@/src/core/storage';
 import {
-  DEFAULT_QUALITY_OPTIONS,
   availableQualityOptions,
   isQualityPref,
-  loadQualityOptions,
   loadQualityPref,
   normalizeAvailableLevels,
-  normalizeQualityOptions,
   prefFromYouTubeLevel,
   qualityLabelForActual,
-  type QualityOptions,
   type QualityPref,
 } from '@/src/core/playerQuality';
 import { CaptionTrack, Cue, SubtitleMode } from '@/src/core/types';
@@ -344,8 +340,6 @@ export default function PlayerScreen() {
   const qualityPendingRef = useRef<{ value: string; since: number }>({ value: '', since: 0 });
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
   const qualityPrefRef = useRef<QualityPref>('auto');
-  const [, setQualityOptions] = useState<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
-  const qualityOptionsRef = useRef<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
   const [qualitySheet, setQualitySheet] = useState(false);
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
   const [videoProblem, setVideoProblem] = useState('');
@@ -2423,7 +2417,7 @@ export default function PlayerScreen() {
     setQualityPref(pref);
     setQualitySheet(false);
     // 播放页弹层只是当前这次播放的手动覆盖，等价于在 YouTube 原生菜单点一次档位；
-    // 全局默认画质与高级选项统一在「我的 → 播放设置」里维护。
+    // 全局默认画质统一在「我的 → 播放设置」里维护。
     send(`window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`);
   };
 
@@ -2435,20 +2429,17 @@ export default function PlayerScreen() {
 
   const pushQualityToWeb = () => {
     const pref = qualityPrefRef.current || 'auto';
-    const opts = normalizeQualityOptions(qualityOptionsRef.current);
     send(
-      `window.__kiss && window.__kiss.qualitySettings && window.__kiss.qualitySettings(${JSON.stringify(pref)}, ${JSON.stringify(opts)}); true;`
+      `window.__kiss && window.__kiss.qualitySettings && window.__kiss.qualitySettings(${JSON.stringify(pref)}); true;`
     );
   };
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadQualityPref(), loadQualityOptions()]).then(([savedPref, savedOpts]) => {
+    loadQualityPref().then((savedPref) => {
       if (!mounted) return;
       qualityPrefRef.current = savedPref;
       setQualityPref(savedPref);
-      qualityOptionsRef.current = savedOpts;
-      setQualityOptions(savedOpts);
       pushQualityToWeb();
     });
     return () => {
@@ -3216,7 +3207,7 @@ export default function PlayerScreen() {
       playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        qualityOptionsRef.current
+        settings.playerGestures !== false
       )
     );
     armVideoLoadingFallback();
@@ -3267,7 +3258,6 @@ export default function PlayerScreen() {
       injectedJavaScript={playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        qualityOptionsRef.current,
         settings.playerGestures !== false
       )}
       handleMessage={handleMessage}

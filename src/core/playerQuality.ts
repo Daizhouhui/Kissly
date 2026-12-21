@@ -15,40 +15,6 @@ export type QualityPref =
   | 'tiny';
 
 export const QUALITY_PREF_KEY = 'playerQualityPref';
-export const QUALITY_OPTIONS_KEY = 'playerQualityOptions';
-
-export type QualityOptions = {
-  /** 当前已是 1080P 及以上，且首选画质不高于当前时，不再更改视频质量（只作用于全局固定档） */
-  keepIfAlreadyHigh: boolean;
-};
-
-export const DEFAULT_QUALITY_OPTIONS: QualityOptions = {
-  keepIfAlreadyHigh: false,
-};
-
-export function normalizeQualityOptions(value: unknown): QualityOptions {
-  const source = (value && typeof value === 'object' ? value : {}) as Partial<QualityOptions>;
-  const next = { ...DEFAULT_QUALITY_OPTIONS };
-  (Object.keys(DEFAULT_QUALITY_OPTIONS) as (keyof QualityOptions)[]).forEach((key) => {
-    if (typeof source[key] === 'boolean') next[key] = source[key] as boolean;
-  });
-  return next;
-}
-
-export async function loadQualityOptions(): Promise<QualityOptions> {
-  try {
-    const saved = await loadJson<unknown>(QUALITY_OPTIONS_KEY, DEFAULT_QUALITY_OPTIONS);
-    return normalizeQualityOptions(saved);
-  } catch {
-    return { ...DEFAULT_QUALITY_OPTIONS };
-  }
-}
-
-export async function saveQualityOptions(options: QualityOptions): Promise<void> {
-  try {
-    await saveJson(QUALITY_OPTIONS_KEY, normalizeQualityOptions(options));
-  } catch {}
-}
 
 /** 「我的 → 视频画质」里可选的全局固定档位；播放页临时切换只展示当前视频可用档位。 */
 // 顺序：自动/最高清晰度 → 高清质量（1080P 起）→ 标准质量（720P 及以下）。

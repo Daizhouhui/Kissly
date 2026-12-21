@@ -1,15 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
-  DEFAULT_QUALITY_OPTIONS,
   QUALITY_FIXED_OPTIONS,
-  loadQualityOptions,
   loadQualityPref,
-  saveQualityOptions,
   saveQualityPref,
-  type QualityOptions,
   type QualityPref,
 } from '../../src/core/playerQuality';
 import { useAppStore } from '../../src/core/store';
@@ -70,14 +65,12 @@ export default function PlaybackSettingsScreen() {
   const settings = useAppStore((state) => state.settings);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [pref, setPref] = useState<QualityPref>('auto');
-  const [options, setOptions] = useState<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadQualityPref(), loadQualityOptions()]).then(([savedPref, savedOptions]) => {
+    loadQualityPref().then((savedPref) => {
       if (!mounted) return;
       setPref(savedPref);
-      setOptions(savedOptions);
     });
     return () => {
       mounted = false;
@@ -89,24 +82,9 @@ export default function PlaybackSettingsScreen() {
     void saveQualityPref(value);
   };
 
-  const toggleOption = (key: keyof QualityOptions) => {
-    setOptions((current) => {
-      const next = { ...current, [key]: !current[key] };
-      void saveQualityOptions(next);
-      return next;
-    });
-  };
-
   const setSubtitle = (patch: Partial<typeof settings.subtitle>) => {
     patchSettings({ subtitle: patch });
   };
-
-  const CHECK_ITEMS: { key: keyof QualityOptions; label: string }[] = [
-    {
-      key: 'keepIfAlreadyHigh',
-      label: tr("当前已是 1080P 及以上，且首选质量不高于当前时，不再更改视频质量"),
-    },
-  ];
 
   const QUALITY_GROUPS: { title: string; values: QualityPref[] }[] = [
     { title: tr("首选视频画质"), values: ['auto', 'highres'] },
@@ -171,43 +149,6 @@ export default function PlaybackSettingsScreen() {
           </View>
         ))}
 
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
-          {tr("高级选项")}</Text>
-        <Card style={{ paddingHorizontal: 14, paddingVertical: 4 }}>
-          {CHECK_ITEMS.map((item, index) => {
-            const checked = options[item.key];
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => toggleOption(item.key)}
-                radius={0}
-                style={[
-                  styles.checkRow,
-                  index < CHECK_ITEMS.length - 1 && {
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: theme.colors.border,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.checkbox,
-                    {
-                      borderColor: checked ? theme.colors.primary : theme.colors.border,
-                      backgroundColor: checked ? theme.colors.primary : 'transparent',
-                    },
-                  ]}
-                >
-                  {checked ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
-                </View>
-                <Text style={[styles.checkLabel, { color: theme.colors.text }]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </Card>
-
         <SectionTitle title={tr("播放行为")} />
         <Card style={{ paddingVertical: 4 }}>
           <PlaybackToggleRow
@@ -266,25 +207,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 13,
-  },
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 13,
-    backgroundColor: 'transparent',
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkLabel: {
-    flex: 1,
-    fontSize: 13.5,
-    lineHeight: 20,
   },
 });
