@@ -25,6 +25,7 @@ import { resumeTarget, watchedFraction } from '../../src/core/watchProgress';
 import { useFeed } from '../../src/hooks/useFeed';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
+import { PodcastListSkeleton } from '../../src/ui/ContentSkeletons';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 import { tr } from '../../src/core/i18n';
@@ -246,24 +247,7 @@ export default function PodcastScreen() {
                 {loading ? tr("正在整理…") : tr("{count} 个", { count: visibleEpisodes.length })}
               </Text>
             </View>
-            {loading && !episodes.length
-              ? [0, 1, 2].map((key) => (
-                  <View
-                    key={`skeleton-${key}`}
-                    style={[
-                      styles.card,
-                      { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
-                    ]}
-                  >
-                    <View style={{ width: 94, height: 94, borderRadius: RADIUS.control, backgroundColor: theme.colors.surfaceAlt }} />
-                    <View style={{ flex: 1, gap: 9, paddingTop: 4 }}>
-                      <View style={{ height: 14, width: '88%', borderRadius: 6, backgroundColor: theme.colors.surfaceAlt }} />
-                      <View style={{ height: 12, width: '66%', borderRadius: 6, backgroundColor: theme.colors.surfaceAlt }} />
-                      <View style={{ height: 10, width: '48%', borderRadius: 6, backgroundColor: theme.colors.surfaceAlt }} />
-                    </View>
-                  </View>
-                ))
-              : null}
+            {loading && !episodes.length ? <PodcastListSkeleton count={4} /> : null}
           </View>
         }
         renderItem={({ item }) => (

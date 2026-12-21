@@ -28,6 +28,11 @@ import { useTranslatedTitles } from '../src/hooks/useTranslatedTitles';
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { AppPressable } from '../src/ui/app-pressable';
 import { NavHeader } from '../src/ui/components';
+import {
+  ChannelDescriptionSkeleton,
+  PlaylistListSkeleton,
+  VideoListSkeleton,
+} from '../src/ui/ContentSkeletons';
 import { useAppTheme } from '../src/ui/theme';
 import { VideoListCard } from '../src/ui/VideoListCard';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
@@ -94,6 +99,7 @@ export default function ChannelScreen() {
   });
 
   const [description, setDescription] = useState('');
+  const [descriptionLoading, setDescriptionLoading] = useState(false);
   const [expandDescription, setExpandDescription] = useState(false);
   const [tab, setTab] = useState<'latest' | 'popular' | 'playlists'>('latest');
   const [playlists, setPlaylists] = useState<ChannelPlaylist[]>([]);
@@ -112,14 +118,22 @@ export default function ChannelScreen() {
   const playlistVideosRequestRef = useRef(0);
 
   useEffect(() => {
-    if (!channelId) return;
+    if (!channelId) {
+      setDescriptionLoading(false);
+      return;
+    }
     setDescription('');
+    setDescriptionLoading(true);
     const requestId = ++descriptionRequestRef.current;
     fetchChannelDescription(channelId)
       .then((text) => {
-        if (requestId === descriptionRequestRef.current) setDescription(text);
+        if (requestId !== descriptionRequestRef.current) return;
+        setDescription(text);
+        setDescriptionLoading(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (requestId === descriptionRequestRef.current) setDescriptionLoading(false);
+      });
     return () => {
       descriptionRequestRef.current += 1;
     };
@@ -443,6 +457,8 @@ export default function ChannelScreen() {
               {expandDescription ? tr("收起") : tr("更多")}
             </Text>
           </AppPressable>
+        ) : descriptionLoading ? (
+          <ChannelDescriptionSkeleton />
         ) : null}
       </View>
 
@@ -564,7 +580,7 @@ export default function ChannelScreen() {
         ListEmptyComponent={
           tab === 'playlists' ? (
             playlistLoading ? (
-              <ActivityIndicator color={theme.colors.primary} style={{ marginVertical: 36 }} />
+              <PlaylistListSkeleton count={5} />
             ) : playlistError ? (
               <ChannelEmpty icon="alert-circle-outline" text={playlistError} tone="danger" />
             ) : (
@@ -574,7 +590,7 @@ export default function ChannelScreen() {
               />
             )
           ) : loading ? (
-            <ActivityIndicator color={theme.colors.primary} style={{ marginVertical: 36 }} />
+            <VideoListSkeleton variant="list" count={5} />
           ) : !error ? (
             <ChannelEmpty
               icon="videocam-outline"
@@ -643,7 +659,9 @@ export default function ChannelScreen() {
               </AppPressable>
             </View>
             {playlistVideosLoading && !playlistItems.length ? (
-              <ActivityIndicator color={theme.colors.primary} style={{ marginTop: 26 }} />
+              <View style={{ paddingTop: 4 }}>
+                <VideoListSkeleton variant="list" count={5} />
+              </View>
             ) : (
               <FlatList
                 data={translatedPlaylistItems}

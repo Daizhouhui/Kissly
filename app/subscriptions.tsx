@@ -40,7 +40,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { appAlert } from '../src/ui/app-alert';
 import { toast } from '../src/ui/app-toast';
 import { AppPressable, triggerHaptic } from '../src/ui/app-pressable';
-import { SubscriptionListSkeleton } from '../src/ui/ChannelListSkeleton';
+import { SubscriptionListSkeleton } from '../src/ui/ContentSkeletons';
 import { EmptyState, PrimaryButton } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { RipplePressable } from '../src/ui/ripple-pressable';

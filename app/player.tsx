@@ -202,7 +202,10 @@ import {
 import { usePopoverTransition } from '@/src/ui/use-popover-transition';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from '@/src/ui/motion';
 import { PopIcon } from '@/src/ui/PopIcon';
-import { SkeletonBlock } from '@/src/ui/Skeleton';
+import {
+  PlayerHeaderMetaSkeleton,
+  SentenceAnalysisSkeleton,
+} from '@/src/ui/PlayerSkeletons';
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { VideoStage } from '@/src/ui/VideoStage';
 import { LandscapeSubtitlePositionControl } from '@/src/ui/LandscapeSubtitlePositionControl';
@@ -416,6 +419,7 @@ export default function PlayerScreen() {
   const [metaTitle, setMetaTitle] = useState(initialTitle);
   const [metaAuthor, setMetaAuthor] = useState(initialAuthor);
   const [metaChannelId, setMetaChannelId] = useState('');
+  const [metaSettled, setMetaSettled] = useState(false);
   const [captionStatus, setCaptionStatus] = useState<CaptionStatusState>(() =>
     makeCaptionStatus('loading', tr("正在读取字幕…"))
   );
@@ -1176,6 +1180,9 @@ export default function PlayerScreen() {
       setSourceCues([]);
       setTrackKey('');
       setAiSegmentationPlan(null);
+      setMetaTitle(initialTitle);
+      setMetaAuthor(initialAuthor);
+      setMetaSettled(false);
     }
     setTranslatedCues(null);
     setTranslationPending(false);
@@ -1256,6 +1263,7 @@ export default function PlayerScreen() {
         setSourceCues(cached.cues);
         setMetaTitle(initialTitle);
         setMetaAuthor(initialAuthor);
+        if (initialTitle || initialAuthor) setMetaSettled(true);
         void (async () => {
           const info = await loadCachedVideoInfo(videoId);
           if (cancelled) return;
@@ -1263,6 +1271,7 @@ export default function PlayerScreen() {
             setMetaTitle(info.title || initialTitle);
             setMetaAuthor(info.author || initialAuthor);
             setMetaChannelId(info.channelId ?? '');
+            setMetaSettled(true);
             if (info.channelId) return;
           }
           try {
@@ -1271,8 +1280,11 @@ export default function PlayerScreen() {
             setMetaTitle(meta.title || initialTitle);
             setMetaAuthor(meta.author || initialAuthor);
             setMetaChannelId(meta.channelId ?? '');
+            setMetaSettled(true);
             void saveVideoInfo(videoId, meta);
-          } catch {}
+          } catch {
+            if (!cancelled) setMetaSettled(true);
+          }
         })();
         await translate(
           cached.cues,
@@ -1290,6 +1302,7 @@ export default function PlayerScreen() {
         setMetaTitle(meta.title || initialTitle);
         setMetaAuthor(meta.author || initialAuthor);
         setMetaChannelId(meta.channelId ?? '');
+        setMetaSettled(true);
         void saveVideoInfo(videoId, meta);
         const tracks = pickCaptionTracks(
           meta.captionTracks,
@@ -1394,6 +1407,7 @@ export default function PlayerScreen() {
         );
       } catch (error) {
         if (cancelled) return;
+        setMetaSettled(true);
         // 读取视频信息失败时，错误文案可能是“无法读取该视频的信息”，
         // 不一定带网络字样；统一探测一次，断网 / 连不上 YouTube 就按网络提示处理。
         const kind = await diagnoseLoadFailure();
@@ -3196,6 +3210,7 @@ export default function PlayerScreen() {
 
   const displayTitle = metaTitle || initialTitle || 'YouTube';
   const displayAuthor = metaAuthor || initialAuthor;
+  const showMetaSkeleton = !metaTitle && !initialTitle && !metaSettled;
   const translationHeaderLabel =
     captionErrorLabel ||
     providerLabel ||
@@ -4613,7 +4628,10 @@ export default function PlayerScreen() {
             </Pressable>
             <View style={{ flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 6 }}>
               {!hideTitle ? (
-                <>
+                showMetaSkeleton ? (
+                  <PlayerHeaderMetaSkeleton />
+                ) : (
+                  <>
                   <Text
                     style={[styles.headerTitle, { color: theme.colors.text }]}
                     numberOfLines={1}
@@ -4654,7 +4672,8 @@ export default function PlayerScreen() {
                       ) : null}
                     </View>
                   ) : null}
-                </>
+                  </>
+                )
               ) : showTranslationHeader ? (
                 <Text
                   numberOfLines={1}
@@ -6130,13 +6149,7 @@ export default function PlayerScreen() {
                   ) : null}
                 </View>
 
-                {analysisLoading ? (
-                  <View style={{ paddingVertical: 42, alignItems: 'center', gap: 10 }}>
-                    <ActivityIndicator color={theme.colors.primary} />
-                    <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>
-                      {tr("正在分析句子结构…")}</Text>
-                  </View>
-                ) : null}
+                {analysisLoading ? <SentenceAnalysisSkeleton /> : null}
 
                 {analysisError ? (
                   <View

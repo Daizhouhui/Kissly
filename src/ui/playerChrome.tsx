@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ReactNode, useEffect, useRef } from 'react';
 import { Animated, View } from 'react-native';
 
-import { SkeletonBlock } from '@/src/ui/Skeleton';
+import { SkeletonLine } from '@/src/ui/Skeleton';
 import { tr } from '@/src/core/i18n';
 import { styles } from '@/src/ui/playerStyles';
 
@@ -119,15 +119,12 @@ export function CueTranslationSkeleton({
       pointerEvents="none"
     >
       {Array.from({ length: lines }, (_value, index) => (
-        <SkeletonBlock
+        <SkeletonLine
           key={`bar-${index}`}
           baseColor={color}
-          style={{
-            width: Math.max(46, Math.round(width * ratios[index % ratios.length])),
-            height,
-            borderRadius: height / 2,
-            marginTop: index === 0 ? 0 : lineHeight - height,
-          }}
+          width={Math.max(46, Math.round(width * ratios[index % ratios.length]))}
+          height={height}
+          marginTop={index === 0 ? 0 : lineHeight - height}
         />
       ))}
     </View>
@@ -168,16 +165,13 @@ export function TranscriptSkeleton({
       accessibilityLabel={tr("正在加载字幕")}
     >
       {rows.map((row, index) => (
-        <SkeletonBlock
+        <SkeletonLine
           key={`transcript-skeleton-${index}`}
           baseColor={color}
-          style={{
-            width: row.width,
-            height: Math.max(8, Math.round(row.height)),
-            marginTop: row.marginTop,
-            borderRadius: Math.max(8, Math.round(row.height)) / 2,
-            opacity: row.opacity,
-          }}
+          width={row.width}
+          height={Math.max(8, Math.round(row.height))}
+          marginTop={row.marginTop}
+          opacity={row.opacity}
         />
       ))}
     </View>

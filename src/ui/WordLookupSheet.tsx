@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
+import { WordAiDetailSkeleton, WordMeaningSkeleton } from './PlayerSkeletons';
 import { useAppTheme } from './theme';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
@@ -140,10 +140,7 @@ export function WordLookupSheet({
             ) : null}
 
             {loading ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 }}>
-                <ActivityIndicator size="small" color={theme.colors.primary} />
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>{tr("正在查询释义…")}</Text>
-              </View>
+              <WordMeaningSkeleton />
             ) : error ? (
               <View style={{ marginTop: 16 }}>
                 <Text style={{ color: theme.colors.danger, fontSize: 13, lineHeight: 19 }}>{error}</Text>
@@ -232,10 +229,7 @@ export function WordLookupSheet({
                   </Text>
                 </View>
               ) : aiLoading ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color={theme.colors.primary} />
-                  <Text style={{ color: theme.colors.textSecondary, fontSize: 12.5 }}>{tr("AI 正在生成详解…")}</Text>
-                </View>
+                <WordAiDetailSkeleton />
               ) : (
                 <View>
                   <AppPressable
