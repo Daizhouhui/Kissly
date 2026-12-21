@@ -118,36 +118,16 @@ assert.equal(neutral.translateX, 0);
 assert.equal(neutral.scaleX, 1);
 assert.equal(neutral.scaleY, 1);
 
-// 按压缩放：pressed 0→1 平滑放大到 pressPillScale。
+// 按压放大：pressed 0→1 时玻璃胶囊平滑放大到 pressPillScale；
+// 按下、点击与拖动共用同一放大态，松手由释放动画回弹。
+assert.ok(LIQUID_TAB_BAR.pressPillScale >= 1.15);
 const pressed = liquidGlassPillTransform(1, 0, 45, 0, 0);
 assert.ok(Math.abs(pressed.scaleX - LIQUID_TAB_BAR.pressPillScale) < 1e-9);
 assert.ok(Math.abs(pressed.scaleY - LIQUID_TAB_BAR.pressPillScale) < 1e-9);
+assert.equal(pressed.translateX, 0);
 const halfPressed = liquidGlassPillTransform(0.5, 0, 45, 0, 0);
 assert.ok(halfPressed.scaleX > 1 && halfPressed.scaleX < LIQUID_TAB_BAR.pressPillScale);
-
-// 长按放大：hold 0→1 时内层玻璃胶囊从按压比例平滑放大到 longPressPillScale。
-assert.ok(LIQUID_TAB_BAR.longPressPillScale > LIQUID_TAB_BAR.pressPillScale);
-const held = liquidGlassPillTransform(1, 0, 45, 0, 0, 1);
-assert.ok(
-  Math.abs(held.scaleX - LIQUID_TAB_BAR.longPressPillScale) < 1e-9
-);
-assert.ok(
-  Math.abs(held.scaleY - LIQUID_TAB_BAR.longPressPillScale) < 1e-9
-);
-assert.equal(held.translateX, 0);
-const halfHeld = liquidGlassPillTransform(1, 0, 45, 0, 0, 0.5);
-assert.ok(halfHeld.scaleX > pressed.scaleX && halfHeld.scaleX < held.scaleX);
-assert.ok(halfHeld.scaleY > pressed.scaleY && halfHeld.scaleY < held.scaleY);
-// 默认不传 hold 时行为与旧版一致；异常值不会产生 NaN。
-assert.deepEqual(liquidGlassPillTransform(1, 0, 45, 0, 0), pressed);
-assert.equal(
-  Number.isFinite(liquidGlassPillTransform(1, 0, 45, 0, 0, Number.NaN).scaleX),
-  true
-);
-assert.equal(
-  liquidGlassPillTransform(1, 0, 45, 0, 0, Number.NaN).scaleX,
-  pressed.scaleX
-);
+assert.ok(halfPressed.scaleY > 1 && halfPressed.scaleY < LIQUID_TAB_BAR.pressPillScale);
 
 // 越界弹性拉动：向左为负位移并横向拉长、纵向压扁；向右对称；极限有界。
 const pulledLeft = liquidGlassPillTransform(0, -56, 45, 0, 0);

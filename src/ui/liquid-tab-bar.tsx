@@ -31,7 +31,6 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
-  withDelay,
   withSequence,
   withSpring,
   withTiming,
@@ -86,12 +85,6 @@ const SQUISH_SPRING = {
   damping: 11,
   stiffness: 190,
   mass: 0.6,
-} as const;
-/** 长按选中项时，内层玻璃胶囊弹出的弹簧 */
-const LONG_PRESS_SPRING = {
-  damping: 14,
-  stiffness: 320,
-  mass: 0.55,
 } as const;
 /** 越界拉出后回正弹簧 */
 const OVERFLOW_SPRING = {
@@ -486,10 +479,8 @@ export function LiquidGlassTabBar({
   const pillCenter = useSharedValue(
     pillCenterForIndex(state.index, barWidth, routeCount)
   );
-  /** 0..1：按压进度（指示器自身微微放大） */
+  /** 0..1：按压进度（按下 / 拖动时内层玻璃胶囊放大，松手回弹） */
   const pressed = useSharedValue(0);
-  /** 0..1：长按进度（长按选中项时内层玻璃胶囊明显放大） */
-  const longPress = useSharedValue(0);
   /** 手指拖出首尾槽位中心的越界距离（px） */
   const overflowX = useSharedValue(0);
   /** 手指水平速度（px/s），驱动拖动时横向拉伸 */
@@ -620,11 +611,6 @@ export function LiquidGlassTabBar({
         overflowX.value = pillOverflowFromX(event.x, barWidth, routeCount);
         velocityX.value = 0;
         pressed.value = withTiming(1, PRESS_IN_TIMING);
-        // 长按选中项：稍作延迟后，内层玻璃胶囊弹性放大（对照 Trancy 长按态）。
-        longPress.value = withDelay(
-          LIQUID_TAB_BAR.longPressDelayMs,
-          withSpring(1, LONG_PRESS_SPRING)
-        );
         // 全栏脉动：先快速微缩，再弹性放大到按住比例。
         barScale.value = withSequence(
           withTiming(0.972, { duration: 70 }),
@@ -637,9 +623,8 @@ export function LiquidGlassTabBar({
         );
       })
       .onStart(() => {
-        // 进入横向拖动擦选：取消长按放大，回到跟手拖动状态。
+        // 进入横向拖动擦选：保持玻璃胶囊的按压缩放态，不单独回落。
         dragging.value = 1;
-        longPress.value = withTiming(0, PRESS_OUT_TIMING);
       })
       .onUpdate((event) => {
         // 拖动擦选：指示器 1:1 跟手，不经过弹簧（必须像黏在手指上）。
@@ -659,7 +644,6 @@ export function LiquidGlassTabBar({
         const wasDragging = dragging.value === 1;
         dragging.value = 0;
         pressed.value = withTiming(0, PRESS_OUT_TIMING);
-        longPress.value = withTiming(0, PRESS_OUT_TIMING);
         barScale.value = withSpring(1, BAR_RELEASE_SPRING);
         overflowX.value = withSpring(0, OVERFLOW_SPRING);
         velocityX.value = withTiming(0, VELOCITY_RELEASE_TIMING);
@@ -701,7 +685,6 @@ export function LiquidGlassTabBar({
     dragging,
     hoveredIndex,
     lastHapticIndex,
-    longPress,
     overflowX,
     pillCenter,
     pressed,
@@ -721,8 +704,7 @@ export function LiquidGlassTabBar({
       overflowX.value,
       halfWidth,
       velocityX.value,
-      squish.value,
-      longPress.value
+      squish.value
     );
     return {
       transform: [
