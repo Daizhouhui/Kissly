@@ -10,7 +10,6 @@ import type { LoadIssueCopy } from '@/src/ui/playerHelpers';
 import { PlayerGestureLayer } from '@/src/ui/PlayerGestureLayer';
 import { AnyWebView, Pressable, WATCH_ORIGIN_WHITELIST, WATCH_UA } from '@/src/ui/playerRuntime';
 import { styles } from '@/src/ui/playerStyles';
-import { useAppTheme } from '@/src/ui/theme';
 
 type VideoStageProps = {
   videoId: string;
@@ -35,6 +34,7 @@ type VideoStageProps = {
   onGestureRateHoldStart: () => void;
   onGestureRateHoldEnd: () => void;
   videoLoading: boolean;
+  posterVisible: boolean;
   posterFailed: boolean;
   setPosterFailed: (failed: boolean) => void;
   controlsVisible: boolean;
@@ -75,6 +75,7 @@ export function VideoStage({
   onGestureRateHoldStart,
   onGestureRateHoldEnd,
   videoLoading,
+  posterVisible,
   posterFailed,
   setPosterFailed,
   controlsVisible,
@@ -91,7 +92,8 @@ export function VideoStage({
   adShowing,
   videoLoadIssue,
 }: VideoStageProps) {
-  const theme = useAppTheme();
+  const showCenterSpinner =
+    !landscape && !hideVideo && nativeVideo && (videoLoading || showVideoBuffering);
 
   return (
     <View
@@ -116,7 +118,10 @@ export function VideoStage({
           <AnyWebView
             key="watch"
             ref={webRef}
-            source={{ uri: webUrl }}
+            source={{
+              uri: webUrl,
+              headers: { Referer: 'https://kissly.app/' },
+            }}
             style={
               hideVideo && !landscape
                 ? [
@@ -178,7 +183,7 @@ export function VideoStage({
           style={{ zIndex: 2 }}
         />
       ) : null}
-      {videoLoading && !hideVideo && nativeVideo ? (
+      {posterVisible && !hideVideo && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
         <View style={styles.videoLoading} pointerEvents="none">
           {!posterFailed ? (
             <View style={styles.videoLoadingPoster}>
@@ -192,18 +197,20 @@ export function VideoStage({
             </View>
           ) : null}
           <View style={styles.videoLoadingScrim} />
-          <ActivityIndicator color={theme.colors.primary} />
         </View>
       ) : null}
-      {!landscape && videoTappable && (controlsVisible || showVideoBuffering) ? (
+      {showCenterSpinner || (!landscape && videoTappable && controlsVisible) ? (
         <Pressable
           style={styles.centerPlay}
           tone="onColor"
+          disabled={!videoTappable || videoLoading}
           onPress={togglePlay}
           accessibilityRole="button"
-          accessibilityLabel={showVideoBuffering ? tr("正在缓冲") : playing ? tr("暂停") : tr("播放")}
+          accessibilityLabel={
+            showCenterSpinner ? tr("正在缓冲") : playing ? tr("暂停") : tr("播放")
+          }
         >
-          {showVideoBuffering ? (
+          {showCenterSpinner ? (
             <ActivityIndicator size="large" color="#FFFFFF" />
           ) : (
             <PlayPauseIcon playing={playing} size={34} />

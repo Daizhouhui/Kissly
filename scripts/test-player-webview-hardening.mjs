@@ -104,4 +104,96 @@ check('BUG-P2-5: allowedWatchHost 仅放行白名单 https 主机', () => {
   }
 });
 
+check('日常播放使用轻量 YouTube 嵌入播放器，保留桌面 UA 与原生 ABR', () => {
+  assert.ok(
+    source.includes('https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0'),
+    '播放页日常只加载轻量嵌入播放器，不拉取完整观看页'
+  );
+  const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
+  assert.ok(stage.includes("Referer: 'https://kissly.app/'"), '嵌入播放器需要合法 Referer 才能绕过 YouTube 的 152 限制');
+  assert.ok(
+    source.includes('setEmbedFallback') &&
+      source.includes("message.reason !== 'bridge' && !useWatchFallback && !webRecovery") &&
+      source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
+    '嵌入播放器不可播放时应自动切回完整观看页一次'
+  );
+  const webScriptFallback = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
+  assert.ok(
+    webScriptFallback.includes("error 152") && webScriptFallback.includes('此视频不能观看'),
+    '桥接应识别嵌入限制错误码与提示文本'
+  );
+  assert.ok(
+    !webScriptFallback.includes(': !startPaused;') && !webScriptFallback.includes(': !!startPaused;'),
+    '注入脚本必须把 startPaused 编译成字面量，不能残留未定义变量'
+  );
+  assert.ok(!source.includes('https://m.youtube.com/watch?v=${videoId}'), '播放页不应再请求移动版 m.youtube.com');
+  assert.ok(source.includes('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'iOS 应使用桌面 Safari UA');
+  assert.ok(source.includes('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Android 应使用桌面 Chrome UA');
+  assert.ok(!source.includes('Version/17.4 Mobile/15E148'), 'iOS 不应再使用移动 Safari UA');
+  assert.ok(!source.includes('Chrome/124.0.0.0 Mobile Safari'), 'Android 不应再使用移动 Chrome UA');
+  const webScript = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
+  assert.ok(webScript.includes('.ytp-spinner'), '应隐藏 YouTube 自带缓冲转圈，统一使用 Kissly 加载与缓冲提示');
+});
+
+check('单一加载转圈：首次加载复用缓冲白色转圈，去掉主题小圈与缓冲防抖', () => {
+  const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
+  const bufferingHook = readFileSync(new URL('../src/ui/usePlayerBuffering.ts', import.meta.url), 'utf8');
+  assert.equal((stage.match(/<ActivityIndicator/g) || []).length, 1, 'VideoStage 只能渲染一个转圈');
+  assert.ok(!stage.includes('theme.colors.primary'), '首次加载层不再渲染主题色小圈');
+  assert.ok(stage.includes('showCenterSpinner'), '首次加载与缓冲共用同一个显示条件');
+  assert.ok(!bufferingHook.includes('setTimeout'), '缓冲状态立即同步，不再延时显示/隐藏');
+  assert.ok(
+    /showUnifiedSpinner && controlsVisible/.test(source) &&
+      /showUnifiedSpinner && !controlsVisible/.test(source),
+    '横屏控制栏显示与隐藏两种状态互斥，只保留一个白色转圈'
+  );
+  assert.ok(
+    source.includes('posterVisible={videoPosterVisible}') &&
+      source.includes('if (!stillBuffering && message.ready !== false)'),
+    '首次加载阶段的海报遮罩要持续到真正出帧，之后才永久关闭'
+  );
+  assert.ok(
+    stage.includes('posterVisible && !hideVideo && nativeVideo') &&
+      !stage.includes('{videoLoading && !hideVideo && nativeVideo'),
+    '海报层由独立首次播放状态控制，不再仅绑定 videoLoading'
+  );
+  const styles = readFileSync(new URL('../src/ui/playerStyles.ts', import.meta.url), 'utf8');
+  assert.ok(styles.includes("backgroundColor: 'rgba(5,3,9,0.08)'"), '首次加载遮罩保持非常不明显');
+  assert.ok(
+    /progressTouch: \{ height: 34,/.test(styles) &&
+      source.includes('onStartShouldSetResponderCapture={() => true}'),
+    '进度条热区加大并捕获起手事件，防止拖动失效'
+  );
+});
+
+check('进度条与手势跳转走桌面播放器原生 seekTo，避免 SABR 卡缓冲', () => {
+  const webScript = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
+  assert.ok(
+    /function seekPlayerTo\(seconds\)\{[\s\S]*?p\.seekTo\(target, true\)/.test(webScript),
+    '应优先调用 YouTube 播放器原生 seekTo(target, true) 触发新分段请求'
+  );
+  assert.ok(
+    /seek: function\(seconds\)\{[\s\S]*?seekPlayerTo\(seconds\)/.test(webScript) &&
+      !/seek: function\(seconds\)\{[\s\S]*?v\.currentTime\s*=/.test(webScript),
+    '进度条拖动必须走 seekPlayerTo，不能再直接设置 video.currentTime'
+  );
+  assert.ok(
+    /var target = Math\.max\(0, Math\.min\(cur\.duration \|\| next, next\)\);[\s\S]*?seekPlayerTo\(target\)/.test(webScript),
+    '双击左右快进/快退也必须走 seekPlayerTo'
+  );
+  assert.ok(
+    /function armSeekWatch\(target\)/.test(webScript) &&
+      /send\(\{ type: 'seek-stalled', current: wanted, paused: paused \}\)/.test(webScript) &&
+      !/recoverSeekWithPlayer/.test(webScript),
+    '原生 seekTo 超过等待阈值仍卡住时，通知 RN 用带 t 的观看页重载，不能反复 loadVideoById'
+  );
+  assert.ok(
+    /message\.type === 'seek-stalled'/.test(source) &&
+      /&t=\$\{Math\.max\(0, Math\.floor\(webRecovery\.target\)\)\}s&kiss_seek=/.test(source) &&
+      source.includes('webBridgeStartPreset') &&
+      webScript.includes('startPreset = false'),
+    'RN 收到 seek-stalled 后应以整数目标秒数重载观看页，并让桥接跳过起点直写'
+  );
+});
+
 console.log(`player-webview-hardening: ${count} checks passed`);

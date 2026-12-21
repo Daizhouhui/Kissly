@@ -82,17 +82,12 @@ import {
 } from '@/src/core/translate/session';
 import { removeKeysByPrefix } from '@/src/core/storage';
 import {
-  DEFAULT_QUALITY_OPTIONS,
   availableQualityOptions,
   isQualityPref,
-  loadQualityOptions,
   loadQualityPref,
   normalizeAvailableLevels,
-  normalizeQualityOptions,
   prefFromYouTubeLevel,
   qualityLabelForActual,
-  qualityLabelForPref,
-  type QualityOptions,
   type QualityPref,
 } from '@/src/core/playerQuality';
 import { CaptionTrack, Cue, SubtitleMode } from '@/src/core/types';
@@ -219,7 +214,7 @@ import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
 
 /** 实际画质连续保持这么久，画质角标才更新，避免瞬时切档导致文字来回跳。 */
-const QUALITY_CHIP_HOLD_MS = 1500;
+const QUALITY_CHIP_HOLD_MS = 700;
 
 export default function PlayerScreen() {
   useI18n();
@@ -325,7 +320,25 @@ export default function PlayerScreen() {
   // 153, which was the root cause of the old "video unavailable" screen.
   const [ready, setReady] = useState(false);
   const [videoLoading, setVideoLoading] = useState(true);
+  const [videoPosterVisible, setVideoPosterVisible] = useState(true);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [webRecovery, setWebRecovery] = useState<{
+    target: number;
+    nonce: number;
+    paused: boolean;
+  } | null>(null);
+  // 嵌入播放器遇到“禁止站外嵌入/不可播放”等限制时，当前视频自动切回完整观看页一次。
+  const [embedFallback, setEmbedFallback] = useState<{
+    videoId: string;
+    target: number;
+  } | null>(null);
+  const useWatchFallback = embedFallback?.videoId === videoId;
+  const seekRecoveryRef = useRef<{ target: number; count: number; at: number }>({
+    target: -1,
+    count: 0,
+    at: 0,
+  });
+  const suppressPosterOnNextLoadRef = useRef(false);
   const { videoBuffering, applyVideoBuffering, resetVideoBuffering } = usePlayerBuffering();
   const videoLoadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 断网不用干等 10 秒：加载后 1.2 秒做一次快速探测。
@@ -345,13 +358,6 @@ export default function PlayerScreen() {
   const qualityPendingRef = useRef<{ value: string; since: number }>({ value: '', since: 0 });
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
   const qualityPrefRef = useRef<QualityPref>('auto');
-  const [qualityApplyState, setQualityApplyState] = useState<{
-    target: string;
-    reached: boolean;
-    gaveUp: boolean;
-  }>({ target: '', reached: false, gaveUp: false });
-  const [, setQualityOptions] = useState<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
-  const qualityOptionsRef = useRef<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
   const [qualitySheet, setQualitySheet] = useState(false);
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
   const [videoProblem, setVideoProblem] = useState('');
@@ -2085,6 +2091,7 @@ export default function PlayerScreen() {
     void diagnoseLoadFailure().then((kind) => {
       if (token !== videoLoadTokenRef.current || webReadyRef.current) return;
       setVideoLoading(false);
+      setVideoPosterVisible(false);
       setVideoLoadIssue(kind);
       if (kind === 'offline') setTranslationOffline(true);
     });
@@ -2110,6 +2117,7 @@ export default function PlayerScreen() {
         videoLoadFailedRef.current = true;
         clearVideoLoadingTimer();
         setVideoLoading(false);
+        setVideoPosterVisible(false);
         setVideoLoadIssue('offline');
         setTranslationOffline(true);
       });
@@ -2428,37 +2436,31 @@ export default function PlayerScreen() {
     qualityPrefRef.current = pref;
     setQualityPref(pref);
     setQualitySheet(false);
-    // 切换偏好后先按新偏好显示待生效状态，避免残留上一档位/系统默认画质。
-    setQualityApplyState({ target: '', reached: false, gaveUp: false });
-    qualityPendingRef.current = { value: '', since: 0 };
-    // 切回自动时由桥接调用原生 range('auto','auto') 解除 YouTube 的固定档记忆；
-    // 不再整页重载，避免重新缓冲，也避免 localStorage 里的旧固定档继续被沿用。
-    // 播放页里的切换只作用于当前这次播放；全局固定画质在「我的 → 视频画质」里设置。
+    // 播放页弹层只是当前这次播放的手动覆盖，等价于在 YouTube 原生菜单点一次档位；
+    // 全局默认画质统一在「我的 → 播放设置」里维护。
     send(`window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`);
   };
 
   const openQualitySheet = () => {
     setModeMenu(false);
     setRateSheet(false);
+    send('window.__kiss && window.__kiss.qualities && window.__kiss.qualities(); true;');
     setQualitySheet(true);
   };
 
   const pushQualityToWeb = () => {
     const pref = qualityPrefRef.current || 'auto';
-    const opts = normalizeQualityOptions(qualityOptionsRef.current);
     send(
-      `window.__kiss && window.__kiss.qualityOptions && window.__kiss.qualityOptions(${JSON.stringify(opts)}); window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`
+      `window.__kiss && window.__kiss.qualitySettings && window.__kiss.qualitySettings(${JSON.stringify(pref)}); true;`
     );
   };
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadQualityPref(), loadQualityOptions()]).then(([savedPref, savedOpts]) => {
+    loadQualityPref().then((savedPref) => {
       if (!mounted) return;
       qualityPrefRef.current = savedPref;
       setQualityPref(savedPref);
-      qualityOptionsRef.current = savedOpts;
-      setQualityOptions(savedOpts);
       pushQualityToWeb();
     });
     return () => {
@@ -2570,6 +2572,30 @@ export default function PlayerScreen() {
         setCurrent(message.current);
       }
       runPrecisionBoundary(true);
+      return;
+    }
+    if (message.type === 'seek-stalled') {
+      const rawTarget = Number(message.current);
+      if (!Number.isFinite(rawTarget) || rawTarget <= 0) return;
+      const target = Math.floor(rawTarget);
+      const now = Date.now();
+      const prev = seekRecoveryRef.current;
+      const count = prev.target === target && now - prev.at < 15000 ? prev.count : 0;
+      if (count >= 2) return;
+      seekRecoveryRef.current = { target, count: count + 1, at: now };
+      // 恢复重载期间保留海报遮罩，避免 WebView 重建流会话时露出黑屏闪烁。
+      suppressPosterOnNextLoadRef.current = false;
+      clearPendingSeek();
+      seekPreviewRef.current = null;
+      setSeekPreview(null);
+      startAtRef.current = target;
+      progressRef.current.current = target;
+      setCurrent(target);
+      setWebRecovery({
+        target,
+        nonce: now,
+        paused: message.paused === true,
+      });
       return;
     }
     if (message.type === 'ready') {
@@ -2732,39 +2758,10 @@ export default function PlayerScreen() {
       if (typeof message.playing === 'boolean' && message.playing !== playing) {
         setPlaying(message.playing);
       }
-      const messagePrefMatches =
-        String(message.qualityPref || 'auto') === qualityPrefRef.current;
-      if (
-        typeof message.qualityPref === 'string' ||
-        typeof message.qualityTarget === 'string' ||
-        typeof message.qualityReached === 'boolean' ||
-        typeof message.qualityGaveUp === 'boolean'
-      ) {
-        if (messagePrefMatches) {
-          const nextApply = {
-            target: typeof message.qualityTarget === 'string' ? message.qualityTarget : '',
-            reached: message.qualityReached === true,
-            gaveUp: message.qualityGaveUp === true,
-          };
-          setQualityApplyState((prev) =>
-            prev.target === nextApply.target &&
-            prev.reached === nextApply.reached &&
-            prev.gaveUp === nextApply.gaveUp
-              ? prev
-              : nextApply
-          );
-        }
-      }
       if (message.quality) {
         const nextQuality = String(message.quality);
-        const reachedTarget =
-          messagePrefMatches &&
-          message.qualityReached === true &&
-          typeof message.qualityTarget === 'string' &&
-          message.qualityTarget !== '' &&
-          nextQuality === message.qualityTarget;
-        if (reachedTarget) {
-          // 固定档位已确认生效：直接显示目标档位，不再等 1.5 秒防抖。
+        if (message.qualitySwitching) {
+          // 用户/设置刚切换画质：桥接检测到实际变化后会立即强制上报，角标直接同步。
           qualityPendingRef.current = { value: '', since: 0 };
           if (nextQuality !== quality) setQuality(nextQuality);
         } else if (nextQuality !== quality) {
@@ -2787,13 +2784,36 @@ export default function PlayerScreen() {
         // 视频已经能播了，说明网络没问题：收起任何加载提示（包括提前探测
         // 万一误判的“未连接”），保证不会出现“实际能播却一直提示没网”。
         clearVideoLoadIssue();
+        const stillBuffering =
+          typeof message.buffering === 'boolean'
+            ? message.buffering
+            : message.ready === false
+              ? !videoLoading
+              : false;
         setVideoLoading(false);
+        // 海报遮罩只在首次播放真正出帧前保留；一旦出帧，后续切画质/卡顿缓冲不再出现。
+        if (!stillBuffering && message.ready !== false) {
+          setVideoPosterVisible(false);
+        }
         setTranslationOffline(false);
       }
       return;
     }
     if (message.type === 'problem') {
       clearVideoLoadIssue();
+      if (message.reason !== 'bridge' && !useWatchFallback && !webRecovery) {
+        const target = Math.max(0, Math.floor(progressRef.current.current || 0));
+        setPlaying(false);
+        setAdShowing(false);
+        resetVideoBuffering();
+        setVideoLoading(true);
+        setVideoPosterVisible(true);
+        setReady(false);
+        webReadyRef.current = false;
+        startAtRef.current = target;
+        setEmbedFallback({ videoId, target });
+        return;
+      }
       setPlaying(false);
       setReady(false);
       setAdShowing(false);
@@ -2805,6 +2825,7 @@ export default function PlayerScreen() {
       // VPN 不通，先探测网络，拿到结论后再显示，避免误报“限制了站内播放”。
       if (unavailableText) {
         setVideoLoading(false);
+        setVideoPosterVisible(false);
         setVideoProblem(
           tr("这个视频限制了站内播放，可能需要登录、年龄验证或作者关闭了外站播放。")
         );
@@ -2815,6 +2836,7 @@ export default function PlayerScreen() {
       void diagnoseLoadFailure().then((kind) => {
         if (token !== videoLoadTokenRef.current) return;
         setVideoLoading(false);
+        setVideoPosterVisible(false);
         if (kind === 'slow') {
           // YouTube 能连上，说明是视频本身不可播放。
           setVideoProblem(
@@ -2838,6 +2860,7 @@ export default function PlayerScreen() {
     setCurrent(0);
     startAtRef.current = Math.max(0, progressRef.current.current);
     setVideoLoading(true);
+    setVideoPosterVisible(true);
     if (captionLoadIssue) retryCaptions();
     armVideoLoadingFallback();
     webRef.current?.reload();
@@ -3179,15 +3202,9 @@ export default function PlayerScreen() {
     showTranslation &&
     translationHeaderLabel !== tr("加载中");
   const rateLabel = Number.isInteger(rate) ? `${rate}x` : `${rate.toFixed(1)}x`;
-  // 播放页按钮只显示当前实际播放画质；弹层只提供当前视频的固定档位覆盖，
-  // 「自动」统一在「我的 → 播放设置」里控制，避免这里出现一个名存实亡的自动选项。
-  // 固定档位等待生效（或等待重试）时，角标直接显示所选档位；确认生效或失败后显示实际画质。
-  const qualityChipLabel =
-    qualityPref !== 'auto' &&
-    !qualityApplyState.gaveUp &&
-    !(qualityApplyState.target && qualityApplyState.reached)
-      ? qualityLabelForPref(qualityPref)
-      : qualityLabelForActual(quality);
+  // 播放页角标只显示 YouTube 当前实际播放画质；弹层只提供当前视频的原生档位手选，
+  // 「自动」统一在「我的 → 播放设置」里控制。
+  const qualityChipLabel = qualityLabelForActual(quality);
   const qualitySheetOptions: { value: QualityPref; label: string }[] =
     availableQualityOptions(availableQualities);
   const qualityActualPref = prefFromYouTubeLevel(quality);
@@ -3215,6 +3232,14 @@ export default function PlayerScreen() {
     !hideVideo;
   const showVideoBuffering =
     videoBuffering && !adShowing && !videoProblem && !videoLoadIssue;
+  // 首次加载与中途缓冲共用同一个白色转圈，横屏始终只显示其中一个。
+  const showUnifiedSpinner =
+    (videoLoading || showVideoBuffering) &&
+    !hideVideo &&
+    nativeVideo &&
+    !adShowing &&
+    !videoProblem &&
+    !videoLoadIssue;
   const gestureBaseRateRef = useRef(1);
   const gestureHoldActiveRef = useRef(false);
   const handleGestureSeek = (side: 'left' | 'right') => {
@@ -3244,14 +3269,27 @@ export default function PlayerScreen() {
     gestureHoldActiveRef.current = false;
     applyRate(gestureBaseRateRef.current);
   };
-  const webUrl = `https://m.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0`;
+  // 只加载 YouTube 官方嵌入播放器，不拉取完整观看页的推荐、评论等数据。
+  const baseWebUrl = useWatchFallback
+    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0${embedFallback && embedFallback.target > 0 ? `&t=${embedFallback.target}s` : ''}`
+    : `https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0`;
+  // 拖动跳转如果桌面嵌入播放器卡在 SABR 缓冲，用带 t 起点的观看页重建流会话；
+  // 只在需要恢复时加载观看页，日常打开播放页只加载轻量嵌入播放器。
+  const webUrl = webRecovery
+    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0&t=${Math.max(0, Math.floor(webRecovery.target))}s&kiss_seek=${webRecovery.nonce}`
+    : baseWebUrl;
+  // 恢复重载的起点已经由观看页的 t= 参数交给 YouTube 原生定位，
+  // 桥接标记为已预设起点，不再直接写 video.currentTime，否则会打断 SABR 首段拉取。
+  const webBridgeStartPreset = webRecovery != null || useWatchFallback;
   const handleWebViewLoadStart = () => {
+    const suppressPoster = suppressPosterOnNextLoadRef.current;
     webReadyRef.current = false;
     setReady(false);
     setVideoProblem('');
     setVideoLoading(true);
+    setVideoPosterVisible(!suppressPoster);
+    resetVideoBuffering();
     setAvailableQualities([]);
-    setQualityApplyState({ target: '', reached: false, gaveUp: false });
     qualityPendingRef.current = { value: '', since: 0 };
     // 新的一次加载：清掉上一次的超时提示并重新计时。
     clearVideoLoadIssue();
@@ -3266,9 +3304,12 @@ export default function PlayerScreen() {
       playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        qualityOptionsRef.current
+        settings.playerGestures !== false,
+        webRecovery?.paused === true,
+        webBridgeStartPreset
       )
     );
+    suppressPosterOnNextLoadRef.current = false;
     armVideoLoadingFallback();
   };
   const handleWebViewError = () => {
@@ -3278,6 +3319,7 @@ export default function PlayerScreen() {
     videoLoadFailedRef.current = true;
     setReady(false);
     setVideoProblem('');
+    setVideoPosterVisible(false);
     failVideoLoad(token);
   };
   const handleShouldStartLoadWithRequest = (request: any) => {
@@ -3317,8 +3359,9 @@ export default function PlayerScreen() {
       injectedJavaScript={playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        qualityOptionsRef.current,
-        settings.playerGestures !== false
+        settings.playerGestures !== false,
+        webRecovery?.paused === true,
+        webBridgeStartPreset
       )}
       handleMessage={handleMessage}
       onLoadStart={handleWebViewLoadStart}
@@ -3333,6 +3376,7 @@ export default function PlayerScreen() {
       onGestureRateHoldStart={handleGestureRateHoldStart}
       onGestureRateHoldEnd={handleGestureRateHoldEnd}
       videoLoading={videoLoading}
+      posterVisible={videoPosterVisible}
       posterFailed={posterFailed}
       setPosterFailed={setPosterFailed}
       controlsVisible={controlsVisible}
@@ -3381,6 +3425,8 @@ export default function PlayerScreen() {
         if (seekDragRef.current) return;
         setProgressWidth(event.nativeEvent.layout.width);
       }}
+      onStartShouldSetResponderCapture={() => true}
+      onMoveShouldSetResponderCapture={() => true}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderGrant={(event) => {
@@ -3670,7 +3716,7 @@ export default function PlayerScreen() {
 
   const landscapeOverlay = landscape ? (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {showVideoBuffering && !controlsVisible ? (
+      {showUnifiedSpinner && !controlsVisible ? (
         <View style={styles.landBuffering} pointerEvents="none">
           <ActivityIndicator size="large" color="#FFFFFF" />
         </View>
@@ -3724,6 +3770,8 @@ export default function PlayerScreen() {
                   if (seekDragRef.current) return;
                   setProgressWidth(event.nativeEvent.layout.width);
                 }}
+                onStartShouldSetResponderCapture={() => true}
+                onMoveShouldSetResponderCapture={() => true}
                 onStartShouldSetResponder={() => true}
                 onMoveShouldSetResponder={() => true}
                 onResponderGrant={(event) => {
@@ -3890,7 +3938,7 @@ export default function PlayerScreen() {
               haptic="tiny"
               style={styles.landPlay}
             >
-              {showVideoBuffering ? (
+              {showUnifiedSpinner && controlsVisible ? (
                 <ActivityIndicator size="large" color="#FFFFFF" />
               ) : (
                 <PlayPauseIcon playing={playing} size={30} />
@@ -4501,7 +4549,7 @@ export default function PlayerScreen() {
             : tr("当前播放：{quality} · 正在获取可用画质…", { quality: qualityChipLabel })}
         </Text>
         <Text style={[styles.qualityHintText, { color: theme.colors.textTertiary }]}>
-          {tr("这里只影响当前视频；自动选择或所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时默认保持播放器当前画质。")}</Text>
+          {tr("这里只影响当前视频；自动选择或所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时会自动选择最接近的可用画质。")}</Text>
       </Animated.View>
     </View>
   );

@@ -1,23 +1,19 @@
-import {
-  DEFAULT_QUALITY_OPTIONS,
-  isQualityPref,
-  normalizeQualityOptions,
-  type QualityOptions,
-} from './playerQuality';
+import { isQualityPref } from './playerQuality';
 
 const WATCH_CSS = `
-html,body,ytm-app,ytm-app-root,#page-container,#content{background:#000!important;margin:0!important;padding:0!important;overflow:hidden!important;height:100%!important;width:100%!important;}
-ytm-header,ytm-header-bar,ytm-app-header,ytm-mobile-topbar-renderer,ytm-nav-bar,ytm-menu,#header,#masthead-container,
-#watch7-content,.watch-main-col,
+html, body, ytd-app, ytd-page-manager, ytd-watch-flexy, ytm-app, ytm-app-root, #page-container, #content{background:#000!important;margin:0!important;padding:0!important;overflow:hidden!important;height:100%!important;width:100%!important;}
+ytm-header,ytm-header-bar,ytm-app-header,ytm-mobile-topbar-renderer,ytm-nav-bar,ytm-menu,#header,#masthead-container,ytd-masthead,#masthead,#guide,#guide-button,ytd-guide-renderer,ytd-mini-guide-renderer,
+#watch7-content,.watch-main-col,ytd-watch-metadata,#above-the-fold,#below,
 ytm-single-column-watch-next-results-renderer,ytm-watch-metadata,ytm-comments,ytm-comments-entry-point-header-renderer,
-ytm-item-section-renderer,#comments,#secondary,#below,#related,#chat,#chat-container,#meta,#info,#owner,#actions,#description,
-ytm-clarification-renderer,ytm-merch-shelf-renderer,ytm-donation-shelf-renderer,#ticker,ytm-miniplayer,
+ytm-item-section-renderer,ytd-comments,ytd-item-section-renderer,ytd-playlist-panel-renderer,#comments,#secondary,#related,#chat,#chat-container,#meta,#info,#owner,#actions,#description,
+ytm-clarification-renderer,ytd-clarification-renderer,ytm-merch-shelf-renderer,ytd-merch-shelf-renderer,ytm-donation-shelf-renderer,ytd-donation-shelf-renderer,#ticker,ytm-miniplayer,
 #player-control-container,#player-endscreen-container,#player-shorts-container,#player-thumbnail-overlay,#player-cinematics-container,
-.app-promo,ytm-app-promo,#app-promo,.ytp-chrome-bottom,.ytp-gradient-bottom,.ytp-caption-window-container,
-.ytp-pause-overlay,.ytp-ce-element,.ytp-ad-overlay-container,.ytp-paid-content-overlay,.ytp-share-button,
+.app-promo,ytm-app-promo,#app-promo,.ytp-chrome-top,.ytp-gradient-top,.ytp-chrome-bottom,.ytp-gradient-bottom,.ytp-caption-window-container,
+.ytp-pause-overlay,.ytp-ce-element,.ytp-ce-covering-overlay,.ytp-endscreen-content,.ytp-suggested-action,.ytp-cards-teaser,.ytp-spinner,
+.ytp-ad-overlay-container,.ytp-paid-content-overlay,.ytp-share-button,
 .ytp-watch-later-button,.ytp-title,.ytp-watermark,.ytp-large-play-button,.ytm-player-controls,.player-controls,
 ytm-pivot-bar-renderer,ytm-pivot-bar,ytm-topbar,[class*="pivot-bar"],[class*="topbar"],[id*="watch-next"],[class*="watch-next"]{display:none!important;}
-#player-base,#player-container,#player-container-id,#player-container-outer,#player-container-inner,#player,
+#columns,#primary,#primary-inner,#player-base,#player-container,#player-container-id,#player-container-outer,#player-container-inner,#player,ytd-player,
 ytm-player,.html5-video-player{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;
 max-width:none!important;max-height:none!important;min-height:0!important;padding:0!important;margin:0!important;z-index:2!important;}
 .html5-video-container,video{width:100%!important;height:100%!important;left:0!important;top:0!important;}
@@ -27,8 +23,9 @@ video{object-fit:contain!important;background:#000!important;}
 export function playerBridgeScript(
   startAt = 0,
   initialQuality = 'auto',
-  initialQualityOptions: QualityOptions = DEFAULT_QUALITY_OPTIONS,
-  gesturesEnabled = true
+  gesturesEnabled = true,
+  startPaused = false,
+  startPreset = false
 ) {
   return `
 (function(){
@@ -38,13 +35,15 @@ export function playerBridgeScript(
     var initialQuality = ${JSON.stringify(
       isQualityPref(initialQuality) ? initialQuality : 'auto'
     )};
-    var initialQualityOptions = ${JSON.stringify(normalizeQualityOptions(initialQualityOptions))};
     var previous = window.__kissBridge;
     if (previous) {
       previous.alive = false;
       if (previous.timer) clearInterval(previous.timer);
       if (previous.cssTimer) clearInterval(previous.cssTimer);
       if (previous.startTimer) clearTimeout(previous.startTimer);
+      if (previous.qualityRetryTimer) clearTimeout(previous.qualityRetryTimer);
+      if (previous.qualityWatchTimer) clearInterval(previous.qualityWatchTimer);
+      if (previous.seekWatchTimer) clearInterval(previous.seekWatchTimer);
     }
     // Re-injections into the same document (orientation changes / Fast Refresh)
     // must keep one shared bridge object. Event listeners from the previous
@@ -52,10 +51,10 @@ export function playerBridgeScript(
     // object, producing contradictory buffering states.
     var bridge = previous || {};
     window.__kissBridge = bridge;
-    bridge.mode = 'mobile-watch';
+    bridge.mode = 'desktop-watch';
     bridge.alive = true;
-    bridge.wantPlay = previous ? previous.wantPlay : true;
-    bridge.userPaused = previous ? previous.userPaused : false;
+    bridge.wantPlay = previous ? previous.wantPlay : ${startPaused ? 'false' : 'true'};
+    bridge.userPaused = previous ? previous.userPaused : ${startPaused ? 'true' : 'false'};
     bridge.frameReady = previous ? !!previous.frameReady : false;
     bridge.buffering = previous ? !!previous.buffering : false;
     bridge.timer = null;
@@ -65,6 +64,7 @@ export function playerBridgeScript(
     bridge.captionCache = previous ? previous.captionCache : null;
     bridge.startAt = requestedStart;
     bridge.startApplied =
+      !!${startPreset ? 'true' : 'false'} ||
       requestedStart <= 0 ||
       (previous &&
         previous.startAt === requestedStart &&
@@ -80,37 +80,25 @@ export function playerBridgeScript(
     bridge.problemCheckUrl = previous ? previous.problemCheckUrl || '' : '';
     var previousQualityPref =
       previous && previous.qualityPref ? previous.qualityPref : '';
-    var previousQualityOptionsJson =
-      previous && previous.qualityOptions
-        ? JSON.stringify(previous.qualityOptions)
-        : '';
-    var nextQualityOptionsJson = JSON.stringify(initialQualityOptions);
     var keepQualityState =
-      !!previous &&
-      previousQualityPref === initialQuality &&
-      previousQualityOptionsJson === nextQualityOptionsJson;
-    // RN 每次重注入都会带上当前偏好与高级选项，以最新配置为准；
-    // 只有配置完全一致时才保留上一轮选档状态，避免重复锁档。
+      !!previous && previousQualityPref === initialQuality;
+    // RN 每次重注入都会带上当前偏好，以最新配置为准；
+    // 只有配置一致时才保留上一轮的执行标记，避免重复下发同一次原生选档。
     bridge.qualityPref = initialQuality;
-    bridge.qualityOptions = initialQualityOptions;
+    bridge.globalQualityPref = initialQuality;
+    bridge.manualQualityPref = keepQualityState ? previous.manualQualityPref || '' : '';
     bridge.qualityVideoId = keepQualityState ? previous.qualityVideoId || '' : '';
     bridge.qualityTarget = keepQualityState ? previous.qualityTarget || '' : '';
-    bridge.qualityAttempts = keepQualityState ? previous.qualityAttempts || 0 : 0;
-    bridge.qualityLastApplyAt = keepQualityState ? previous.qualityLastApplyAt || 0 : 0;
-    bridge.qualityReached = keepQualityState ? !!previous.qualityReached : false;
-    bridge.qualityGaveUp = keepQualityState ? !!previous.qualityGaveUp : false;
-    bridge.autoUnlocked = keepQualityState ? !!previous.autoUnlocked : false;
-    bridge.autoQualityVideoId = keepQualityState ? previous.autoQualityVideoId || '' : '';
-    bridge.autoQualityLevel = keepQualityState ? previous.autoQualityLevel || '' : '';
-    bridge.autoQualityAt = keepQualityState ? previous.autoQualityAt || 0 : 0;
-    bridge.autoQualityStarvingSince = keepQualityState
-      ? previous.autoQualityStarvingSince || 0
-      : 0;
-    bridge.autoQualityBlockedUntil = keepQualityState
-      ? previous.autoQualityBlockedUntil || 0
-      : 0;
+    bridge.qualityAppliedKey = keepQualityState ? previous.qualityAppliedKey || '' : '';
+    bridge.autoApplied = keepQualityState ? !!previous.autoApplied : false;
     bridge.availableQualities = previous && Array.isArray(previous.availableQualities) ? previous.availableQualities : [];
-    bridge.lastAvailableCheckAt = 0;
+    bridge.qualityRetryTimer = null;
+    bridge.qualityRetryCount = 0;
+    bridge.qualityWatchTimer = null;
+    bridge.qualityFastUntil = keepQualityState ? previous.qualityFastUntil || 0 : 0;
+    bridge.seekWatchTimer = null;
+    bridge.seekWatchTarget = -1;
+    bridge.seekWatchAt = 0;
     bridge.lastReportAt = previous && previous.lastReportAt ? previous.lastReportAt : 0;
     function injectCss(){
       try {
@@ -171,7 +159,11 @@ export function playerBridgeScript(
         text.indexOf('this video is unavailable') >= 0 ||
         text.indexOf('error 101') >= 0 ||
         text.indexOf('error 150') >= 0 ||
+        text.indexOf('error 152') >= 0 ||
         text.indexOf('error 153') >= 0 ||
+        text.indexOf('watch this video on youtube') >= 0 ||
+        text.indexOf('此视频不能观看') >= 0 ||
+        text.indexOf('在 youtube 上观看此视频') >= 0 ||
         text.indexOf('此视频不可用') >= 0 ||
         text.indexOf('视频不可用') >= 0 ||
         text.indexOf('无法播放此视频') >= 0 ||
@@ -406,6 +398,63 @@ export function playerBridgeScript(
     function isFrameReady(v){
       return !!(v && v.readyState >= 2 && v.videoWidth > 0);
     }
+    function clearSeekWatch(){
+      if (bridge.seekWatchTimer) {
+        clearInterval(bridge.seekWatchTimer);
+        bridge.seekWatchTimer = null;
+      }
+      bridge.seekWatchTarget = -1;
+      bridge.seekWatchAt = 0;
+    }
+    function armSeekWatch(target){
+      clearSeekWatch();
+      bridge.seekWatchTarget = Math.max(0, Number(target) || 0);
+      bridge.seekWatchAt = Date.now();
+      bridge.seekWatchTimer = setInterval(function(){
+        if (!bridge.alive) { clearSeekWatch(); return; }
+        var wanted = bridge.seekWatchTarget;
+        if (!isFinite(wanted) || wanted < 0) { clearSeekWatch(); return; }
+        var v = getVideo();
+        var p = getPlayer();
+        if (!v || !p) return;
+        if (typeof isAdShowing === 'function' && isAdShowing()) {
+          clearSeekWatch();
+          return;
+        }
+        var cur = Number(v.currentTime) || 0;
+        var ready = !v.seeking && v.readyState >= 3;
+        if (ready && Math.abs(cur - wanted) <= 12) {
+          clearSeekWatch();
+          report(true);
+          return;
+        }
+        if (Date.now() - bridge.seekWatchAt < 2400) return;
+        // 原生 seekTo 后仍停在 seeking/缓冲：交给 RN 用带 t 起点的观看页重载，
+        // 不在卡死的 SABR 会话里反复 loadVideoById（会让播放器直接卸载）。
+        var paused = !!(bridge.userPaused || !bridge.wantPlay);
+        clearSeekWatch();
+        bridge.buffering = true;
+        report(true);
+        send({ type: 'seek-stalled', current: wanted, paused: paused });
+      }, 350);
+    }
+    function seekPlayerTo(seconds){
+      var target = Math.max(0, Number(seconds) || 0);
+      var p = getPlayer();
+      // 桌面版 YouTube 使用 SABR 分段：必须走原生 seekTo，直接改 video.currentTime
+      // 只会改变元素时间，播放器不会请求新分段，画面会一直卡在缓冲转圈。
+      if (p && typeof p.seekTo === 'function') {
+        try {
+          p.seekTo(target, true);
+          armSeekWatch(target);
+          return target;
+        } catch(e) {}
+      }
+      var v = getVideo();
+      try { if (v) v.currentTime = target; } catch(e) {}
+      armSeekWatch(target);
+      return target;
+    }
     function applyStart(v){
       if (bridge.startApplied) return;
       if (!v || v.readyState < 1) return;
@@ -542,26 +591,9 @@ export function playerBridgeScript(
         rate: v.playbackRate,
         quality: quality,
         qualityPref: bridge.qualityPref || 'auto',
-        qualityTarget: bridge.qualityTarget || '',
-        qualityReached: !!bridge.qualityReached,
-        qualityGaveUp: !!bridge.qualityGaveUp,
+        qualitySwitching: Date.now() < (bridge.qualityFastUntil || 0),
         ad: isAdShowing()
       });
-      try {
-        var nowAvail = Date.now();
-        if (!bridge.lastAvailableCheckAt || nowAvail - bridge.lastAvailableCheckAt > 1000) {
-          var ppAvail = getPlayer();
-          if (ppAvail && ppAvail.getAvailableQualityLevels) {
-            var lv = ppAvail.getAvailableQualityLevels();
-            if (lv && lv.length) {
-              bridge.availableQualities = lv;
-              bridge.lastAvailableCheckAt = nowAvail;
-              send({ type: 'qualities', available: lv });
-            }
-          }
-        }
-      } catch (e) {}
-      enforceQualityIfNeeded();
     }
     var bindTries = 0;
     function installGestures(v){
@@ -621,8 +653,9 @@ export function playerBridgeScript(
           if (side !== 'center' && now - lastTapAt < 300 && side === lastTapSide) {
             try {
               var next = cur.currentTime + (side === 'right' ? 10 : -10);
-              cur.currentTime = Math.max(0, Math.min(cur.duration || next, next));
-              if (typeof send === 'function') send({ type: 'gesture-seek', side: side, current: cur.currentTime });
+              var target = Math.max(0, Math.min(cur.duration || next, next));
+              seekPlayerTo(target);
+              if (typeof send === 'function') send({ type: 'gesture-seek', side: side, current: target });
             } catch(err2) {}
             lastTapAt = 0;
             lastTapSide = '';
@@ -656,13 +689,18 @@ export function playerBridgeScript(
       }
       applyStart(v);
       enforceQualityIfNeeded();
+      sendAvailableQualities();
       if (!v.__kissBound) {
         v.__kissBound = true;
-        ['timeupdate','play','playing','pause','ended','durationchange','loadedmetadata','seeking','seeked','ratechange'].forEach(function(name){
+        ['timeupdate','play','playing','pause','ended','durationchange','loadedmetadata','canplay','seeking','seeked','ratechange','resize'].forEach(function(name){
           v.addEventListener(name, function(){
             if (name === 'seeking') bridge.buffering = true;
             if (name === 'playing' || name === 'pause' || name === 'ended' || name === 'seeked') {
               bridge.buffering = false;
+            }
+            if (name === 'loadedmetadata' || name === 'canplay' || name === 'playing') {
+              enforceQualityIfNeeded();
+              sendAvailableQualities();
             }
             report(name !== 'timeupdate');
           });
@@ -1182,13 +1220,13 @@ export function playerBridgeScript(
 
     installCaptionInterceptors();
 
-    // 画质控制：
-    // 1. 「自动」档使用 Kissly 自定义自适应策略：先解除 YouTube 残留固定档，
-    //    从 1080P 内最高可用档起步，播放稳定且缓冲充足后逐档升到当前视频最高可用档
-    //    （4K 视频升到 hd2160），只有真正卡顿才降一档并进入冷却，避免来回跳档；
-    // 2. 固定档位只在进入视频或用户选档时下发一次原生选档，不轮询、不反复拉回；
-    //    达到后被 YouTube 降档最多重试 1 次（间隔 20 秒），仍失败就接受实际画质；
-    // 3. 首选档位不可用时是否回落到最接近的可用档位由 fallbackNextBest 决定（默认关闭）。
+    // 画质控制（桌面版 www.youtube.com）：
+    // Kissly 不实现 ABR 控制器，也不做定时纠正或重试；只把用户选择翻译成
+    // YouTube 原生播放器的一次选档命令，之后完全由原生播放器决定如何加载和升降档。
+    // 1. 自动：调用一次 range('auto','auto')，等价于在 YouTube 原生菜单点 Auto；
+    // 2. 全局固定档/播放页手选：解析目标档（不可用时自动回退最接近的可用档），
+    //    调用一次 range(target,target) + setPlaybackQuality(target)；
+    // 3. 每个视频每个偏好只执行一次；手动选择不受“已是高清就保持”限制。
     var QUALITY_HEIGHTS = {
       highres: 4320,
       hd2880: 2880,
@@ -1201,13 +1239,6 @@ export function playerBridgeScript(
       small: 240,
       tiny: 144
     };
-    var QUALITY_RETRY_INTERVAL = 20000;
-    var QUALITY_MAX_ATTEMPTS = 2;
-    function qualityHeight(level) {
-      if (!level) return 0;
-      if (level === 'highres') return 4320;
-      return QUALITY_HEIGHTS[level] || 0;
-    }
     function pickHighestQuality(available) {
       var best = '';
       var bestHeight = 0;
@@ -1222,16 +1253,15 @@ export function playerBridgeScript(
       }
       return best;
     }
-    // 只挑一个目标档位：首选档可用就用首选档；不可用且开启回落时，
-    // 取低于首选档的最高可用档，没有则取高于首选档的最低可用档。
-    function pickQualityTarget(pref, available, opts) {
+    // 首选档可用就用首选档；不可用时固定自带回退：优先低于首选档的最高可用档，
+    // 没有更低档才选高于首选档的最低可用档。
+    function pickQualityTarget(pref, available) {
       var target = QUALITY_HEIGHTS[pref];
       if (!target || !available || !available.length) return '';
       // 「最高清晰度」= 当前视频可用的最高档位。YouTube 对 4K 视频上报的是
       // hd2160，不会出现 highres，因此不能要求 highres 必须精确命中。
       if (pref === 'highres') return pickHighestQuality(available);
       if (available.indexOf(pref) >= 0) return pref;
-      if (!opts || opts.fallbackNextBest !== true) return '';
       var below = [];
       var above = [];
       for (var i = 0; i < available.length; i++) {
@@ -1247,290 +1277,169 @@ export function playerBridgeScript(
       if (above.length) return above[0].level;
       return '';
     }
-    function resetAutoQualityState() {
-      bridge.autoQualityVideoId = '';
-      bridge.autoQualityLevel = '';
-      bridge.autoQualityAt = 0;
-      bridge.autoQualityStarvingSince = 0;
-      bridge.autoQualityBlockedUntil = 0;
-    }
-    function resetFixedQualityState() {
-      bridge.qualityVideoId = '';
-      bridge.qualityTarget = '';
-      bridge.qualityAttempts = 0;
-      bridge.qualityLastApplyAt = 0;
-      bridge.qualityReached = false;
-      bridge.qualityGaveUp = false;
-    }
-    function resetQualityState() {
-      resetFixedQualityState();
-      bridge.autoUnlocked = false;
-      resetAutoQualityState();
-    }
-    function getQualityOpts() {
-      var o = bridge.qualityOptions || {};
-      return {
-        keepIfAlreadyHigh: o.keepIfAlreadyHigh === true,
-        changeOnce: o.changeOnce === true,
-        allowHigherQuality: o.allowHigherQuality === true,
-        fallbackNextBest: o.fallbackNextBest === true,
-        allowHighFps: o.allowHighFps !== false
-      };
-    }
-    // 固定档位是否已经生效：精确档位要求完全一致；开启「允许提升到更高画质」时
-    // 只要实际画质不低于目标即可。不能用降档前的旧画质提前判定已生效。
-    function qualitySatisfies(target, current, opts) {
-      if (!target || !current) return false;
-      if (opts && opts.allowHigherQuality) {
-        return qualityHeight(current) >= qualityHeight(target);
+    function sameQualityList(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (var qi = 0; qi < a.length; qi += 1) {
+        if (a[qi] !== b[qi]) return false;
       }
-      return current === target;
+      return true;
     }
-    // 固定档位只下发有限次数：每个视频默认最多 2 次（首次 + 20 秒后重试 1 次），
-    // 开启「仅更改画面质量一次」时最多 1 次；仍达不到或被 YouTube 降档就接受实际画质。
-    function applyFixedQuality() {
-      var pref = bridge.qualityPref || 'auto';
-      if (!pref || pref === 'auto') return;
+    // 可用档位只在首次绑定、播放器就绪事件、选档和手动打开弹层时上报；
+    // 不再跟着 report 心跳每秒查询。
+    function sendAvailableQualities(force, levels) {
+      try {
+        var list = levels;
+        if (!list) {
+          var pp = getPlayer();
+          if (!pp || !pp.getAvailableQualityLevels) return;
+          list = pp.getAvailableQualityLevels();
+        }
+        if (!list || !list.length) return;
+        if (!force && sameQualityList(bridge.availableQualities, list)) return;
+        bridge.availableQualities = list.slice ? list.slice() : list;
+        send({ type: 'qualities', available: bridge.availableQualities });
+      } catch (e) {}
+    }
+    function clearQualityRetry() {
+      if (bridge.qualityRetryTimer) {
+        clearTimeout(bridge.qualityRetryTimer);
+        bridge.qualityRetryTimer = null;
+      }
+    }
+    // 仅在「一次原生选档」尚未执行成功时做有限等待（播放器尚未返回可用档位），
+    // 执行完成后立即停止，不参与之后任何 ABR 行为。
+    function scheduleQualityRetry() {
+      if (!bridge.alive || bridge.qualityRetryTimer) return;
+      if ((bridge.qualityRetryCount || 0) >= 20) return;
+      bridge.qualityRetryCount = (bridge.qualityRetryCount || 0) + 1;
+      bridge.qualityRetryTimer = setTimeout(function(){
+        bridge.qualityRetryTimer = null;
+        enforceQualityIfNeeded();
+      }, 150);
+    }
+    function clearQualityWatch() {
+      if (bridge.qualityWatchTimer) {
+        clearInterval(bridge.qualityWatchTimer);
+        bridge.qualityWatchTimer = null;
+      }
+      bridge.qualityFastUntil = 0;
+    }
+    // 只在用户/设置发起选档后短暂观察实际画质，变化时立即强制上报，
+    // 用来同步左上角角标；不做任何画质控制，约 2 秒内必停。
+    function startQualityWatch(target) {
+      clearQualityWatch();
+      if (!target || target === 'auto') return;
       var p = getPlayer();
       if (!p) return;
-      var opts = getQualityOpts();
-      var videoIdNow = '';
+      var startActual = '';
       try {
-        videoIdNow = p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
+        startActual = p.getPlaybackQuality ? p.getPlaybackQuality() : '';
       } catch (e) {}
-      if (videoIdNow && bridge.qualityVideoId && videoIdNow !== bridge.qualityVideoId) {
-        resetFixedQualityState();
-      }
-      if (videoIdNow) bridge.qualityVideoId = videoIdNow;
-      if (bridge.qualityGaveUp) return;
-      var now = Date.now();
-      var current = '';
-      try { current = p.getPlaybackQuality ? p.getPlaybackQuality() : ''; } catch (e) {}
-      var currentHeight = qualityHeight(current);
-      var target = bridge.qualityTarget || '';
-      var attempts = bridge.qualityAttempts || 0;
-      if (attempts > 0 && target) {
-        if (qualitySatisfies(target, current, opts)) {
-          bridge.qualityReached = true;
+      if (startActual && startActual === target) return;
+      var startedAt = Date.now();
+      var ticks = 0;
+      bridge.qualityFastUntil = startedAt + 3000;
+      bridge.qualityWatchTimer = setInterval(function(){
+        if (!bridge.alive) {
+          clearQualityWatch();
           return;
         }
-        // 达到后又被 YouTube 降档，或首次下发后一直没有生效：
-        // 等满 20 秒重试一次；开启「仅更改一次」或已经用完 2 次机会就接受实际画质。
-        if (now - (bridge.qualityLastApplyAt || 0) < QUALITY_RETRY_INTERVAL) return;
-        var maxAttempts = opts.changeOnce ? 1 : QUALITY_MAX_ATTEMPTS;
-        if (attempts >= maxAttempts) {
-          bridge.qualityGaveUp = true;
+        var pp = getPlayer();
+        if (!pp) return;
+        var actual = '';
+        try {
+          actual = pp.getPlaybackQuality ? pp.getPlaybackQuality() : '';
+        } catch (e) {}
+        ticks += 1;
+        if ((actual && actual !== startActual) || actual === target) {
+          report(true);
+          clearQualityWatch();
           return;
         }
-      }
-      if (!target) {
-        var available = [];
-        try { available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []; } catch (e) {}
-        available = available || [];
-        if (!available.length) return;
-        // 开启「已是高清就保持」时需要等第一帧拿到真实当前画质，避免把已在播放的高清误降档。
-        if (opts.keepIfAlreadyHigh) {
-          var readyVideo = getVideo();
-          if (readyVideo && !isFrameReady(readyVideo)) return;
+        if (Date.now() - startedAt > 2200 || ticks >= 18) {
+          clearQualityWatch();
         }
-        // 可用档位列表在起播前就已完整；提前锁档让 YouTube 直接按目标档位起播/平滑升档，
-        // 不再等第一帧后强制切档造成二次加载、黑屏等待和缓冲重置。
-        target = pickQualityTarget(pref, available, opts);
-        if (!target) {
-          bridge.qualityGaveUp = true;
-          return;
-        }
-        bridge.qualityTarget = target;
-        bridge.qualityAttempts = 0;
-        bridge.qualityReached = false;
-        attempts = 0;
-        // 当前已经在高清档且首选也是高清时保持现值，不干预。
-        if (opts.keepIfAlreadyHigh && currentHeight >= 720 && qualityHeight(pref) >= 720) {
-          bridge.qualityGaveUp = true;
-          return;
-        }
-      }
-      // 实际画质已经是目标档位（例如选 480P 时原生也按 480P 起播）就不再调用选档接口，
-      // 避免无意义的重新缓冲。这里记一次机会，后续若被降档仍可按重试策略拉回一次。
-      if (attempts === 0 && qualitySatisfies(target, current, opts)) {
-        bridge.qualityReached = true;
-        bridge.qualityAttempts = 1;
-        bridge.qualityLastApplyAt = now;
-        return;
-      }
-      // 固定档位并锁定范围；开启「允许提升到更高画质」时上限放开到最高清晰度。
-      var upper = opts.allowHigherQuality ? 'highres' : target;
-      try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, upper); } catch (e) {}
-      try { if (p.setPlaybackQuality) p.setPlaybackQuality(target); } catch (e) {}
-      bridge.qualityAttempts = attempts + 1;
-      bridge.qualityLastApplyAt = now;
-      if (qualitySatisfies(target, current, opts)) bridge.qualityReached = true;
+      }, 120);
     }
-    function storedYouTubeQuality() {
+    function resetAppliedQualityState() {
+      bridge.qualityAppliedKey = '';
+      bridge.qualityTarget = '';
+      bridge.autoApplied = false;
+      bridge.qualityRetryCount = 0;
+      clearQualityRetry();
+      clearQualityWatch();
+    }
+    function currentVideoId(p) {
       try {
-        var raw = localStorage.getItem('yt-player-quality');
-        if (!raw) return 0;
-        var outer = JSON.parse(raw);
-        var data = outer && outer.data ? JSON.parse(outer.data) : outer;
-        var value = data && Number(data.quality);
-        return isFinite(value) ? value : 0;
+        return p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
       } catch (e) {
-        return 0;
+        return '';
       }
     }
-    // 自动档：一旦发现 YouTube 还保留着固定档（localStorage quality>0 或
-    // getPreferredQuality() 不是 auto），调用一次原生 range('auto','auto') 解除。
-    // 已经是原生自动时不调用，避免多余的画质重算；每次偏好切换/页面加载最多 1 次。
-    function releaseAutoQuality() {
-      if ((bridge.qualityPref || 'auto') !== 'auto' || bridge.autoUnlocked) return;
+    // 把一个偏好翻译成一次 YouTube 原生选档；返回 true 表示本轮已处理完成。
+    // 自动档只发一次原生 Auto；固定档/手选只点一次目标档位，之后全交给 YouTube。
+    function applyNativeQuality(pref) {
       var p = getPlayer();
-      if (!p || typeof p.setPlaybackQualityRange !== 'function') return;
-      var preferred = '';
-      try {
-        preferred = p.getPreferredQuality ? String(p.getPreferredQuality() || '') : '';
-      } catch (e) {}
-      var stored = storedYouTubeQuality();
-      if (stored <= 0 && (!preferred || preferred === 'auto')) {
-        bridge.autoUnlocked = true;
-        return;
+      if (!p) return false;
+      if (pref === 'auto') {
+        if (bridge.autoApplied) return true;
+        try {
+          if (p.setPlaybackQualityRange) p.setPlaybackQualityRange('auto', 'auto');
+        } catch (e) {}
+        bridge.autoApplied = true;
+        bridge.qualityTarget = '';
+        return true;
       }
-      try {
-        p.setPlaybackQualityRange('auto', 'auto');
-        bridge.autoUnlocked = true;
-      } catch (e) {}
-    }
-    // 固定档只做一次选档和一次重试。
-    // ---- 自动画质（Kissly 自定义自适应策略）----
-    // YouTube 移动网页版原生的 auto 在当前未登录小窗 WebView 里会长期停在 360P 不回升；
-    // 自动档改为：解除旧固定档 → 1080P 内最高可用档起步 → 播放稳定且缓冲充足时逐档升到
-    // 当前视频的最高可用档（4K 视频最终到 hd2160）→ 只有真正卡顿才降一档并冷却。
-    var AUTO_QUALITY_ORDER = [
-      'tiny', 'small', 'medium', 'large', 'hd720', 'hd1080', 'hd1440', 'hd2160', 'hd2880', 'highres'
-    ];
-    var AUTO_QUALITY_START_HEIGHT = 1080;
-    var AUTO_QUALITY_UPGRADE_DWELL = 5000;
-    var AUTO_QUALITY_UPGRADE_BUFFER = 5;
-    var AUTO_QUALITY_SETTLE_TIMEOUT = 12000;
-    var AUTO_QUALITY_STARVE_HOLD = 4000;
-    var AUTO_QUALITY_DOWNGRADE_COOLDOWN = 30000;
-    function applyAutoQualityLevel(p, level, now) {
-      bridge.autoQualityLevel = level;
-      bridge.autoQualityAt = now;
-      bridge.autoQualityStarvingSince = 0;
-      try { if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(level, level); } catch (e) {}
-      try { if (p.setPlaybackQuality) p.setPlaybackQuality(level); } catch (e) {}
-    }
-    function enforceAutoQuality() {
-      if (isAdShowing()) return;
-      var p = getPlayer();
-      var v = getVideo();
-      if (!p || !v) return;
+      var vid = currentVideoId(p);
+      if (vid && bridge.qualityVideoId && vid !== bridge.qualityVideoId) {
+        resetAppliedQualityState();
+      }
+      if (vid) bridge.qualityVideoId = vid;
+      var key = (vid || '') + '|' + pref;
+      if (bridge.qualityAppliedKey === key) return true;
       var available = [];
-      try { available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []; } catch (e) {}
+      try {
+        available = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : [];
+      } catch (e) {}
       available = available || [];
-      var levels = [];
-      for (var i = 0; i < AUTO_QUALITY_ORDER.length; i++) {
-        if (available.indexOf(AUTO_QUALITY_ORDER[i]) >= 0) levels.push(AUTO_QUALITY_ORDER[i]);
+      if (!available.length) return false;
+      sendAvailableQualities(false, available);
+      var target = pickQualityTarget(pref, available);
+      bridge.qualityTarget = target || '';
+      if (!target) {
+        bridge.qualityAppliedKey = key;
+        return true;
       }
-      if (!levels.length) return;
-      var videoIdNow = '';
-      try {
-        videoIdNow = p.getVideoData && p.getVideoData().video_id ? p.getVideoData().video_id : '';
-      } catch (e) {}
-      if (videoIdNow && bridge.autoQualityVideoId && videoIdNow !== bridge.autoQualityVideoId) {
-        resetAutoQualityState();
-      }
-      if (videoIdNow) bridge.autoQualityVideoId = videoIdNow;
-      var now = Date.now();
       var current = '';
-      try { current = p.getPlaybackQuality ? p.getPlaybackQuality() : ''; } catch (e) {}
-      var currentIdx = levels.indexOf(current);
-      var currentHeight = qualityHeight(current);
-      if (!bridge.autoQualityLevel || levels.indexOf(bridge.autoQualityLevel) < 0) {
-        // 起始档：不超过 1080P 的最高可用档；若当前实际画质已经更高（如旧高分档残留），
-        // 保留并锁定当前实际档位，避免先降档再重新升档。
-        var startIdx = 0;
-        for (var s = 0; s < levels.length; s++) {
-          if (qualityHeight(levels[s]) <= AUTO_QUALITY_START_HEIGHT) startIdx = s;
-        }
-        var defaultStartIdx = startIdx;
-        if (currentIdx > startIdx) startIdx = currentIdx;
-        var startLevel = levels[startIdx];
-        bridge.autoQualityAt = now;
-        bridge.autoQualityStarvingSince = 0;
-        bridge.autoQualityBlockedUntil = 0;
-        if (startIdx === defaultStartIdx && current === startLevel) {
-          bridge.autoQualityLevel = startLevel;
-        } else {
-          applyAutoQualityLevel(p, startLevel, now);
-        }
-        return;
-      }
-      var targetIdx = levels.indexOf(bridge.autoQualityLevel);
-      var targetLevel = bridge.autoQualityLevel;
-      var targetHeight = qualityHeight(targetLevel);
-      var sinceApply = now - (bridge.autoQualityAt || 0);
-      if (currentHeight < targetHeight) {
-        // 切档加载期不计卡顿；超过 12 秒仍未达到目标档位，说明该档位起播失败，
-        // 接受当前实际档位并进入 30 秒升级冷却，避免反复强制切档。
-        if (sinceApply < AUTO_QUALITY_SETTLE_TIMEOUT) return;
-        var fallbackIdx = currentIdx;
-        if (fallbackIdx < 0 && currentHeight > 0) {
-          for (var f = 0; f < levels.length; f++) {
-            if (qualityHeight(levels[f]) <= currentHeight) fallbackIdx = f;
-          }
-        }
-        if (fallbackIdx >= 0 && fallbackIdx < targetIdx) {
-          bridge.autoQualityLevel = levels[fallbackIdx];
-          bridge.autoQualityAt = now;
-          bridge.autoQualityStarvingSince = 0;
-          bridge.autoQualityBlockedUntil = now + AUTO_QUALITY_DOWNGRADE_COOLDOWN;
-        }
-        return;
-      }
-      if (v.paused || v.ended) {
-        bridge.autoQualityStarvingSince = 0;
-        return;
-      }
-      var bufferAhead = 0;
       try {
-        var b = v.buffered;
-        if (b && b.length) {
-          bufferAhead = Number(b.end(b.length - 1)) - (Number(v.currentTime) || 0);
-        }
+        current = p.getPlaybackQuality ? p.getPlaybackQuality() : '';
       } catch (e) {}
-      if (!isFinite(bufferAhead) || bufferAhead < 0) bufferAhead = 0;
-      // 只有当前帧数据不可用（readyState < 3）持续 4 秒才判定为真正卡顿并降一档；
-      // 切档后 12 秒内不降档，避免把切档加载误判成卡顿导致画质来回跳。
-      var starvingNow = (Number(v.readyState) || 0) < 3;
-      if (starvingNow) {
-        if (sinceApply < AUTO_QUALITY_SETTLE_TIMEOUT) return;
-        if (!bridge.autoQualityStarvingSince) bridge.autoQualityStarvingSince = now;
-        if (now - bridge.autoQualityStarvingSince < AUTO_QUALITY_STARVE_HOLD) return;
-        bridge.autoQualityStarvingSince = 0;
-        if (targetIdx > 0) {
-          applyAutoQualityLevel(p, levels[targetIdx - 1], now);
-          bridge.autoQualityBlockedUntil = now + AUTO_QUALITY_DOWNGRADE_COOLDOWN;
-        }
-        return;
+      if (current !== target) {
+        try {
+          if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(target, target);
+        } catch (e) {}
+        try {
+          if (p.setPlaybackQuality) p.setPlaybackQuality(target);
+        } catch (e) {}
       }
-      bridge.autoQualityStarvingSince = 0;
-      if (targetIdx >= levels.length - 1) return;
-      if (now < (bridge.autoQualityBlockedUntil || 0)) return;
-      if (sinceApply < AUTO_QUALITY_UPGRADE_DWELL) return;
-      if (bufferAhead < AUTO_QUALITY_UPGRADE_BUFFER) return;
-      applyAutoQualityLevel(p, levels[targetIdx + 1], now);
+      bridge.qualityAppliedKey = key;
+      return true;
     }
     function enforceQualityIfNeeded() {
       if (!bridge.alive) return;
-      if (!bridge.qualityPref || bridge.qualityPref === 'auto') {
-        releaseAutoQuality();
-        enforceAutoQuality();
-        return;
+      var manual = bridge.manualQualityPref || '';
+      var globalPref = bridge.globalQualityPref || 'auto';
+      var effective = manual || globalPref;
+      bridge.qualityPref = effective;
+      var done = applyNativeQuality(effective);
+      if (done) {
+        bridge.qualityRetryCount = 0;
+        clearQualityRetry();
+      } else {
+        scheduleQualityRetry();
       }
-      applyFixedQuality();
+      return done;
     }
-
     window.__kiss = {
       play: function(){
         clearPauseAt();
@@ -1581,8 +1490,7 @@ export function playerBridgeScript(
       },
       seek: function(seconds){
         clearPauseAt();
-        var v=getVideo();
-        try{ if(v){ v.currentTime=Math.max(0, Number(seconds)||0); } }catch(e){}
+        seekPlayerTo(seconds);
         return true;
       },
       pauseAt: function(seconds){
@@ -1620,37 +1528,42 @@ export function playerBridgeScript(
         return true;
       },
       rate: function(rate){ var v=getVideo(); try{ if(v)v.playbackRate=Number(rate)||1; }catch(e){}; return true; },
+      // 播放页弹层手选画质：只覆盖当前这次播放，等价于在 YouTube 原生菜单点一次档位。
       quality: function(pref){
-        var nextPref = String(pref || 'auto');
-        var changed = bridge.qualityPref !== nextPref;
-        bridge.qualityPref = nextPref;
-        if (changed) resetQualityState();
-        if (nextPref !== 'auto') applyFixedQuality();
-        else {
-          releaseAutoQuality();
-          enforceAutoQuality();
+        var next = String(pref || 'auto');
+        var nextManual = next === 'auto' ? '' : next;
+        var before = bridge.manualQualityPref || bridge.globalQualityPref || 'auto';
+        bridge.manualQualityPref = nextManual;
+        var after = nextManual || bridge.globalQualityPref || 'auto';
+        if (after !== before) {
+          resetAppliedQualityState();
         }
+        enforceQualityIfNeeded();
+        startQualityWatch(bridge.qualityTarget || after);
         setTimeout(function(){ report(true); }, 150);
         return true;
       },
-      qualityOptions: function(opts){
-        var o = opts || {};
-        var next = {
-          keepIfAlreadyHigh: o.keepIfAlreadyHigh === true,
-          changeOnce: o.changeOnce === true,
-          allowHigherQuality: o.allowHigherQuality === true,
-          fallbackNextBest: o.fallbackNextBest === true,
-          allowHighFps: o.allowHighFps !== false
-        };
-        var prev = bridge.qualityOptions || {};
-        var changed = JSON.stringify(prev) !== JSON.stringify(next);
-        bridge.qualityOptions = next;
-        // 固定档选项变化只需要重置固定档状态并按新选项重新选档；
-        // 不能重置自动档状态，否则自动播放中切换选项会被拉回 1080P 重新起步。
-        if (changed) {
-          resetFixedQualityState();
-          if ((bridge.qualityPref || 'auto') !== 'auto') applyFixedQuality();
+      // 全局播放设置（「我的 → 播放设置」）下发画质偏好。
+      qualitySettings: function(pref){
+        var nextGlobal = String(pref || 'auto');
+        var changed = (bridge.globalQualityPref || 'auto') !== nextGlobal;
+        if (!changed) {
+          enforceQualityIfNeeded();
+          startQualityWatch(bridge.qualityTarget || nextGlobal);
+          return true;
         }
+        bridge.globalQualityPref = nextGlobal;
+        bridge.manualQualityPref = '';
+        bridge.qualityPref = nextGlobal;
+        resetAppliedQualityState();
+        enforceQualityIfNeeded();
+        startQualityWatch(bridge.qualityTarget || nextGlobal);
+        setTimeout(function(){ report(true); }, 150);
+        return true;
+      },
+      // 播放页打开画质弹层时按需刷新当前可用档位（替代每秒轮询）。
+      qualities: function(){
+        sendAvailableQualities(true);
         return true;
       },
       mute: function(muted){ var v=getVideo(); try{ if(v)v.muted=!!muted; }catch(e){}; return true; },

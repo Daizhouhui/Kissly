@@ -1,15 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
-  DEFAULT_QUALITY_OPTIONS,
   QUALITY_FIXED_OPTIONS,
-  loadQualityOptions,
   loadQualityPref,
-  saveQualityOptions,
   saveQualityPref,
-  type QualityOptions,
   type QualityPref,
 } from '../../src/core/playerQuality';
 import { useAppStore } from '../../src/core/store';
@@ -70,14 +65,12 @@ export default function PlaybackSettingsScreen() {
   const settings = useAppStore((state) => state.settings);
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [pref, setPref] = useState<QualityPref>('auto');
-  const [options, setOptions] = useState<QualityOptions>(DEFAULT_QUALITY_OPTIONS);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadQualityPref(), loadQualityOptions()]).then(([savedPref, savedOptions]) => {
+    loadQualityPref().then((savedPref) => {
       if (!mounted) return;
       setPref(savedPref);
-      setOptions(savedOptions);
     });
     return () => {
       mounted = false;
@@ -89,26 +82,14 @@ export default function PlaybackSettingsScreen() {
     void saveQualityPref(value);
   };
 
-  const toggleOption = (key: keyof QualityOptions) => {
-    setOptions((current) => {
-      const next = { ...current, [key]: !current[key] };
-      void saveQualityOptions(next);
-      return next;
-    });
-  };
-
   const setSubtitle = (patch: Partial<typeof settings.subtitle>) => {
     patchSettings({ subtitle: patch });
   };
 
-  const CHECK_ITEMS: { key: keyof QualityOptions; label: string }[] = [
-    {
-      key: 'keepIfAlreadyHigh',
-      label: tr("如果已选择高清质量且首选质量也是高清，则不再更改视频质量"),
-    },
-    { key: 'changeOnce', label: tr("仅更改画面质量一次") },
-    { key: 'allowHigherQuality', label: tr("允许播放器提升到更高画质") },
-    { key: 'fallbackNextBest', label: tr("如果首选质量不可用，选择下一个最高质量") },
+  const QUALITY_GROUPS: { title: string; values: QualityPref[] }[] = [
+    { title: tr("首选视频画质"), values: ['auto', 'highres'] },
+    { title: tr("高清质量"), values: ['hd2160', 'hd1440', 'hd1080'] },
+    { title: tr("标准质量"), values: ['hd720', 'large', 'medium', 'small', 'tiny'] },
   ];
 
   const renderOption = (option: { value: QualityPref; label: string }) => {
@@ -149,61 +130,24 @@ export default function PlaybackSettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <SectionTitle title={tr("画质")} />
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary, marginTop: 4 }]}>
-          {tr("首选视频画质")}
-        </Text>
-        <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(0, 2).map(renderOption)}
-        </View>
-
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
-          {tr("高清质量")}</Text>
-        <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(2, 5).map(renderOption)}
-        </View>
-
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
-          {tr("标清质量")}</Text>
-        <View style={styles.optionRow}>
-          {QUALITY_FIXED_OPTIONS.slice(5).map(renderOption)}
-        </View>
-
-        <Text style={[styles.groupLabel, { color: theme.colors.textSecondary }]}>
-          {tr("高级选项")}</Text>
-        <Card style={{ paddingHorizontal: 14, paddingVertical: 4 }}>
-          {CHECK_ITEMS.map((item, index) => {
-            const checked = options[item.key];
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => toggleOption(item.key)}
-                radius={0}
-                style={[
-                  styles.checkRow,
-                  index < CHECK_ITEMS.length - 1 && {
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: theme.colors.border,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.checkbox,
-                    {
-                      borderColor: checked ? theme.colors.primary : theme.colors.border,
-                      backgroundColor: checked ? theme.colors.primary : 'transparent',
-                    },
-                  ]}
-                >
-                  {checked ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
-                </View>
-                <Text style={[styles.checkLabel, { color: theme.colors.text }]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </Card>
+        {QUALITY_GROUPS.map((group, groupIndex) => (
+          <View key={group.title}>
+            <Text
+              style={[
+                styles.groupLabel,
+                { color: theme.colors.textSecondary, marginTop: groupIndex === 0 ? 4 : 14 },
+              ]}
+            >
+              {group.title}
+            </Text>
+            <View style={styles.optionRow}>
+              {group.values.map((value) => {
+                const option = QUALITY_FIXED_OPTIONS.find((item) => item.value === value);
+                return option ? renderOption(option) : null;
+              })}
+            </View>
+          </View>
+        ))}
 
         <SectionTitle title={tr("播放行为")} />
         <Card style={{ paddingVertical: 4 }}>
@@ -263,25 +207,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 13,
-  },
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 13,
-    backgroundColor: 'transparent',
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkLabel: {
-    flex: 1,
-    fontSize: 13.5,
-    lineHeight: 20,
   },
 });
