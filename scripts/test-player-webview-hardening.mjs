@@ -111,6 +111,21 @@ check('日常播放使用轻量 YouTube 嵌入播放器，保留桌面 UA 与原
   );
   const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
   assert.ok(stage.includes("Referer: 'https://kissly.app/'"), '嵌入播放器需要合法 Referer 才能绕过 YouTube 的 152 限制');
+  assert.ok(
+    source.includes('setEmbedFallback') &&
+      source.includes("message.reason !== 'bridge' && !useWatchFallback && !webRecovery") &&
+      source.includes('https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0'),
+    '嵌入播放器不可播放时应自动切回完整观看页一次'
+  );
+  const webScriptFallback = readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
+  assert.ok(
+    webScriptFallback.includes("error 152") && webScriptFallback.includes('此视频不能观看'),
+    '桥接应识别嵌入限制错误码与提示文本'
+  );
+  assert.ok(
+    !webScriptFallback.includes(': !startPaused;') && !webScriptFallback.includes(': !!startPaused;'),
+    '注入脚本必须把 startPaused 编译成字面量，不能残留未定义变量'
+  );
   assert.ok(!source.includes('https://m.youtube.com/watch?v=${videoId}'), '播放页不应再请求移动版 m.youtube.com');
   assert.ok(source.includes('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'iOS 应使用桌面 Safari UA');
   assert.ok(source.includes('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Android 应使用桌面 Chrome UA');

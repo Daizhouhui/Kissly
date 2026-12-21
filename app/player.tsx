@@ -327,6 +327,12 @@ export default function PlayerScreen() {
     nonce: number;
     paused: boolean;
   } | null>(null);
+  // 嵌入播放器遇到“禁止站外嵌入/不可播放”等限制时，当前视频自动切回完整观看页一次。
+  const [embedFallback, setEmbedFallback] = useState<{
+    videoId: string;
+    target: number;
+  } | null>(null);
+  const useWatchFallback = embedFallback?.videoId === videoId;
   const seekRecoveryRef = useRef<{ target: number; count: number; at: number }>({
     target: -1,
     count: 0,
@@ -2795,6 +2801,19 @@ export default function PlayerScreen() {
     }
     if (message.type === 'problem') {
       clearVideoLoadIssue();
+      if (message.reason !== 'bridge' && !useWatchFallback && !webRecovery) {
+        const target = Math.max(0, Math.floor(progressRef.current.current || 0));
+        setPlaying(false);
+        setAdShowing(false);
+        resetVideoBuffering();
+        setVideoLoading(true);
+        setVideoPosterVisible(true);
+        setReady(false);
+        webReadyRef.current = false;
+        startAtRef.current = target;
+        setEmbedFallback({ videoId, target });
+        return;
+      }
       setPlaying(false);
       setReady(false);
       setAdShowing(false);
@@ -3251,7 +3270,9 @@ export default function PlayerScreen() {
     applyRate(gestureBaseRateRef.current);
   };
   // 只加载 YouTube 官方嵌入播放器，不拉取完整观看页的推荐、评论等数据。
-  const baseWebUrl = `https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0`;
+  const baseWebUrl = useWatchFallback
+    ? `https://www.youtube.com/watch?v=${videoId}&hl=zh-CN&autoplay=0${embedFallback && embedFallback.target > 0 ? `&t=${embedFallback.target}s` : ''}`
+    : `https://www.youtube.com/embed/${videoId}?hl=zh-CN&autoplay=1&playsinline=1&rel=0`;
   // 拖动跳转如果桌面嵌入播放器卡在 SABR 缓冲，用带 t 起点的观看页重建流会话；
   // 只在需要恢复时加载观看页，日常打开播放页只加载轻量嵌入播放器。
   const webUrl = webRecovery
@@ -3259,7 +3280,7 @@ export default function PlayerScreen() {
     : baseWebUrl;
   // 恢复重载的起点已经由观看页的 t= 参数交给 YouTube 原生定位，
   // 桥接标记为已预设起点，不再直接写 video.currentTime，否则会打断 SABR 首段拉取。
-  const webBridgeStartPreset = webRecovery != null;
+  const webBridgeStartPreset = webRecovery != null || useWatchFallback;
   const handleWebViewLoadStart = () => {
     const suppressPoster = suppressPosterOnNextLoadRef.current;
     webReadyRef.current = false;

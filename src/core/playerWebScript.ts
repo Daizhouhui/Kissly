@@ -53,8 +53,8 @@ export function playerBridgeScript(
     window.__kissBridge = bridge;
     bridge.mode = 'desktop-watch';
     bridge.alive = true;
-    bridge.wantPlay = previous ? previous.wantPlay : !startPaused;
-    bridge.userPaused = previous ? previous.userPaused : !!startPaused;
+    bridge.wantPlay = previous ? previous.wantPlay : ${startPaused ? 'false' : 'true'};
+    bridge.userPaused = previous ? previous.userPaused : ${startPaused ? 'true' : 'false'};
     bridge.frameReady = previous ? !!previous.frameReady : false;
     bridge.buffering = previous ? !!previous.buffering : false;
     bridge.timer = null;
@@ -159,7 +159,11 @@ export function playerBridgeScript(
         text.indexOf('this video is unavailable') >= 0 ||
         text.indexOf('error 101') >= 0 ||
         text.indexOf('error 150') >= 0 ||
+        text.indexOf('error 152') >= 0 ||
         text.indexOf('error 153') >= 0 ||
+        text.indexOf('watch this video on youtube') >= 0 ||
+        text.indexOf('此视频不能观看') >= 0 ||
+        text.indexOf('在 youtube 上观看此视频') >= 0 ||
         text.indexOf('此视频不可用') >= 0 ||
         text.indexOf('视频不可用') >= 0 ||
         text.indexOf('无法播放此视频') >= 0 ||
