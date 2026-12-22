@@ -798,7 +798,7 @@ export default function HomeScreen() {
               >
                 <Text
                   style={{
-                    color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                    color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                     fontSize: 14,
                     fontWeight: active ? '700' : '500',
                   }}
@@ -923,7 +923,7 @@ export default function HomeScreen() {
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' }}>{tr("搜索频道")}</Text>
+                <Text style={{ color: theme.colors.onPrimary, fontSize: 13.5, fontWeight: '800' }}>{tr("搜索频道")}</Text>
               </AppPressable>
             </View>
           ) : (
@@ -1047,7 +1047,7 @@ export default function HomeScreen() {
               borderColor: 'rgba(255,255,255,0.14)',
             }}
           >
-            <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+            <Text style={{ color: theme.colors.onPrimary, fontSize: 12.5, fontWeight: '700' }}>
               {refreshToast}
             </Text>
           </View>

@@ -241,8 +241,8 @@ export default function VoiceSettingsScreen() {
             { backgroundColor: theme.colors.primary },
           ]}
         >
-          <Ionicons name="play" size={17} color="#FFFFFF" />
-          <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' }}>{tr("试听")}</Text>
+          <Ionicons name="play" size={17} color={theme.colors.onPrimary} />
+          <Text style={{ color: theme.colors.onPrimary, fontSize: 13.5, fontWeight: '800' }}>{tr("试听")}</Text>
         </Pressable>
 
         {showExplainer ? (

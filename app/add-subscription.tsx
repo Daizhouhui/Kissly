@@ -1018,7 +1018,7 @@ export default function SearchChannelsScreen() {
                 >
                   <Text
                     style={{
-                      color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                      color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                       fontSize: 13,
                       fontWeight: active ? '800' : '600',
                     }}

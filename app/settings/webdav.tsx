@@ -675,13 +675,13 @@ export default function WebdavSettingsScreen() {
               }}
             >
               {syncing ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={theme.colors.onPrimary} />
               ) : (
-                <Ionicons name="sync" size={16} color="#fff" />
+                <Ionicons name="sync" size={16} color={theme.colors.onPrimary} />
               )}
               <Text
                 numberOfLines={1}
-                style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}
+                style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '700' }}
               >
                 {syncing ? tr("正在同步…") : tr("保存并立即同步")}
               </Text>

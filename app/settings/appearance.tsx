@@ -61,11 +61,11 @@ function ModeChip({
       <Ionicons
         name={icon}
         size={16}
-        color={active ? '#FFFFFF' : theme.colors.textSecondary}
+        color={active ? theme.colors.onPrimary : theme.colors.textSecondary}
       />
       <Text
         style={{
-          color: active ? '#FFFFFF' : theme.colors.text,
+          color: active ? theme.colors.onPrimary : theme.colors.text,
           fontSize: 12,
           fontWeight: active ? '800' : '600',
         }}
@@ -131,7 +131,7 @@ export default function AppearanceSettingsScreen() {
                     { backgroundColor: preview.colors.primary },
                   ]}
                 >
-                  {active ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                  {active ? <Ionicons name="checkmark" size={16} color={preview.colors.onPrimary} /> : null}
                 </View>
                 <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: '700' }}>
                   {tr(accent.label)}
@@ -218,7 +218,7 @@ export default function AppearanceSettingsScreen() {
               marginTop: 8,
             }}
           >
-            {tr("背景会自动跟随当前主题色生成同色系配色：更轻柔最接近底色，柔和为默认低对比层次，主题染为浅主题色；浅色与深色模式都适用。")}</Text>
+            {tr("背景只会给画布与卡片叠加极弱的同色系染色：更轻柔最接近中性底色，柔和为默认层次，主题染稍明显；文字与边框始终保持中性，浅色与深色模式都适用。")}</Text>
         ) : null}
 
         <SectionTitle title={tr("界面显示")} />

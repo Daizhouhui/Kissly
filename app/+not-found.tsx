@@ -47,7 +47,7 @@ export default function NotFoundScreen() {
           justifyContent: 'center',
         }}
       >
-        <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>{tr("返回首页")}</Text>
+        <Text style={{ color: theme.colors.onPrimary, fontSize: 14, fontWeight: '700' }}>{tr("返回首页")}</Text>
       </Pressable>
     </View>
   );

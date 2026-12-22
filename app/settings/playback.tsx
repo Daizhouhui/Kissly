@@ -110,7 +110,7 @@ export default function PlaybackSettingsScreen() {
       >
         <Text
           style={{
-            color: active ? '#FFFFFF' : theme.colors.text,
+            color: active ? theme.colors.onPrimary : theme.colors.text,
             fontSize: 13,
             fontWeight: active ? '800' : '600',
           }}

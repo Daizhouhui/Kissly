@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, TARGET_LANGUAGES } from './defaults';
 import { normalizeInterfaceLang } from './i18n';
 import { normalizeRequestTimeoutMs } from './requestTimeout';
 import { normalizeCustomSubtitleTemplates } from './subtitleTemplates';
+import { normalizeThemeAccent } from '../themePalette';
 import {
   normalizeAutoFreeOrder,
   normalizeAutoPaidOrder,
@@ -106,27 +107,7 @@ export function normalizeSettings(settings: Settings): Settings {
       ['system', 'light', 'dark'] as const,
       DEFAULT_SETTINGS.theme
     ),
-    themeAccent: oneOf(
-      settings.themeAccent,
-      [
-        'youtube',
-        'sage',
-        'violet',
-        'blue',
-        'teal',
-        'orange',
-        'rose',
-        'green',
-        'plum',
-        'sky',
-        'gold',
-        'coral',
-        'matcha',
-        'cocoa',
-        'indigo',
-      ] as const,
-      DEFAULT_SETTINGS.themeAccent
-    ),
+    themeAccent: normalizeThemeAccent(settings.themeAccent),
     bgStyle: oneOf(
       settings.bgStyle,
       ['subtle', 'soft', 'tinted'] as const,

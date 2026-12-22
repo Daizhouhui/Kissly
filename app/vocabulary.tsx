@@ -287,8 +287,8 @@ export default function VocabularyScreen() {
                   onPress={startReview}
                   style={[styles.primaryBtn, { backgroundColor: theme.colors.primary, flex: 1 }]}
                 >
-                  <Ionicons name="albums-outline" size={16} color="#FFFFFF" />
-                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
+                  <Ionicons name="albums-outline" size={16} color={theme.colors.onPrimary} />
+                  <Text style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '800' }}>
                     {tr("开始复习")}{summary.due > 0 ? `（${summary.due}）` : ''}
                   </Text>
                 </Pressable>
@@ -344,7 +344,7 @@ export default function VocabularyScreen() {
                       },
                     ]}
                   >
-                    <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 12.5, fontWeight: '700' }}>
+                    <Text style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary, fontSize: 12.5, fontWeight: '700' }}>
                       {label}
                     </Text>
                   </Pressable>
@@ -370,7 +370,7 @@ export default function VocabularyScreen() {
                 onPress={() => router.back()}
                 style={[styles.primaryBtn, { backgroundColor: theme.colors.primary, marginTop: 16 }]}
               >
-                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>{tr("去播放页试试")}</Text>
+                <Text style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '800' }}>{tr("去播放页试试")}</Text>
               </Pressable>
             ) : null}
           </View>

@@ -163,7 +163,7 @@ export default function PodcastScreen() {
                         <View style={styles.continueThumb}>
                           <Image source={{ uri: item.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" />
                           <View style={styles.playBadge}>
-                            <Ionicons name="play" size={13} color="#FFFFFF" />
+                            <Ionicons name="play" size={13} color={theme.colors.onPrimary} />
                           </View>
                         </View>
                         <Text style={{ color: theme.colors.text, fontSize: 12.5, fontWeight: '800', marginTop: 8 }} numberOfLines={2}>
@@ -215,7 +215,7 @@ export default function PodcastScreen() {
                     },
                   ]}
                 >
-                  <Text style={{ color: activeChannel === null ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                  <Text style={{ color: activeChannel === null ? theme.colors.onPrimary : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
                     {tr("全部频道")}</Text>
                 </Pressable>
                 {channelOptions.map((channel) => {
@@ -232,7 +232,7 @@ export default function PodcastScreen() {
                         },
                       ]}
                     >
-                      <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+                      <Text style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
                         {channel.title}
                       </Text>
                     </Pressable>
@@ -281,10 +281,10 @@ export default function PodcastScreen() {
                 transition={160}
               />
               <View style={styles.playBadge}>
-                <Ionicons name="play" size={14} color="#FFFFFF" />
+                <Ionicons name="play" size={14} color={theme.colors.onPrimary} />
               </View>
               <View style={styles.durationBadge}>
-                <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '700' }}>
+                <Text style={{ color: theme.colors.onPrimary, fontSize: 9.5, fontWeight: '700' }}>
                   {formatTime(item.duration ?? 0)}
                 </Text>
               </View>
@@ -364,8 +364,8 @@ export default function PodcastScreen() {
                     gap: 7,
                   }}
                 >
-                  <Ionicons name="search" size={16} color="#FFFFFF" />
-                  <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>{tr("去搜索频道")}</Text>
+                  <Ionicons name="search" size={16} color={theme.colors.onPrimary} />
+                  <Text style={{ color: theme.colors.onPrimary, fontSize: 12.5, fontWeight: '800' }}>{tr("去搜索频道")}</Text>
                 </Pressable>
               ) : null}
             </View>

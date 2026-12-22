@@ -642,7 +642,7 @@ export default function SubtitleSettingsScreen() {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                  <Text style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
                     {label}
                   </Text>
                 </Pressable>
@@ -674,7 +674,7 @@ export default function SubtitleSettingsScreen() {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                  <Text style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
                     {label}
                   </Text>
                 </Pressable>
@@ -922,7 +922,7 @@ export default function SubtitleSettingsScreen() {
                 >
                   <Text
                     style={{
-                      color: active ? '#fff' : theme.colors.textSecondary,
+                      color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                       fontSize: 11,
                       fontWeight: active ? '700' : '500',
                     }}

@@ -411,8 +411,8 @@ export default function ChannelScreen() {
               opacity: latestItems[0] ? 1 : 0.45,
             }}
           >
-            <Ionicons name="play" size={15} color="#FFFFFF" />
-            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>{tr("播放最新")}</Text>
+            <Ionicons name="play" size={15} color={theme.colors.onPrimary} />
+            <Text style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '800' }}>{tr("播放最新")}</Text>
           </AppPressable>
           <AppPressable
             onPress={toggleSubscription}

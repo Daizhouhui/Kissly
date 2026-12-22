@@ -26,21 +26,14 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type BackgroundStyle = 'subtle' | 'soft' | 'tinted';
 
 export type ThemeAccent =
-  | 'youtube'
-  | 'sage'
-  | 'violet'
   | 'blue'
+  | 'violet'
+  | 'red'
+  | 'amber'
   | 'teal'
-  | 'orange'
   | 'rose'
-  | 'green'
-  | 'plum'
-  | 'sky'
-  | 'gold'
-  | 'coral'
-  | 'matcha'
-  | 'cocoa'
-  | 'indigo';
+  | 'olive'
+  | 'cocoa';
 
 export type DiscoverLayout = 'list' | 'grid' | 'large';
 

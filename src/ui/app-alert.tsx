@@ -141,9 +141,7 @@ export function AppAlertHost() {
                 ? theme.colors.danger
                 : isCancel
                   ? theme.colors.textSecondary
-                  : theme.dark
-                    ? '#0C0D0F'
-                    : '#FFFFFF';
+                  : theme.colors.onPrimary;
               return (
                 <AppPressable
                   key={`${button.text ?? 'button'}-${index}`}

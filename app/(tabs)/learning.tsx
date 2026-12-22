@@ -153,8 +153,8 @@ export default function LearningScreen() {
             onPress={() => router.push(todayRoute as any)}
             style={[styles.todayAction, { backgroundColor: theme.colors.primary }]}
           >
-            <Ionicons name={todayIcon} size={15} color="#FFFFFF" />
-            <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+            <Ionicons name={todayIcon} size={15} color={theme.colors.onPrimary} />
+            <Text style={{ color: theme.colors.onPrimary, fontSize: 12.5, fontWeight: '800' }}>
               {todayLabel}
             </Text>
           </Pressable>

@@ -124,7 +124,7 @@ function CheckCircle({ checked }: { checked: boolean }) {
         justifyContent: 'center',
       }}
     >
-      {checked ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+      {checked ? <Ionicons name="checkmark" size={16} color={theme.colors.onPrimary} /> : null}
     </View>
   );
 }
@@ -562,8 +562,8 @@ function SortableRow({
               },
             ]}
           >
-            <Ionicons name="trash-outline" size={19} color="#FFFFFF" />
-            <Text style={[styles.swipeActionLabel, { color: '#FFFFFF' }]}>{tr("删除")}</Text>
+            <Ionicons name="trash-outline" size={19} color={theme.colors.onPrimary} />
+            <Text style={[styles.swipeActionLabel, { color: theme.colors.onPrimary }]}>{tr("删除")}</Text>
           </Pressable>
         </Animated.View>
 
@@ -1486,7 +1486,7 @@ export default function SubscriptionsScreen() {
               opacity: selected.size ? 1 : 0.35,
             }}
           >
-            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>{tr("批量删除")}</Text>
+            <Text style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '800' }}>{tr("批量删除")}</Text>
           </RipplePressable>
         </View>
       ) : null}
