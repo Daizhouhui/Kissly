@@ -24,6 +24,7 @@ import { AppPressable } from '../../src/ui/app-pressable';
 import { LiquidGlassTabBar } from '../../src/ui/liquid-tab-bar';
 import { useAppTheme } from '../../src/ui/theme';
 import { useI18n } from '../../src/ui/use-i18n';
+import { usePressRippleGate } from '../../src/ui/usePressRippleGate';
 
 const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
   Platform.OS,
@@ -253,7 +254,7 @@ function TabBarButton(props: any) {
   const selectScale = useSharedValue(1);
   const appear = useSharedValue(1);
   const mounted = useRef(false);
-  const rippleActiveRef = useRef(false);
+  const rippleVisibleRef = useRef(false);
   const rippleX = useSharedValue((TAB_CAPSULE_WIDTH - TAB_RIPPLE_SIZE) / 2);
   const rippleY = useSharedValue((TAB_CAPSULE_HEIGHT - TAB_RIPPLE_SIZE) / 2);
   const rippleScale = useSharedValue(0);
@@ -291,30 +292,48 @@ function TabBarButton(props: any) {
     }
   }, [selected, selectScale, appear]);
 
+  const fadeRipple = () => {
+    if (!rippleVisibleRef.current) return;
+    rippleVisibleRef.current = false;
+    rippleOpacity.value = withTiming(0, {
+      duration: RIPPLE.fadeDuration,
+      easing: Easing.out(Easing.quad),
+    });
+  };
+
+  const rippleGate = usePressRippleGate({
+    delay: RIPPLE.pressDelay,
+    slop: RIPPLE.moveSlop,
+    onTrigger: () => {
+      rippleVisibleRef.current = true;
+      rippleOpacity.value = 0;
+      rippleScale.value = 0;
+      // 整块 Tab 都是点击热区，但视觉水波纹固定在图标胶囊中心扩散，
+      // 避免点在热区边缘时波纹从胶囊外侧起跳、只露出被裁掉的一小段圆弧。
+      rippleX.value = (TAB_CAPSULE_WIDTH - TAB_RIPPLE_SIZE) / 2;
+      rippleY.value = (TAB_CAPSULE_HEIGHT - TAB_RIPPLE_SIZE) / 2;
+      rippleScale.value = 0.2;
+      rippleOpacity.value = 1;
+      rippleScale.value = withTiming(1, {
+        duration: Math.min(RIPPLE.duration, 96),
+        easing: Easing.out(Easing.cubic),
+      });
+    },
+    onMoveCancel: fadeRipple,
+  });
+
   useEffect(() => {
     return () => {
-      rippleActiveRef.current = false;
+      rippleVisibleRef.current = false;
     };
   }, []);
 
-  const handlePressIn = () => {
+  const handlePressIn = (event: Parameters<typeof rippleGate.handlePressIn>[0]) => {
     pressScale.value = withTiming(0.86, {
       duration: 90,
       easing: Easing.out(Easing.quad),
     });
-    rippleActiveRef.current = true;
-    rippleOpacity.value = 0;
-    rippleScale.value = 0;
-    // 整块 Tab 都是点击热区，但视觉水波纹固定在图标胶囊中心扩散，
-    // 避免点在热区边缘时波纹从胶囊外侧起跳、只露出被裁掉的一小段圆弧。
-    rippleX.value = (TAB_CAPSULE_WIDTH - TAB_RIPPLE_SIZE) / 2;
-    rippleY.value = (TAB_CAPSULE_HEIGHT - TAB_RIPPLE_SIZE) / 2;
-    rippleScale.value = 0.2;
-    rippleOpacity.value = 1;
-    rippleScale.value = withTiming(1, {
-      duration: Math.min(RIPPLE.duration, 96),
-      easing: Easing.out(Easing.cubic),
-    });
+    rippleGate.handlePressIn(event);
   };
 
   const handlePressOut = () => {
@@ -323,13 +342,8 @@ function TabBarButton(props: any) {
       stiffness: 320,
       mass: 0.5,
     });
-    if (rippleActiveRef.current) {
-      rippleActiveRef.current = false;
-      rippleOpacity.value = withTiming(0, {
-        duration: RIPPLE.fadeDuration,
-        easing: Easing.out(Easing.quad),
-      });
-    }
+    rippleGate.handlePressOut();
+    fadeRipple();
   };
 
   const animValue = useMemo(
@@ -344,6 +358,7 @@ function TabBarButton(props: any) {
         {...rest}
         onPress={onPress}
         onPressIn={handlePressIn}
+        onPressMove={rippleGate.handlePressMove}
         onPressOut={handlePressOut}
         // 关闭组件级水波纹，改由内部胶囊独立绘制；整块 Tab 热区仍负责点击。
         feedback="none"
