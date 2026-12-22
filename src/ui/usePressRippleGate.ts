@@ -13,6 +13,31 @@ type PressRippleGateOptions = {
   onMoveCancel?: () => void;
 };
 
+type TouchEventLike = {
+  pageX?: unknown;
+  pageY?: unknown;
+  touches?: ArrayLike<{ pageX?: unknown; pageY?: unknown }> | null;
+  changedTouches?: ArrayLike<{ pageX?: unknown; pageY?: unknown }> | null;
+};
+
+function readTouchPoint(native: TouchEventLike | null | undefined) {
+  if (!native) return null;
+  const directX = Number(native.pageX);
+  const directY = Number(native.pageY);
+  if (Number.isFinite(directX) && Number.isFinite(directY)) {
+    return { x: directX, y: directY };
+  }
+  const lists = [native.changedTouches, native.touches];
+  for (const list of lists) {
+    const touch = list && list.length > 0 ? list[0] : null;
+    if (!touch) continue;
+    const x = Number(touch.pageX);
+    const y = Number(touch.pageY);
+    if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
+  }
+  return null;
+}
+
 /**
  * 水波纹的按压判定器：
  * 按下先不画波纹，短暂观察是否发生滑动；只有稳定按住才触发，
@@ -50,13 +75,8 @@ export function usePressRippleGate(options: PressRippleGateOptions) {
       tokenRef.current = token;
       activeRef.current = true;
       triggeredRef.current = false;
-      const native = event.nativeEvent;
-      const pageX = Number(native.pageX);
-      const pageY = Number(native.pageY);
-      originRef.current =
-        Number.isFinite(pageX) && Number.isFinite(pageY)
-          ? { x: pageX, y: pageY }
-          : null;
+      const origin = readTouchPoint(event.nativeEvent as unknown as TouchEventLike);
+      originRef.current = origin;
       try {
         (event as any).persist?.();
       } catch {}
@@ -78,8 +98,8 @@ export function usePressRippleGate(options: PressRippleGateOptions) {
       if (!activeRef.current) return;
       const origin = originRef.current;
       if (!origin) return;
-      const native = event.nativeEvent;
-      const current = { x: Number(native.pageX), y: Number(native.pageY) };
+      const current = readTouchPoint(event.nativeEvent as unknown as TouchEventLike);
+      if (!current) return;
       if (!exceedsRippleMoveSlop(origin, current, optionsRef.current.slop)) return;
       clearTimer();
       tokenRef.current += 1;

@@ -128,6 +128,10 @@ export function AppPressable({
   onPressIn,
   onPressMove,
   onPressOut,
+  onTouchStart,
+  onTouchMove,
+  onTouchEnd,
+  onTouchCancel,
   onLayout,
   ...rest
 }: AppPressableProps) {
@@ -361,6 +365,37 @@ export function AppPressable({
     onPressOut?.(event);
   };
 
+  // RN Pressable 在快速点击/滚动接管时会延迟最多 130ms 才回调 onPressOut，
+  // 期间波纹定时器已经触发，表现为滑动列表时闪一下或松手后波纹还赖着不动。
+  // 直接监听原生触摸事件：一抬手/系统取消就立刻收起，一移动就参与滑动判定。
+  const cancelRippleImmediately = () => {
+    rippleGate.handlePressOut();
+    if (!rippleActiveRef.current) return;
+    rippleActiveRef.current = false;
+    cancelRipple();
+  };
+
+  const handleTouchMove = (event: GestureResponderEvent) => {
+    if (feedback === 'ripple' && !disabled) {
+      rippleGate.handlePressMove(event);
+    }
+    onTouchMove?.(event);
+  };
+
+  const handleTouchEnd = (event: GestureResponderEvent) => {
+    if (feedback === 'ripple' && !disabled) {
+      cancelRippleImmediately();
+    }
+    onTouchEnd?.(event);
+  };
+
+  const handleTouchCancel = (event: GestureResponderEvent) => {
+    if (feedback === 'ripple' && !disabled) {
+      cancelRippleImmediately();
+    }
+    onTouchCancel?.(event);
+  };
+
   const handleLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     setLayout((current) =>
@@ -388,6 +423,10 @@ export function AppPressable({
       onPressIn={handlePressIn}
       onPressMove={handlePressMove}
       onPressOut={handlePressOut}
+      onTouchStart={onTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       onLayout={handleLayout}
       style={(state) => {
         const base = typeof style === 'function' ? style(state) : style;

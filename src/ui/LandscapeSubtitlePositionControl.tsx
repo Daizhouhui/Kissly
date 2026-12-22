@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -11,6 +10,7 @@ import {
 
 import { tr } from '@/src/core/i18n';
 import { CONTINUOUS_CORNER, RADIUS } from '@/src/tokens';
+import { AppPressable } from '@/src/ui/app-pressable';
 import { useAppTheme } from '@/src/ui/theme';
 
 const TRACK_HEIGHT = 150;
@@ -128,15 +128,18 @@ export function LandscapeSubtitlePositionControl({
     >
       <View style={styles.header}>
         <Text style={styles.percent}>{Math.round(localValue * 100)}%</Text>
-        <Pressable
+        <AppPressable
           onPress={onClose}
           hitSlop={10}
+          feedback="ripple"
+          tone="onColor"
+          radius={RADIUS.pill}
           style={styles.iconButton}
           accessibilityRole="button"
           accessibilityLabel={tr("关闭")}
         >
           <Ionicons name="close" size={15} color="#FFFFFF" />
-        </Pressable>
+        </AppPressable>
       </View>
 
       <Text style={styles.edgeLabel}>{tr("顶部")}</Text>
@@ -172,16 +175,19 @@ export function LandscapeSubtitlePositionControl({
       </View>
       <Text style={styles.edgeLabel}>{tr("底部")}</Text>
 
-      <Pressable
+      <AppPressable
         onPress={handleReset}
         hitSlop={8}
+        feedback="ripple"
+        tone="onColor"
+        radius={RADIUS.pill}
         style={styles.resetButton}
         accessibilityRole="button"
         accessibilityLabel={tr("恢复默认")}
       >
         <Ionicons name="refresh-outline" size={14} color="#FFFFFF" />
         <Text style={styles.resetText}>{tr("默认")}</Text>
-      </Pressable>
+      </AppPressable>
     </Animated.View>
   );
 }

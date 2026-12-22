@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   computeRippleGeometry,
   exceedsRippleMoveSlop,
@@ -160,6 +162,72 @@ check('所有 AppPressable 与底部 Tab 共用按压判定器：先延迟+位�
   const tabs = readFileSync(new URL('../app/(tabs)/_layout.tsx', import.meta.url), 'utf8');
   assert.ok(/usePressRippleGate\(/.test(tabs));
   assert.ok(/onPressMove=\{rippleGate\.handlePressMove\}/.test(tabs));
+});
+
+check('原生触摸事件立即取消波纹与 Tab 按压，不依赖 RN 延后的 onPressOut', () => {
+  const pressable = readFileSync(
+    new URL('../src/ui/app-pressable.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.ok(/onTouchMove=\{handleTouchMove\}/.test(pressable));
+  assert.ok(/onTouchEnd=\{handleTouchEnd\}/.test(pressable));
+  assert.ok(/onTouchCancel=\{handleTouchCancel\}/.test(pressable));
+  assert.ok(/rippleGate\.handlePressMove\(event\)/.test(pressable));
+  assert.ok(/cancelRippleImmediately\(\)/.test(pressable));
+  const tabs = readFileSync(new URL('../app/(tabs)/_layout.tsx', import.meta.url), 'utf8');
+  assert.ok(/onTouchEnd=\{releasePress\}/.test(tabs));
+  assert.ok(/onTouchCancel=\{releasePress\}/.test(tabs));
+  assert.ok(/onTouchMove=\{rippleGate\.handlePressMove\}/.test(tabs));
+  assert.ok(/pressHeldRef/.test(tabs));
+});
+
+check('全 App 交互入口审计：按钮不再绕过统一按压组件，原生 Pressable 仅限遮罩/兜底', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  // 这些位置是纯遮罩、吞掉穿透点击的容器或崩溃兜底页，不需要水波纹反馈。
+  const allowedRaw = new Set([
+    'app/(tabs)/index.tsx',
+    'src/ui/app-alert.tsx',
+    'src/ui/app-pressable.tsx',
+    'src/ui/components.tsx',
+    'src/ui/error-boundary.tsx',
+    'src/ui/VideoActionMenu.tsx',
+    'src/ui/WordLookupSheet.tsx',
+  ]);
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      if (name === 'node_modules' || name.startsWith('.')) continue;
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (name.endsWith('.tsx')) files.push(full);
+    }
+  };
+  walk(join(root, 'app'));
+  walk(join(root, 'src', 'ui'));
+  const rawPressables = [];
+  const legacyTouchables = [];
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    const rel = file.slice(root.length).replace(/\\/g, '/');
+    if (/Touchable(Opacity|Highlight|WithoutFeedback)/.test(source)) {
+      legacyTouchables.push(rel);
+    }
+    const importsRawPressable = [
+      ...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'react-native';?/g),
+    ].some((match) => /(^|[,\s])Pressable(\s*[,\n}]|$)/.test(match[1]));
+    if (importsRawPressable && /<Pressable\b/.test(source) && !allowedRaw.has(rel)) {
+      rawPressables.push(rel);
+    }
+  }
+  assert.deepEqual(rawPressables, []);
+  assert.deepEqual(legacyTouchables, []);
+  const landscape = readFileSync(
+    new URL('../src/ui/LandscapeSubtitlePositionControl.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.ok(/<AppPressable\b/.test(landscape));
+  assert.ok(!/<Pressable\b/.test(landscape));
+  assert.ok(!/import\s*\{[^}]*\bPressable\b[^}]*\}\s*from\s*'react-native'/.test(landscape));
 });
 
 console.log(`ripple-geometry: ${count} assertions passed`);

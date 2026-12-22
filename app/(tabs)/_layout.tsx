@@ -254,6 +254,7 @@ function TabBarButton(props: any) {
   const selectScale = useSharedValue(1);
   const appear = useSharedValue(1);
   const mounted = useRef(false);
+  const pressHeldRef = useRef(false);
   const rippleVisibleRef = useRef(false);
   const rippleX = useSharedValue((TAB_CAPSULE_WIDTH - TAB_RIPPLE_SIZE) / 2);
   const rippleY = useSharedValue((TAB_CAPSULE_HEIGHT - TAB_RIPPLE_SIZE) / 2);
@@ -328,7 +329,20 @@ function TabBarButton(props: any) {
     };
   }, []);
 
+  const releasePress = () => {
+    if (!pressHeldRef.current) return;
+    pressHeldRef.current = false;
+    pressScale.value = withSpring(1, {
+      damping: 12,
+      stiffness: 320,
+      mass: 0.5,
+    });
+    rippleGate.handlePressOut();
+    fadeRipple();
+  };
+
   const handlePressIn = (event: Parameters<typeof rippleGate.handlePressIn>[0]) => {
+    pressHeldRef.current = true;
     pressScale.value = withTiming(0.86, {
       duration: 90,
       easing: Easing.out(Easing.quad),
@@ -337,13 +351,7 @@ function TabBarButton(props: any) {
   };
 
   const handlePressOut = () => {
-    pressScale.value = withSpring(1, {
-      damping: 12,
-      stiffness: 320,
-      mass: 0.5,
-    });
-    rippleGate.handlePressOut();
-    fadeRipple();
+    releasePress();
   };
 
   const animValue = useMemo(
@@ -360,6 +368,11 @@ function TabBarButton(props: any) {
         onPressIn={handlePressIn}
         onPressMove={rippleGate.handlePressMove}
         onPressOut={handlePressOut}
+        // 原生触摸事件先于 Pressable 延后的 onPressOut 到达：
+        // 抬手/系统取消时立即收起波纹与按压缩放，移动时立即参与滑动取消判定。
+        onTouchMove={rippleGate.handlePressMove}
+        onTouchEnd={releasePress}
+        onTouchCancel={releasePress}
         // 关闭组件级水波纹，改由内部胶囊独立绘制；整块 Tab 热区仍负责点击。
         feedback="none"
         accessibilityRole="tab"
