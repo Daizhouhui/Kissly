@@ -328,7 +328,7 @@ export default function HomeScreen() {
         [ambient.top, ambient.base]
       ),
     };
-  });
+  }, [ambient.base, ambient.top, ambientFadeDistance, scrollY]);
   const { items, loading, refreshing, loadingMore, hasMore, total, updatedAt, refreshWithResult, loadMore } =
     useFeed(channelFilter);
 

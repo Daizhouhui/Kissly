@@ -396,7 +396,7 @@ function LiquidTabItem({
       duration: LIQUID_TAB_ITEM.emphasisTransitionMs,
       easing: Easing.out(Easing.cubic),
     });
-  });
+  }, [active, hoveredIndex, index]);
 
   // 图标在激活/未激活两套矢量造型间做硬切（仅在跨过半格时切换），
   // 尺寸切换通过两层透明度交叉完成，不随指示器距离连续缩放。

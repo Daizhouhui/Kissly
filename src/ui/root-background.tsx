@@ -89,7 +89,7 @@ function BackgroundLayers({
         1 - Math.min(1, Math.max(0, scrollY.value / Math.max(1, fadeDistance.value)));
     }
     return { opacity: activeSv.value * progress };
-  });
+  }, [activeSv, scrollY, fadeDistance]);
 
   const hasGradient = ambient !== null || active;
   const ambientHeight = Math.max(360, height * colors.heightRatio);

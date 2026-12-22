@@ -24,8 +24,6 @@ type VideoStageProps = {
   windowSize: { width: number; height: number };
   /** 根级全屏态：媒体层直接铺满当前窗口，不再做任何伪旋转/缩放变换 */
   fullscreen: boolean;
-  /** 竖屏全屏居中画面完成布局提交后回调，用于随后立刻请求系统横屏 */
-  onFullscreenLayout?: () => void;
   nativeVideo: boolean;
   webRef: React.RefObject<any>;
   webUrl: string;
@@ -68,7 +66,6 @@ export function VideoStage({
   screenSize,
   windowSize,
   fullscreen,
-  onFullscreenLayout,
   nativeVideo,
   webRef,
   webUrl,
@@ -115,8 +112,6 @@ export function VideoStage({
   const surfaceW = Math.max(screenSize.width, screenSize.height);
   const surfaceH = Math.min(screenSize.width, screenSize.height);
   const slotScale = Math.max(stageW / surfaceW, stageH / surfaceH);
-  // 竖屏全屏先显示居中的横屏小画面（固定画布等比缩放），系统转成横屏窗口后
-  // 固定画布 1:1 铺满窗口。缩放仍按当前窗口方向计算，确保前置小画面存在。
   const fullscreenScale =
     windowSize.width >= windowSize.height
       ? Math.max(windowSize.width / surfaceW, windowSize.height / surfaceH)
@@ -147,7 +142,6 @@ export function VideoStage({
     <View
       key="video-stage"
       pointerEvents={fullscreen ? 'box-none' : hideVideo ? 'none' : 'auto'}
-      onLayout={fullscreen ? onFullscreenLayout : undefined}
       style={[
         styles.mediaStage,
         fullscreen
