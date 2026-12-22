@@ -34,6 +34,11 @@ import { resolveSubtitleTextColor } from '@/src/core/subtitleTemplates';
 import { resolveRequestTimeoutMs } from '@/src/core/requestTimeout';
 import { activeOpenAiProfile } from '@/src/core/translate/openaiProfiles';
 import { playerBridgeScript } from '@/src/core/playerWebScript';
+import {
+  isFullscreenLayoutActive,
+  shouldFinishFullscreenExit,
+  type StageRect,
+} from '@/src/core/playerFullscreen';
 import { findCueIndexAt } from '@/src/core/cueIndex';
 import { resolveSpeechOptions } from '@/src/core/speechOptions';
 import {
@@ -241,7 +246,61 @@ export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
   const theme = useAppTheme();
   const windowSize = useWindowDimensions();
-  const landscape = windowSize.width > windowSize.height;
+  const rawW = windowSize.width;
+  const rawH = windowSize.height;
+  // 真全屏：不再在竖屏窗口里用 transform 伪造旋转。
+  // 进入时先把媒体层切到根级全屏布局（WebView 占满窗口，视频按 16:9 居中），
+  // onLayout 提交后立即请求系统真横屏；系统完成旋转后媒体层和横屏控件都按真实横屏窗口布局，
+  // 系统返回手势/导航条因此按横屏工作。退出时保持横屏全屏画面直到系统转回竖屏完成。
+  const [fullscreen, setFullscreen] = useState(false);
+  const [exitPending, setExitPending] = useState(false);
+  const fullscreenRef = useRef(fullscreen);
+  fullscreenRef.current = fullscreen;
+  const exitPendingRef = useRef(exitPending);
+  exitPendingRef.current = exitPending;
+  const orientationRequestedRef = useRef(false);
+  const enterFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const windowSizeRef = useRef(windowSize);
+  windowSizeRef.current = windowSize;
+  const realFs = fullscreen && rawW > rawH;
+  const windowState = {
+    fullscreen,
+    exiting: exitPending,
+    windowWidth: rawW,
+    windowHeight: rawH,
+  };
+  const fullscreenLayout = isFullscreenLayoutActive(windowState);
+  const immersive = fullscreenLayout;
+  // 竖屏阅读页的播放区 rect：进入全屏后保留最后一次竖屏测量值，退出转回竖屏时用它还原槽位。
+  const portraitDimsRef = useRef({ width: rawW, height: rawH });
+  if (!fullscreen) {
+    portraitDimsRef.current = { width: rawW, height: rawH };
+  }
+  const screenW = portraitDimsRef.current.width;
+  const screenH = portraitDimsRef.current.height;
+  // 全屏隐藏系统栏会让 safe-area top/bottom 变成 0；阅读页布局（头部 padding 与控件底部）
+  // 必须继续使用进入全屏前的 insets，否则退出回到竖屏的瞬间视频槽位先上移、状态栏恢复后再下跳。
+  const readingInsetsRef = useRef(insets);
+  const statusBarStillHidden = insets.top < readingInsetsRef.current.top;
+  if (!fullscreen && !exitPending && !statusBarStillHidden) {
+    readingInsetsRef.current = insets;
+  }
+  const readingInsets =
+    fullscreen || exitPending || statusBarStillHidden ? readingInsetsRef.current : insets;
+  const baseInsets = readingInsets;
+  const headerPadTop = Math.max(8, baseInsets.top);
+  const viewSize = { width: rawW, height: rawH };
+  const viewInsets = insets;
+  const [stageRect, setStageRect] = useState<StageRect>(() => {
+    const width = Math.max(0, screenW - 40);
+    return {
+      x: 20,
+      y: headerPadTop + 50,
+      width,
+      height: Math.round((width * 9) / 16),
+    };
+  });
   const settings = useAppStore((state) => state.settings);
   const showExplainerCopy = settings.showExplainerCopy === true;
   const patchSettings = useAppStore((state) => state.patchSettings);
@@ -371,7 +430,6 @@ export default function PlayerScreen() {
     useState<LoadFailureKind | null>(null);
   // 有原文字幕但本机没有网络时：只显示原文，不显示翻译骨架。
   const [translationOffline, setTranslationOffline] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [sheetPanel, setSheetPanel] = useState<
     | 'main'
@@ -400,14 +458,13 @@ export default function PlayerScreen() {
     scale: sheetScale,
     onLayout: handleSheetLayout,
   } = useSheetTransition(sheet, {
-    landscape,
-    fallbackDistance: Math.max(windowSize.height, 320),
+    landscape: immersive,
+    fallbackDistance: Math.max(immersive ? viewSize.height : screenH, 320),
     measureHeight: true,
     ...SHEET_TRANSITIONS.player,
   });
   const { sheetPanelOffset, sheetPanelOpacity, sheetPanelAnimRef, sheetPanelDirectionRef } =
     useSheetPanelTransition(sheet, sheetPanel, sheetMounted);
-  const [videoStageSize, setVideoStageSize] = useState({ width: 0, height: 0 });
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
   const sourceVideoIdRef = useRef('');
   const [translatedCues, setTranslatedCues] = useState<Cue[] | null>(null);
@@ -485,8 +542,8 @@ export default function PlayerScreen() {
     scale: rateSheetScale,
     onLayout: handleRateSheetLayout,
   } = useSheetTransition(rateSheet, {
-    landscape,
-    fallbackDistance: Math.max(windowSize.height, 320),
+    landscape: immersive,
+    fallbackDistance: Math.max(immersive ? viewSize.height : screenH, 320),
     measureHeight: true,
     ...SHEET_TRANSITIONS.rate,
   });
@@ -497,8 +554,8 @@ export default function PlayerScreen() {
     scale: qualitySheetScale,
     onLayout: handleQualitySheetLayout,
   } = useSheetTransition(qualitySheet, {
-    landscape,
-    fallbackDistance: Math.max(windowSize.height, 320),
+    landscape: immersive,
+    fallbackDistance: Math.max(immersive ? viewSize.height : screenH, 320),
     measureHeight: true,
     ...SHEET_TRANSITIONS.rate,
   });
@@ -555,7 +612,7 @@ export default function PlayerScreen() {
   const listeningFontSize = settings.subtitle.listeningFontSize ?? 20;
   const landscapeFontSize = settings.subtitle.landscapeFontSize ?? 24;
   const fontTarget: FontSizeTarget =
-    sheetParent === 'listening' ? 'listening' : landscape ? 'landscape' : 'portrait';
+    sheetParent === 'listening' ? 'listening' : immersive ? 'landscape' : 'portrait';
   const fontSizeTargetValue = (target: FontSizeTarget) =>
     target === 'landscape'
       ? landscapeFontSize
@@ -574,11 +631,11 @@ export default function PlayerScreen() {
   const subtitlePosition = normalizeLandscapePosition(
     settings.subtitle.landscapePosition
   );
-  const landSubMinTop = Math.max(4, insets.top + 4);
-  const landSubBottomMargin = Math.max(4, insets.bottom + 4);
+  const landSubMinTop = Math.max(4, viewInsets.top + 4);
+  const landSubBottomMargin = Math.max(4, viewInsets.bottom + 4);
   const landSubMaxTop = Math.max(
     landSubMinTop,
-    windowSize.height - landSubBottomMargin - landSubBoxHeight
+    viewSize.height - landSubBottomMargin - landSubBoxHeight
   );
   const landSubRange = landSubMaxTop - landSubMinTop;
   const landSubTranslateY = useRef(
@@ -590,8 +647,8 @@ export default function PlayerScreen() {
     landSubTranslateY.setValue(subtitlePosition * landSubRange);
   }, [landSubTranslateY, landSubRange, subtitlePosition]);
   useEffect(() => {
-    if (!landscape) setLandSubAdjustOpen(false);
-  }, [landscape]);
+    if (!immersive) setLandSubAdjustOpen(false);
+  }, [immersive]);
   const subtitleBackground = settings.subtitle.backgroundOpacity ?? 0.55;
   const subtitleOriginalColor = resolveSubtitleTextColor(
     settings.subtitle.originalColor,
@@ -940,7 +997,7 @@ export default function PlayerScreen() {
     [activeCue]
   );
   const liveTime = useKaraokeClock({
-    enabled: landscape && settings.karaokeHighlight,
+    enabled: immersive && settings.karaokeHighlight,
     playing,
     current,
     progressRef,
@@ -948,14 +1005,14 @@ export default function PlayerScreen() {
     lastReportAtRef: lastTimeReportAtRef,
   });
   const activeKaraokeStates = useMemo(() => {
-    if (!landscape || !settings.karaokeHighlight || !activeCue) return [];
+    if (!immersive || !settings.karaokeHighlight || !activeCue) return [];
     if (!hasWordTiming(activeCueTokens)) return [];
     if (liveTime < activeCue.start - 0.2 || liveTime > activeCue.end + 0.6) {
       return [];
     }
     return tokenKaraokeState(activeCueTokens, liveTime, false);
   }, [
-    landscape,
+    immersive,
     settings.karaokeHighlight,
     activeCue,
     activeCueTokens,
@@ -1955,37 +2012,23 @@ export default function PlayerScreen() {
     return () => {
       orientationResumeTimers.current.forEach((timer) => clearTimeout(timer));
       orientationResumeTimers.current = [];
+      if (enterFallbackTimerRef.current) {
+        clearTimeout(enterFallbackTimerRef.current);
+        enterFallbackTimerRef.current = null;
+      }
+      if (exitFallbackTimerRef.current) {
+        clearTimeout(exitFallbackTimerRef.current);
+        exitFallbackTimerRef.current = null;
+      }
       // P2-3：Android 主页不保留横屏能力。双端离开播放页都显式锁回竖屏，
-      // 避免横屏/全屏退出后主页跟随系统旋转（iOS 的 unlockAsync 也会跟随物理方向）。
+      // 避免全屏退出后主页跟随系统旋转（iOS 的 unlockAsync 也会跟随物理方向）。
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
     };
   }, []);
 
-  const clearOrientationResume = () => {
-    orientationResumeTimers.current.forEach((timer) => clearTimeout(timer));
-    orientationResumeTimers.current = [];
-  };
-  const scheduleOrientationResume = () => {
-    clearOrientationResume();
-    // Android WebView can lose its playing state while the activity rotates
-    // or the window briefly loses focus. Re-check the real <video> element a
-    // few times after the new layout settles instead of trusting stale React
-    // state.
-    [450, 1200, 2400].forEach((delay) => {
-      orientationResumeTimers.current.push(
-        setTimeout(() => {
-          webRef.current?.injectJavaScript(
-            'window.__kiss && window.__kiss.resume(); window.__kiss && window.__kiss.audio(); true;'
-          );
-        }, delay)
-      );
-    });
-  };
-
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       setAppActive(state === 'active');
-      if (state === 'active') scheduleOrientationResume();
     });
     return () => sub.remove();
   }, []);
@@ -2002,14 +2045,15 @@ export default function PlayerScreen() {
     });
   }, [playing, adShowing, seeking, appActive]);
 
-  // 真全屏（物理横屏）时隐藏系统状态栏和导航栏（含底部手势小横条），退出横屏后恢复。
+  // 进入全屏流程立即隐藏系统状态栏和导航栏（含底部手势条），退出流程回到竖屏后恢复。
+  // 系统栏在请求旋转前隐藏，横屏落地时控件不会因为 insets 突然变化而跳动。
   useEffect(() => {
-    if (!landscape) return;
+    if (!fullscreenLayout) return;
     try {
       if (Platform.OS === 'android') {
         NavigationBar.setVisibilityAsync('hidden').catch(() => {});
       }
-      setStatusBarHidden(true, 'fade');
+      setStatusBarHidden(true, 'none');
     } catch {}
     return () => {
       try {
@@ -2019,39 +2063,114 @@ export default function PlayerScreen() {
         setStatusBarHidden(false, 'fade');
       } catch {}
     };
-  }, [landscape]);
+  }, [fullscreenLayout]);
 
-  const exitFullscreen = async () => {
-    const wasPlaying = playing;
-    try {
-      await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-    } catch {}
+  const requestRealLandscape = useCallback(() => {
+    if (!fullscreenRef.current || exitPendingRef.current) return;
+    if (orientationRequestedRef.current) return;
+    orientationRequestedRef.current = true;
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {
+      orientationRequestedRef.current = false;
+    });
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    if (!fullscreenRef.current || exitPendingRef.current) return;
+    setControlsVisible(true);
+    exitPendingRef.current = true;
+    setExitPending(true);
+    // 保持横屏全屏布局直到系统真正转回竖屏：系统旋转快照是干净的横屏全屏画面，
+    // 窗口尺寸变回竖屏的那一帧再切回竖屏阅读页（见下方 shouldFinishFullscreenExit）。
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    if (exitFallbackTimerRef.current) clearTimeout(exitFallbackTimerRef.current);
+    exitFallbackTimerRef.current = setTimeout(() => {
+      exitFallbackTimerRef.current = null;
+      if (!fullscreenRef.current || !exitPendingRef.current) return;
+      exitPendingRef.current = false;
+      setExitPending(false);
+      setFullscreen(false);
+    }, 700);
+  }, [setControlsVisible]);
+
+  // 系统已转回竖屏：清掉退出标记，正式结束全屏状态。
+  useEffect(() => {
+    if (!shouldFinishFullscreenExit(windowState)) return;
+    if (exitFallbackTimerRef.current) {
+      clearTimeout(exitFallbackTimerRef.current);
+      exitFallbackTimerRef.current = null;
+    }
+    exitPendingRef.current = false;
+    setExitPending(false);
     setFullscreen(false);
-    setControlsVisible(true);
-    if (wasPlaying) scheduleOrientationResume();
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullscreen, exitPending, rawW, rawH]);
 
-  const handleFullscreen = async () => {
+  const handleFullscreen = useCallback(() => {
     setControlsVisible(true);
-    const wasPlaying = playing;
+    if (fullscreenRef.current) {
+      exitFullscreen();
+      return;
+    }
+    if (enterFallbackTimerRef.current) clearTimeout(enterFallbackTimerRef.current);
+    if (exitFallbackTimerRef.current) {
+      clearTimeout(exitFallbackTimerRef.current);
+      exitFallbackTimerRef.current = null;
+    }
+    orientationRequestedRef.current = false;
+    exitPendingRef.current = false;
+    setExitPending(false);
+    // 系统栏与屏幕旋转必须在同一帧内发起：先瞬时隐藏系统栏，再立刻请求系统横屏，
+    // 不给旋转快照留下状态栏/导航条，也不等待 React 布局回调，避免黑底居中帧停留。
     try {
-      if (landscape || fullscreen) {
-        await exitFullscreen();
-      } else {
-        await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-        setFullscreen(true);
-        if (wasPlaying) scheduleOrientationResume();
+      if (Platform.OS === 'android') {
+        NavigationBar.setVisibilityAsync('hidden').catch(() => {});
       }
+      setStatusBarHidden(true, 'none');
     } catch {}
-  };
+    fullscreenRef.current = true;
+    setFullscreen(true);
+    requestRealLandscape();
+    // 兜底：若系统拒绝/未执行横屏（极少数设备），窗口仍在竖屏超过 900ms 就收回全屏，避免停在黑底全屏。
+    if (enterFallbackTimerRef.current) clearTimeout(enterFallbackTimerRef.current);
+    enterFallbackTimerRef.current = setTimeout(() => {
+      enterFallbackTimerRef.current = null;
+      if (!fullscreenRef.current || exitPendingRef.current) return;
+      const { width, height } = windowSizeRef.current;
+      if (width > height) return;
+      orientationRequestedRef.current = false;
+      fullscreenRef.current = false;
+      setFullscreen(false);
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    }, 900);
+  }, [exitFullscreen, requestRealLandscape, setControlsVisible]);
 
-  // 返回上一页：双端在横屏/全屏态直接离开时先把方向锁回竖屏再 pop，
-  // 避免主页在转场中以横屏布局渲染（卸载清理里也有一层竖屏兜底）。
+  // 全屏期间若视频被隐藏/出错，直接收回全屏，避免横屏层停在黑屏上。
+  useEffect(() => {
+    if (!fullscreen) return;
+    if (!hideVideo && !videoProblem && !videoLoadIssue) return;
+    exitFullscreen();
+  }, [fullscreen, exitFullscreen, hideVideo, videoLoadIssue, videoProblem]);
+
+  // 返回上一页：离开前先请求系统转回竖屏并收掉全屏状态，
+  // 不会让主页在转场中以横屏布局渲染（卸载清理里也有一层竖屏兜底）。
   const leavePlayer = () => {
-    if (fullscreen || landscape) {
+    if (fullscreenRef.current) {
+      if (enterFallbackTimerRef.current) {
+        clearTimeout(enterFallbackTimerRef.current);
+        enterFallbackTimerRef.current = null;
+      }
+      if (exitFallbackTimerRef.current) {
+        clearTimeout(exitFallbackTimerRef.current);
+        exitFallbackTimerRef.current = null;
+      }
+      exitPendingRef.current = true;
+      setExitPending(true);
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
         .catch(() => {})
         .finally(() => {
+          exitPendingRef.current = false;
+          setExitPending(false);
+          setFullscreen(false);
           router.back();
         });
       return;
@@ -2093,14 +2212,14 @@ export default function PlayerScreen() {
         );
         return true;
       }
-      if (fullscreen || landscape) {
+      if (fullscreen) {
         exitFullscreen();
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [blindMode, fullscreen, landscape, modeMenu, qualitySheet, rateSheet, sheet]);
+  }, [blindMode, exitFullscreen, fullscreen, modeMenu, qualitySheet, rateSheet, sheet]);
 
   const clearVideoLoadingTimer = () => {
     if (videoLoadingTimer.current) clearTimeout(videoLoadingTimer.current);
@@ -2200,8 +2319,8 @@ export default function PlayerScreen() {
   ) => {
     const x = Number(event?.nativeEvent?.locationX ?? 0);
     const y = Number(event?.nativeEvent?.locationY ?? 0);
-    const stageWidth = width || windowSize.width;
-    const stageHeight = height || windowSize.height;
+    const stageWidth = width || viewSize.width;
+    const stageHeight = height || viewSize.height;
     const centerHit = Math.max(64, Math.min(96, stageWidth * 0.25));
     const inCenter =
       Math.abs(x - stageWidth / 2) <= centerHit / 2 &&
@@ -3169,17 +3288,22 @@ export default function PlayerScreen() {
       const menuWidth = 168;
       const menuHeight = 152;
       const gap = 6;
+      const centerX = x + width / 2;
+      const anchorTopY = y;
+      const anchorBottomY = y + height;
+      const maxWidth = viewSize.width;
+      const maxHeight = viewSize.height;
       const left = Math.max(
         10,
-        Math.min(windowSize.width - menuWidth - 10, x + width / 2 - menuWidth / 2)
+        Math.min(maxWidth - menuWidth - 10, centerX - menuWidth / 2)
       );
-      const top = y + height + gap;
-      if (top + menuHeight <= windowSize.height - 10) {
+      const top = anchorBottomY + gap;
+      if (top + menuHeight <= maxHeight - 10) {
         setModeAnchor({ left, top });
       } else {
         setModeAnchor({
           left,
-          bottom: Math.max(10, windowSize.height - (y - gap)),
+          bottom: Math.max(10, maxHeight - (anchorTopY - gap)),
         });
       }
       setModeMenu(true);
@@ -3362,56 +3486,6 @@ export default function PlayerScreen() {
       </View>
     );
   }
-
-  const videoBlock = (
-    <VideoStage
-      videoId={videoId}
-      landscape={landscape}
-      hideVideo={hideVideo}
-      windowSize={windowSize}
-      setVideoStageSize={setVideoStageSize}
-      nativeVideo={nativeVideo}
-      webRef={webRef}
-      webUrl={webUrl}
-      injectedJavaScript={playerBridgeScript(
-        startAtRef.current,
-        qualityPrefRef.current,
-        settings.playerGestures !== false,
-        webRecovery?.paused === true,
-        webBridgeStartPreset
-      )}
-      handleMessage={handleMessage}
-      onLoadStart={handleWebViewLoadStart}
-      onLoadEnd={handleWebViewLoadEnd}
-      onError={handleWebViewError}
-      onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
-      videoTappable={videoTappable}
-      videoStageSize={videoStageSize}
-      handleVideoStageTap={handleVideoStageTap}
-      gestureEnabled={settings.playerGestures !== false}
-      onGestureSeek={handleGestureSeek}
-      onGestureRateHoldStart={handleGestureRateHoldStart}
-      onGestureRateHoldEnd={handleGestureRateHoldEnd}
-      videoLoading={videoLoading}
-      posterVisible={videoPosterVisible}
-      posterUrl={initialPoster}
-      posterFailed={posterFailed}
-      setPosterFailed={setPosterFailed}
-      controlsVisible={controlsVisible}
-      showVideoBuffering={showVideoBuffering}
-      togglePlay={togglePlay}
-      playing={playing}
-      qualityChipLabel={qualityChipLabel}
-      openQualitySheet={openQualitySheet}
-      handleFullscreen={handleFullscreen}
-      videoProblem={videoProblem}
-      retry={retry}
-      videoIssue={videoIssue}
-      blindMode={blindMode}
-      adShowing={adShowing}
-      videoLoadIssue={videoLoadIssue}
-    />
-  );
 
   const bufferStartRatio = duration
     ? Math.max(0, Math.min(1, bufferedStart / duration))
@@ -3613,14 +3687,14 @@ export default function PlayerScreen() {
     </View>
   );
 
-  const controls = !landscape ? (
+  const controls = (
     <View
       style={[
         styles.controls,
         {
           backgroundColor: theme.colors.playerBg,
           borderTopColor: theme.colors.playerBg,
-          paddingBottom: Math.max(16, insets.bottom),
+          paddingBottom: Math.max(16, baseInsets.bottom),
         },
       ]}
     >
@@ -3730,18 +3804,18 @@ export default function PlayerScreen() {
         </View>
       )}
     </View>
-  ) : null;
+  );
 
-  const landscapeOverlay = landscape ? (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+  const landscapeOverlay = realFs ? (
+    <View style={styles.landscapeOverlayRoot} pointerEvents="box-none">
       {showUnifiedSpinner && !controlsVisible ? (
         <View style={styles.landBuffering} pointerEvents="none">
           <ActivityIndicator size="large" color="#FFFFFF" />
         </View>
       ) : null}
       <PlayerGestureLayer
-        width={windowSize.width}
-        height={windowSize.height}
+        width={viewSize.width}
+        height={viewSize.height}
         // YouTube's ad UI (including Skip Ad) lives in the WebView. Keep the
         // gesture layer out of the way while an ad is playing.
         tappable={!adShowing && !videoLoadIssue}
@@ -3772,7 +3846,7 @@ export default function PlayerScreen() {
         ]}
       >
         <>
-          <View style={[styles.landTop, { paddingTop: Math.max(8, insets.top) }]}>
+          <View style={[styles.landTop, { paddingTop: Math.max(8, viewInsets.top) }]}>
             <View
               style={[
                 styles.landProgressPill,
@@ -3795,7 +3869,10 @@ export default function PlayerScreen() {
                 onResponderGrant={(event) => {
                   keepControlsVisible();
                   setSeeking(true);
-                  beginSeekDrag(event.nativeEvent.locationX, event.nativeEvent.pageX);
+                  beginSeekDrag(
+                    event.nativeEvent.locationX,
+                    event.nativeEvent.pageX
+                  );
                 }}
                 onResponderMove={(event) => {
                   keepControlsVisible();
@@ -4093,9 +4170,9 @@ export default function PlayerScreen() {
       {landSubAdjustOpen ? (
         <LandscapeSubtitlePositionControl
           value={subtitlePosition}
-          topInset={insets.top}
-          rightInset={insets.right}
-          screenHeight={windowSize.height}
+          topInset={viewInsets.top}
+          rightInset={viewInsets.right}
+          screenHeight={viewSize.height}
           onChange={(next) => {
             landSubTranslateY.setValue(next * landSubRangeRef.current);
           }}
@@ -4378,7 +4455,7 @@ export default function PlayerScreen() {
   );
 
   const rateSheetOverlay = () => (
-    <View style={[styles.rateSheetMask, landscape && styles.rateSheetMaskLandscape]}>
+    <View style={[styles.rateSheetMask, realFs && styles.rateSheetMaskLandscape]}>
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: rateSheetOpacity }]}
@@ -4388,12 +4465,12 @@ export default function PlayerScreen() {
         onLayout={handleRateSheetLayout}
         style={[
           styles.rateSheetCard,
-          landscape && styles.rateSheetCardLandscape,
+          realFs && styles.rateSheetCardLandscape,
           {
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            paddingBottom: Math.max(18, insets.bottom + 10),
-            transform: landscape
+            paddingBottom: Math.max(18, viewInsets.bottom + 10),
+            transform: realFs
               ? [{ scale: rateSheetScale }]
               : [{ translateY: rateSheetTranslateY }],
           },
@@ -4503,7 +4580,7 @@ export default function PlayerScreen() {
   );
 
   const qualitySheetOverlay = () => (
-    <View style={[styles.rateSheetMask, landscape && styles.rateSheetMaskLandscape]}>
+    <View style={[styles.rateSheetMask, realFs && styles.rateSheetMaskLandscape]}>
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: qualitySheetOpacity }]}
@@ -4513,12 +4590,12 @@ export default function PlayerScreen() {
         onLayout={handleQualitySheetLayout}
         style={[
           styles.rateSheetCard,
-          landscape && styles.rateSheetCardLandscape,
+          realFs && styles.rateSheetCardLandscape,
           {
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            paddingBottom: Math.max(18, insets.bottom + 10),
-            transform: landscape
+            paddingBottom: Math.max(18, viewInsets.bottom + 10),
+            transform: realFs
               ? [{ scale: qualitySheetScale }]
               : [{ translateY: qualitySheetTranslateY }],
           },
@@ -4572,20 +4649,76 @@ export default function PlayerScreen() {
     </View>
   );
 
+  const videoBlock = (
+    <VideoStage
+      videoId={videoId}
+      hideVideo={hideVideo}
+      stageRect={stageRect}
+      screenSize={{ width: screenW, height: screenH }}
+      windowSize={viewSize}
+      fullscreen={fullscreenLayout}
+      nativeVideo={nativeVideo}
+      webRef={webRef}
+      webUrl={webUrl}
+      injectedJavaScript={playerBridgeScript(
+        startAtRef.current,
+        qualityPrefRef.current,
+        settings.playerGestures !== false,
+        webRecovery?.paused === true,
+        webBridgeStartPreset
+      )}
+      handleMessage={handleMessage}
+      onLoadStart={handleWebViewLoadStart}
+      onLoadEnd={handleWebViewLoadEnd}
+      onError={handleWebViewError}
+      onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
+      videoTappable={videoTappable}
+      handleVideoStageTap={handleVideoStageTap}
+      gestureEnabled={settings.playerGestures !== false}
+      onGestureSeek={handleGestureSeek}
+      onGestureRateHoldStart={handleGestureRateHoldStart}
+      onGestureRateHoldEnd={handleGestureRateHoldEnd}
+      videoLoading={videoLoading}
+      posterVisible={videoPosterVisible}
+      posterUrl={initialPoster}
+      posterFailed={posterFailed}
+      setPosterFailed={setPosterFailed}
+      controlsVisible={controlsVisible}
+      showVideoBuffering={showVideoBuffering}
+      togglePlay={togglePlay}
+      playing={playing}
+      qualityChipLabel={qualityChipLabel}
+      openQualitySheet={openQualitySheet}
+      handleFullscreen={handleFullscreen}
+      videoProblem={videoProblem}
+      retry={retry}
+      videoIssue={videoIssue}
+      blindMode={blindMode}
+      adShowing={adShowing}
+      videoLoadIssue={videoLoadIssue}
+    />
+  );
+
   return (
     <View
       style={[
         styles.root,
-        { backgroundColor: landscape ? '#000000' : theme.colors.playerBg },
+        { backgroundColor: fullscreenLayout ? '#000000' : theme.colors.playerBg },
       ]}
     >
-      <StatusBar hidden={landscape} style={landscape || theme.dark ? 'light' : 'dark'} />
+      <StatusBar hidden={immersive} style={immersive || theme.dark ? 'light' : 'dark'} />
 
       <View
         style={[
+          styles.portraitLayer,
+          { backgroundColor: theme.colors.playerBg, opacity: fullscreenLayout ? 0 : 1 },
+        ]}
+        pointerEvents={fullscreenLayout ? 'none' : 'auto'}
+      >
+      <View
+        style={[
           styles.header,
-          { paddingTop: Math.max(8, insets.top) },
-          landscape && { display: 'none' },
+          { paddingTop: headerPadTop },
         ]}
       >
         {blindMode ? (
@@ -4694,9 +4827,27 @@ export default function PlayerScreen() {
         )}
       </View>
 
-      {videoBlock}
+      <View
+        style={[
+          styles.videoFrame,
+          hideVideo ? styles.videoFrameHidden : { aspectRatio: 16 / 9 },
+        ]}
+        onLayout={(event) => {
+          if (fullscreenLayout) return;
+          const { x: layoutX, y: layoutY, width, height } = event.nativeEvent.layout;
+          if (width <= 0 || height <= 0) return;
+          setStageRect((current) =>
+            Math.abs(current.x - layoutX) < 0.5 &&
+            Math.abs(current.y - layoutY) < 0.5 &&
+            Math.abs(current.width - width) < 0.5 &&
+            Math.abs(current.height - height) < 0.5
+              ? current
+              : { x: layoutX, y: layoutY, width, height }
+          );
+        }}
+      />
 
-      {!landscape && !hideVideo ? (
+      {!hideVideo ? (
         <View
           pointerEvents="none"
           style={[
@@ -4707,42 +4858,53 @@ export default function PlayerScreen() {
         />
       ) : null}
 
-      {!landscape ? (
-        <View style={{ flex: 1 }}>
-          {blindMode ? (
-            <View
-              style={{
-                paddingHorizontal: PLAYER_GUTTER,
-                // The progress rail is 3dp high inside a 22dp touch area.
-                // With the precision-only 6.5dp video gap and the 4dp card
-                // padding, 2.5dp bottom padding leaves 16dp above and below
-                // the rail. The remaining height goes to the precision card.
-                paddingBottom: 2.5,
-              }}
-            >
-              {progress}
-            </View>
-          ) : null}
-          {blindMode ? (
-            blindCard
-          ) : (
-            <>
-              {transcriptVisible ? transcript : null}
-            </>
-          )}
-          {controls}
+      <View style={{ flex: 1 }}>
+        {blindMode ? (
+          <View
+            style={{
+              paddingHorizontal: PLAYER_GUTTER,
+              // The progress rail is 3dp high inside a 22dp touch area.
+              // With the precision-only 6.5dp video gap and the 4dp card
+              // padding, 2.5dp bottom padding leaves 16dp above and below
+              // the rail. The remaining height goes to the precision card.
+              paddingBottom: 2.5,
+            }}
+          >
+            {progress}
+          </View>
+        ) : null}
+        {blindMode ? (
+          blindCard
+        ) : (
+          <>
+            {transcriptVisible ? transcript : null}
+          </>
+        )}
+        {controls}
+      </View>
+      </View>
+
+      {videoBlock}
+      {landscapeOverlay}
+
+      {realFs ? (
+        <View
+          pointerEvents="box-none"
+          style={[StyleSheet.absoluteFill, { zIndex: 70 }]}
+        >
+          {rateSheetMounted ? rateSheetOverlay() : null}
+          {qualitySheetMounted ? qualitySheetOverlay() : null}
+          {modeMenuTransition.mounted ? modeMenuOverlay() : null}
+          {sheetMounted ? sheetOverlay() : null}
         </View>
       ) : (
         <>
-          {landscapeOverlay}
+          {rateSheetMounted ? rateSheetOverlay() : null}
+          {qualitySheetMounted ? qualitySheetOverlay() : null}
+          {modeMenuTransition.mounted ? modeMenuOverlay() : null}
+          {sheetMounted ? sheetOverlay() : null}
         </>
       )}
-
-      {rateSheetMounted ? rateSheetOverlay() : null}
-      {qualitySheetMounted ? qualitySheetOverlay() : null}
-
-      {modeMenuTransition.mounted ? modeMenuOverlay() : null}
-      {sheetMounted ? sheetOverlay() : null}
       <WordLookupSheet
         visible={Boolean(wordCard)}
         word={wordCard?.word ?? ''}
@@ -4883,7 +5045,7 @@ export default function PlayerScreen() {
       sheetPanel === 'listeningRepeat' ||
       sheetPanel === 'listeningInterval' ||
       sheetPanel === 'analysis';
-    const centeredSheet = landscape;
+    const centeredSheet = realFs;
     const rootPanel =
       sheetPanel === 'main' ||
       sheetPanel === 'listening' ||
@@ -4914,16 +5076,16 @@ export default function PlayerScreen() {
             centeredSheet
               ? {
                   alignSelf: 'center',
-                  width: Math.min(720, Math.round(windowSize.width * 0.66)),
-                  height: Math.min(640, Math.round(windowSize.height * 0.88)),
+                  width: Math.min(720, Math.round(viewSize.width * 0.66)),
+                  height: Math.min(640, Math.round(viewSize.height * 0.88)),
                   ...radiusStyle(RADIUS.modal),
                   paddingTop: 14,
-                  paddingBottom: Math.max(14, insets.bottom),
+                  paddingBottom: Math.max(14, viewInsets.bottom),
                   transform: [{ scale: sheetScale }],
                 }
               : {
                   maxHeight: listeningSheet ? '80%' : '92%',
-                  paddingBottom: Math.max(24, insets.bottom),
+                  paddingBottom: Math.max(24, viewInsets.bottom),
                   transform: [{ translateY: sheetTranslateY }],
                 },
           ]}
@@ -4966,7 +5128,7 @@ export default function PlayerScreen() {
             contentContainerStyle={{ paddingBottom: 8 }}
             keyboardShouldPersistTaps="handled"
           >
-            {sheetPanel === 'main' && !landscape ? (
+            {sheetPanel === 'main' && !realFs ? (
               <>
                 <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
                   <SheetRow
@@ -5238,7 +5400,7 @@ export default function PlayerScreen() {
               </>
             ) : null}
 
-            {sheetPanel === 'main' && landscape ? (
+            {sheetPanel === 'main' && realFs ? (
               <>
                 <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
                   <SheetRow

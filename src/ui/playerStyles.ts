@@ -11,6 +11,46 @@ const radiusStyle = (radius: number) => ({
 
 export const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0B0812' },
+  portraitLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 15,
+  },
+  exitBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 12,
+  },
+  mediaStage: {
+    position: 'absolute',
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+    zIndex: 20,
+  },
+  mediaStageFullscreen: {
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    borderRadius: 0,
+    zIndex: 30,
+  },
+  landscapeOverlayRoot: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 50,
+  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   header: {
     flexDirection: 'row',
@@ -42,12 +82,6 @@ export const styles = StyleSheet.create({
     opacity: 0,
     backgroundColor: 'transparent',
   },
-  hiddenWebview: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    opacity: 0,
-  },
   webVideoFallback: {
     flex: 1,
     alignItems: 'center',
@@ -77,6 +111,17 @@ export const styles = StyleSheet.create({
     ...radiusStyle(PLAYER_VIDEO_RADIUS),
   },
   webview: { flex: 1, backgroundColor: '#000000' },
+  videoSurfaceWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  videoSurface: { flexShrink: 0, backgroundColor: '#000000' },
   videoLoading: {
     position: 'absolute',
     top: 0,
