@@ -60,40 +60,40 @@ const PILL_SPRING = {
   stiffness: 250,
   mass: 0.72,
 } as const;
-/** 松手吸附的弹簧：欠阻尼更明显，吸附时带一点回弹 */
+/** 松手吸附的弹簧：略欠阻尼，带一点「吸住再稳住」的弹性 */
 const PILL_RELEASE_SPRING = {
-  damping: 14,
+  damping: 16,
   stiffness: 230,
   mass: 0.7,
 } as const;
 /** 按下时玻璃外壳先微缩再弹到 pressBarScale，形成外壳脉动 */
 const BAR_GRAB_SPRING = {
-  damping: 13,
+  damping: 15,
   stiffness: 320,
   mass: 0.55,
 } as const;
 /** 松手时外壳回弹的欠阻尼弹簧 */
 const BAR_RELEASE_SPRING = {
-  damping: 9,
+  damping: 11,
   stiffness: 200,
   mass: 0.65,
 } as const;
 /** 切换时拉伸-挤压之后回弹的弹簧 */
 const SQUISH_SPRING = {
-  damping: 9,
-  stiffness: 200,
+  damping: 11,
+  stiffness: 190,
   mass: 0.6,
 } as const;
 /** 越界拉出后回正弹簧 */
 const OVERFLOW_SPRING = {
-  damping: 13,
+  damping: 16,
   stiffness: 260,
   mass: 0.7,
 } as const;
-const SQUISH_IN_TIMING = { duration: 70 } as const;
-const PRESS_IN_TIMING = { duration: 75 } as const;
+const SQUISH_IN_TIMING = { duration: 80 } as const;
+const PRESS_IN_TIMING = { duration: 90 } as const;
 const PRESS_OUT_TIMING = { duration: 140 } as const;
-const VELOCITY_RELEASE_TIMING = { duration: 180 } as const;
+const VELOCITY_RELEASE_TIMING = { duration: 220 } as const;
 const GLASS_SHEEN_GRADIENT = {
   start: { x: 0.5, y: 0 },
   end: { x: 0.5, y: 1 },

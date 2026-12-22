@@ -29,7 +29,7 @@ export const LIQUID_TAB_BAR = {
   /** 按下时玻璃外壳（含胶囊与描边、不含图标文字）脉动放大的比例 */
   pressBarScale: 1.02,
   /** 按下 / 拖动时选中指示器自身放大的比例（对准 Trancy 按下态玻璃胶囊） */
-  pressPillScale: 1.22,
+  pressPillScale: 1.18,
   /** 横向移动超过该距离才进入拖动擦选，避免抢走点击 */
   panActivateDistance: 6,
   /** 纵向偏移超过该距离则判定为误触并放弃擦选 */
@@ -48,9 +48,9 @@ export const LIQUID_TAB_BAR = {
   /** 达到最大速度拉伸对应的手指速度（px/s） */
   velocityForMaxStretch: 3200,
   /** 切换 Tab 时「拉伸-挤压」阶段的最大横向拉伸比例 */
-  maxSwitchStretch: 0.22,
+  maxSwitchStretch: 0.18,
   /** 切换 Tab 时「拉伸-挤压」阶段的最大纵向挤压比例 */
-  maxSwitchSquash: 0.14,
+  maxSwitchSquash: 0.12,
 } as const;
 
 export type LiquidTabLayout = {
