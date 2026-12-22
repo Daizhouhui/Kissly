@@ -3,11 +3,10 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import Reanimated from 'react-native-reanimated';
 import type { WebViewMessageEvent } from 'react-native-webview';
 
 import { tr } from '@/src/core/i18n';
-import type { LandscapeCanvasLayout, StageRect } from '@/src/core/playerFullscreen';
+import type { StageRect } from '@/src/core/playerFullscreen';
 import { videoThumbnailCandidates } from '@/src/core/videoThumbnails';
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { PlayPauseIcon } from '@/src/ui/playerChrome';
@@ -21,12 +20,10 @@ type VideoStageProps = {
   hideVideo: boolean;
   stageRect: StageRect;
   screenSize: { width: number; height: number };
-  /** 伪全屏过渡中或静止横屏：播放层由 root 级变换驱动，竖屏叠层不渲染 */
+  /** 根级全屏态：媒体层直接铺满当前窗口，不再做任何伪旋转/缩放变换 */
   fullscreen: boolean;
-  stageAnimatedStyle?: any;
-  landscapeChrome?: React.ReactNode;
-  landscapeChromeStyle?: any;
-  landscapeCanvas: LandscapeCanvasLayout;
+  /** 全屏媒体层完成一次布局提交：此时可立即请求系统真横屏 */
+  onFullscreenLayout?: () => void;
   nativeVideo: boolean;
   webRef: React.RefObject<any>;
   webUrl: string;
@@ -68,10 +65,7 @@ export function VideoStage({
   stageRect,
   screenSize,
   fullscreen,
-  stageAnimatedStyle,
-  landscapeChrome,
-  landscapeChromeStyle,
-  landscapeCanvas,
+  onFullscreenLayout,
   nativeVideo,
   webRef,
   webUrl,
@@ -134,15 +128,16 @@ export function VideoStage({
   };
 
   return (
-    <Reanimated.View
+    <View
       key="video-stage"
       pointerEvents={fullscreen ? 'box-none' : hideVideo ? 'none' : 'auto'}
+      onLayout={fullscreen ? onFullscreenLayout : undefined}
       style={[
         styles.mediaStage,
-        fullscreen ? { overflow: 'visible' } : null,
-        { left: stageX, top: stageY, width: stageW, height: stageH },
+        fullscreen
+          ? styles.mediaStageFullscreen
+          : { left: stageX, top: stageY, width: stageW, height: stageH },
         hideVideo && !fullscreen ? { opacity: 0 } : null,
-        stageAnimatedStyle,
       ]}
     >
       {nativeVideo ? (
@@ -198,7 +193,7 @@ export function VideoStage({
         </View>
       )}
 
-      {posterVisible && !hideVideo && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
+      {posterVisible && !hideVideo && nativeVideo && !fullscreen && !adShowing && !videoProblem && !videoLoadIssue ? (
         <View style={styles.videoLoading} pointerEvents="none">
           {!posterFailed && posterUri ? (
             <View style={styles.videoLoadingPoster}>
@@ -217,25 +212,6 @@ export function VideoStage({
       ) : null}
       {!hideVideo && !posterVisible && videoLoading && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
         <View style={styles.videoLoading} pointerEvents="none" />
-      ) : null}
-
-      {fullscreen ? (
-        <Reanimated.View
-          pointerEvents="box-none"
-          style={[
-            styles.landscapeChromeCanvas,
-            {
-              width: landscapeCanvas.width,
-              height: landscapeCanvas.height,
-              left: landscapeCanvas.left,
-              top: landscapeCanvas.top,
-              transform: [{ scale: landscapeCanvas.scale }],
-            },
-            landscapeChromeStyle,
-          ]}
-        >
-          {landscapeChrome}
-        </Reanimated.View>
       ) : null}
 
       {!fullscreen ? (
@@ -333,6 +309,6 @@ export function VideoStage({
           ) : null}
         </>
       ) : null}
-    </Reanimated.View>
+    </View>
   );
 }

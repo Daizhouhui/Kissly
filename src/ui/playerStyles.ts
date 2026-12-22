@@ -33,12 +33,23 @@ export const styles = StyleSheet.create({
     backgroundColor: '#000000',
     zIndex: 20,
   },
-  landscapeChromeCanvas: {
-    position: 'absolute',
+  mediaStageFullscreen: {
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    borderRadius: 0,
+    zIndex: 30,
   },
-  fakeUiCanvas: {
+  landscapeOverlayRoot: {
     position: 'absolute',
-    zIndex: 60,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 50,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   header: {

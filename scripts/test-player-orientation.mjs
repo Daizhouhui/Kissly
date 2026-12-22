@@ -19,17 +19,17 @@ function matches(pattern, label) {
 
 check('P2-3: 卸载播放页时双端显式锁回竖屏，不再 unlockAsync', () => {
   matches(
-    /return \(\) => \{[\s\S]{0,300}?orientationResumeTimers\.current\.forEach[\s\S]{0,500}?ScreenOrientation\.lockAsync\(ScreenOrientation\.OrientationLock\.PORTRAIT_UP\)/,
+    /return \(\) => \{[\s\S]{0,400}?orientationResumeTimers\.current\.forEach[\s\S]{0,700}?ScreenOrientation\.lockAsync\(ScreenOrientation\.OrientationLock\.PORTRAIT_UP\)/,
     'unmount locks PORTRAIT_UP'
   );
   const unlockCalls = player.match(/ScreenOrientation\.unlockAsync\(\)/g) || [];
   assert.equal(unlockCalls.length, 0, 'unlockAsync 会让 Android 主页跟随系统横屏，应移除');
 });
 
-check('P2-3: 横屏全屏态点返回先复位竖屏与全屏状态再 router.back', () => {
+check('P2-3: 横屏全屏态点返回先请求竖屏、收掉全屏状态再 router.back', () => {
   matches(/const leavePlayer = \(\) => \{/);
   matches(
-    /const leavePlayer = \(\) => \{[\s\S]{0,420}?cancelAnimation\(fsAnim\)[\s\S]{0,420}?router\.back\(\)/,
+    /const leavePlayer = \(\) => \{[\s\S]{0,620}?OrientationLock\.PORTRAIT_UP[\s\S]{0,500}?setFullscreen\(false\)[\s\S]{0,120}?router\.back\(\)/,
     'leavePlayer resets landscape fullscreen before router.back'
   );
   assert.ok(
@@ -46,24 +46,47 @@ check('播放页左上返回按钮改用 leavePlayer，避免横屏直接 pop', 
   assert.ok(!player.includes('onPress={() => router.back()}'), '播放页不应再保留裸 router.back 返回按钮');
 });
 
-check('全屏期间居中后立即锁系统横屏，隐藏系统栏与手势条，退出恢复', () => {
+check('真全屏：全屏媒体层 onLayout 提交后立即请求系统横屏，不靠 rAF 延迟', () => {
   matches(
-    /fsAnim\.value = FULLSCREEN_EXPAND_END;[\s\S]{0,180}?requestAnimationFrame\(\(\) => \{[\s\S]{0,160}?requestAnimationFrame\(\(\) => \{[\s\S]{0,120}?lockRealLandscape\(\);/,
-    '视频瞬间居中后约 1~2 帧立即锁系统横屏'
+    /const handleFullscreenLayout = useCallback\(\(\) => \{[\s\S]{0,420}?requestRealLandscape\(\);/,
+    'onLayout 回调直接发起系统横屏请求'
   );
   matches(
-    /const lockRealLandscape = useCallback\(\(\) => \{[\s\S]{0,220}?OrientationLock\.LANDSCAPE/,
+    /const requestRealLandscape = useCallback\(\(\) => \{[\s\S]{0,320}?OrientationLock\.LANDSCAPE/,
     '锁横屏走 OrientationLock.LANDSCAPE'
+  );
+  matches(
+    /onFullscreenLayout=\{handleFullscreenLayout\}/,
+    'VideoStage 全屏布局提交回调接到 handleFullscreenLayout'
+  );
+  assert.ok(
+    !/requestAnimationFrame\(\(\) => \{[\s\S]{0,160}?requestAnimationFrame/.test(player),
+    '不应再用双层 rAF 延迟触发系统横屏'
   );
   matches(/OrientationLock\.PORTRAIT_UP/, '退出全屏请求 PORTRAIT_UP');
   matches(/NavigationBar\.setVisibilityAsync\('hidden'\)/, '全屏隐藏导航栏（手势条）');
   matches(/NavigationBar\.setVisibilityAsync\('visible'\)/, '退出全屏恢复导航栏');
   matches(/setStatusBarHidden\(true, 'fade'\)/, '全屏隐藏状态栏');
   matches(/setStatusBarHidden\(false, 'fade'\)/, '退出全屏恢复状态栏');
-  matches(/if \(!realFs\) return;/, '真横屏态再隐藏系统栏，避免拖慢系统旋转触发');
+  matches(/if \(!fullscreenLayout\) return;/, '系统栏显隐跟随全屏流程（旋转前隐藏，回竖屏后恢复）');
+});
+
+check('真全屏退出：横屏画面保持到系统转回竖屏，避免快照抓到半成品竖屏布局', () => {
+  matches(
+    /shouldFinishFullscreenExit\(windowState\)/,
+    '窗口转回竖屏后再清理 fullscreen 状态'
+  );
+  matches(
+    /const fullscreenLayout = isFullscreenLayoutActive\(windowState\)/,
+    '渲染层用纯函数状态机决定是否显示根级全屏媒体层'
+  );
+  const exitBlock = player.match(
+    /const exitFullscreen = useCallback\(\(\) => \{[\s\S]{0,900}?\}, \[setControlsVisible\]\);/
+  );
+  assert.ok(exitBlock, 'exitFullscreen 应存在');
   assert.ok(
-    !/scheduleOrientationResume/.test(player),
-    '真横屏下 WebView 保持原逻辑尺寸，无需转屏后多次 resume 注入'
+    !/setFullscreen\(false\)/.test(exitBlock[0].split('setTimeout')[0]),
+    '退出请求时不立刻收起横屏全屏布局（等系统转回竖屏）'
   );
 });
 

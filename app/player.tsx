@@ -26,14 +26,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import ReAnimated, {
-  cancelAnimation,
-  Easing as ReEasing,
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 
 import { getSettings, SENTENCE_FAVORITE_LIMIT, useAppStore } from '@/src/core/store';
@@ -43,15 +35,8 @@ import { resolveRequestTimeoutMs } from '@/src/core/requestTimeout';
 import { activeOpenAiProfile } from '@/src/core/translate/openaiProfiles';
 import { playerBridgeScript } from '@/src/core/playerWebScript';
 import {
-  fakeCanvasInsets,
-  fakeCanvasLayout,
-  FULLSCREEN_EXPAND_END,
-  fullscreenContainScale,
-  landscapeContainCanvasLayout,
-  portraitExitTransform,
-  screenPointToCanvasPoint,
-  stageBackdropOpacity,
-  stageFullscreenTransform,
+  isFullscreenLayoutActive,
+  shouldFinishFullscreenExit,
   type StageRect,
 } from '@/src/core/playerFullscreen';
 import { findCueIndexAt } from '@/src/core/cueIndex';
@@ -263,46 +248,39 @@ export default function PlayerScreen() {
   const windowSize = useWindowDimensions();
   const rawW = windowSize.width;
   const rawH = windowSize.height;
-  // 全屏直接锁系统横屏（与 Trancy 一致）：由系统完成窗口旋转动画，横屏窗口下渲染
-  // 真正的横屏布局，系统返回手势/导航条也按横屏呈现。过渡期间（窗口尚未转成横屏）
-  // 继续渲染原竖屏阅读页，保证系统旋转动画的起点与竖屏画面一致。
+  // 真全屏：不再在竖屏窗口里用 transform 伪造旋转。
+  // 进入时先把媒体层切到根级全屏布局（WebView 占满窗口，视频按 16:9 居中），
+  // onLayout 提交后立即请求系统真横屏；系统完成旋转后媒体层和横屏控件都按真实横屏窗口布局，
+  // 系统返回手势/导航条因此按横屏工作。退出时保持横屏全屏画面直到系统转回竖屏完成。
   const [fullscreen, setFullscreen] = useState(false);
-  const realFs = fullscreen && rawW > rawH;
-  const fakeFs = fullscreen && !realFs;
-  const immersive = fullscreen;
+  const [exitPending, setExitPending] = useState(false);
   const fullscreenRef = useRef(fullscreen);
   fullscreenRef.current = fullscreen;
-  const realFsRef = useRef(realFs);
-  realFsRef.current = realFs;
-  const pendingExitRef = useRef(false);
-  // 进入全屏会隐藏系统状态栏/导航栏，insets 可能瞬间归零；冻结进入前竖屏尺寸与安全区，
-  // 保证 header 占位、播放区 rect 和整段旋转动画坐标不随窗口转屏变化。
-  const portraitDimsRef = useRef({
-    width: rawW,
-    height: rawH,
-    insets: { top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right },
-  });
+  const exitPendingRef = useRef(exitPending);
+  exitPendingRef.current = exitPending;
+  const orientationRequestedRef = useRef(false);
+  const enterFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const realFs = fullscreen && rawW > rawH;
+  const windowState = {
+    fullscreen,
+    exiting: exitPending,
+    windowWidth: rawW,
+    windowHeight: rawH,
+  };
+  const fullscreenLayout = isFullscreenLayoutActive(windowState);
+  const immersive = fullscreenLayout;
+  // 竖屏阅读页的播放区 rect：进入全屏后保留最后一次竖屏测量值，退出转回竖屏时用它还原槽位。
+  const portraitDimsRef = useRef({ width: rawW, height: rawH });
   if (!fullscreen) {
-    portraitDimsRef.current = {
-      width: rawW,
-      height: rawH,
-      insets: { top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right },
-    };
+    portraitDimsRef.current = { width: rawW, height: rawH };
   }
   const screenW = portraitDimsRef.current.width;
   const screenH = portraitDimsRef.current.height;
-  const baseInsets = fullscreen ? portraitDimsRef.current.insets : insets;
+  const baseInsets = insets;
   const headerPadTop = Math.max(8, baseInsets.top);
-  const viewSize = fullscreen
-    ? { width: Math.max(rawW, rawH), height: Math.min(rawW, rawH) }
-    : { width: rawW, height: rawH };
-  // 过渡态画布是竖屏里顺时针旋转 90° 的虚拟横屏，需要映射安全区；
-  // 真横屏下窗口本身就是横屏，直接用系统给出的安全区。
-  const viewInsets = fullscreen
-    ? realFs
-      ? insets
-      : fakeCanvasInsets(portraitDimsRef.current.insets)
-    : insets;
+  const viewSize = { width: rawW, height: rawH };
+  const viewInsets = insets;
   const [stageRect, setStageRect] = useState<StageRect>(() => {
     const width = Math.max(0, screenW - 40);
     return {
@@ -312,69 +290,6 @@ export default function PlayerScreen() {
       height: Math.round((width * 9) / 16),
     };
   });
-  const fsAnim = useSharedValue(0);
-  const fsExit = useSharedValue(0);
-  const fsExitingRef = useRef(false);
-  const realContainScale = fullscreenContainScale(stageRect, screenW, screenH);
-  const mediaAnimatedStyle = useAnimatedStyle(() => {
-    // 真横屏下交给系统完成 90° 旋转；横屏按完整比例居中显示视频，两侧留黑不裁切。
-    // 必须继续使用同一个 useAnimatedStyle 句柄，直接换普通 style 会残留旧 transform。
-    if (realFs) {
-      return {
-        transform: [{ scale: realContainScale }],
-        borderRadius: 0,
-      };
-    }
-    const tf = stageFullscreenTransform(stageRect, screenW, screenH, fsAnim.value);
-    return {
-      transform: [
-        { translateX: tf.translateX },
-        { translateY: tf.translateY },
-        { rotate: `${tf.rotateDeg}deg` },
-        { scale: tf.scale },
-      ],
-      borderRadius: tf.radius,
-    };
-  });
-  // 竖屏阅读页常驻挂载：进入时快速淡出到黑底；退出时随视频同步从 90° 反向旋转归位，
-  // 所以退出全程都能看到已布局好的字幕/视频槽位，不会出现空白页或内容弹出。
-  const portraitAnimatedStyle = useAnimatedStyle(() => {
-    if (realFs) return { opacity: 0 };
-    const p = fsAnim.value;
-    const e = fsExit.value;
-    const tf = portraitExitTransform(stageRect, screenW, screenH, p);
-    return {
-      opacity: 1 - stageBackdropOpacity(p) * (1 - e),
-      transform: [
-        { translateX: tf.translateX * e },
-        { translateY: tf.translateY * e },
-        { rotate: `${tf.rotateDeg * e}deg` },
-        { scale: 1 + (tf.scale - 1) * e },
-      ] as any,
-    };
-  });
-  const exitBackdropStyle = useAnimatedStyle(() => ({
-    opacity: fsExit.value,
-  }));
-  const fsChromeStyle = useAnimatedStyle(() => ({
-    opacity: realFs ? 1 : 0,
-  }));
-  const fakeCanvas = fakeCanvasLayout(screenW, screenH);
-  const landscapeChildLayout = landscapeContainCanvasLayout(
-    stageRect,
-    screenW,
-    screenH
-  );
-  // 真横屏下保持媒体层与 WebView 的逻辑尺寸不变（避免 WebView 重排/重载），
-  // 只把它居中放到横屏窗口中心并保持与过渡终态相同的覆盖缩放，去掉 90° 变换即可无缝衔接。
-  const realStageRect: StageRect = realFs
-    ? {
-        x: Math.round((viewSize.width - stageRect.width) / 2),
-        y: Math.round((viewSize.height - stageRect.height) / 2),
-        width: stageRect.width,
-        height: stageRect.height,
-      }
-    : stageRect;
   const settings = useAppStore((state) => state.settings);
   const showExplainerCopy = settings.showExplainerCopy === true;
   const patchSettings = useAppStore((state) => state.patchSettings);
@@ -2086,6 +2001,14 @@ export default function PlayerScreen() {
     return () => {
       orientationResumeTimers.current.forEach((timer) => clearTimeout(timer));
       orientationResumeTimers.current = [];
+      if (enterFallbackTimerRef.current) {
+        clearTimeout(enterFallbackTimerRef.current);
+        enterFallbackTimerRef.current = null;
+      }
+      if (exitFallbackTimerRef.current) {
+        clearTimeout(exitFallbackTimerRef.current);
+        exitFallbackTimerRef.current = null;
+      }
       // P2-3：Android 主页不保留横屏能力。双端离开播放页都显式锁回竖屏，
       // 避免全屏退出后主页跟随系统旋转（iOS 的 unlockAsync 也会跟随物理方向）。
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
@@ -2111,10 +2034,10 @@ export default function PlayerScreen() {
     });
   }, [playing, adShowing, seeking, appActive]);
 
-  // 真横屏窗口下立即隐藏系统状态栏和导航栏（含底部手势条），退出后恢复。
-  // 不在此期间播放系统栏淡出动画，避免拖慢系统真旋转的触发时机。
+  // 进入全屏流程立即隐藏系统状态栏和导航栏（含底部手势条），退出流程回到竖屏后恢复。
+  // 系统栏在请求旋转前隐藏，横屏落地时控件不会因为 insets 突然变化而跳动。
   useEffect(() => {
-    if (!realFs) return;
+    if (!fullscreenLayout) return;
     try {
       if (Platform.OS === 'android') {
         NavigationBar.setVisibilityAsync('hidden').catch(() => {});
@@ -2129,32 +2052,58 @@ export default function PlayerScreen() {
         setStatusBarHidden(false, 'fade');
       } catch {}
     };
-  }, [realFs]);
+  }, [fullscreenLayout]);
 
-  const lockRealLandscape = useCallback(() => {
-    if (!fullscreenRef.current) return;
+  const requestRealLandscape = useCallback(() => {
+    if (!fullscreenRef.current || exitPendingRef.current) return;
+    if (orientationRequestedRef.current) return;
+    orientationRequestedRef.current = true;
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
   }, []);
 
-  const exitFullscreen = useCallback(() => {
-    setControlsVisible(true);
-    if (fsExitingRef.current) return;
-    fsExitingRef.current = true;
-    cancelAnimation(fsAnim);
-    fsAnim.value = 0;
-    fsExit.value = 0;
-    pendingExitRef.current = false;
-    // 先请求系统转回竖屏，同时立刻收起全屏态：系统旋转动画用旧横屏快照过渡，
-    // 动画播放期间背后的竖屏阅读页已经完成渲染，转回竖屏时不会闪白或缺内容。
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
-    setFullscreen(false);
-  }, [fsAnim, fsExit]);
+  // 全屏媒体层完成布局提交（视频已切到窗口居中 16:9）后，等这一帧真正绘制到屏幕，
+  // 下一帧第一时间请求系统横屏：系统旋转快照抓到的就是居中后的画面，且不额外浪费帧。
+  const handleFullscreenLayout = useCallback(() => {
+    if (orientationRequestedRef.current || exitPendingRef.current) return;
+    requestAnimationFrame(() => {
+      if (enterFallbackTimerRef.current) {
+        clearTimeout(enterFallbackTimerRef.current);
+        enterFallbackTimerRef.current = null;
+      }
+      requestRealLandscape();
+    });
+  }, [requestRealLandscape]);
 
+  const exitFullscreen = useCallback(() => {
+    if (!fullscreenRef.current || exitPendingRef.current) return;
+    setControlsVisible(true);
+    exitPendingRef.current = true;
+    setExitPending(true);
+    // 保持横屏全屏布局直到系统真正转回竖屏：系统旋转快照是干净的横屏全屏画面，
+    // 窗口尺寸变回竖屏的那一帧再切回竖屏阅读页（见下方 shouldFinishFullscreenExit）。
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    if (exitFallbackTimerRef.current) clearTimeout(exitFallbackTimerRef.current);
+    exitFallbackTimerRef.current = setTimeout(() => {
+      exitFallbackTimerRef.current = null;
+      if (!fullscreenRef.current || !exitPendingRef.current) return;
+      exitPendingRef.current = false;
+      setExitPending(false);
+      setFullscreen(false);
+    }, 700);
+  }, [setControlsVisible]);
+
+  // 系统已转回竖屏：清掉退出标记，正式结束全屏状态。
   useEffect(() => {
-    if (fullscreen) return;
-    fsExitingRef.current = false;
-    pendingExitRef.current = false;
-  }, [fullscreen]);
+    if (!shouldFinishFullscreenExit(windowState)) return;
+    if (exitFallbackTimerRef.current) {
+      clearTimeout(exitFallbackTimerRef.current);
+      exitFallbackTimerRef.current = null;
+    }
+    exitPendingRef.current = false;
+    setExitPending(false);
+    setFullscreen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullscreen, exitPending, rawW, rawH]);
 
   const handleFullscreen = useCallback(() => {
     setControlsVisible(true);
@@ -2162,50 +2111,48 @@ export default function PlayerScreen() {
       exitFullscreen();
       return;
     }
-    fsExitingRef.current = false;
-    pendingExitRef.current = false;
-    fsAnim.value = 0;
-    fsExit.value = 0;
+    if (enterFallbackTimerRef.current) clearTimeout(enterFallbackTimerRef.current);
+    if (exitFallbackTimerRef.current) {
+      clearTimeout(exitFallbackTimerRef.current);
+      exitFallbackTimerRef.current = null;
+    }
+    orientationRequestedRef.current = false;
+    exitPendingRef.current = false;
+    setExitPending(false);
     setFullscreen(true);
-    // 竖屏画面瞬间居中，等当前帧绘制完成后下一帧立即请求系统真横屏（约 1~2 帧，不做延时动画）。
-    fsAnim.value = FULLSCREEN_EXPAND_END;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        lockRealLandscape();
-      });
-    });
-  }, [exitFullscreen, fsAnim, fsExit, lockRealLandscape]);
+    // 兜底：正常由全屏媒体层 onLayout 后下一帧立即触发横屏；仅在极端情况下未触发时才补发请求。
+    enterFallbackTimerRef.current = setTimeout(() => {
+      enterFallbackTimerRef.current = null;
+      requestRealLandscape();
+    }, 120);
+  }, [exitFullscreen, requestRealLandscape, setControlsVisible]);
 
   // 全屏期间若视频被隐藏/出错，直接收回全屏，避免横屏层停在黑屏上。
   useEffect(() => {
     if (!fullscreen) return;
     if (!hideVideo && !videoProblem && !videoLoadIssue) return;
-    fsExitingRef.current = false;
-    pendingExitRef.current = false;
-    cancelAnimation(fsAnim);
-    fsAnim.value = 0;
-    fsExit.value = 0;
-    if (realFsRef.current) {
-      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
-        .catch(() => {})
-        .finally(() => setFullscreen(false));
-    } else {
-      setFullscreen(false);
-    }
-  }, [fullscreen, fsAnim, fsExit, hideVideo, videoLoadIssue, videoProblem]);
+    exitFullscreen();
+  }, [fullscreen, exitFullscreen, hideVideo, videoLoadIssue, videoProblem]);
 
-  // 返回上一页：离开前先收掉全屏动画并把系统窗口锁回竖屏，
+  // 返回上一页：离开前先请求系统转回竖屏并收掉全屏状态，
   // 不会让主页在转场中以横屏布局渲染（卸载清理里也有一层竖屏兜底）。
   const leavePlayer = () => {
     if (fullscreenRef.current) {
-      fsExitingRef.current = false;
-      pendingExitRef.current = false;
-      cancelAnimation(fsAnim);
-      fsAnim.value = 0;
-      fsExit.value = 0;
+      if (enterFallbackTimerRef.current) {
+        clearTimeout(enterFallbackTimerRef.current);
+        enterFallbackTimerRef.current = null;
+      }
+      if (exitFallbackTimerRef.current) {
+        clearTimeout(exitFallbackTimerRef.current);
+        exitFallbackTimerRef.current = null;
+      }
+      exitPendingRef.current = true;
+      setExitPending(true);
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
         .catch(() => {})
         .finally(() => {
+          exitPendingRef.current = false;
+          setExitPending(false);
           setFullscreen(false);
           router.back();
         });
@@ -3324,21 +3271,9 @@ export default function PlayerScreen() {
       const menuWidth = 168;
       const menuHeight = 152;
       const gap = 6;
-      let centerX = x + width / 2;
-      let anchorTopY = y;
-      let anchorBottomY = y + height;
-      if (fakeFs) {
-        // 弹层位于顺时针旋转 90° 的静态画布里：把竖屏屏幕坐标换算成画布局部坐标。
-        const point = screenPointToCanvasPoint(
-          x + width / 2,
-          y + height,
-          screenW,
-          screenH
-        );
-        centerX = point.x;
-        anchorTopY = point.y - width / 2;
-        anchorBottomY = point.y + width / 2;
-      }
+      const centerX = x + width / 2;
+      const anchorTopY = y;
+      const anchorBottomY = y + height;
       const maxWidth = viewSize.width;
       const maxHeight = viewSize.height;
       const left = Math.max(
@@ -3854,8 +3789,8 @@ export default function PlayerScreen() {
     </View>
   );
 
-  const landscapeOverlay = fullscreen ? (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+  const landscapeOverlay = realFs ? (
+    <View style={styles.landscapeOverlayRoot} pointerEvents="box-none">
       {showUnifiedSpinner && !controlsVisible ? (
         <View style={styles.landBuffering} pointerEvents="none">
           <ActivityIndicator size="large" color="#FFFFFF" />
@@ -3919,18 +3854,12 @@ export default function PlayerScreen() {
                   setSeeking(true);
                   beginSeekDrag(
                     event.nativeEvent.locationX,
-                    fakeFs
-                      ? Number(event.nativeEvent.pageY ?? event.nativeEvent.pageX ?? 0)
-                      : event.nativeEvent.pageX
+                    event.nativeEvent.pageX
                   );
                 }}
                 onResponderMove={(event) => {
                   keepControlsVisible();
-                  moveSeekDrag(
-                    fakeFs
-                      ? Number(event.nativeEvent.pageY ?? event.nativeEvent.pageX ?? 0)
-                      : event.nativeEvent.pageX
-                  );
+                  moveSeekDrag(event.nativeEvent.pageX);
                 }}
                 onResponderRelease={() => {
                   keepControlsVisible();
@@ -4509,7 +4438,7 @@ export default function PlayerScreen() {
   );
 
   const rateSheetOverlay = () => (
-    <View style={[styles.rateSheetMask, fullscreen && styles.rateSheetMaskLandscape]}>
+    <View style={[styles.rateSheetMask, realFs && styles.rateSheetMaskLandscape]}>
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: rateSheetOpacity }]}
@@ -4519,12 +4448,12 @@ export default function PlayerScreen() {
         onLayout={handleRateSheetLayout}
         style={[
           styles.rateSheetCard,
-          fullscreen && styles.rateSheetCardLandscape,
+          realFs && styles.rateSheetCardLandscape,
           {
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
             paddingBottom: Math.max(18, viewInsets.bottom + 10),
-            transform: fullscreen
+            transform: realFs
               ? [{ scale: rateSheetScale }]
               : [{ translateY: rateSheetTranslateY }],
           },
@@ -4634,7 +4563,7 @@ export default function PlayerScreen() {
   );
 
   const qualitySheetOverlay = () => (
-    <View style={[styles.rateSheetMask, fullscreen && styles.rateSheetMaskLandscape]}>
+    <View style={[styles.rateSheetMask, realFs && styles.rateSheetMaskLandscape]}>
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: qualitySheetOpacity }]}
@@ -4644,12 +4573,12 @@ export default function PlayerScreen() {
         onLayout={handleQualitySheetLayout}
         style={[
           styles.rateSheetCard,
-          fullscreen && styles.rateSheetCardLandscape,
+          realFs && styles.rateSheetCardLandscape,
           {
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
             paddingBottom: Math.max(18, viewInsets.bottom + 10),
-            transform: fullscreen
+            transform: realFs
               ? [{ scale: qualitySheetScale }]
               : [{ translateY: qualitySheetTranslateY }],
           },
@@ -4707,13 +4636,10 @@ export default function PlayerScreen() {
     <VideoStage
       videoId={videoId}
       hideVideo={hideVideo}
-      stageRect={realStageRect}
+      stageRect={stageRect}
       screenSize={{ width: screenW, height: screenH }}
-      fullscreen={fullscreen}
-      stageAnimatedStyle={mediaAnimatedStyle}
-      landscapeChrome={landscapeOverlay}
-      landscapeChromeStyle={fsChromeStyle}
-      landscapeCanvas={landscapeChildLayout}
+      fullscreen={fullscreenLayout}
+      onFullscreenLayout={handleFullscreenLayout}
       nativeVideo={nativeVideo}
       webRef={webRef}
       webUrl={webUrl}
@@ -4760,27 +4686,17 @@ export default function PlayerScreen() {
     <View
       style={[
         styles.root,
-        { backgroundColor: fullscreen ? '#000000' : theme.colors.playerBg },
+        { backgroundColor: fullscreenLayout ? '#000000' : theme.colors.playerBg },
       ]}
     >
       <StatusBar hidden={immersive} style={immersive || theme.dark ? 'light' : 'dark'} />
 
-      <ReAnimated.View
-        pointerEvents="none"
-        style={[
-          styles.exitBackdrop,
-          { backgroundColor: theme.colors.playerBg },
-          exitBackdropStyle,
-        ]}
-      />
-
-      <ReAnimated.View
+      <View
         style={[
           styles.portraitLayer,
-          { backgroundColor: theme.colors.playerBg },
-          portraitAnimatedStyle,
+          { backgroundColor: theme.colors.playerBg, opacity: fullscreenLayout ? 0 : 1 },
         ]}
-        pointerEvents={fullscreen ? 'none' : 'auto'}
+        pointerEvents={fullscreenLayout ? 'none' : 'auto'}
       >
       <View
         style={[
@@ -4900,7 +4816,7 @@ export default function PlayerScreen() {
           hideVideo ? styles.videoFrameHidden : { aspectRatio: 16 / 9 },
         ]}
         onLayout={(event) => {
-          if (fullscreen) return;
+          if (fullscreenLayout) return;
           const { x: layoutX, y: layoutY, width, height } = event.nativeEvent.layout;
           if (width <= 0 || height <= 0) return;
           setStageRect((current) =>
@@ -4949,41 +4865,21 @@ export default function PlayerScreen() {
         )}
         {controls}
       </View>
-      </ReAnimated.View>
+      </View>
 
       {videoBlock}
+      {landscapeOverlay}
 
-      {fullscreen ? (
-        realFs ? (
-          <View
-            pointerEvents="box-none"
-            style={[styles.fakeUiCanvas, StyleSheet.absoluteFill]}
-          >
-            {rateSheetMounted ? rateSheetOverlay() : null}
-            {qualitySheetMounted ? qualitySheetOverlay() : null}
-            {modeMenuTransition.mounted ? modeMenuOverlay() : null}
-            {sheetMounted ? sheetOverlay() : null}
-          </View>
-        ) : (
-          <View
-            pointerEvents="box-none"
-            style={[
-              styles.fakeUiCanvas,
-              {
-                width: fakeCanvas.width,
-                height: fakeCanvas.height,
-                left: fakeCanvas.left,
-                top: fakeCanvas.top,
-                transform: [{ rotate: '90deg' }],
-              },
-            ]}
-          >
-            {rateSheetMounted ? rateSheetOverlay() : null}
-            {qualitySheetMounted ? qualitySheetOverlay() : null}
-            {modeMenuTransition.mounted ? modeMenuOverlay() : null}
-            {sheetMounted ? sheetOverlay() : null}
-          </View>
-        )
+      {realFs ? (
+        <View
+          pointerEvents="box-none"
+          style={[StyleSheet.absoluteFill, { zIndex: 70 }]}
+        >
+          {rateSheetMounted ? rateSheetOverlay() : null}
+          {qualitySheetMounted ? qualitySheetOverlay() : null}
+          {modeMenuTransition.mounted ? modeMenuOverlay() : null}
+          {sheetMounted ? sheetOverlay() : null}
+        </View>
       ) : (
         <>
           {rateSheetMounted ? rateSheetOverlay() : null}
@@ -5132,7 +5028,7 @@ export default function PlayerScreen() {
       sheetPanel === 'listeningRepeat' ||
       sheetPanel === 'listeningInterval' ||
       sheetPanel === 'analysis';
-    const centeredSheet = fullscreen;
+    const centeredSheet = realFs;
     const rootPanel =
       sheetPanel === 'main' ||
       sheetPanel === 'listening' ||
@@ -5215,7 +5111,7 @@ export default function PlayerScreen() {
             contentContainerStyle={{ paddingBottom: 8 }}
             keyboardShouldPersistTaps="handled"
           >
-            {sheetPanel === 'main' && !fullscreen ? (
+            {sheetPanel === 'main' && !realFs ? (
               <>
                 <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
                   <SheetRow
@@ -5487,7 +5383,7 @@ export default function PlayerScreen() {
               </>
             ) : null}
 
-            {sheetPanel === 'main' && fullscreen ? (
+            {sheetPanel === 'main' && realFs ? (
               <>
                 <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
                   <SheetRow
