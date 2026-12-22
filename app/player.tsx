@@ -2074,6 +2074,20 @@ export default function PlayerScreen() {
     });
   }, []);
 
+  // 全屏媒体层先在竖屏窗口提交居中 16:9 小画面，等这一帧真正绘制后再请求系统横屏：
+  // 系统旋转快照会保留居中小画面，并与随后的横屏全屏画面做过渡。
+  const handleFullscreenLayout = useCallback(() => {
+    if (orientationRequestedRef.current || exitPendingRef.current) return;
+    // 连等两帧，确保竖屏全屏的居中 16:9 小画面已经真正绘制到屏幕上，
+    // 再请求系统横屏，让旋转快照保留这个小画面并与横屏全屏画面过渡。
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!fullscreenRef.current || exitPendingRef.current) return;
+        requestRealLandscape();
+      });
+    });
+  }, [requestRealLandscape]);
+
   const exitFullscreen = useCallback(() => {
     if (!fullscreenRef.current || exitPendingRef.current) return;
     setControlsVisible(true);
@@ -2119,17 +2133,17 @@ export default function PlayerScreen() {
     orientationRequestedRef.current = false;
     exitPendingRef.current = false;
     setExitPending(false);
-    // 系统栏与屏幕旋转必须在同一帧内发起：先瞬时隐藏系统栏，再立刻请求系统横屏，
-    // 不给旋转快照留下状态栏/导航条，也不等待 React 布局回调，避免黑底居中帧停留。
+    // 系统栏进入全屏即隐藏，避免旋转快照留下状态栏/导航条；
+    // 屏幕旋转等竖屏居中预览帧绘制后再请求，让旋转快照保留居中小画面。
     try {
       if (Platform.OS === 'android') {
         NavigationBar.setVisibilityAsync('hidden').catch(() => {});
       }
       setStatusBarHidden(true, 'none');
     } catch {}
+    // 先提交竖屏全屏居中小画面，等 VideoStage onLayout 并绘制后再请求系统横屏。
     fullscreenRef.current = true;
     setFullscreen(true);
-    requestRealLandscape();
     // 兜底：若系统拒绝/未执行横屏（极少数设备），窗口仍在竖屏超过 900ms 就收回全屏，避免停在黑底全屏。
     if (enterFallbackTimerRef.current) clearTimeout(enterFallbackTimerRef.current);
     enterFallbackTimerRef.current = setTimeout(() => {
@@ -2142,7 +2156,7 @@ export default function PlayerScreen() {
       setFullscreen(false);
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
     }, 900);
-  }, [exitFullscreen, requestRealLandscape, setControlsVisible]);
+  }, [exitFullscreen, setControlsVisible]);
 
   // 全屏期间若视频被隐藏/出错，直接收回全屏，避免横屏层停在黑屏上。
   useEffect(() => {
@@ -4657,6 +4671,7 @@ export default function PlayerScreen() {
       screenSize={{ width: screenW, height: screenH }}
       windowSize={viewSize}
       fullscreen={fullscreenLayout}
+      onFullscreenLayout={handleFullscreenLayout}
       nativeVideo={nativeVideo}
       webRef={webRef}
       webUrl={webUrl}

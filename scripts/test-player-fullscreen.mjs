@@ -194,10 +194,10 @@ check('player.tsx: 根级全屏媒体层与横屏控件为根节点兄弟层级�
     'videoBlock 与 landscapeOverlay 是根节点下的兄弟节点'
   );
   assert.ok(
-    /stageRect=\{stageRect\}[\s\S]{0,160}?windowSize=\{viewSize\}[\s\S]{0,160}?fullscreen=\{fullscreenLayout\}[\s\S]{0,120}?nativeVideo=\{nativeVideo\}/.test(
+    /stageRect=\{stageRect\}[\s\S]{0,160}?windowSize=\{viewSize\}[\s\S]{0,160}?fullscreen=\{fullscreenLayout\}[\s\S]{0,120}?onFullscreenLayout=\{handleFullscreenLayout\}[\s\S]{0,120}?nativeVideo=\{nativeVideo\}/.test(
       playerSource
     ),
-    'VideoStage 接收真实全屏布局态与窗口尺寸，不再依赖布局回调延迟触发旋转'
+    'VideoStage 接收真实全屏布局态、窗口尺寸与布局后请求旋转回调'
   );
   assert.ok(
     /styles\.videoFrame[\s\S]{0,220}?onLayout=\{\(event\) => \{\s*if \(fullscreenLayout\) return;/.test(
@@ -234,8 +234,14 @@ check('VideoStage: 全屏媒体层铺满窗口，WebView 使用固定横屏画�
     '竖屏槽位用 transform 缩放固定画布，WebView 内部视口不触发 resize'
   );
   assert.ok(
-    stageSource.includes('const fullscreenScale = 1;'),
-    '全屏时固定画布直接按横屏目标尺寸 1:1 显示，避免系统旋转期间出现缩小画面后再跳大'
+    /windowSize\.width >= windowSize\.height\s*\?\s*Math\.max\(windowSize\.width \/ surfaceW, windowSize\.height \/ surfaceH\)\s*:\s*Math\.min\(windowSize\.width \/ surfaceW, windowSize\.height \/ surfaceH\)/.test(
+      stageSource
+    ),
+    '竖屏全屏保留居中 16:9 小画面（按窗口 contain 缩放），横屏窗口才按 cover 铺满'
+  );
+  assert.ok(
+    stageSource.includes('onLayout={fullscreen ? onFullscreenLayout : undefined}'),
+    '全屏根布局完成后回调，交由播放页请求系统横屏'
   );
   assert.equal((stageSource.match(/<AnyWebView/g) || []).length, 1, '保持单 WebView 常驻');
   assert.ok(
