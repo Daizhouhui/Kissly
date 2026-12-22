@@ -112,10 +112,10 @@ export function VideoStage({
   const surfaceW = Math.max(screenSize.width, screenSize.height);
   const surfaceH = Math.min(screenSize.width, screenSize.height);
   const slotScale = Math.max(stageW / surfaceW, stageH / surfaceH);
-  const fullscreenScale =
-    windowSize.width >= windowSize.height
-      ? Math.max(windowSize.width / surfaceW, windowSize.height / surfaceH)
-      : Math.min(windowSize.width / surfaceW, windowSize.height / surfaceH);
+  // 横屏目标窗口就是固定画布的原始尺寸，直接按 1:1 显示；不能依据当前窗口方向
+  // 反推缩放，否则系统旋转动画运行期间 JS 尺寸尚未更新，会先出现一个缩小的
+  // 横屏画面再突然放大。竖屏过渡预览阶段也使用同一画布尺寸，避免旋转瞬间跳变。
+  const fullscreenScale = 1;
   const surfaceScale = fullscreen ? fullscreenScale : slotScale;
   const showCenterSpinner =
     !fullscreen && !hideVideo && nativeVideo && (videoLoading || showVideoBuffering);

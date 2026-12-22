@@ -233,6 +233,10 @@ check('VideoStage: 全屏媒体层铺满窗口，WebView 使用固定横屏画�
     /transform: \[\{ scale: surfaceScale \}\]/.test(stageSource),
     '竖屏槽位用 transform 缩放固定画布，WebView 内部视口不触发 resize'
   );
+  assert.ok(
+    stageSource.includes('const fullscreenScale = 1;'),
+    '全屏时固定画布直接按横屏目标尺寸 1:1 显示，避免系统旋转期间出现缩小画面后再跳大'
+  );
   assert.equal((stageSource.match(/<AnyWebView/g) || []).length, 1, '保持单 WebView 常驻');
   assert.ok(
     !stageSource.includes('landscapeChrome'),
