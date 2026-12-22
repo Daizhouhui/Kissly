@@ -46,27 +46,28 @@ check('播放页左上返回按钮改用 leavePlayer，避免横屏直接 pop', 
   assert.ok(!player.includes('onPress={() => router.back()}'), '播放页不应再保留裸 router.back 返回按钮');
 });
 
-check('真全屏：全屏媒体层 onLayout 提交后立即请求系统横屏，不靠 rAF 延迟', () => {
-  matches(
-    /const handleFullscreenLayout = useCallback\(\(\) => \{[\s\S]{0,420}?requestRealLandscape\(\);/,
-    'onLayout 回调直接发起系统横屏请求'
+check('真全屏：点击全屏同一调用栈内立即请求系统横屏并瞬时隐藏系统栏，不等待布局/rAF', () => {
+  const enterBlock = player.match(
+    /const handleFullscreen = useCallback\(\(\) => \{[\s\S]*?\n  \}, \[exitFullscreen, requestRealLandscape, setControlsVisible\]\);/
+  );
+  assert.ok(enterBlock, 'handleFullscreen 应存在');
+  assert.ok(
+    /fullscreenRef\.current = true;[\s\S]{0,160}?requestRealLandscape\(\);/.test(enterBlock[0]),
+    '点击全屏后同步发起系统横屏请求，不等 onLayout 或 rAF'
   );
   matches(
     /const requestRealLandscape = useCallback\(\(\) => \{[\s\S]{0,320}?OrientationLock\.LANDSCAPE/,
     '锁横屏走 OrientationLock.LANDSCAPE'
   );
-  matches(
-    /onFullscreenLayout=\{handleFullscreenLayout\}/,
-    'VideoStage 全屏布局提交回调接到 handleFullscreenLayout'
-  );
+  assert.ok(!player.includes('handleFullscreenLayout'), '已移除布局回调延迟触发链');
   assert.ok(
     !/requestAnimationFrame\(\(\) => \{[\s\S]{0,160}?requestAnimationFrame/.test(player),
     '不应再用双层 rAF 延迟触发系统横屏'
   );
+  matches(/setStatusBarHidden\(true, 'none'\)/, '进入全屏瞬时隐藏状态栏，不等待 fade');
   matches(/OrientationLock\.PORTRAIT_UP/, '退出全屏请求 PORTRAIT_UP');
   matches(/NavigationBar\.setVisibilityAsync\('hidden'\)/, '全屏隐藏导航栏（手势条）');
   matches(/NavigationBar\.setVisibilityAsync\('visible'\)/, '退出全屏恢复导航栏');
-  matches(/setStatusBarHidden\(true, 'fade'\)/, '全屏隐藏状态栏');
   matches(/setStatusBarHidden\(false, 'fade'\)/, '退出全屏恢复状态栏');
   matches(/if \(!fullscreenLayout\) return;/, '系统栏显隐跟随全屏流程（旋转前隐藏，回竖屏后恢复）');
 });

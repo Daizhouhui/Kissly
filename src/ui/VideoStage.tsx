@@ -22,8 +22,6 @@ type VideoStageProps = {
   screenSize: { width: number; height: number };
   /** 根级全屏态：媒体层直接铺满当前窗口，不再做任何伪旋转/缩放变换 */
   fullscreen: boolean;
-  /** 全屏媒体层完成一次布局提交：此时可立即请求系统真横屏 */
-  onFullscreenLayout?: () => void;
   nativeVideo: boolean;
   webRef: React.RefObject<any>;
   webUrl: string;
@@ -65,7 +63,6 @@ export function VideoStage({
   stageRect,
   screenSize,
   fullscreen,
-  onFullscreenLayout,
   nativeVideo,
   webRef,
   webUrl,
@@ -131,7 +128,6 @@ export function VideoStage({
     <View
       key="video-stage"
       pointerEvents={fullscreen ? 'box-none' : hideVideo ? 'none' : 'auto'}
-      onLayout={fullscreen ? onFullscreenLayout : undefined}
       style={[
         styles.mediaStage,
         fullscreen

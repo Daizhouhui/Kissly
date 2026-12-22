@@ -261,6 +261,8 @@ export default function PlayerScreen() {
   const orientationRequestedRef = useRef(false);
   const enterFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const windowSizeRef = useRef(windowSize);
+  windowSizeRef.current = windowSize;
   const realFs = fullscreen && rawW > rawH;
   const windowState = {
     fullscreen,
@@ -2042,7 +2044,7 @@ export default function PlayerScreen() {
       if (Platform.OS === 'android') {
         NavigationBar.setVisibilityAsync('hidden').catch(() => {});
       }
-      setStatusBarHidden(true, 'fade');
+      setStatusBarHidden(true, 'none');
     } catch {}
     return () => {
       try {
@@ -2058,21 +2060,10 @@ export default function PlayerScreen() {
     if (!fullscreenRef.current || exitPendingRef.current) return;
     if (orientationRequestedRef.current) return;
     orientationRequestedRef.current = true;
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
-  }, []);
-
-  // 全屏媒体层完成布局提交（视频已切到窗口居中 16:9）后，等这一帧真正绘制到屏幕，
-  // 下一帧第一时间请求系统横屏：系统旋转快照抓到的就是居中后的画面，且不额外浪费帧。
-  const handleFullscreenLayout = useCallback(() => {
-    if (orientationRequestedRef.current || exitPendingRef.current) return;
-    requestAnimationFrame(() => {
-      if (enterFallbackTimerRef.current) {
-        clearTimeout(enterFallbackTimerRef.current);
-        enterFallbackTimerRef.current = null;
-      }
-      requestRealLandscape();
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {
+      orientationRequestedRef.current = false;
     });
-  }, [requestRealLandscape]);
+  }, []);
 
   const exitFullscreen = useCallback(() => {
     if (!fullscreenRef.current || exitPendingRef.current) return;
@@ -2119,12 +2110,29 @@ export default function PlayerScreen() {
     orientationRequestedRef.current = false;
     exitPendingRef.current = false;
     setExitPending(false);
+    // 系统栏与屏幕旋转必须在同一帧内发起：先瞬时隐藏系统栏，再立刻请求系统横屏，
+    // 不给旋转快照留下状态栏/导航条，也不等待 React 布局回调，避免黑底居中帧停留。
+    try {
+      if (Platform.OS === 'android') {
+        NavigationBar.setVisibilityAsync('hidden').catch(() => {});
+      }
+      setStatusBarHidden(true, 'none');
+    } catch {}
+    fullscreenRef.current = true;
     setFullscreen(true);
-    // 兜底：正常由全屏媒体层 onLayout 后下一帧立即触发横屏；仅在极端情况下未触发时才补发请求。
+    requestRealLandscape();
+    // 兜底：若系统拒绝/未执行横屏（极少数设备），窗口仍在竖屏超过 900ms 就收回全屏，避免停在黑底全屏。
+    if (enterFallbackTimerRef.current) clearTimeout(enterFallbackTimerRef.current);
     enterFallbackTimerRef.current = setTimeout(() => {
       enterFallbackTimerRef.current = null;
-      requestRealLandscape();
-    }, 120);
+      if (!fullscreenRef.current || exitPendingRef.current) return;
+      const { width, height } = windowSizeRef.current;
+      if (width > height) return;
+      orientationRequestedRef.current = false;
+      fullscreenRef.current = false;
+      setFullscreen(false);
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    }, 900);
   }, [exitFullscreen, requestRealLandscape, setControlsVisible]);
 
   // 全屏期间若视频被隐藏/出错，直接收回全屏，避免横屏层停在黑屏上。
@@ -4639,7 +4647,6 @@ export default function PlayerScreen() {
       stageRect={stageRect}
       screenSize={{ width: screenW, height: screenH }}
       fullscreen={fullscreenLayout}
-      onFullscreenLayout={handleFullscreenLayout}
       nativeVideo={nativeVideo}
       webRef={webRef}
       webUrl={webUrl}
