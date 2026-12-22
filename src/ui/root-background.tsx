@@ -12,12 +12,13 @@ import {
 } from 'react';
 import {
   Animated as RNAnimated,
-  Easing,
+  Easing as LayoutEasing,
   StyleSheet,
   View,
   useWindowDimensions,
 } from 'react-native';
 import Reanimated, {
+  Easing as ReanimatedEasing,
   SharedValue,
   useAnimatedStyle,
   useSharedValue,
@@ -77,7 +78,7 @@ function BackgroundLayers({
   useEffect(() => {
     activeSv.value = withTiming(active ? 1 : 0, {
       duration: 240,
-      easing: Easing.out(Easing.cubic),
+      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     });
   }, [active, activeSv]);
 
@@ -137,7 +138,7 @@ export function RootBackgroundProvider({ children }: { children: ReactNode }) {
     RNAnimated.timing(transition, {
       toValue: 1,
       duration: 320,
-      easing: Easing.out(Easing.cubic),
+      easing: LayoutEasing.out(LayoutEasing.cubic),
       useNativeDriver: true,
     }).start(({ finished }) => {
       if (finished) setPrevious(null);
