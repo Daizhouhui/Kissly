@@ -91,6 +91,19 @@ check('真全屏退出：横屏画面保持到系统转回竖屏，避免快照�
   );
 });
 
+check('退出全屏冻结阅读页 insets，避免状态栏恢复时视频槽位下跳', () => {
+  matches(/const readingInsetsRef = useRef\(insets\)/, '记录进入全屏前的阅读页 insets');
+  matches(
+    /statusBarStillHidden = insets\.top < readingInsetsRef\.current\.top/g,
+    '状态栏恢复期间仍沿用冻结的 insets'
+  );
+  matches(
+    /fullscreen \|\| exitPending \|\| statusBarStillHidden \? readingInsetsRef\.current : insets/,
+    '全屏/退出流程中阅读页布局使用冻结 insets'
+  );
+  matches(/const baseInsets = readingInsets/, '阅读页头部和底部统一使用冻结 insets');
+});
+
 check('P2-3: 根布局冷启动即锁竖屏，主页不随设备横屏', () => {
   assert.match(
     rootLayout,

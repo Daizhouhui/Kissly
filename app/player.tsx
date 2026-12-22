@@ -279,7 +279,16 @@ export default function PlayerScreen() {
   }
   const screenW = portraitDimsRef.current.width;
   const screenH = portraitDimsRef.current.height;
-  const baseInsets = insets;
+  // 全屏隐藏系统栏会让 safe-area top/bottom 变成 0；阅读页布局（头部 padding 与控件底部）
+  // 必须继续使用进入全屏前的 insets，否则退出回到竖屏的瞬间视频槽位先上移、状态栏恢复后再下跳。
+  const readingInsetsRef = useRef(insets);
+  const statusBarStillHidden = insets.top < readingInsetsRef.current.top;
+  if (!fullscreen && !exitPending && !statusBarStillHidden) {
+    readingInsetsRef.current = insets;
+  }
+  const readingInsets =
+    fullscreen || exitPending || statusBarStillHidden ? readingInsetsRef.current : insets;
+  const baseInsets = readingInsets;
   const headerPadTop = Math.max(8, baseInsets.top);
   const viewSize = { width: rawW, height: rawH };
   const viewInsets = insets;
