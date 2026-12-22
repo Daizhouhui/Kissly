@@ -29,6 +29,7 @@ function loadTs(file) {
 
 const {
   LIQUID_TAB_BAR,
+  LIQUID_TAB_ITEM,
   canUseLiquidGlassTabBar,
   computeLiquidTabLayout,
   isLiquidGlassTabBarEnabled,
@@ -157,6 +158,12 @@ const faster = liquidGlassPillTransform(0, 0, 45, 99999, 0);
 assert.ok(faster.scaleX <= 1 + LIQUID_TAB_BAR.maxVelocityStretch + 1e-9);
 assert.ok(Math.abs(faster.scaleX - liquidGlassPillTransform(0, 0, 45, -99999, 0).scaleX) < 1e-9);
 assert.equal(Number.isFinite(liquidGlassPillTransform(0, 0, 45, Number.NaN, 0).scaleX), true);
+
+// 图标文字休息态有轻微缩放感，选中/按压时通过交叉过渡恢复 1.0；胶囊磨砂层有平滑消退参数。
+assert.ok(LIQUID_TAB_ITEM.restScale > 0.9 && LIQUID_TAB_ITEM.restScale < 1);
+assert.ok(LIQUID_TAB_ITEM.emphasisTransitionMs >= 100);
+assert.ok(LIQUID_TAB_ITEM.frostFadeMax > 0 && LIQUID_TAB_ITEM.frostFadeMax < 1);
+assert.ok(LIQUID_TAB_ITEM.frostReleaseMs > LIQUID_TAB_ITEM.frostPressFadeMs);
 
 // 切换 Tab 的拉伸-挤压-回弹：squish 1 时横向拉长、纵向压扁；弹簧过冲负值时反向微颤。
 // 外壳横向脉动应小于纵向，胶囊纵向挤压幅度保持明显。

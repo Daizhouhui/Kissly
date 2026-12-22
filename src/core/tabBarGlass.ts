@@ -55,6 +55,27 @@ export const LIQUID_TAB_BAR = {
   maxSwitchSquash: 0.16,
 } as const;
 
+/**
+ * 图标 / 文字与选中胶囊磨砂层的视觉参数（iOS 26+ 液态玻璃底栏）。
+ * 图标文字不使用 transform: scale，而是分别按原生矢量尺寸与字号渲染
+ * 「休息态」和「正常态」两层做透明度交叉过渡，避免图层被非整数倍率
+ * 拉伸后发虚；选中或按压时恢复到正常大小。
+ */
+export const LIQUID_TAB_ITEM = {
+  /** 未选中且未按压时的轻微缩放感（0.94 即缩小 6%） */
+  restScale: 0.94,
+  /** 选中 / 按压恢复到正常大小的交叉过渡时长（ms） */
+  emphasisTransitionMs: 160,
+  /** 按压 / 选中时选中胶囊磨砂层最多消退的比例（0~1） */
+  frostFadeMax: 0.72,
+  /** 按下时磨砂层消退时长（ms） */
+  frostPressFadeMs: 180,
+  /** 松手 / 切换稳定后磨砂层恢复时长（ms） */
+  frostReleaseMs: 280,
+  /** 点击选中时磨砂层短暂消退时长（ms） */
+  frostSelectFadeMs: 110,
+} as const;
+
 export type LiquidTabLayout = {
   barWidth: number;
   innerPadding: number;
