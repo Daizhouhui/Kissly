@@ -160,7 +160,7 @@ export default function SelfCheckScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader
         title={t('应用自检')}
         subtitle={t('方向锁、登录探测、WebDAV 与更新源')}

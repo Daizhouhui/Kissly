@@ -258,7 +258,7 @@ export default function SubtitleSettingsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader
         title={tr("字幕样式")}
         subtitle={tr("竖屏、精听、横屏独立调节；预览与播放同源")}

@@ -16,7 +16,7 @@ export default function NotFoundScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg, alignItems: 'center', justifyContent: 'center', padding: 30 }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 30 }}>
       <View
         style={{
           width: 78,

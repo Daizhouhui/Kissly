@@ -452,7 +452,7 @@ export default function MoreSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("更多设置")} subtitle={tr("学习、缓存、导出与维护")} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 36 }}

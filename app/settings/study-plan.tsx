@@ -113,7 +113,7 @@ export default function StudyPlanScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={t('studyPlan.title')} subtitle={t('studyPlan.subtitle')} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 50, width: '100%', maxWidth: 900, alignSelf: 'center' }}>
         <Card style={{ padding: 16 }}>

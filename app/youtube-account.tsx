@@ -688,7 +688,7 @@ export default function YoutubeAccountScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.colors.bg }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent' }]}>
       <View style={[styles.header, { paddingTop: Math.max(10, insets.top) }]}>
         <Pressable
           style={[styles.iconButton, { backgroundColor: theme.colors.surfaceAlt }]}

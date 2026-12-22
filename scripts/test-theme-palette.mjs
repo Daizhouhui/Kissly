@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   THEME_ACCENTS,
   contrastRatio,
+  getAmbientGradient,
   getThemeColors,
   normalizeThemeAccent,
 } from '../src/themePalette.ts';
@@ -77,16 +78,48 @@ check('所有模式/主题色/背景风格下文字与主色满足对比度', ()
   }
 });
 
-check('三档背景风格保持层级差异，文字与边框不随主题染色', () => {
-  for (const mode of MODES) {
-    const subtle = getThemeColors(mode, 'blue', 'subtle');
-    const soft = getThemeColors(mode, 'blue', 'soft');
-    const tinted = getThemeColors(mode, 'blue', 'tinted');
-    assert.notEqual(subtle.bg, soft.bg);
-    assert.notEqual(soft.bg, tinted.bg);
-    assert.equal(subtle.text, tinted.text);
-    assert.equal(subtle.border, tinted.border);
-    assert.equal(soft.textSecondary, tinted.textSecondary);
+check('根底色固定为 Trancy 同款中性基底，三档背景风格只调整顶部氛围光', () => {
+  const light = getThemeColors('light', 'blue', 'soft');
+  const dark = getThemeColors('dark', 'blue', 'soft');
+  assert.equal(light.bg, '#F7F6FB');
+  assert.equal(light.tabBar, '#F1F0F5');
+  assert.equal(dark.bg, '#0C0B11');
+  assert.equal(dark.tabBar, '#1A1720');
+
+  for (const mode of ['light', 'dark']) {
+    const subtleColors = getThemeColors(mode, 'blue', 'subtle');
+    const softColors = getThemeColors(mode, 'blue', 'soft');
+    const tintedColors = getThemeColors(mode, 'blue', 'tinted');
+    assert.equal(subtleColors.bg, softColors.bg);
+    assert.equal(softColors.bg, tintedColors.bg);
+    assert.equal(subtleColors.card, tintedColors.card);
+
+    const gradients = ['subtle', 'soft', 'tinted'].map((style) =>
+      getAmbientGradient(mode, 'blue', style)
+    );
+    assert.equal(gradients[0].base, softColors.bg);
+    assert.notEqual(gradients[0].top, gradients[1].top);
+    assert.notEqual(gradients[1].top, gradients[2].top);
+    assert.ok(gradients[0].intensity < gradients[1].intensity);
+    assert.ok(gradients[1].intensity < gradients[2].intensity);
+    for (const gradient of gradients) {
+      assert.ok(contrastRatio(subtleColors.text, gradient.top) >= 7);
+      assert.ok(contrastRatio(subtleColors.text, gradient.mid) >= 7);
+      assert.ok(
+        contrastRatio(subtleColors.textSecondary, gradient.top) >= 4.5
+      );
+    }
+  }
+
+  for (const accent of THEME_ACCENTS) {
+    for (const mode of ['light', 'dark']) {
+      for (const style of ['subtle', 'soft', 'tinted']) {
+        const gradient = getAmbientGradient(mode, accent.id, style);
+        const colors = getThemeColors(mode, accent.id, style);
+        assert.equal(gradient.base, colors.bg);
+        assert.notEqual(gradient.top, gradient.base);
+      }
+    }
   }
 });
 

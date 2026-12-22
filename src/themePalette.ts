@@ -217,61 +217,56 @@ type NeutralTokens = Pick<
   | 'warning'
 >;
 
+/**
+ * 全局中性底色参照 Trancy 实测：浅色 #F7F6FB、深色 #0C0B11；
+ * 底部 Tab 栏单独用略深一级的 #F1F0F5 / #1A1720。
+ * 页面主色由根背景统一承载，主题色只出现在强调元素与首页顶部氛围光里。
+ */
 const LIGHT_NEUTRAL: NeutralTokens = {
-  bg: '#F5F5F7',
-  surface: '#FEFEFF',
-  surfaceAlt: '#EFF0F3',
-  card: '#FEFEFF',
-  bgElevated: '#FEFEFF',
+  bg: '#F7F6FB',
+  surface: '#FFFFFF',
+  surfaceAlt: '#EFEEF4',
+  card: '#FFFFFF',
+  bgElevated: '#FFFFFF',
   text: '#17181C',
   textSecondary: '#5B6069',
   textTertiary: '#676C75',
-  border: 'rgba(15,23,42,0.08)',
-  borderStrong: 'rgba(15,23,42,0.16)',
+  border: 'rgba(17,16,28,0.08)',
+  borderStrong: 'rgba(17,16,28,0.16)',
   overlay: 'rgba(16,18,22,0.56)',
-  playerBg: '#F5F5F7',
-  playerSurface: '#FEFEFF',
-  tabBar: '#F2F2F5',
+  playerBg: '#F7F6FB',
+  playerSurface: '#FFFFFF',
+  tabBar: '#F1F0F5',
   danger: '#B42318',
   success: '#1F7A4D',
   warning: '#8A5510',
 };
 
 const DARK_NEUTRAL: NeutralTokens = {
-  bg: '#0A0A0C',
-  surface: '#141416',
-  surfaceAlt: '#1E1E22',
-  card: '#141416',
-  bgElevated: '#1C1C20',
+  bg: '#0C0B11',
+  surface: '#141318',
+  surfaceAlt: '#1B1922',
+  card: '#141318',
+  bgElevated: '#1C1A23',
   text: '#F4F4F5',
   textSecondary: '#A6A6AF',
   textTertiary: '#8B8B95',
   border: 'rgba(255,255,255,0.09)',
   borderStrong: 'rgba(255,255,255,0.16)',
   overlay: 'rgba(0,0,0,0.70)',
-  playerBg: '#050506',
-  playerSurface: '#0B0B0E',
-  tabBar: '#111114',
+  playerBg: '#08070D',
+  playerSurface: '#0C0B11',
+  tabBar: '#1A1720',
   danger: '#FF8A80',
   success: '#5FD39A',
   warning: '#E8AD66',
 };
 
-/** 背景风格只改变画布/卡片的极弱同色系染色，文字与边框保持中性。 */
-const TINT_LEVELS: Record<
-  ThemeMode,
-  Record<BackgroundStyle, { bg: number; card: number; alt: number; tab: number }>
-> = {
-  light: {
-    subtle: { bg: 0.004, card: 0.0015, alt: 0.006, tab: 0.004 },
-    soft: { bg: 0.009, card: 0.0025, alt: 0.012, tab: 0.008 },
-    tinted: { bg: 0.022, card: 0.006, alt: 0.026, tab: 0.018 },
-  },
-  dark: {
-    subtle: { bg: 0.004, card: 0.004, alt: 0.006, tab: 0.004 },
-    soft: { bg: 0.008, card: 0.007, alt: 0.011, tab: 0.008 },
-    tinted: { bg: 0.017, card: 0.013, alt: 0.02, tab: 0.015 },
-  },
+/** 背景风格不再给整页混主题色，只控制首页顶部氛围光的强度。 */
+const AMBIENT_FACTORS: Record<BackgroundStyle, number> = {
+  subtle: 0.55,
+  soft: 1,
+  tinted: 1.5,
 };
 
 const STATUS_SOFT = {
@@ -339,30 +334,22 @@ function getAccentColors(mode: ThemeMode, accent: ThemeAccent) {
 export function getThemeColors(
   mode: ThemeMode,
   accent: ThemeAccent = DEFAULT_THEME_ACCENT,
-  bgStyle: BackgroundStyle = 'soft'
+  _bgStyle: BackgroundStyle = 'soft'
 ): ThemeColors {
   const resolvedAccent = normalizeThemeAccent(accent);
   const neutral = mode === 'light' ? LIGHT_NEUTRAL : DARK_NEUTRAL;
   const accentColors = getAccentColors(mode, resolvedAccent);
-  const hue = hexToOklch(accentColors.primary).h;
-  const style = bgStyle === 'subtle' || bgStyle === 'tinted' ? bgStyle : 'soft';
-  const tint = TINT_LEVELS[mode][style];
-
-  const bg = tintNeutral(neutral.bg, hue, tint.bg);
-  const card = tintNeutral(neutral.card, hue, tint.card);
-  const surfaceAlt = tintNeutral(neutral.surfaceAlt, hue, tint.alt);
-  const tabBar = tintNeutral(neutral.tabBar, hue, tint.tab);
   const status = STATUS_SOFT[mode];
 
   const onDanger = pickOnColor(neutral.danger);
 
   return {
-    bg,
-    bgElevated: card,
-    surface: card,
-    surfaceAlt,
-    card,
-    raised: mode === 'light' ? tintNeutral('#FFFFFF', hue, tint.card) : tintNeutral(neutral.bgElevated, hue, tint.alt),
+    bg: neutral.bg,
+    bgElevated: neutral.bgElevated,
+    surface: neutral.surface,
+    surfaceAlt: neutral.surfaceAlt,
+    card: neutral.card,
+    raised: neutral.bgElevated,
     text: neutral.text,
     textSecondary: neutral.textSecondary,
     textTertiary: neutral.textTertiary,
@@ -370,7 +357,7 @@ export function getThemeColors(
     border: neutral.border,
     borderStrong: neutral.borderStrong,
     separator: neutral.border,
-    inputBg: surfaceAlt,
+    inputBg: neutral.surfaceAlt,
     danger: neutral.danger,
     onDanger,
     dangerSoft: status.dangerSoft,
@@ -383,12 +370,63 @@ export function getThemeColors(
     onWarningSoft: neutral.warning,
     overlay: neutral.overlay,
     scrim: neutral.overlay,
-    playerBg: mode === 'light' ? bg : tintNeutral(neutral.playerBg, hue, tint.bg * 0.5),
-    playerSurface: mode === 'light' ? card : tintNeutral(neutral.playerSurface, hue, tint.card),
-    tabBar,
+    playerBg: neutral.playerBg,
+    playerSurface: neutral.playerSurface,
+    tabBar: neutral.tabBar,
     tabIconActive: accentColors.primary,
     glassTint: status.glassTint,
     glassBorder: status.glassBorder,
     glassHighlight: status.glassHighlight,
+  };
+}
+
+export type AmbientGradient = {
+  /** 顶部氛围色（不透明） */
+  top: string;
+  /** 中段过渡色，和 base 平滑衔接 */
+  mid: string;
+  /** 页面基础底色；滚动淡出后整屏回到这个颜色 */
+  base: string;
+  /** 氛围渐变覆盖的高度占屏幕比例 */
+  heightRatio: number;
+  /** 背景风格强度系数，供测试与调试使用 */
+  intensity: number;
+};
+
+/**
+ * 根背景的顶部氛围光：按主题色相生成高亮度、低色度的大面积柔和渐变，
+ * 最终在页面中段回到中性底色。浅色对齐 Trancy 的 #F7F6FB 基底，
+ * 深色对齐 #0C0B11 基底；学习/我的等页面不启用氛围光。
+ */
+export function getAmbientGradient(
+  mode: ThemeMode,
+  accent: ThemeAccent = DEFAULT_THEME_ACCENT,
+  bgStyle: BackgroundStyle = 'soft'
+): AmbientGradient {
+  const resolvedAccent = normalizeThemeAccent(accent);
+  const colors = getThemeColors(mode, resolvedAccent, bgStyle);
+  const base = colors.bg;
+  const style =
+    bgStyle === 'subtle' || bgStyle === 'tinted' ? bgStyle : 'soft';
+  const intensity = AMBIENT_FACTORS[style];
+  const preset =
+    THEME_ACCENTS.find((item) => item.id === resolvedAccent) ?? THEME_ACCENTS[0];
+  const primary = mode === 'light' ? preset.light : preset.dark;
+  const hue = hexToOklch(primary).h;
+  const baseOklch = hexToOklch(base);
+  const topLightness = mode === 'light' ? 0.92 : 0.215;
+  const topChroma = (mode === 'light' ? 0.044 : 0.052) * intensity;
+  const top = oklchToHex({ l: topLightness, c: topChroma, h: hue });
+  const mid = oklchToHex({
+    l: topLightness + (baseOklch.l - topLightness) * 0.62,
+    c: topChroma + (baseOklch.c - topChroma) * 0.62,
+    h: hue,
+  });
+  return {
+    top,
+    mid,
+    base,
+    heightRatio: mode === 'light' ? 0.64 : 0.58,
+    intensity,
   };
 }

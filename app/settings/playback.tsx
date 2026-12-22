@@ -123,7 +123,7 @@ export default function PlaybackSettingsScreen() {
 
   
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("播放设置")} subtitle={tr("画质与播放行为")} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 40 }}

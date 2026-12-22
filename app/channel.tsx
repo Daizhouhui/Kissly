@@ -34,6 +34,7 @@ import {
   VideoListSkeleton,
 } from '../src/ui/ContentSkeletons';
 import { useAppTheme } from '../src/ui/theme';
+import { usePageAmbient } from '../src/ui/root-background';
 import { VideoListCard } from '../src/ui/VideoListCard';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
@@ -58,6 +59,7 @@ function formatCount(value?: number) {
 export default function ChannelScreen() {
   useI18n();
   const theme = useAppTheme();
+  usePageAmbient({});
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
@@ -550,7 +552,7 @@ export default function ChannelScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("频道")} subtitle={handleText || channelId} />
       <FlatList
         data={listData}

@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -92,12 +91,7 @@ export default function LearningScreen() {
         : 'play';
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <LinearGradient
-        pointerEvents="none"
-        colors={[theme.colors.primarySoft, theme.colors.bg]}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 260 }}
-      />
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 12,

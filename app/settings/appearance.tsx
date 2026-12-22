@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -10,6 +11,7 @@ import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
 import { useAppTheme } from '../../src/ui/theme';
 import { getTheme, THEME_ACCENTS } from '../../src/theme';
+import { getAmbientGradient } from '../../src/themePalette';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
 
@@ -84,7 +86,7 @@ export default function AppearanceSettingsScreen() {
   const showExplainerCopy = settings.showExplainerCopy === true;
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("外观与主题")} subtitle={tr("浅色、深色与主题色")} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 40 }}
@@ -146,6 +148,7 @@ export default function AppearanceSettingsScreen() {
           {BG_STYLES.map((item) => {
             const active = settings.bgStyle === item.id;
             const preview = getTheme(theme.mode, settings.themeAccent, item.id);
+            const ambient = getAmbientGradient(theme.mode, settings.themeAccent, item.id);
             return (
               <Pressable
                 key={item.id}
@@ -168,6 +171,12 @@ export default function AppearanceSettingsScreen() {
                     },
                   ]}
                 >
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={[ambient.top, ambient.mid, ambient.base]}
+                    locations={[0, 0.58, 1]}
+                    style={StyleSheet.absoluteFill}
+                  />
                   <View
                     style={[
                       styles.bgPreviewSurface,
@@ -218,7 +227,7 @@ export default function AppearanceSettingsScreen() {
               marginTop: 8,
             }}
           >
-            {tr("背景只会给画布与卡片叠加极弱的同色系染色：更轻柔最接近中性底色，柔和为默认层次，主题染稍明显；文字与边框始终保持中性，浅色与深色模式都适用。")}</Text>
+            {tr("根背景统一承载所有页面：背景风格只影响首页顶部的氛围光强度，向上滑动时氛围光平滑退回纯底色；学习与我的页面保持统一底色。")}</Text>
         ) : null}
 
         <SectionTitle title={tr("界面显示")} />
@@ -342,6 +351,7 @@ const styles = StyleSheet.create({
     padding: 7,
     justifyContent: 'flex-end',
     marginBottom: 8,
+    overflow: 'hidden',
   },
   bgPreviewSurface: {
     height: 24,

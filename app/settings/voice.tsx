@@ -85,7 +85,7 @@ export default function VoiceSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("发音与朗读")} subtitle={tr("系统朗读与视频音轨的英语口音")} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}

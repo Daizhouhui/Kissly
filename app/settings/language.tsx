@@ -44,7 +44,7 @@ export default function LanguageSettingsScreen() {
     TARGET_LANGUAGES[0];
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={t('settings.language.title')} subtitle={t('settings.language.subtitle')} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}

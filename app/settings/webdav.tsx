@@ -382,7 +382,7 @@ export default function WebdavSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader
         title={tr("WebDAV 同步")}
         subtitle={tr("订阅、收藏与进度跨设备漫游")}

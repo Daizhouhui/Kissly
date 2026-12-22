@@ -477,7 +477,7 @@ export const SOURCE_EN: Record<string, string> = {
   "跟随系统会随手机的浅色/深色设置自动切换；主题设置只保存在本机，不通过 WebDAV 同步。": "Follows the phone's light/dark setting automatically; theme settings stay on this device and are not synced via WebDAV.",
   "主题色": "Accent color",
   "背景风格": "Background style",
-  "背景会自动跟随当前主题色生成同色系配色：更轻柔最接近底色，柔和为默认低对比层次，主题染为浅主题色；浅色与深色模式都适用。": "Background colors are generated from the current accent: Subtle is closest to the base, Soft is the default low-contrast layer, Tinted adds a light accent wash; works in light and dark mode.",
+  "根背景统一承载所有页面：背景风格只影响首页顶部的氛围光强度，向上滑动时氛围光平滑退回纯底色；学习与我的页面保持统一底色。": "A shared root background powers every screen: the background style only adjusts the top ambient glow on Home, which fades back to the solid base as you scroll. Learning and Me keep a uniform base.",
   "界面显示": "Interface display",
   "显示冗余说明文案": "Show extra explanations",
   "把一眼能懂或界面已表达的内容再解释一遍": "Re-explain what is already obvious or shown in the UI",

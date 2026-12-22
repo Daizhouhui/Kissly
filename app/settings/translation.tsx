@@ -936,7 +936,7 @@ export default function TranslationSettingsScreen() {
     .filter((engine): engine is Engine => Boolean(engine));
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader
         title={tr("翻译引擎")}
         subtitle={tr("免费优先，AI 兜底")}

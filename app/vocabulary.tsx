@@ -168,7 +168,7 @@ export default function VocabularyScreen() {
   const currentWord = queue[queueIndex];
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader
         title={tr("生词本")}
         subtitle={tr("长按字幕单词收藏，按 1/3/7/15 天间隔复习")}

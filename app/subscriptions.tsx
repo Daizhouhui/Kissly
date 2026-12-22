@@ -45,6 +45,7 @@ import { EmptyState, PrimaryButton } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { RipplePressable } from '../src/ui/ripple-pressable';
 import { useAppTheme } from '../src/ui/theme';
+import { usePageAmbient } from '../src/ui/root-background';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
@@ -698,6 +699,7 @@ function SortableRow({
 export default function SubscriptionsScreen() {
   useI18n();
   const theme = useAppTheme();
+  usePageAmbient({});
   const showExplainer = useShowExplainerCopy();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -1188,13 +1190,13 @@ export default function SubscriptionsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <View
         style={{
           paddingTop: insets.top + 8,
           paddingHorizontal: 16,
           paddingBottom: 10,
-          backgroundColor: theme.colors.bg,
+          backgroundColor: 'transparent',
         }}
       >
         <View style={{ height: 48, flexDirection: 'row', alignItems: 'center' }}>

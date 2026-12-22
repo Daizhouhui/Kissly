@@ -28,6 +28,7 @@ import { AppPressable } from '../../src/ui/app-pressable';
 import { PodcastListSkeleton } from '../../src/ui/ContentSkeletons';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
+import { usePageAmbient } from '../../src/ui/root-background';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
 
@@ -37,6 +38,7 @@ const Pressable = AppPressable;
 export default function PodcastScreen() {
   useI18n();
   const theme = useAppTheme();
+  usePageAmbient({});
   const insets = useSafeAreaInsets();
   const showExplainer = useShowExplainerCopy();
   const history = useAppStore((state) => state.history);
@@ -92,7 +94,7 @@ export default function PodcastScreen() {
   }, [episodes.length, hasMore, loadMore, loading, loadingMore]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <FlatList
         data={visibleEpisodes}
         keyExtractor={(item) => item.videoId}

@@ -48,7 +48,7 @@ export default function LearningStatsScreen() {
   const minutes = Math.round(stats.weeklyWatchSeconds / 60);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("学习统计")} subtitle={tr("近 7 天学习记录与连续学习天数")} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60, width: '100%', maxWidth: 900, alignSelf: 'center' }}>
         <Card style={{ padding: 20, alignItems: 'center' }}>

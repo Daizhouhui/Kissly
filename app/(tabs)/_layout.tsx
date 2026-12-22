@@ -489,6 +489,8 @@ export default function TabLayout() {
       tabBar={liquidGlassTabBar ? renderLiquidGlassTabBar : undefined}
       screenOptions={{
         headerShown: false,
+        sceneStyle: { backgroundColor: 'transparent' },
+        animation: 'fade',
         tabBarShowLabel: true,
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,

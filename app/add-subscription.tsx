@@ -34,6 +34,7 @@ import {
   avatarLoadPriority,
 } from '../src/ui/image-load-priority';
 import { useAppTheme } from '../src/ui/theme';
+import { usePageAmbient } from '../src/ui/root-background';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
@@ -561,6 +562,7 @@ function ChannelAvatar({
 export default function SearchChannelsScreen() {
   useI18n();
   const theme = useAppTheme();
+  usePageAmbient({});
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ q?: string }>();
@@ -828,7 +830,7 @@ export default function SearchChannelsScreen() {
   const list = query.trim() ? results : recommended;
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

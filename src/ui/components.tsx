@@ -32,12 +32,7 @@ export function Screen({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const theme = useAppTheme();
-  return (
-    <View style={[{ flex: 1, backgroundColor: theme.colors.bg }, style]}>
-      {children}
-    </View>
-  );
+  return <View style={[{ flex: 1 }, style]}>{children}</View>;
 }
 
 export function Header({

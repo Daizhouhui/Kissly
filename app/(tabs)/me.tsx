@@ -227,7 +227,7 @@ export default function MeScreen() {
     youtubeLoginStatus === 'loggedIn' ? '#2FB980' : theme.colors.textTertiary;
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 26,
