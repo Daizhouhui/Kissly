@@ -11,6 +11,35 @@ const radiusStyle = (radius: number) => ({
 
 export const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0B0812' },
+  portraitLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 15,
+  },
+  exitBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 12,
+  },
+  mediaStage: {
+    position: 'absolute',
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+    zIndex: 20,
+  },
+  landscapeChromeCanvas: {
+    position: 'absolute',
+  },
+  fakeUiCanvas: {
+    position: 'absolute',
+    zIndex: 60,
+  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   header: {
     flexDirection: 'row',
