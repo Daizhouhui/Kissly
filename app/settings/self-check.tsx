@@ -160,7 +160,7 @@ export default function SelfCheckScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader
         title={t('应用自检')}
         subtitle={t('方向锁、登录探测、WebDAV 与更新源')}
@@ -189,8 +189,8 @@ export default function SelfCheckScreen() {
               },
             ]}
           >
-            <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
-            <Text style={styles.runButtonText}>
+            <Ionicons name="shield-checkmark-outline" size={16} color={theme.colors.onPrimary} />
+            <Text style={[styles.runButtonText, { color: theme.colors.onPrimary }]}>
               {running ? t('正在自检…') : t('开始自检')}
             </Text>
           </AppPressable>
@@ -260,7 +260,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   runButtonText: {
-    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
   },

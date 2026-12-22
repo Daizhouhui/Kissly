@@ -27,6 +27,7 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -40,6 +41,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import {
   LIQUID_TAB_BAR,
+  LIQUID_TAB_ITEM,
   computeLiquidTabLayout,
   liquidGlassPillTransform,
   pillCenterForIndex,
@@ -60,40 +62,40 @@ const PILL_SPRING = {
   stiffness: 250,
   mass: 0.72,
 } as const;
-/** 松手吸附的弹簧：欠阻尼更明显，吸附时带一点回弹 */
+/** 松手吸附的弹簧：略欠阻尼，带一点「吸住再稳住」的弹性 */
 const PILL_RELEASE_SPRING = {
-  damping: 14,
+  damping: 16,
   stiffness: 230,
   mass: 0.7,
 } as const;
 /** 按下时玻璃外壳先微缩再弹到 pressBarScale，形成外壳脉动 */
 const BAR_GRAB_SPRING = {
-  damping: 13,
+  damping: 15,
   stiffness: 320,
   mass: 0.55,
 } as const;
 /** 松手时外壳回弹的欠阻尼弹簧 */
 const BAR_RELEASE_SPRING = {
-  damping: 9,
+  damping: 11,
   stiffness: 200,
   mass: 0.65,
 } as const;
 /** 切换时拉伸-挤压之后回弹的弹簧 */
 const SQUISH_SPRING = {
-  damping: 9,
-  stiffness: 200,
+  damping: 11,
+  stiffness: 190,
   mass: 0.6,
 } as const;
 /** 越界拉出后回正弹簧 */
 const OVERFLOW_SPRING = {
-  damping: 13,
+  damping: 16,
   stiffness: 260,
   mass: 0.7,
 } as const;
-const SQUISH_IN_TIMING = { duration: 70 } as const;
-const PRESS_IN_TIMING = { duration: 75 } as const;
+const SQUISH_IN_TIMING = { duration: 80 } as const;
+const PRESS_IN_TIMING = { duration: 90 } as const;
 const PRESS_OUT_TIMING = { duration: 140 } as const;
-const VELOCITY_RELEASE_TIMING = { duration: 180 } as const;
+const VELOCITY_RELEASE_TIMING = { duration: 220 } as const;
 const GLASS_SHEEN_GRADIENT = {
   start: { x: 0.5, y: 0 },
   end: { x: 0.5, y: 1 },
@@ -145,15 +147,26 @@ function LiquidTabGlyph({
   name,
   active,
   color,
+  scale = 1,
 }: {
   name: GlyphName;
   active: boolean;
   color: string;
+  /** 直接用原生矢量尺寸缩放（viewBox 不变），不套 transform，保持像素级清晰 */
+  scale?: number;
 }) {
+  const videoW = 24 * scale;
+  const videoH = 22.4 * scale;
+  const podcastSize = 25 * scale;
+  const learningW = 21 * scale;
+  const learningH = 24.3 * scale;
+  const meW = 20 * scale;
+  const meH = 23.5 * scale;
+
   if (name === 'video') {
     if (active) {
       return (
-        <Svg width={24} height={22.4} viewBox="0 0 44 40">
+        <Svg width={videoW} height={videoH} viewBox="0 0 44 40">
           <Defs>
             <Mask
               id="kissly-liquid-video-play-cutout"
@@ -180,7 +193,7 @@ function LiquidTabGlyph({
       );
     }
     return (
-      <Svg width={24} height={22.4} viewBox="0 0 44 40">
+      <Svg width={videoW} height={videoH} viewBox="0 0 44 40">
         <Rect
           x={2.1}
           y={2.1}
@@ -204,7 +217,7 @@ function LiquidTabGlyph({
 
   if (name === 'podcast') {
     return (
-      <Svg width={25} height={25} viewBox="0 0 56 56">
+      <Svg width={podcastSize} height={podcastSize} viewBox="0 0 56 56">
         <Path
           d="M10.32 45.68 A25 25 0 1 1 45.68 45.68"
           fill="none"
@@ -234,7 +247,7 @@ function LiquidTabGlyph({
   if (name === 'learning') {
     if (active) {
       return (
-        <Svg width={21} height={24.3} viewBox="0 0 44 52">
+        <Svg width={learningW} height={learningH} viewBox="0 0 44 52">
           <Defs>
             <Mask
               id="kissly-liquid-learning-cutout"
@@ -277,7 +290,7 @@ function LiquidTabGlyph({
       );
     }
     return (
-      <Svg width={21} height={24.3} viewBox="0 0 44 52">
+      <Svg width={learningW} height={learningH} viewBox="0 0 44 52">
         <Rect
           x={6.1}
           y={4.1}
@@ -312,14 +325,14 @@ function LiquidTabGlyph({
 
   if (active) {
     return (
-      <Svg width={20} height={23.5} viewBox="0 0 44 48">
+      <Svg width={meW} height={meH} viewBox="0 0 44 48">
         <Circle cx={22} cy={12} r={9.8} fill={color} />
         <Rect x={4} y={29} width={36} height={17} rx={8.5} fill={color} />
       </Svg>
     );
   }
   return (
-    <Svg width={20} height={23.5} viewBox="0 0 44 48">
+    <Svg width={meW} height={meH} viewBox="0 0 44 48">
       <Circle
         cx={22}
         cy={12}
@@ -350,6 +363,7 @@ function LiquidTabItem({
   dark,
   primaryColor,
   liveProgress,
+  hoveredIndex,
   onAccessibilityActivate,
 }: {
   index: number;
@@ -359,33 +373,64 @@ function LiquidTabItem({
   dark: boolean;
   primaryColor: string;
   liveProgress: SharedValue<number>;
+  hoveredIndex: SharedValue<number>;
   onAccessibilityActivate: () => void;
 }) {
   // 深色态对照 Trancy 截图：选中图标与文字为白色、未选中图标为灰白；
   // 浅色态沿用当前主题色作为选中强调色，未选中图标深灰、文字黑色。
-  // 关键：图标与文字不做任何 transform: scale（父级也不缩放），
-  // 拖动时只在跨过半格时硬切两套纯色造型，避免矢量/文字图层被
-  // 非整数倍率拉伸后在 iOS 上发虚，直到弹簧结束才恢复清晰。
+  // 关键：图标与文字不做 transform: scale（父级也不缩放），改为分别用
+  // 原生矢量尺寸 / 字号渲染「休息态 0.94」与「常态 1.0」两层，再用透明度
+  // 交叉过渡；这样既有默认轻微缩小、点击/长按恢复正常的灵动感，又不会让
+  // 矢量图层或文字被非整数倍率拉伸后在 iOS 上发虚。
   const activeColor = dark ? '#FFFFFF' : primaryColor;
   const inactiveColor = dark ? '#A3A3AB' : '#5A5A60';
   const activeLabelColor = dark ? '#FFFFFF' : primaryColor;
   const inactiveLabelColor = dark ? '#F2F2F7' : '#101010';
 
+  // 按压/长按中的 Tab（hoveredIndex）或当前选中 Tab 使用常态 1.0，
+  // 其余保持轻微缩小的休息态；过渡走 timing，不会突然跳变。
+  const emphasis = useDerivedValue(() => {
+    const hovered = hoveredIndex.value;
+    const target = hovered >= 0 ? (hovered === index ? 1 : 0) : active ? 1 : 0;
+    return withTiming(target, {
+      duration: LIQUID_TAB_ITEM.emphasisTransitionMs,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [active, hoveredIndex, index]);
+
   // 图标在激活/未激活两套矢量造型间做硬切（仅在跨过半格时切换），
-  // 始终以 1:1 原始尺寸渲染，不随指示器距离缩放。
-  const activeGlyphStyle = useAnimatedStyle(() => ({
-    opacity: Math.round(liveProgress.value) === index ? 1 : 0,
-  }));
-  const inactiveGlyphStyle = useAnimatedStyle(() => ({
-    opacity: Math.round(liveProgress.value) === index ? 0 : 1,
-  }));
-  // 文字保持单层、原尺寸，只在跨过半格时硬切纯色，不做逐帧颜色混合，
-  // 避免拖动回弹的约 1 秒内文字持续重绘造成发虚观感。
-  const labelColorStyle = useAnimatedStyle(() => ({
+  // 尺寸切换通过两层透明度交叉完成，不随指示器距离连续缩放。
+  const restInactiveGlyphStyle = useAnimatedStyle(() => {
+    const isActiveGlyph = Math.round(liveProgress.value) === index ? 1 : 0;
+    return { opacity: (1 - emphasis.value) * (1 - isActiveGlyph) };
+  });
+  const restActiveGlyphStyle = useAnimatedStyle(() => {
+    const isActiveGlyph = Math.round(liveProgress.value) === index ? 1 : 0;
+    return { opacity: (1 - emphasis.value) * isActiveGlyph };
+  });
+  const normalInactiveGlyphStyle = useAnimatedStyle(() => {
+    const isActiveGlyph = Math.round(liveProgress.value) === index ? 1 : 0;
+    return { opacity: emphasis.value * (1 - isActiveGlyph) };
+  });
+  const normalActiveGlyphStyle = useAnimatedStyle(() => {
+    const isActiveGlyph = Math.round(liveProgress.value) === index ? 1 : 0;
+    return { opacity: emphasis.value * isActiveGlyph };
+  });
+
+  // 文字同样双尺寸交叉过渡；颜色仍只在跨过半格时硬切纯色。
+  const restLabelStyle = useAnimatedStyle(() => ({
     color:
       Math.round(liveProgress.value) === index
         ? activeLabelColor
         : inactiveLabelColor,
+    opacity: 1 - emphasis.value,
+  }));
+  const normalLabelStyle = useAnimatedStyle(() => ({
+    color:
+      Math.round(liveProgress.value) === index
+        ? activeLabelColor
+        : inactiveLabelColor,
+    opacity: emphasis.value,
   }));
 
   return (
@@ -400,13 +445,35 @@ function LiquidTabItem({
       <View style={styles.iconBox}>
         <Animated.View
           pointerEvents="none"
-          style={[styles.glyphLayer, inactiveGlyphStyle]}
+          style={[styles.glyphLayer, restInactiveGlyphStyle]}
+        >
+          <LiquidTabGlyph
+            name={glyph}
+            active={false}
+            color={inactiveColor}
+            scale={LIQUID_TAB_ITEM.restScale}
+          />
+        </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.glyphLayer, restActiveGlyphStyle]}
+        >
+          <LiquidTabGlyph
+            name={glyph}
+            active
+            color={activeColor}
+            scale={LIQUID_TAB_ITEM.restScale}
+          />
+        </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.glyphLayer, normalInactiveGlyphStyle]}
         >
           <LiquidTabGlyph name={glyph} active={false} color={inactiveColor} />
         </Animated.View>
         <Animated.View
           pointerEvents="none"
-          style={[styles.glyphLayer, activeGlyphStyle]}
+          style={[styles.glyphLayer, normalActiveGlyphStyle]}
         >
           <LiquidTabGlyph name={glyph} active color={activeColor} />
         </Animated.View>
@@ -416,8 +483,19 @@ function LiquidTabItem({
           numberOfLines={1}
           style={[
             styles.label,
+            styles.labelRest,
             { color: inactiveLabelColor },
-            labelColorStyle,
+            restLabelStyle,
+          ]}
+        >
+          {label}
+        </Animated.Text>
+        <Animated.Text
+          numberOfLines={1}
+          style={[
+            styles.label,
+            { color: inactiveLabelColor },
+            normalLabelStyle,
           ]}
         >
           {label}
@@ -475,8 +553,12 @@ export function LiquidGlassTabBar({
   const velocityX = useSharedValue(0);
   /** 0..1：切换时的拉伸-挤压进度，弹簧回弹时可略为负值 */
   const squish = useSharedValue(0);
-  /** 整条底栏脉动缩放 */
-  const barScale = useSharedValue(1);
+  /** 玻璃外壳横向脉动缩放（比纵向更收敛，避免底栏横向膨胀太明显） */
+  const barScaleX = useSharedValue(1);
+  /** 玻璃外壳纵向脉动缩放 */
+  const barScaleY = useSharedValue(1);
+  /** 选中胶囊磨砂层的消退进度：按下/选中时慢慢淡去，松手/稳定后慢慢恢复 */
+  const frostFade = useSharedValue(0);
   /** 当前手势所在槽位（-1 表示未在拖动） */
   const hoveredIndex = useSharedValue(-1);
   const dragging = useSharedValue(0);
@@ -526,10 +608,15 @@ export function LiquidGlassTabBar({
       withTiming(1, SQUISH_IN_TIMING),
       withSpring(0, SQUISH_SPRING)
     );
+    frostFade.value = withSequence(
+      withTiming(0.85, { duration: LIQUID_TAB_ITEM.frostSelectFadeMs }),
+      withTiming(0, { duration: LIQUID_TAB_ITEM.frostReleaseMs })
+    );
   }, [
     activeIndexSv,
     barWidth,
     dragging,
+    frostFade,
     pillCenter,
     routeCount,
     squish,
@@ -565,11 +652,16 @@ export function LiquidGlassTabBar({
         withTiming(1, SQUISH_IN_TIMING),
         withSpring(0, SQUISH_SPRING)
       );
+      frostFade.value = withSequence(
+        withTiming(0.85, { duration: LIQUID_TAB_ITEM.frostSelectFadeMs }),
+        withTiming(0, { duration: LIQUID_TAB_ITEM.frostReleaseMs })
+      );
       selectionHaptic();
     },
     [
       barWidth,
       emitter,
+      frostFade,
       navigateToTab,
       pillCenter,
       routeCount,
@@ -599,8 +691,16 @@ export function LiquidGlassTabBar({
         overflowX.value = pillOverflowFromX(event.x, barWidth, routeCount);
         velocityX.value = 0;
         pressed.value = withTiming(1, PRESS_IN_TIMING);
-        // 玻璃外壳脉动：先快速微缩，再弹性放大到 pressBarScale。
-        barScale.value = withSequence(
+        // 按下时磨砂胶囊慢慢变通透，露出更明显的玻璃折射；松手再慢慢恢复磨砂。
+        frostFade.value = withTiming(1, {
+          duration: LIQUID_TAB_ITEM.frostPressFadeMs,
+        });
+        // 玻璃外壳脉动：先快速微缩，再弹性放大；横向幅度小于纵向。
+        barScaleX.value = withSequence(
+          withTiming(0.98, { duration: 70 }),
+          withSpring(LIQUID_TAB_BAR.pressBarScaleX, BAR_GRAB_SPRING)
+        );
+        barScaleY.value = withSequence(
           withTiming(0.972, { duration: 70 }),
           withSpring(LIQUID_TAB_BAR.pressBarScale, BAR_GRAB_SPRING)
         );
@@ -632,7 +732,11 @@ export function LiquidGlassTabBar({
         const wasDragging = dragging.value === 1;
         dragging.value = 0;
         pressed.value = withTiming(0, PRESS_OUT_TIMING);
-        barScale.value = withSpring(1, BAR_RELEASE_SPRING);
+        barScaleX.value = withSpring(1, BAR_RELEASE_SPRING);
+        barScaleY.value = withSpring(1, BAR_RELEASE_SPRING);
+        frostFade.value = withTiming(0, {
+          duration: LIQUID_TAB_ITEM.frostReleaseMs,
+        });
         overflowX.value = withSpring(0, OVERFLOW_SPRING);
         velocityX.value = withTiming(0, VELOCITY_RELEASE_TIMING);
         if (!wasDragging) {
@@ -668,9 +772,11 @@ export function LiquidGlassTabBar({
     return Gesture.Race(pan, tap);
   }, [
     activeIndexSv,
-    barScale,
+    barScaleX,
+    barScaleY,
     barWidth,
     dragging,
+    frostFade,
     hoveredIndex,
     lastHapticIndex,
     overflowX,
@@ -682,7 +788,7 @@ export function LiquidGlassTabBar({
   ]);
 
   const dockPulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: barScale.value }],
+    transform: [{ scaleX: barScaleX.value }, { scaleY: barScaleY.value }],
   }));
 
   const pillStyle = useAnimatedStyle(() => {
@@ -695,6 +801,27 @@ export function LiquidGlassTabBar({
       squish.value
     );
     return {
+      transform: [
+        { translateX: pillCenter.value - halfWidth + transform.translateX },
+        { scaleX: transform.scaleX },
+        { scaleY: transform.scaleY },
+      ],
+    };
+  });
+
+  // 磨砂覆盖层与胶囊共用同一套几何/形变，只额外叠加透明度渐变，
+  // 按下/切换时平滑消退，不使用会触发重栅格化的逐帧颜色插值。
+  const pillFrostStyle = useAnimatedStyle(() => {
+    const halfWidth = layout.pillWidth / 2;
+    const transform = liquidGlassPillTransform(
+      pressed.value,
+      overflowX.value,
+      halfWidth,
+      velocityX.value,
+      squish.value
+    );
+    return {
+      opacity: 1 - LIQUID_TAB_ITEM.frostFadeMax * frostFade.value,
       transform: [
         { translateX: pillCenter.value - halfWidth + transform.translateX },
         { scaleX: transform.scaleX },
@@ -729,6 +856,19 @@ export function LiquidGlassTabBar({
         'rgba(255,255,255,0.30)',
         'rgba(255,255,255,0.04)',
         'rgba(255,255,255,0.14)',
+      ] as const);
+  // 选中胶囊的磨砂质感覆盖层：顶部柔和高光 + 中段乳白雾面 + 底部回光，
+  // 叠在原生 regular 玻璃之上，按下/选中时通过透明度平滑消退。
+  const pillFrostColors = dark
+    ? ([
+        'rgba(255,255,255,0.20)',
+        'rgba(255,255,255,0.08)',
+        'rgba(255,255,255,0.13)',
+      ] as const)
+    : ([
+        'rgba(255,255,255,0.56)',
+        'rgba(244,244,248,0.30)',
+        'rgba(255,255,255,0.44)',
       ] as const);
 
   return (
@@ -802,6 +942,30 @@ export function LiquidGlassTabBar({
             <Animated.View
               pointerEvents="none"
               style={[
+                styles.pillFrost,
+                {
+                  top: layout.innerPadding,
+                  width: layout.pillWidth,
+                  height: layout.pillHeight,
+                  borderRadius: layout.pillHeight / 2,
+                  ...CONTINUOUS_CORNER,
+                },
+                pillFrostStyle,
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={pillFrostColors}
+                start={GLASS_SHEEN_GRADIENT.start}
+                end={GLASS_SHEEN_GRADIENT.end}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
+          ) : null}
+          {layout.pillWidth > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
                 styles.pillRim,
                 {
                   top: layout.innerPadding,
@@ -841,6 +1005,7 @@ export function LiquidGlassTabBar({
                   dark={dark}
                   primaryColor={theme.colors.primary}
                   liveProgress={liveProgress}
+                  hoveredIndex={hoveredIndex}
                   onAccessibilityActivate={() => selectTab(index)}
                 />
               );
@@ -884,6 +1049,11 @@ const styles = StyleSheet.create({
     ...ABSOLUTE_FILL,
     overflow: 'hidden',
   },
+  pillFrost: {
+    position: 'absolute',
+    left: 0,
+    overflow: 'hidden',
+  },
   outerBorder: {
     ...ABSOLUTE_FILL,
     borderWidth: 1,
@@ -925,5 +1095,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
     textAlign: 'center',
     includeFontPadding: false,
+  },
+  labelRest: {
+    fontSize: 12.5 * LIQUID_TAB_ITEM.restScale,
   },
 });

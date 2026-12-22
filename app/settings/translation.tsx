@@ -871,7 +871,7 @@ export default function TranslationSettingsScreen() {
                   <Text
                     numberOfLines={1}
                     style={{
-                      color: '#FFFFFF',
+                      color: theme.colors.onPrimary,
                       fontSize: 10,
                       lineHeight: 13,
                       fontWeight: '700',
@@ -936,7 +936,7 @@ export default function TranslationSettingsScreen() {
     .filter((engine): engine is Engine => Boolean(engine));
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader
         title={tr("翻译引擎")}
         subtitle={tr("免费优先，AI 兜底")}
@@ -1194,11 +1194,11 @@ export default function TranslationSettingsScreen() {
                   }}
                 >
                   {saving ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={theme.colors.onPrimary} />
                   ) : (
-                    <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                    <Ionicons name="checkmark" size={16} color={theme.colors.onPrimary} />
                   )}
-                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                  <Text style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '700' }}>
                     {saving ? tr("正在保存…") : tr("保存并退出")}
                   </Text>
                 </Pressable>
@@ -1280,7 +1280,7 @@ export default function TranslationSettingsScreen() {
                   >
                     <Text
                       style={{
-                        color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                        color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                         fontSize: 12,
                         fontWeight: active ? '700' : '500',
                       }}
@@ -1395,7 +1395,7 @@ function OpenAiProfileRow({
           }}
         >
           {active ? (
-            <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+            <Ionicons name="checkmark" size={14} color={theme.colors.onPrimary} />
           ) : null}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>

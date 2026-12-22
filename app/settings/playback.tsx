@@ -110,7 +110,7 @@ export default function PlaybackSettingsScreen() {
       >
         <Text
           style={{
-            color: active ? '#FFFFFF' : theme.colors.text,
+            color: active ? theme.colors.onPrimary : theme.colors.text,
             fontSize: 13,
             fontWeight: active ? '800' : '600',
           }}
@@ -123,7 +123,7 @@ export default function PlaybackSettingsScreen() {
 
   
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("播放设置")} subtitle={tr("画质与播放行为")} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 40 }}

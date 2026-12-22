@@ -1,8 +1,8 @@
-import { Stack } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -26,6 +26,7 @@ import {
 import { AppAlertHost } from '../src/ui/app-alert';
 import { AppToastHost } from '../src/ui/app-toast';
 import { ErrorBoundary } from '../src/ui/error-boundary';
+import { RootBackgroundProvider } from '../src/ui/root-background';
 import { useAppTheme } from '../src/ui/theme';
 import { YoutubeLoginProbe } from '../src/ui/youtube-login-probe';
 
@@ -35,6 +36,18 @@ export default function RootLayout() {
   const theme = useAppTheme();
   const hydrated = useAppStore((state) => state.hydrated);
   const bootstrapped = useRef(false);
+  const navigationTheme = useMemo(
+    () => ({
+      ...DefaultTheme,
+      dark: theme.dark,
+      colors: {
+        ...DefaultTheme.colors,
+        background: 'transparent',
+        card: 'transparent',
+      },
+    }),
+    [theme.dark]
+  );
 
   useEffect(() => {
     // P2-3：除播放页全屏外全局竖屏，冷启动/主页不跟随设备横屏；
@@ -140,44 +153,49 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-          <ErrorBoundary>
-            <StatusBar style={theme.dark ? 'light' : 'dark'} />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: theme.colors.bg },
-                animation: 'slide_from_right',
-              }}
-            >
-              <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
-              <Stack.Screen
-                name="player"
-                options={{ animation: 'fade', gestureEnabled: false }}
-              />
-              <Stack.Screen name="subscriptions" />
-              <Stack.Screen name="favorites" />
-              <Stack.Screen name="add-subscription" options={{ animation: 'slide_from_bottom' }} />
-              <Stack.Screen name="channel" />
-              <Stack.Screen name="settings/translation" />
-              <Stack.Screen name="settings/language" />
-              <Stack.Screen name="settings/appearance" />
-              <Stack.Screen name="settings/webdav" />
-              <Stack.Screen name="settings/subtitle" />
-              <Stack.Screen name="settings/voice" />
-              <Stack.Screen name="settings/export" />
-              <Stack.Screen name="settings/more" />
-              <Stack.Screen name="settings/study-plan" />
-              <Stack.Screen name="settings/cache" />
-              <Stack.Screen name="vocabulary" />
-              <Stack.Screen name="learning-stats" />
-              <Stack.Screen name="settings/about" />
-              <Stack.Screen name="settings/self-check" />
-            </Stack>
-            <YoutubeLoginProbe enabled={hydrated} />
-          </ErrorBoundary>
-          <AppAlertHost />
-          <AppToastHost />
+        <View style={{ flex: 1 }}>
+          <ThemeProvider value={navigationTheme}>
+            <RootBackgroundProvider>
+              <ErrorBoundary>
+                <StatusBar style={theme.dark ? 'light' : 'dark'} />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: 'transparent' },
+                  animation: 'fade',
+                  animationDuration: 180,
+                }}
+              >
+                <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
+                <Stack.Screen
+                  name="player"
+                  options={{ animation: 'fade', gestureEnabled: false }}
+                />
+                <Stack.Screen name="subscriptions" />
+                <Stack.Screen name="favorites" />
+                <Stack.Screen name="add-subscription" />
+                <Stack.Screen name="channel" />
+                <Stack.Screen name="settings/translation" />
+                <Stack.Screen name="settings/language" />
+                <Stack.Screen name="settings/appearance" />
+                <Stack.Screen name="settings/webdav" />
+                <Stack.Screen name="settings/subtitle" />
+                <Stack.Screen name="settings/voice" />
+                <Stack.Screen name="settings/export" />
+                <Stack.Screen name="settings/more" />
+                <Stack.Screen name="settings/study-plan" />
+                <Stack.Screen name="settings/cache" />
+                <Stack.Screen name="vocabulary" />
+                <Stack.Screen name="learning-stats" />
+                <Stack.Screen name="settings/about" />
+                <Stack.Screen name="settings/self-check" />
+              </Stack>
+              <YoutubeLoginProbe enabled={hydrated} />
+            </ErrorBoundary>
+            <AppAlertHost />
+            <AppToastHost />
+          </RootBackgroundProvider>
+          </ThemeProvider>
         </View>
       </SafeAreaProvider>
     </GestureHandlerRootView>

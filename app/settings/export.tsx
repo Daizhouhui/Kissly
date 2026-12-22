@@ -331,7 +331,7 @@ export default function ExportScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("导出与导入")} subtitle={tr("导出为 CSV / JSON，或从 JSON 备份导入设置")} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}

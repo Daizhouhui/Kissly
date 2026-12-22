@@ -48,7 +48,7 @@ export default function AboutScreen() {
       : Constants.expoConfig?.ios?.buildNumber;
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("关于")} subtitle="Kissly" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
         <View style={{ alignItems: 'center', marginTop: 14, marginBottom: 26 }}>

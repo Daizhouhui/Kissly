@@ -4500,7 +4500,7 @@ export default function PlayerScreen() {
               >
                 <Text
                   style={{
-                    color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                    color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                     fontSize: 12.5,
                     fontWeight: '800',
                   }}
@@ -4627,7 +4627,7 @@ export default function PlayerScreen() {
                   numberOfLines={1}
                   allowFontScaling={false}
                   style={{
-                    color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                    color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                     fontSize: 12.5,
                     fontWeight: '800',
                   }}
@@ -5716,7 +5716,7 @@ export default function PlayerScreen() {
                           style={[
                             styles.fontSizePresetText,
                             {
-                              color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                              color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                               fontWeight: active ? '800' : '600',
                             },
                           ]}
@@ -5857,7 +5857,7 @@ export default function PlayerScreen() {
                           backgroundColor: active ? theme.colors.primary : theme.colors.surfaceAlt,
                         }}
                       >
-                        <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 13, fontWeight: '800' }}>
+                        <Text style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary, fontSize: 13, fontWeight: '800' }}>
                           {label}
                         </Text>
                       </Pressable>
@@ -5882,7 +5882,7 @@ export default function PlayerScreen() {
                           backgroundColor: active ? theme.colors.primary : theme.colors.surfaceAlt,
                         }}
                       >
-                        <Text style={{ color: active ? '#FFFFFF' : theme.colors.textSecondary, fontSize: 13, fontWeight: '800' }}>
+                        <Text style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary, fontSize: 13, fontWeight: '800' }}>
                           {format.toUpperCase()}
                         </Text>
                       </Pressable>

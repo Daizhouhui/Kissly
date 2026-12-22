@@ -196,11 +196,11 @@ export function WordLookupSheet({
                 <Ionicons
                   name={isSaved ? 'bookmark' : 'bookmark-outline'}
                   size={15}
-                  color={isSaved ? '#FFFFFF' : theme.colors.primary}
+                  color={isSaved ? theme.colors.onPrimary : theme.colors.primary}
                 />
                 <Text
                   style={{
-                    color: isSaved ? '#FFFFFF' : theme.colors.primary,
+                    color: isSaved ? theme.colors.onPrimary : theme.colors.primary,
                     fontSize: 12.5,
                     fontWeight: '800',
                   }}

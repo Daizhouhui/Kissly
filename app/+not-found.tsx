@@ -16,7 +16,7 @@ export default function NotFoundScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg, alignItems: 'center', justifyContent: 'center', padding: 30 }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 30 }}>
       <View
         style={{
           width: 78,
@@ -47,7 +47,7 @@ export default function NotFoundScreen() {
           justifyContent: 'center',
         }}
       >
-        <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>{tr("返回首页")}</Text>
+        <Text style={{ color: theme.colors.onPrimary, fontSize: 14, fontWeight: '700' }}>{tr("返回首页")}</Text>
       </Pressable>
     </View>
   );

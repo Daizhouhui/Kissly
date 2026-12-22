@@ -26,10 +26,12 @@ export const LIQUID_TAB_BAR = {
   pillInsetX: 2,
   /** GlassContainer 的玻璃融合距离（与原生参考组件默认值一致） */
   glassContainerSpacing: 20,
-  /** 按下时玻璃外壳（含胶囊与描边、不含图标文字）脉动放大的比例 */
+  /** 按下时玻璃外壳（含胶囊与描边、不含图标文字）纵向脉动放大的比例 */
   pressBarScale: 1.02,
+  /** 按下时玻璃外壳的横向放大比例：比纵向收敛，避免整条底栏横向膨胀过明显 */
+  pressBarScaleX: 1.012,
   /** 按下 / 拖动时选中指示器自身放大的比例（对准 Trancy 按下态玻璃胶囊） */
-  pressPillScale: 1.22,
+  pressPillScale: 1.18,
   /** 横向移动超过该距离才进入拖动擦选，避免抢走点击 */
   panActivateDistance: 6,
   /** 纵向偏移超过该距离则判定为误触并放弃擦选 */
@@ -42,15 +44,36 @@ export const LIQUID_TAB_BAR = {
   /** 越界拉到极限时的最大横向拉伸比例 */
   maxOverflowStretch: 0.18,
   /** 越界拉到极限时的最大纵向挤压比例 */
-  maxOverflowCompress: 0.12,
+  maxOverflowCompress: 0.16,
   /** 快速拖动时由手指速度带来的最大横向拉伸比例 */
   maxVelocityStretch: 0.28,
   /** 达到最大速度拉伸对应的手指速度（px/s） */
   velocityForMaxStretch: 3200,
   /** 切换 Tab 时「拉伸-挤压」阶段的最大横向拉伸比例 */
-  maxSwitchStretch: 0.22,
+  maxSwitchStretch: 0.18,
   /** 切换 Tab 时「拉伸-挤压」阶段的最大纵向挤压比例 */
-  maxSwitchSquash: 0.14,
+  maxSwitchSquash: 0.16,
+} as const;
+
+/**
+ * 图标 / 文字与选中胶囊磨砂层的视觉参数（iOS 26+ 液态玻璃底栏）。
+ * 图标文字不使用 transform: scale，而是分别按原生矢量尺寸与字号渲染
+ * 「休息态」和「正常态」两层做透明度交叉过渡，避免图层被非整数倍率
+ * 拉伸后发虚；选中或按压时恢复到正常大小。
+ */
+export const LIQUID_TAB_ITEM = {
+  /** 未选中且未按压时的轻微缩放感（0.94 即缩小 6%） */
+  restScale: 0.94,
+  /** 选中 / 按压恢复到正常大小的交叉过渡时长（ms） */
+  emphasisTransitionMs: 160,
+  /** 按压 / 选中时选中胶囊磨砂层最多消退的比例（0~1） */
+  frostFadeMax: 0.72,
+  /** 按下时磨砂层消退时长（ms） */
+  frostPressFadeMs: 180,
+  /** 松手 / 切换稳定后磨砂层恢复时长（ms） */
+  frostReleaseMs: 280,
+  /** 点击选中时磨砂层短暂消退时长（ms） */
+  frostSelectFadeMs: 110,
 } as const;
 
 export type LiquidTabLayout = {
@@ -276,6 +299,6 @@ export function liquidGlassPillTransform(
   return {
     translateX: overflowSign * halfWidth * overflowStretch,
     scaleX: press * (1 + overflowStretch + velocityStretch + switchStretch),
-    scaleY: press * (1 - overflowCompress - velocityStretch * 0.45 - switchSquash),
+    scaleY: press * (1 - overflowCompress - velocityStretch * 0.58 - switchSquash),
   };
 }

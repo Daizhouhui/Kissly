@@ -37,6 +37,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <Text style={styles.detail} numberOfLines={4}>
           {this.state.error.message || String(this.state.error)}
         </Text>
+        {/* 崩溃兜底页刻意只用最基础的 Pressable，避免主题/动画组件本身异常时无法恢复。 */}
         <Pressable onPress={this.reset} style={styles.button}>
           <Text style={styles.buttonText}>{tr("重试")}</Text>
         </Pressable>

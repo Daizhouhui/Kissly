@@ -85,7 +85,7 @@ export default function VoiceSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={tr("发音与朗读")} subtitle={tr("系统朗读与视频音轨的英语口音")} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
@@ -241,8 +241,8 @@ export default function VoiceSettingsScreen() {
             { backgroundColor: theme.colors.primary },
           ]}
         >
-          <Ionicons name="play" size={17} color="#FFFFFF" />
-          <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' }}>{tr("试听")}</Text>
+          <Ionicons name="play" size={17} color={theme.colors.onPrimary} />
+          <Text style={{ color: theme.colors.onPrimary, fontSize: 13.5, fontWeight: '800' }}>{tr("试听")}</Text>
         </Pressable>
 
         {showExplainer ? (

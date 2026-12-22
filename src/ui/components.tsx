@@ -32,12 +32,7 @@ export function Screen({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const theme = useAppTheme();
-  return (
-    <View style={[{ flex: 1, backgroundColor: theme.colors.bg }, style]}>
-      {children}
-    </View>
-  );
+  return <View style={[{ flex: 1 }, style]}>{children}</View>;
 }
 
 export function Header({
@@ -349,8 +344,8 @@ export function PrimaryButton({
           paddingHorizontal: 20,
         }}
       >
-        {loading ? <ActivityIndicator color="#fff" /> : icon ? <Ionicons name={icon} size={18} color="#fff" /> : null}
-        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{label}</Text>
+        {loading ? <ActivityIndicator color={theme.colors.onPrimary} /> : icon ? <Ionicons name={icon} size={18} color={theme.colors.onPrimary} /> : null}
+        <Text style={{ color: theme.colors.onPrimary, fontSize: 15, fontWeight: '700' }}>{label}</Text>
       </LinearGradient>
     </AppPressable>
   );
@@ -491,7 +486,7 @@ export function Sheet({
           pointerEvents="none"
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: 'rgba(8,6,14,.55)', opacity },
+            { backgroundColor: theme.colors.scrim, opacity },
           ]}
         />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
@@ -594,7 +589,7 @@ export function SelectionCircle({ selected }: { selected: boolean }) {
         },
       ]}
     >
-      {selected ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+      {selected ? <Ionicons name="checkmark" size={14} color={theme.colors.onPrimary} /> : null}
     </View>
   );
 }
@@ -666,11 +661,11 @@ export function ManageBar({
         <Ionicons
           name="trash-outline"
           size={16}
-          color={disabled ? theme.colors.textTertiary : '#FFFFFF'}
+          color={disabled ? theme.colors.textTertiary : theme.colors.onDanger}
         />
         <Text
           style={{
-            color: disabled ? theme.colors.textTertiary : '#FFFFFF',
+            color: disabled ? theme.colors.textTertiary : theme.colors.onDanger,
             fontSize: 12.5,
             fontWeight: '800',
           }}

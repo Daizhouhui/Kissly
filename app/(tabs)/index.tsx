@@ -17,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import Reanimated, {
+  interpolateColor,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
@@ -39,6 +40,8 @@ import {
   continueWatchingHref,
 } from '../../src/ui/ContinueWatchingDeck';
 import { useAppTheme } from '../../src/ui/theme';
+import { getAmbientGradient } from '../../src/themePalette';
+import { usePageAmbient } from '../../src/ui/root-background';
 import { usePopoverTransition } from '../../src/ui/use-popover-transition';
 import {
   VideoActionMenu,
@@ -263,6 +266,7 @@ export default function HomeScreen() {
   const recordHistory = useAppStore((state) => state.recordHistory);
   const removeHistory = useAppStore((state) => state.removeHistory);
   const layout = useAppStore((state) => state.settings.discoverLayout);
+  const bgStyle = useAppStore((state) => state.settings.bgStyle);
   const showChannelNickname = useAppStore(
     (state) => state.settings.showChannelNickname === true
   );
@@ -284,6 +288,12 @@ export default function HomeScreen() {
   const subResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [titleHeight, setTitleHeight] = useState(DEFAULT_TITLE_HEIGHT);
   const scrollY = useSharedValue(0);
+  const ambientFadeDistance = useSharedValue(240);
+  const ambient = useMemo(
+    () => getAmbientGradient(theme.mode, theme.accent, bgStyle),
+    [theme.mode, theme.accent, bgStyle]
+  );
+  usePageAmbient(useMemo(() => ({ scrollY, fadeDistance: ambientFadeDistance }), [scrollY, ambientFadeDistance]));
 
   const titleTop = insets.top + TOP_GAP;
   // 标题行完全滑出需要的滚动距离：自身高度 + 与搜索栏的间距。
@@ -303,6 +313,22 @@ export default function HomeScreen() {
   const searchShiftStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.min(scrollY.value, collapseDistance + TOP_GAP) }],
   }));
+  // 吸顶区域的遮罩底色跟随根背景氛围光一起从顶部氛围色淡到页面底色；
+  // 顶部静止时透明，避免破坏首屏根背景的连续渐变。
+  const headerBackdropStyle = useAnimatedStyle(() => {
+    const progress = Math.min(
+      1,
+      Math.max(0, scrollY.value / Math.max(1, ambientFadeDistance.value))
+    );
+    return {
+      opacity: Math.min(1, Math.max(0, scrollY.value / 24)),
+      backgroundColor: interpolateColor(
+        progress,
+        [0, 1],
+        [ambient.top, ambient.base]
+      ),
+    };
+  }, [ambient.base, ambient.top, ambientFadeDistance, scrollY]);
   const { items, loading, refreshing, loadingMore, hasMore, total, updatedAt, refreshWithResult, loadMore } =
     useFeed(channelFilter);
 
@@ -766,12 +792,22 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      <ContinueWatchingDeck
-        items={watching}
-        onOpen={openHistoryItem}
-        onLongPress={handleContinueLongPress}
-        marginTop={showChannelNickname ? 14 : 16}
-      />
+      <View
+        onLayout={(event) => {
+          const { y, height } = event.nativeEvent.layout;
+          const deckBottom = listTopPadding + y + height;
+          const target =
+            height > 0 ? deckBottom - (fixedHeaderBottom + 16) : 240;
+          ambientFadeDistance.value = Math.min(680, Math.max(140, target));
+        }}
+      >
+        <ContinueWatchingDeck
+          items={watching}
+          onOpen={openHistoryItem}
+          onLongPress={handleContinueLongPress}
+          marginTop={showChannelNickname ? 14 : 16}
+        />
+      </View>
 
       <View style={styles.filterRow}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -798,7 +834,7 @@ export default function HomeScreen() {
               >
                 <Text
                   style={{
-                    color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                    color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                     fontSize: 14,
                     fontWeight: active ? '700' : '500',
                   }}
@@ -815,7 +851,7 @@ export default function HomeScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <Reanimated.FlatList
         ref={listRef}
         data={feedRows}
@@ -923,7 +959,7 @@ export default function HomeScreen() {
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' }}>{tr("搜索频道")}</Text>
+                <Text style={{ color: theme.colors.onPrimary, fontSize: 13.5, fontWeight: '800' }}>{tr("搜索频道")}</Text>
               </AppPressable>
             </View>
           ) : (
@@ -978,17 +1014,19 @@ export default function HomeScreen() {
         }}
       >
         {/* 状态栏区域的不透明底：挡住向上滚入屏幕顶部的视频流内容。 */}
-        <View
+        <Reanimated.View
           pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: titleTop,
-            backgroundColor: theme.colors.bg,
-            zIndex: 3,
-          }}
+          style={[
+            {
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: titleTop,
+              zIndex: 3,
+            },
+            headerBackdropStyle,
+          ]}
         />
         <Reanimated.View
           style={{
@@ -1014,12 +1052,15 @@ export default function HomeScreen() {
               paddingTop: TITLE_SEARCH_GAP + 4,
               paddingHorizontal: 20,
               paddingBottom: SEARCH_BOTTOM_SPACE,
-              backgroundColor: theme.colors.bg,
               zIndex: 4,
             },
             searchShiftStyle,
           ]}
         >
+          <Reanimated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, headerBackdropStyle]}
+          />
           {searchHeader}
         </Reanimated.View>
       </View>
@@ -1047,7 +1088,7 @@ export default function HomeScreen() {
               borderColor: 'rgba(255,255,255,0.14)',
             }}
           >
-            <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+            <Text style={{ color: theme.colors.onPrimary, fontSize: 12.5, fontWeight: '700' }}>
               {refreshToast}
             </Text>
           </View>

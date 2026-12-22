@@ -688,7 +688,7 @@ export default function YoutubeAccountScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.colors.bg }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent' }]}>
       <View style={[styles.header, { paddingTop: Math.max(10, insets.top) }]}>
         <Pressable
           style={[styles.iconButton, { backgroundColor: theme.colors.surfaceAlt }]}
@@ -713,7 +713,7 @@ export default function YoutubeAccountScreen() {
             { backgroundColor: loggedIn ? '#2FB980' : theme.colors.primarySoft },
           ]}
         >
-          <Ionicons name={loggedIn ? 'checkmark' : 'person'} size={18} color="#FFFFFF" />
+          <Ionicons name={loggedIn ? 'checkmark' : 'person'} size={18} color={theme.colors.onPrimary} />
         </View>
       </View>
 
@@ -814,7 +814,7 @@ export default function YoutubeAccountScreen() {
           <Text style={{ flex: 1, color: theme.colors.textSecondary, fontSize: 11.5, lineHeight: 17 }}>
             {tr("页面加载较慢或没有出来。网页仍在下方继续加载，不会挡住登录界面。")}</Text>
           <Pressable onPress={reload} tone="onColor" style={[styles.bannerButton, { backgroundColor: theme.colors.primary }]}>
-            <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>{tr("重试")}</Text>
+            <Text style={{ color: theme.colors.onPrimary, fontSize: 11.5, fontWeight: '800' }}>{tr("重试")}</Text>
           </Pressable>
           <Pressable
             onPress={() => Linking.openURL(LOGIN_URL).catch(() => {})}
@@ -842,9 +842,9 @@ export default function YoutubeAccountScreen() {
           onPress={extract}
         >
           {extracting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={theme.colors.onPrimary} />
           ) : (
-            <Ionicons name="download-outline" size={18} color="#FFFFFF" />
+            <Ionicons name="download-outline" size={18} color={theme.colors.onPrimary} />
           )}
           <Text style={styles.importText}>{extracting ? tr("读取中…") : tr("导入订阅")}</Text>
         </Pressable>
@@ -989,7 +989,7 @@ export default function YoutubeAccountScreen() {
                   selectedIds.size === 0 && { opacity: 0.45 },
                 ]}
               >
-                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
+                <Text style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '800' }}>
                   {selectedIds.size ? tr("导入 {count} 个", { count: selectedIds.size }) : tr("导入选中")}
                 </Text>
               </Pressable>

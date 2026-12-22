@@ -32,7 +32,7 @@ export function WeightPicker({ value, onChange }: WeightPickerProps) {
               style={[
                 styles.label,
                 {
-                  color: active ? '#FFFFFF' : theme.colors.textSecondary,
+                  color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
                   fontWeight: option.value,
                 },
               ]}

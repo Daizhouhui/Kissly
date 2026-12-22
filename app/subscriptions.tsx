@@ -45,6 +45,7 @@ import { EmptyState, PrimaryButton } from '../src/ui/components';
 import { useShowExplainerCopy } from '../src/ui/explainer-copy';
 import { RipplePressable } from '../src/ui/ripple-pressable';
 import { useAppTheme } from '../src/ui/theme';
+import { usePageAmbient } from '../src/ui/root-background';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
@@ -124,7 +125,7 @@ function CheckCircle({ checked }: { checked: boolean }) {
         justifyContent: 'center',
       }}
     >
-      {checked ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+      {checked ? <Ionicons name="checkmark" size={16} color={theme.colors.onPrimary} /> : null}
     </View>
   );
 }
@@ -562,8 +563,8 @@ function SortableRow({
               },
             ]}
           >
-            <Ionicons name="trash-outline" size={19} color="#FFFFFF" />
-            <Text style={[styles.swipeActionLabel, { color: '#FFFFFF' }]}>{tr("删除")}</Text>
+            <Ionicons name="trash-outline" size={19} color={theme.colors.onPrimary} />
+            <Text style={[styles.swipeActionLabel, { color: theme.colors.onPrimary }]}>{tr("删除")}</Text>
           </Pressable>
         </Animated.View>
 
@@ -698,6 +699,7 @@ function SortableRow({
 export default function SubscriptionsScreen() {
   useI18n();
   const theme = useAppTheme();
+  usePageAmbient({});
   const showExplainer = useShowExplainerCopy();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -1188,13 +1190,13 @@ export default function SubscriptionsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <View
         style={{
           paddingTop: insets.top + 8,
           paddingHorizontal: 16,
           paddingBottom: 10,
-          backgroundColor: theme.colors.bg,
+          backgroundColor: 'transparent',
         }}
       >
         <View style={{ height: 48, flexDirection: 'row', alignItems: 'center' }}>
@@ -1486,7 +1488,7 @@ export default function SubscriptionsScreen() {
               opacity: selected.size ? 1 : 0.35,
             }}
           >
-            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>{tr("批量删除")}</Text>
+            <Text style={{ color: theme.colors.onPrimary, fontSize: 13, fontWeight: '800' }}>{tr("批量删除")}</Text>
           </RipplePressable>
         </View>
       ) : null}

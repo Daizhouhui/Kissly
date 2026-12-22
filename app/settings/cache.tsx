@@ -126,7 +126,7 @@ export default function CacheSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       <NavHeader title={t('cache.title')} subtitle={t('cache.subtitle')} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
         <Card style={{ padding: 18, alignItems: 'center' }}>
