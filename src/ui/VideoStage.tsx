@@ -139,6 +139,7 @@ export function VideoStage({
       pointerEvents={fullscreen ? 'box-none' : hideVideo ? 'none' : 'auto'}
       style={[
         styles.mediaStage,
+        fullscreen ? { overflow: 'visible' } : null,
         { left: stageX, top: stageY, width: stageW, height: stageH },
         hideVideo && !fullscreen ? { opacity: 0 } : null,
         stageAnimatedStyle,

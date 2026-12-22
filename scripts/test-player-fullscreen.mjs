@@ -26,7 +26,9 @@ const {
   stageChromeOpacity,
   portraitExitTransform,
   fullscreenCoverScale,
+  fullscreenContainScale,
   landscapeCanvasLayout,
+  landscapeContainCanvasLayout,
   fakeCanvasLayout,
   screenPointToCanvasPoint,
   fakeCanvasInsets,
@@ -195,6 +197,27 @@ check('landscapeCanvasLayout: 子画布反向补偿后静止全屏为 1:1 且完
   near(layout.width * layout.scale * layout.coverScale, H, '画布旋转前宽度');
 });
 
+check('fullscreenContainScale: 真横屏完整显示视频，两侧留黑不裁切', () => {
+  const contain = fullscreenContainScale(rect, W, H);
+  const cover = fullscreenCoverScale(rect, W, H);
+  assert.ok(contain < cover, 'contain 缩放应小于 cover 填充缩放');
+  near(contain, Math.min(H / rect.width, W / rect.height), 'contain 取两边较小值');
+  // 横屏窗口可用区域为 H × W，完整视频必须落在窗口内且至少一边贴满。
+  assert.ok(rect.width * contain <= H + 1e-6, '视频宽度不超出横屏宽度');
+  assert.ok(rect.height * contain <= W + 1e-6, '视频高度不超出横屏高度');
+  assert.ok(
+    Math.abs(rect.width * contain - H) < 1e-6 ||
+      Math.abs(rect.height * contain - W) < 1e-6,
+    '至少一边贴满横屏窗口'
+  );
+  const layout = landscapeContainCanvasLayout(rect, W, H);
+  assert.equal(layout.width, H);
+  assert.equal(layout.height, W);
+  near(layout.coverScale, contain, 'UI 画布使用 contain 缩放');
+  near(layout.scale, 1 / contain, 'UI 画布反向补偿 contain 缩放');
+  near(layout.scale * layout.coverScale, 1, '横屏控件净缩放 1:1');
+});
+
 check('fakeCanvasLayout: 顺时针旋转 90° 后恰好覆盖整屏', () => {
   const canvas = fakeCanvasLayout(W, H);
   assert.equal(canvas.width, H);
@@ -220,37 +243,61 @@ check('fakeCanvasInsets: 画布顶部/左侧/右侧对应屏幕右/上/下安全
   assert.deepEqual(plain(mapped), { top: 12, bottom: 0, left: 30, right: 20 });
 });
 
-check('player.tsx: 伪全屏进入/退出使用连续动画并有完整回调', () => {
-  assert.ok(!/OrientationLock\.LANDSCAPE\)/.test(playerSource), '不应再锁 LANDSCAPE');
-  assert.ok(!playerSource.includes('scheduleOrientationResume'), '应删除 scheduleOrientationResume');
+check('player.tsx: 视频瞬间居中后立即触发系统真横屏，横屏完整显示视频', () => {
   assert.ok(
-    /const handleFullscreen = useCallback\(\(\) => \{[\s\S]{0,900}?withTiming\(1, \{[\s\S]{0,180}?duration: 320/.test(
+    /const handleFullscreen = useCallback\(\(\) => \{[\s\S]{0,700}?setFullscreen\(true\);[\s\S]{0,500}?fsAnim\.value = FULLSCREEN_EXPAND_END;[\s\S]{0,180}?requestAnimationFrame\(\(\) => \{[\s\S]{0,160}?requestAnimationFrame\(\(\) => \{[\s\S]{0,120}?lockRealLandscape\(\);/.test(
       playerSource
     ),
-    '进入全屏应使用 320ms 连续补间'
+    '进入全屏应瞬间把视频居中，约 1~2 帧后立即锁系统横屏'
   );
   assert.ok(
-    /const exitFullscreen = useCallback\(\(\) => \{[\s\S]{0,600}?withTiming\([\s\S]{0,80}?0,[\s\S]{0,200}?duration: 230[\s\S]{0,500}?runOnJS\(setFullscreen\)\(false\)/.test(
+    /const lockRealLandscape = useCallback\(\(\) => \{[\s\S]{0,220}?OrientationLock\.LANDSCAPE/.test(
       playerSource
     ),
-    '退出全屏应动画结束后再卸载横屏层'
+    '锁横屏走 OrientationLock.LANDSCAPE'
   );
   assert.ok(
-    /if \(fakeFs\) \{[\s\S]{0,120}?exitFullscreen\(\);[\s\S]{0,80}?return true;/.test(playerSource),
+    /const exitFullscreen = useCallback\(\(\) => \{[\s\S]{0,900}?OrientationLock\.PORTRAIT_UP[\s\S]{0,200}?setFullscreen\(false\)/.test(
+      playerSource
+    ),
+    '退出全屏应请求系统竖屏并立即收起横屏层'
+  );
+  assert.ok(
+    /if \(fullscreen\) \{[\s\S]{0,120}?exitFullscreen\(\);[\s\S]{0,80}?return true;/.test(playerSource),
     'Android 返回键先退出全屏'
   );
   assert.ok(
-    /if \(!hideVideo && !videoProblem && !videoLoadIssue\) return;[\s\S]{0,220}?setFullscreen\(false\)/.test(
+    /if \(!hideVideo && !videoProblem && !videoLoadIssue\) return;[\s\S]{0,520}?setFullscreen\(false\)/.test(
       playerSource
     ),
     '隐藏视频/播放出错应自动退出全屏'
+  );
+  assert.ok(
+    playerSource.includes('landscapeContainCanvasLayout('),
+    '真横屏控件画布按 contain 缩放反向补偿'
+  );
+  assert.ok(
+    playerSource.includes('transform: [{ scale: realContainScale }]'),
+    '真横屏媒体层只做 contain 缩放，不再填充裁切'
+  );
+  assert.ok(
+    /opacity: realFs \? 1 : 0/.test(playerSource),
+    '横屏控件只在真横屏显示'
+  );
+  assert.ok(!playerSource.includes('startExitAnimation'), '不再保留伪全屏退出补间');
+});
+
+check('VideoStage: 全屏时媒体层不裁剪，横屏控件可覆盖整屏', () => {
+  assert.ok(
+    /fullscreen \? \{ overflow: 'visible' \} : null/.test(stageSource),
+    '全屏解除 mediaStage overflow:hidden，控件不被视频画面裁切'
   );
 });
 
 check('player.tsx: 竖屏层常驻挂载，媒体层独立渲染且不卸载阅读区', () => {
   assert.ok(playerSource.includes('styles.portraitLayer'), '应存在常驻竖屏层');
   assert.ok(
-    /pointerEvents=\{fakeFs \? 'none' : 'auto'\}/.test(playerSource),
+    /pointerEvents=\{fullscreen \? 'none' : 'auto'\}/.test(playerSource),
     '全屏期间竖屏层仅禁用交互，不卸载'
   );
   const headerIndex = playerSource.indexOf('styles.portraitLayer');
@@ -268,14 +315,16 @@ check('player.tsx: 竖屏层常驻挂载，媒体层独立渲染且不卸载阅�
     playerSource.includes("{ rotate: '90deg' }"),
     '静态弹层画布应顺时针旋转 90°'
   );
-  assert.ok(playerSource.includes('fakeCanvasInsets(baseInsets)'), '全屏安全区应做 90° 映射');
+  assert.ok(playerSource.includes('fakeCanvasInsets(portraitDimsRef.current.insets)'), '全屏安全区应做 90° 映射');
 });
 
-check('player.tsx: 系统栏仅在伪全屏隐藏，窗口始终保持竖屏', () => {
-  assert.ok(/if \(!immersive\) return;/.test(playerSource), '按沉浸态隐藏系统栏');
+check('player.tsx: 真横屏期间隐藏系统栏，退出后恢复', () => {
+  assert.ok(/if \(!realFs\) return;/.test(playerSource), '真横屏态才隐藏系统栏');
   assert.ok(
-    /if \(!immersive\) return;[\s\S]{0,260}?OrientationLock\.PORTRAIT_UP/.test(playerSource),
-    '全屏期间显式锁竖屏'
+    /if \(!realFs\) return;[\s\S]{0,260}?NavigationBar\.setVisibilityAsync\('hidden'\)/.test(
+      playerSource
+    ),
+    '真横屏期间隐藏系统导航栏'
   );
   assert.ok(
     /setStatusBarHidden\(true, 'fade'\)/.test(playerSource) &&
@@ -283,8 +332,8 @@ check('player.tsx: 系统栏仅在伪全屏隐藏，窗口始终保持竖屏', (
     '状态栏隐藏与恢复'
   );
   assert.ok(
-    /setStatusBarHidden\(false, 'fade'\);[\s\S]{0,120}?\}, \[immersive\]\)/.test(playerSource),
-    '系统栏清理绑定 immersive'
+    /setStatusBarHidden\(false, 'fade'\);[\s\S]{0,120}?\}, \[realFs\]\)/.test(playerSource),
+    '系统栏清理绑定 realFs'
   );
 });
 

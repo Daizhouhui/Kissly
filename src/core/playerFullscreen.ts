@@ -79,6 +79,25 @@ export function fullscreenCoverScale(
   return Math.max(screenW / rect.height, screenH / rect.width);
 }
 
+export function fullscreenContainScale(
+  rect: StageRect,
+  screenW: number,
+  screenH: number
+): number {
+  'worklet';
+  if (
+    !rect ||
+    rect.width <= 0 ||
+    rect.height <= 0 ||
+    screenW <= 0 ||
+    screenH <= 0
+  ) {
+    return 1;
+  }
+  // 真横屏窗口尺寸为 screenH × screenW；完整显示 16:9 视频，两侧留黑，不做裁切。
+  return Math.min(screenH / rect.width, screenW / rect.height);
+}
+
 /**
  * 伪全屏播放层变换（竖屏坐标系，围绕播放层中心）。
  * progress: 0 竖屏原位；0.22 前先居中放大为满宽 16:9 卡片；随后顺时针旋转 90° 并放大铺满。
@@ -212,6 +231,7 @@ export function landscapeCanvasLayout(
   screenW: number,
   screenH: number
 ): LandscapeCanvasLayout {
+  'worklet';
   const width = Math.max(0, screenH);
   const height = Math.max(0, screenW);
   if (
@@ -231,6 +251,39 @@ export function landscapeCanvasLayout(
     top: (rect.height - height) / 2,
     scale: 1 / coverScale,
     coverScale,
+  };
+}
+
+/**
+ * 真横屏（完整显示视频、两侧留黑）下的横屏 UI 画布布局。
+ * 布局尺寸为真横屏窗口尺寸 screenH × screenW，scale 抵消媒体层的 contain 缩放，
+ * 保证顶部进度条、右侧按钮、字幕等 1:1 铺满横屏窗口。
+ */
+export function landscapeContainCanvasLayout(
+  rect: StageRect,
+  screenW: number,
+  screenH: number
+): LandscapeCanvasLayout {
+  'worklet';
+  const width = Math.max(0, screenH);
+  const height = Math.max(0, screenW);
+  if (
+    !rect ||
+    rect.width <= 0 ||
+    rect.height <= 0 ||
+    screenW <= 0 ||
+    screenH <= 0
+  ) {
+    return { width, height, left: 0, top: 0, scale: 1, coverScale: 1 };
+  }
+  const containScale = fullscreenContainScale(rect, screenW, screenH);
+  return {
+    width,
+    height,
+    left: (rect.width - width) / 2,
+    top: (rect.height - height) / 2,
+    scale: 1 / containScale,
+    coverScale: containScale,
   };
 }
 
