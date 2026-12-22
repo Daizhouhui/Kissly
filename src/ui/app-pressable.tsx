@@ -130,7 +130,6 @@ export function AppPressable({
   const rippleOpacity = useRef(new Animated.Value(1)).current;
   const fadeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const rippleActiveRef = useRef(false);
-  const pressStartedAtRef = useRef(0);
   const containerRef = useRef<any>(null);
   const pressTokenRef = useRef(0);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
@@ -181,7 +180,6 @@ export function AppPressable({
       pressTokenRef.current = token;
       fadeAnimRef.current?.stop();
       rippleActiveRef.current = true;
-      pressStartedAtRef.current = Date.now();
 
       const showRipple = (centerX: number, centerY: number, width: number, height: number) => {
         if (token !== pressTokenRef.current || !rippleActiveRef.current) return;
@@ -194,15 +192,19 @@ export function AppPressable({
           Math.hypot(Math.max(0, width - x), Math.max(0, height - y))
         );
         const size = Math.max(24, maxDistance * 2);
+        // 按波纹半径自适应时长：小按钮/小图标几十毫秒内完成，大卡片也不拖沓。
+        const duration = Math.round(
+          Math.min(RIPPLE.duration, Math.max(RIPPLE.minDuration, 70 + maxDistance * 0.22))
+        );
         rippleOpacity.stopAnimation();
         rippleOpacity.setValue(1);
         setRipple({ x, y, size });
         progress.stopAnimation();
         progress.setValue(0);
-        // 只负责扩散：长按时扩散完成后保持完整波纹，松手后再淡出。
+        // 只负责扩散：长按时扩散完成后保持完整波纹，松手后立即淡出。
         Animated.timing(progress, {
           toValue: 1,
-          duration: RIPPLE.duration,
+          duration,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: Platform.OS !== 'web',
         }).start();
@@ -235,7 +237,7 @@ export function AppPressable({
           settled = true;
           if (token !== pressTokenRef.current || !rippleActiveRef.current) return;
           showRippleFromLocation();
-        }, 80);
+        }, 32);
         node.measureInWindow((left: number, top: number, width: number, height: number) => {
           if (settled) return;
           settled = true;
@@ -264,21 +266,20 @@ export function AppPressable({
     if (feedback === 'ripple' && rippleActiveRef.current) {
       rippleActiveRef.current = false;
       pressTokenRef.current += 1;
-      const elapsed = Date.now() - pressStartedAtRef.current;
-      const remaining = Math.max(0, RIPPLE.duration - elapsed);
       fadeAnimRef.current?.stop();
-      const anim = Animated.sequence([
-        Animated.delay(remaining),
-        Animated.timing(rippleOpacity, {
-          toValue: 0,
-          duration: RIPPLE.fadeDuration,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: Platform.OS !== 'web',
-        }),
-      ]);
+      // 松手即开始淡出，不等扩散动画跑完，避免旧页面水波纹残留造成“等它结束才响应”的错觉。
+      const anim = Animated.timing(rippleOpacity, {
+        toValue: 0,
+        duration: RIPPLE.fadeDuration,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: Platform.OS !== 'web',
+      });
       fadeAnimRef.current = anim;
       anim.start(({ finished }) => {
-        if (finished && !rippleActiveRef.current) setRipple(null);
+        if (finished && !rippleActiveRef.current) {
+          progress.stopAnimation();
+          setRipple(null);
+        }
       });
     }
     onPressOut?.(event);

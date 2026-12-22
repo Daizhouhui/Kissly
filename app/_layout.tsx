@@ -163,6 +163,7 @@ export default function RootLayout() {
                   headerShown: false,
                   contentStyle: { backgroundColor: 'transparent' },
                   animation: 'fade',
+                  animationDuration: 180,
                 }}
               >
                 <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />

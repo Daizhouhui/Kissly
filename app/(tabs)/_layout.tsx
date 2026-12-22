@@ -2,7 +2,7 @@ import { Tabs, router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
-import { GestureResponderEvent, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, {
   Easing,
   useAnimatedStyle,
@@ -253,13 +253,9 @@ function TabBarButton(props: any) {
   const selectScale = useSharedValue(1);
   const appear = useSharedValue(1);
   const mounted = useRef(false);
-  const buttonRef = useRef<any>(null);
-  const tabWidthRef = useRef(0);
-  const rippleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rippleTokenRef = useRef(0);
   const rippleActiveRef = useRef(false);
-  const rippleX = useSharedValue(0);
-  const rippleY = useSharedValue(0);
+  const rippleX = useSharedValue((TAB_CAPSULE_WIDTH - TAB_RIPPLE_SIZE) / 2);
+  const rippleY = useSharedValue((TAB_CAPSULE_HEIGHT - TAB_RIPPLE_SIZE) / 2);
   const rippleScale = useSharedValue(0);
   const rippleOpacity = useSharedValue(0);
   const rippleStyle = useAnimatedStyle(() => ({
@@ -297,87 +293,28 @@ function TabBarButton(props: any) {
 
   useEffect(() => {
     return () => {
-      if (rippleTimerRef.current) clearTimeout(rippleTimerRef.current);
-      rippleTokenRef.current += 1;
       rippleActiveRef.current = false;
     };
   }, []);
 
-  const handlePressIn = (event: GestureResponderEvent) => {
+  const handlePressIn = () => {
     pressScale.value = withTiming(0.86, {
       duration: 90,
       easing: Easing.out(Easing.quad),
     });
-
-    if (rippleTimerRef.current) {
-      clearTimeout(rippleTimerRef.current);
-      rippleTimerRef.current = null;
-    }
-    rippleTokenRef.current += 1;
-    const token = rippleTokenRef.current;
     rippleActiveRef.current = true;
     rippleOpacity.value = 0;
     rippleScale.value = 0;
-
-    const showRipple = (touchX: number, touchY: number, width: number) => {
-      if (token !== rippleTokenRef.current || !rippleActiveRef.current) return;
-      const capsuleLeft = width > 0 ? (width - TAB_CAPSULE_WIDTH) / 2 : 0;
-      const localX = Math.max(
-        0,
-        Math.min(TAB_CAPSULE_WIDTH, touchX - Math.max(0, capsuleLeft))
-      );
-      const localY = Math.max(
-        0,
-        Math.min(TAB_CAPSULE_HEIGHT, touchY - TAB_CAPSULE_TOP)
-      );
-      rippleX.value = localX - TAB_RIPPLE_SIZE / 2;
-      rippleY.value = localY - TAB_RIPPLE_SIZE / 2;
-      rippleOpacity.value = 1;
-      rippleScale.value = 0.2;
-      rippleScale.value = withTiming(1, {
-        duration: RIPPLE.duration,
-        easing: Easing.out(Easing.cubic),
-      });
-    };
-
-    const native = event.nativeEvent;
-    const fallback = () =>
-      showRipple(Number(native.locationX), Number(native.locationY), tabWidthRef.current);
-    const node = buttonRef.current;
-    const pageX = Number(native.pageX);
-    const pageY = Number(native.pageY);
-    if (
-      Platform.OS !== 'web' &&
-      Number.isFinite(pageX) &&
-      Number.isFinite(pageY) &&
-      node &&
-      typeof node.measureInWindow === 'function'
-    ) {
-      // 与 AppPressable 一致：iOS/Android 的 locationX 可能相对命中的子视图，
-      // 用窗口坐标换算成 Tab 内坐标，再把水波纹裁剪在顶部胶囊区域里。
-      let settled = false;
-      rippleTimerRef.current = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        rippleTimerRef.current = null;
-        fallback();
-      }, 80);
-      node.measureInWindow((left: number, top: number, width: number) => {
-        if (settled) return;
-        settled = true;
-        if (rippleTimerRef.current) {
-          clearTimeout(rippleTimerRef.current);
-          rippleTimerRef.current = null;
-        }
-        showRipple(
-          pageX - Number(left),
-          pageY - Number(top),
-          Number(width) > 0 ? Number(width) : tabWidthRef.current
-        );
-      });
-    } else {
-      fallback();
-    }
+    // 整块 Tab 都是点击热区，但视觉水波纹固定在图标胶囊中心扩散，
+    // 避免点在热区边缘时波纹从胶囊外侧起跳、只露出被裁掉的一小段圆弧。
+    rippleX.value = (TAB_CAPSULE_WIDTH - TAB_RIPPLE_SIZE) / 2;
+    rippleY.value = (TAB_CAPSULE_HEIGHT - TAB_RIPPLE_SIZE) / 2;
+    rippleScale.value = 0.2;
+    rippleOpacity.value = 1;
+    rippleScale.value = withTiming(1, {
+      duration: Math.min(RIPPLE.duration, 96),
+      easing: Easing.out(Easing.cubic),
+    });
   };
 
   const handlePressOut = () => {
@@ -386,13 +323,8 @@ function TabBarButton(props: any) {
       stiffness: 320,
       mass: 0.5,
     });
-    if (rippleTimerRef.current) {
-      clearTimeout(rippleTimerRef.current);
-      rippleTimerRef.current = null;
-    }
     if (rippleActiveRef.current) {
       rippleActiveRef.current = false;
-      rippleTokenRef.current += 1;
       rippleOpacity.value = withTiming(0, {
         duration: RIPPLE.fadeDuration,
         easing: Easing.out(Easing.quad),
@@ -410,15 +342,9 @@ function TabBarButton(props: any) {
     <TabAnimContext.Provider value={animValue}>
       <AppPressable
         {...rest}
-        pressableRef={(node: any) => {
-          buttonRef.current = node;
-        }}
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        onLayout={(event) => {
-          tabWidthRef.current = event.nativeEvent.layout.width;
-        }}
         // 关闭组件级水波纹，改由内部胶囊独立绘制；整块 Tab 热区仍负责点击。
         feedback="none"
         accessibilityRole="tab"
