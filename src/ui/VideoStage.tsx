@@ -20,6 +20,8 @@ type VideoStageProps = {
   hideVideo: boolean;
   stageRect: StageRect;
   screenSize: { width: number; height: number };
+  /** 当前真实窗口尺寸（横屏全屏时为横屏窗口宽高），用于计算固定画布的等比缩放 */
+  windowSize: { width: number; height: number };
   /** 根级全屏态：媒体层直接铺满当前窗口，不再做任何伪旋转/缩放变换 */
   fullscreen: boolean;
   nativeVideo: boolean;
@@ -62,6 +64,7 @@ export function VideoStage({
   hideVideo,
   stageRect,
   screenSize,
+  windowSize,
   fullscreen,
   nativeVideo,
   webRef,
@@ -103,6 +106,17 @@ export function VideoStage({
     stageRect.height > 0 ? stageRect.height : Math.round(stageW * 9 / 16);
   const stageX = stageRect.width > 0 ? stageRect.x : 20;
   const stageY = stageRect.height > 0 ? stageRect.y : 0;
+  // WebView 使用固定横屏画布尺寸渲染，不随横竖屏切换改变自身布局尺寸：
+  // 竖屏时用 transform 等比缩放并裁剪到 16:9 视频槽位，横屏全屏时铺满窗口。
+  // 这样 YouTube 播放器内部视口在旋转/退出全屏时完全不 resize，不会闪黑或重建画面。
+  const surfaceW = Math.max(screenSize.width, screenSize.height);
+  const surfaceH = Math.min(screenSize.width, screenSize.height);
+  const slotScale = Math.max(stageW / surfaceW, stageH / surfaceH);
+  const fullscreenScale =
+    windowSize.width >= windowSize.height
+      ? Math.max(windowSize.width / surfaceW, windowSize.height / surfaceH)
+      : Math.min(windowSize.width / surfaceW, windowSize.height / surfaceH);
+  const surfaceScale = fullscreen ? fullscreenScale : slotScale;
   const showCenterSpinner =
     !fullscreen && !hideVideo && nativeVideo && (videoLoading || showVideoBuffering);
   // 加载海报与首页大图使用同一套高清封面候选；失败时依次回退，避免停在
@@ -137,48 +151,51 @@ export function VideoStage({
       ]}
     >
       {nativeVideo ? (
-        <AnyWebView
-          key="watch"
-          ref={webRef}
-          source={{
-            uri: webUrl,
-            headers: { Referer: 'https://kissly.app/' },
-          }}
-          style={
-            hideVideo && !fullscreen
-              ? [
-                  styles.hiddenWebview,
-                  {
-                    width: screenSize.width,
-                    height: Math.round(screenSize.width * 9 / 16),
-                  },
-                ]
-              : styles.webview
-          }
-          originWhitelist={WATCH_ORIGIN_WHITELIST}
-          javaScriptEnabled
-          domStorageEnabled
-          allowsInlineMediaPlayback
-          mediaPlaybackRequiresUserAction={false}
-          allowsFullscreenVideo={false}
-          setSupportMultipleWindows={false}
-          cacheEnabled
-          javaScriptCanOpenWindowsAutomatically={false}
-          sharedCookiesEnabled
-          thirdPartyCookiesEnabled
-          userAgent={WATCH_UA}
-          injectedJavaScript={injectedJavaScript}
-          injectedJavaScriptForMainFrameOnly
-          onMessage={handleMessage}
-          onLoadStart={onLoadStart}
-          onLoadEnd={onLoadEnd}
-          onError={onError}
-          onOpenWindow={() => {
-            // Ads frequently call window.open() for their landing page.
-            // Keep all navigation inside the watch WebView.
-          }}
-          onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
-        />
+        <View style={styles.videoSurfaceWrap} pointerEvents="box-none">
+          <View
+            style={[
+              styles.videoSurface,
+              {
+                width: surfaceW,
+                height: surfaceH,
+                transform: [{ scale: surfaceScale }],
+              },
+            ]}
+          >
+            <AnyWebView
+              key="watch"
+              ref={webRef}
+              source={{
+                uri: webUrl,
+                headers: { Referer: 'https://kissly.app/' },
+              }}
+              style={styles.webview}
+              originWhitelist={WATCH_ORIGIN_WHITELIST}
+              javaScriptEnabled
+              domStorageEnabled
+              allowsInlineMediaPlayback
+              mediaPlaybackRequiresUserAction={false}
+              allowsFullscreenVideo={false}
+              setSupportMultipleWindows={false}
+              cacheEnabled
+              javaScriptCanOpenWindowsAutomatically={false}
+              sharedCookiesEnabled
+              thirdPartyCookiesEnabled
+              userAgent={WATCH_UA}
+              injectedJavaScript={injectedJavaScript}
+              injectedJavaScriptForMainFrameOnly
+              onMessage={handleMessage}
+              onLoadStart={onLoadStart}
+              onLoadEnd={onLoadEnd}
+              onError={onError}
+              onOpenWindow={() => {
+                // Ads frequently call window.open() for their landing page.
+                // Keep all navigation inside the watch WebView.
+              }}
+              onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
+            />
+          </View>
+        </View>
       ) : (
         <View style={styles.webVideoFallback}>
           <View style={styles.webVideoFallbackIcon}>

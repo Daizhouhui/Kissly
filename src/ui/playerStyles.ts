@@ -82,12 +82,6 @@ export const styles = StyleSheet.create({
     opacity: 0,
     backgroundColor: 'transparent',
   },
-  hiddenWebview: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    opacity: 0,
-  },
   webVideoFallback: {
     flex: 1,
     alignItems: 'center',
@@ -117,6 +111,17 @@ export const styles = StyleSheet.create({
     ...radiusStyle(PLAYER_VIDEO_RADIUS),
   },
   webview: { flex: 1, backgroundColor: '#000000' },
+  videoSurfaceWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  videoSurface: { flexShrink: 0, backgroundColor: '#000000' },
   videoLoading: {
     position: 'absolute',
     top: 0,

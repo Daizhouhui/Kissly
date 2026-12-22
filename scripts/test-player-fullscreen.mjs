@@ -194,10 +194,10 @@ check('player.tsx: 根级全屏媒体层与横屏控件为根节点兄弟层级�
     'videoBlock 与 landscapeOverlay 是根节点下的兄弟节点'
   );
   assert.ok(
-    /stageRect=\{stageRect\}[\s\S]{0,160}?fullscreen=\{fullscreenLayout\}[\s\S]{0,120}?nativeVideo=\{nativeVideo\}/.test(
+    /stageRect=\{stageRect\}[\s\S]{0,160}?windowSize=\{viewSize\}[\s\S]{0,160}?fullscreen=\{fullscreenLayout\}[\s\S]{0,120}?nativeVideo=\{nativeVideo\}/.test(
       playerSource
     ),
-    'VideoStage 接收真实全屏布局态，不再依赖布局回调延迟触发旋转'
+    'VideoStage 接收真实全屏布局态与窗口尺寸，不再依赖布局回调延迟触发旋转'
   );
   assert.ok(
     /styles\.videoFrame[\s\S]{0,220}?onLayout=\{\(event\) => \{\s*if \(fullscreenLayout\) return;/.test(
@@ -219,15 +219,19 @@ check('player.tsx: 根级全屏媒体层与横屏控件为根节点兄弟层级�
   );
 });
 
-check('VideoStage: 全屏媒体层铺满窗口，原 WebView 单实例直接随窗口尺寸布局', () => {
+check('VideoStage: 全屏媒体层铺满窗口，WebView 使用固定横屏画布+缩放避免退出时重排闪黑', () => {
   assert.ok(stageSource.includes('styles.mediaStageFullscreen'), '全屏使用铺满窗口的媒体层样式');
   assert.ok(
     /fullscreen\s*\n?\s*\? styles\.mediaStageFullscreen/.test(stageSource),
     'fullscreen 时切换到 mediaStageFullscreen'
   );
   assert.ok(
-    stageSource.includes('pointerEvents={fullscreen ? \'box-none\' : hideVideo ? \'none\' : \'auto\'}'),
-    '全屏媒体层不依赖 onLayout 回调触发旋转'
+    stageSource.includes('const surfaceW = Math.max(screenSize.width, screenSize.height)'),
+    '固定渲染画布使用横屏宽高，不随横竖屏切换改变 WebView 布局尺寸'
+  );
+  assert.ok(
+    /transform: \[\{ scale: surfaceScale \}\]/.test(stageSource),
+    '竖屏槽位用 transform 缩放固定画布，WebView 内部视口不触发 resize'
   );
   assert.equal((stageSource.match(/<AnyWebView/g) || []).length, 1, '保持单 WebView 常驻');
   assert.ok(

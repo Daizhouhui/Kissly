@@ -4646,6 +4646,7 @@ export default function PlayerScreen() {
       hideVideo={hideVideo}
       stageRect={stageRect}
       screenSize={{ width: screenW, height: screenH }}
+      windowSize={viewSize}
       fullscreen={fullscreenLayout}
       nativeVideo={nativeVideo}
       webRef={webRef}
