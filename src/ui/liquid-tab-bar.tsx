@@ -475,8 +475,10 @@ export function LiquidGlassTabBar({
   const velocityX = useSharedValue(0);
   /** 0..1：切换时的拉伸-挤压进度，弹簧回弹时可略为负值 */
   const squish = useSharedValue(0);
-  /** 整条底栏脉动缩放 */
-  const barScale = useSharedValue(1);
+  /** 玻璃外壳横向脉动缩放（比纵向更收敛，避免底栏横向膨胀太明显） */
+  const barScaleX = useSharedValue(1);
+  /** 玻璃外壳纵向脉动缩放 */
+  const barScaleY = useSharedValue(1);
   /** 当前手势所在槽位（-1 表示未在拖动） */
   const hoveredIndex = useSharedValue(-1);
   const dragging = useSharedValue(0);
@@ -599,8 +601,12 @@ export function LiquidGlassTabBar({
         overflowX.value = pillOverflowFromX(event.x, barWidth, routeCount);
         velocityX.value = 0;
         pressed.value = withTiming(1, PRESS_IN_TIMING);
-        // 玻璃外壳脉动：先快速微缩，再弹性放大到 pressBarScale。
-        barScale.value = withSequence(
+        // 玻璃外壳脉动：先快速微缩，再弹性放大；横向幅度小于纵向。
+        barScaleX.value = withSequence(
+          withTiming(0.98, { duration: 70 }),
+          withSpring(LIQUID_TAB_BAR.pressBarScaleX, BAR_GRAB_SPRING)
+        );
+        barScaleY.value = withSequence(
           withTiming(0.972, { duration: 70 }),
           withSpring(LIQUID_TAB_BAR.pressBarScale, BAR_GRAB_SPRING)
         );
@@ -632,7 +638,8 @@ export function LiquidGlassTabBar({
         const wasDragging = dragging.value === 1;
         dragging.value = 0;
         pressed.value = withTiming(0, PRESS_OUT_TIMING);
-        barScale.value = withSpring(1, BAR_RELEASE_SPRING);
+        barScaleX.value = withSpring(1, BAR_RELEASE_SPRING);
+        barScaleY.value = withSpring(1, BAR_RELEASE_SPRING);
         overflowX.value = withSpring(0, OVERFLOW_SPRING);
         velocityX.value = withTiming(0, VELOCITY_RELEASE_TIMING);
         if (!wasDragging) {
@@ -668,7 +675,8 @@ export function LiquidGlassTabBar({
     return Gesture.Race(pan, tap);
   }, [
     activeIndexSv,
-    barScale,
+    barScaleX,
+    barScaleY,
     barWidth,
     dragging,
     hoveredIndex,
@@ -682,7 +690,7 @@ export function LiquidGlassTabBar({
   ]);
 
   const dockPulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: barScale.value }],
+    transform: [{ scaleX: barScaleX.value }, { scaleY: barScaleY.value }],
   }));
 
   const pillStyle = useAnimatedStyle(() => {

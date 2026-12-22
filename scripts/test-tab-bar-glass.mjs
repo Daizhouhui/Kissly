@@ -159,6 +159,11 @@ assert.ok(Math.abs(faster.scaleX - liquidGlassPillTransform(0, 0, 45, -99999, 0)
 assert.equal(Number.isFinite(liquidGlassPillTransform(0, 0, 45, Number.NaN, 0).scaleX), true);
 
 // 切换 Tab 的拉伸-挤压-回弹：squish 1 时横向拉长、纵向压扁；弹簧过冲负值时反向微颤。
+// 外壳横向脉动应小于纵向，胶囊纵向挤压幅度保持明显。
+assert.ok(LIQUID_TAB_BAR.pressBarScaleX > 1);
+assert.ok(LIQUID_TAB_BAR.pressBarScaleX < LIQUID_TAB_BAR.pressBarScale);
+assert.ok(LIQUID_TAB_BAR.maxSwitchSquash >= 0.16);
+assert.ok(LIQUID_TAB_BAR.maxOverflowCompress >= 0.16);
 const squished = liquidGlassPillTransform(0, 0, 45, 0, 1);
 assert.ok(Math.abs(squished.scaleX - (1 + LIQUID_TAB_BAR.maxSwitchStretch)) < 1e-9);
 assert.ok(Math.abs(squished.scaleY - (1 - LIQUID_TAB_BAR.maxSwitchSquash)) < 1e-9);
