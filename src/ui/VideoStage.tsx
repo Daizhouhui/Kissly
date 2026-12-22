@@ -112,10 +112,10 @@ export function VideoStage({
   const surfaceW = Math.max(screenSize.width, screenSize.height);
   const surfaceH = Math.min(screenSize.width, screenSize.height);
   const slotScale = Math.max(stageW / surfaceW, stageH / surfaceH);
-  const fullscreenScale =
-    windowSize.width >= windowSize.height
-      ? Math.max(windowSize.width / surfaceW, windowSize.height / surfaceH)
-      : Math.min(windowSize.width / surfaceW, windowSize.height / surfaceH);
+  // 全屏媒体层始终按横屏目标画布 1:1 显示：系统旋转期间 JS windowSize 仍是旧竖屏值，
+  // 若按旧窗口反推会先显示黑底居中缩小的预览画面，旋转结束后才突然放大跳满。
+  // 参考 300e0d4：旧阅读页快照旋转时，新窗口直接以全尺寸横屏画面交叉淡入。
+  const fullscreenScale = 1;
   const surfaceScale = fullscreen ? fullscreenScale : slotScale;
   const showCenterSpinner =
     !fullscreen && !hideVideo && nativeVideo && (videoLoading || showVideoBuffering);
