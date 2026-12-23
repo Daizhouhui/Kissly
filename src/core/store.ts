@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState as NativeAppState } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -11,6 +12,9 @@ import {
 } from './settingsSync';
 import type { SettingsStamps } from './settingsSync';
 import { normalizeSettings } from './settingsNormalize';
+import { stabilizeSettings } from './settingsStabilize';
+import { createDebouncedPersistStorage } from './persistStorage';
+import { recordStorageWriteFailure } from './storage';
 import { HistoryItem, FavoriteItem, SentenceFavorite, Settings, Subscription, WordEntry } from './types';
 import { VOCABULARY_LIMIT } from './vocabulary';
 import { HistoryPatch, mergeHistoryEntry } from './watchProgress';
@@ -143,6 +147,23 @@ type AppState = {
   setYoutubeAvatar: (avatar: string) => void;
 };
 
+const persistStorage = createDebouncedPersistStorage({
+  backend: AsyncStorage,
+  recordFailure: (key, error) => recordStorageWriteFailure(key, error),
+});
+
+const persistLifecycleGlobal = globalThis as unknown as {
+  __kisslyPersistAppStateBound?: boolean;
+};
+if (!persistLifecycleGlobal.__kisslyPersistAppStateBound) {
+  persistLifecycleGlobal.__kisslyPersistAppStateBound = true;
+  NativeAppState.addEventListener('change', (nextAppState) => {
+    // iOS 锁屏/多任务卡片先走 inactive，Android 切后台走 background：统一 != 'active' 覆盖双端
+    if (nextAppState !== 'active') {
+      void persistStorage.flush();
+    }
+  });
+}
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -170,7 +191,11 @@ export const useAppStore = create<AppState>()(
       setHydrated: (value) => set({ hydrated: value }),
       patchSettings: (patch) =>
         set((state) => {
-          const next = normalizeSettings(deepMerge(state.settings, patch));
+          const next = stabilizeSettings(
+            state.settings,
+            normalizeSettings(deepMerge(state.settings, patch))
+          );
+          if (next === state.settings) return state;
           const now = Date.now();
           const stamps = { ...state.settingsStamps };
           let touchedSyncedKey = false;
@@ -515,7 +540,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'kissmobile.app',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => persistStorage.storage),
       partialize: (state) => ({
         settings: {
           ...state.settings,
