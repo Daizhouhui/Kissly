@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { View, Text, StyleSheet } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 
 import type { LoadFailureKind } from '../core/networkDiagnose';
 import { loadIssueCopy, type LoadIssueSubject } from '../core/loadIssueCopy';
@@ -66,7 +67,51 @@ export function NetworkErrorState({
   );
 }
 
+/**
+ * 非网络原因（频道不存在、解析改版、服务端报错）的行内提示：一行可读文案 +
+ * 文字按钮「重试」，不占满整屏，也不假装成断网。
+ */
+export function InlineRetryNotice({
+  message,
+  onRetry,
+  style,
+}: {
+  message: string;
+  onRetry: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useAppTheme();
+  return (
+    <View style={[styles.inlineRow, style]}>
+      <Text style={[styles.inlineText, { color: theme.colors.danger }]} numberOfLines={3}>
+        {message}
+      </Text>
+      <AppPressable
+        onPress={onRetry}
+        feedback="ripple"
+        tone="onColor"
+        radius={RADIUS.pill}
+        accessibilityRole="button"
+        accessibilityLabel={tr('重试')}
+        hitSlop={6}
+        style={{ paddingHorizontal: 10, paddingVertical: 4 }}
+      >
+        <Text style={{ color: theme.colors.primary, fontSize: 12.5, fontWeight: '700' }}>
+          {tr('重试')}
+        </Text>
+      </AppPressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+  },
+  inlineText: { flex: 1, fontSize: 12, lineHeight: 18 },
   wrap: {
     alignItems: 'center',
     justifyContent: 'center',

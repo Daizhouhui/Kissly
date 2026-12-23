@@ -78,6 +78,8 @@ export function useFeed(channelFilter = '') {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(0);
+  // 分页这一页全部频道都失败时给底部一行提示；不清空已有内容，下一次上滑自动重试。
+  const [moreIssue, setMoreIssue] = useState(false);
   // 首屏没有任何可用内容且请求失败时，记录三态结论给页面渲染错误态 + 重试。
   const [loadIssue, setLoadIssue] = useState<LoadFailureKind | null>(null);
 
@@ -505,6 +507,7 @@ export function useFeed(channelFilter = '') {
 
     moreLock.current = true;
     setLoadingMore(true);
+    setMoreIssue(false);
     const requestId = requestRef.current;
     try {
       const selected = useAppStore.getState().subscriptions;
@@ -582,6 +585,7 @@ export function useFeed(channelFilter = '') {
 
       // Keep pagination alive while any channel still has a cursor. A
       // transient failure should be retryable by the next upward scroll.
+      setMoreIssue(fresh.length === 0 && results.every((result) => result.status === 'rejected'));
       setHasMore(computeHasMore());
     } finally {
       moreLock.current = false;
@@ -673,6 +677,7 @@ export function useFeed(channelFilter = '') {
       updatedAt: 0,
       loadIssue: channelFeed.loadIssue,
       retry: channelFeed.retry,
+      moreIssue: false,
       refresh,
       refreshWithResult,
       loadMore,
@@ -689,6 +694,7 @@ export function useFeed(channelFilter = '') {
     updatedAt,
     loadIssue,
     retry,
+    moreIssue,
     refresh,
     refreshWithResult,
     loadMore,

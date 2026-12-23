@@ -730,12 +730,32 @@ export default function WebdavSettingsScreen() {
             </View>
             {syncing || syncState === 'syncing' ? (
               <ActivityIndicator color={theme.colors.primary} />
+            ) : syncState === 'error' ? (
+              <AppPressable
+                onPress={() => {
+                  void runSync();
+                }}
+                feedback="ripple"
+                radius={RADIUS.pill}
+                accessibilityRole="button"
+                accessibilityLabel={tr("重试")}
+                style={{
+                  paddingHorizontal: 12,
+                  height: 30,
+                  borderRadius: RADIUS.pill,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: theme.colors.surfaceAlt,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: theme.colors.border,
+                }}
+              >
+                <Text style={{ color: theme.colors.primary, fontSize: 12, fontWeight: '700' }}>
+                  {tr("重试")}
+                </Text>
+              </AppPressable>
             ) : (
-              <Ionicons
-                name="checkmark-circle"
-                size={20}
-                color={syncState === 'error' ? theme.colors.danger : theme.colors.success}
-              />
+              <Ionicons name="checkmark-circle" size={20} color={theme.colors.success} />
             )}
           </View>
         </Card>

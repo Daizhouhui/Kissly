@@ -27,9 +27,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '../../src/core/store';
 import { DiscoverLayout, HistoryItem, Subscription, VideoItem } from '../../src/core/types';
 import { relativeTime } from '../../src/core/utils';
+import { feedFooterState } from '../../src/core/feedFooter';
 import {
   inContinueWatching,
-  watchedFraction,
 } from '../../src/core/watchProgress';
 import { useFeed } from '../../src/hooks/useFeed';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
@@ -271,9 +271,6 @@ export default function HomeScreen() {
   const showChannelNickname = useAppStore(
     (state) => state.settings.showChannelNickname === true
   );
-  const showExplainerCopy = useAppStore(
-    (state) => state.settings.showExplainerCopy === true
-  );
   const [filter, setFilter] = useState<Filter>('all');
   const [channelFilter, setChannelFilter] = useState('');
   const [actionTarget, setActionTarget] = useState<{
@@ -336,10 +333,10 @@ export default function HomeScreen() {
     refreshing,
     loadingMore,
     hasMore,
-    total,
     updatedAt,
     loadIssue,
     retry,
+    moreIssue,
     refreshWithResult,
     loadMore,
   } = useFeed(channelFilter);
@@ -415,6 +412,9 @@ export default function HomeScreen() {
   const handleSubPress = (sub: Subscription, active: boolean) => {
     if (subLongPressedRef.current) return;
     setChannelFilter(active ? '' : sub.channelId);
+    // 点频道头像是在看这个频道自己的视频流，不是在看「观看中」，
+    // 所以顺手回到「全部」，避免筛选被锁在观看中页签里。
+    if (filter !== 'all') setFilter('all');
   };
 
   const handleSubPressOut = () => {
@@ -574,8 +574,8 @@ export default function HomeScreen() {
     }
   }, [refreshWithResult, showRefreshToast]);
 
-  const progressMap = useMemo(
-    () => new Map(history.map((item) => [item.videoId, watchedFraction(item)])),
+  const historyById = useMemo(
+    () => new Map(history.map((item) => [item.videoId, item])),
     [history]
   );
 
@@ -584,15 +584,57 @@ export default function HomeScreen() {
     [history]
   );
 
+  const poolById = useMemo(
+    () => new Map(items.map((item) => [item.videoId, item])),
+    [items]
+  );
+
+  const subByTitle = useMemo(() => {
+    const map = new Map<string, Subscription>();
+    for (const sub of subscriptions) map.set(sub.title, sub);
+    return map;
+  }, [subscriptions]);
+
+  // 「观看中」按历史记录出列表，不再限定在订阅频道的视频池里；订阅过的频道
+  // 仍用视频池里的完整信息（时长、发布时间、头像）补齐显示。
+  const watchingItems = useMemo<VideoItem[]>(
+    () =>
+      watching.map((entry) => {
+        const known = poolById.get(entry.videoId);
+        const sub = subByTitle.get(entry.author);
+        return {
+          videoId: entry.videoId,
+          title: entry.title || known?.title || entry.videoId,
+          channelId: known?.channelId ?? sub?.channelId ?? '',
+          channelTitle: entry.author || known?.channelTitle || sub?.title || '',
+          channelAvatar: known?.channelAvatar ?? sub?.avatar,
+          published: known?.published ?? entry.lastWatchedAt,
+          thumbnail:
+            entry.thumbnail ||
+            known?.thumbnail ||
+            `https://i.ytimg.com/vi/${entry.videoId}/hqdefault.jpg`,
+          duration: entry.duration ?? known?.duration,
+        };
+      }),
+    [watching, poolById, subByTitle]
+  );
+
   const visible = useMemo(() => {
-    return items.filter((item) => {
-      if (filter === 'watching') {
-        const p = progressMap.get(item.videoId) ?? 0;
-        return p > 0.02 && p < 0.92;
+    if (filter === 'watching') return watchingItems;
+    return items;
+  }, [filter, items, watchingItems]);
+
+  const openFeedItem = useCallback(
+    (item: VideoItem) => {
+      const entry = historyById.get(item.videoId);
+      if (entry) {
+        openHistoryItem(entry);
+        return;
       }
-      return true;
-    });
-  }, [filter, items, progressMap]);
+      openPlayer(item);
+    },
+    [historyById, openHistoryItem, openPlayer]
+  );
 
   // Keep a single-column FlatList for every layout so switching grid/list/large
   // never remounts the list (and its heavy header / channel strip).
@@ -828,7 +870,11 @@ export default function HomeScreen() {
             return (
               <AppPressable
                 key={item.id}
-                onPress={() => setFilter(item.id)}
+                onPress={() => {
+                  setFilter(item.id);
+                  // 「观看中」永远是全站口径，进入时清掉频道筛选。
+                  if (item.id === 'watching') setChannelFilter('');
+                }}
                 radius={RADIUS.pill}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
@@ -903,14 +949,20 @@ export default function HomeScreen() {
                   item={{ ...item, channelAvatar: item.channelAvatar }}
                   variant={layout === 'grid' ? 'grid' : layout === 'large' ? 'large' : 'list'}
                   bleed={layout === 'list' ? 20 : 0}
-                  onPress={() => openPlayer(item)}
+                  onPress={() =>
+                    filter === 'watching' ? openFeedItem(item) : openPlayer(item)
+                  }
                   onLongPress={(event) => handleVideoLongPress(item, event)}
                 />
               </View>
             ))}
           </View>
         )}
-        onEndReached={loadMore}
+        onEndReached={() => {
+          // 「观看中」来自历史记录，没有可继续加载的下一页。
+          if (filter === 'watching') return;
+          loadMore();
+        }}
         onEndReachedThreshold={0.45}
         refreshControl={
           <RefreshControl
@@ -981,7 +1033,7 @@ export default function HomeScreen() {
               <Ionicons name="search-outline" size={32} color={theme.colors.textTertiary} />
               <Text style={{ color: theme.colors.textSecondary, fontSize: 13, marginTop: 12 }}>
                 {filter === 'watching'
-                  ? tr("已加载的视频里还没有看到一半的内容")
+                  ? tr("还没有看到一半的视频")
                   : tr("没有找到匹配的视频")}
               </Text>
             </View>
@@ -992,17 +1044,17 @@ export default function HomeScreen() {
             <View style={{ paddingTop: 14, paddingBottom: 8, alignItems: 'center', gap: 6 }}>
               {loadingMore ? <ActivityIndicator size="small" color={theme.colors.primary} /> : null}
               <Text style={{ color: theme.colors.textTertiary, fontSize: 11 }}>
-                {hasMore
-                  ? tr("已加载 {count}{total} 条{more}", {
-                      count: visible.length,
-                      total:
-                        total > visible.length
-                          ? ` / ${Math.max(total, visible.length)}`
-                          : '',
-                      more: showExplainerCopy ? tr(" · 上滑自动加载更多") : '',
-                    })
-                  : tr("已加载全部 {count} 条", { count: visible.length })}
-                {updatedAt
+                {(() => {
+                  const state = feedFooterState({
+                    watching: filter === 'watching',
+                    moreIssue,
+                    hasMore,
+                  });
+                  if (state === 'page-failed') return tr("这一页没加载出来，继续上滑会重试");
+                  if (state === 'loading-more') return tr("上滑自动加载更多");
+                  return tr("已经到底了");
+                })()}
+                {updatedAt && filter === 'all' && !moreIssue
                   ? tr(" · {time}更新", { time: relativeTime(updatedAt) })
                   : ''}
               </Text>

@@ -46,7 +46,7 @@ export default function PodcastScreen() {
   const subscriptionKey = useAppStore((state) =>
     state.subscriptions.map((item) => item.channelId).join(',')
   );
-  const { items, loading, refreshing, loadingMore, hasMore, loadIssue, retry, refresh, loadMore } =
+  const { items, loading, refreshing, loadingMore, hasMore, loadIssue, moreIssue, retry, refresh, loadMore } =
     useFeed();
   const autoPageCount = useRef(0);
   const autoPaginationStopped = useRef(false);
@@ -382,7 +382,20 @@ export default function PodcastScreen() {
         onEndReached={loadMore}
         onEndReachedThreshold={0.45}
         ListFooterComponent={
-          loadingMore ? <ActivityIndicator color={theme.colors.primary} style={{ marginVertical: 18 }} /> : undefined
+          loadingMore ? (
+            <ActivityIndicator color={theme.colors.primary} style={{ marginVertical: 18 }} />
+          ) : moreIssue ? (
+            <Text
+              style={{
+                color: theme.colors.textTertiary,
+                fontSize: 11,
+                textAlign: 'center',
+                marginVertical: 14,
+              }}
+            >
+              {tr('这一页没加载出来，继续上滑会重试')}
+            </Text>
+          ) : undefined
         }
         showsVerticalScrollIndicator={false}
       />
