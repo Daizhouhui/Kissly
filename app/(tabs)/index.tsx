@@ -49,6 +49,7 @@ import {
 } from '../../src/ui/VideoActionMenu';
 import { VideoCard } from '../../src/ui/VideoCard';
 import { VideoListSkeleton } from '../../src/ui/ContentSkeletons';
+import { NetworkErrorState } from '../../src/ui/NetworkErrorState';
 import { upgradeYoutubeAvatarUrl } from '../../src/ui/youtube-avatar-url';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
@@ -329,8 +330,19 @@ export default function HomeScreen() {
       ),
     };
   }, [ambient.base, ambient.top, ambientFadeDistance, scrollY]);
-  const { items, loading, refreshing, loadingMore, hasMore, total, updatedAt, refreshWithResult, loadMore } =
-    useFeed(channelFilter);
+  const {
+    items,
+    loading,
+    refreshing,
+    loadingMore,
+    hasMore,
+    total,
+    updatedAt,
+    loadIssue,
+    retry,
+    refreshWithResult,
+    loadMore,
+  } = useFeed(channelFilter);
 
   const showRefreshToast = useCallback((message: string) => {
     if (refreshToastTimer.current) clearTimeout(refreshToastTimer.current);
@@ -962,6 +974,8 @@ export default function HomeScreen() {
                 <Text style={{ color: theme.colors.onPrimary, fontSize: 13.5, fontWeight: '800' }}>{tr("搜索频道")}</Text>
               </AppPressable>
             </View>
+          ) : loadIssue ? (
+            <NetworkErrorState kind={loadIssue} onRetry={retry} />
           ) : (
             <View style={{ alignItems: 'center', paddingTop: 46 }}>
               <Ionicons name="search-outline" size={32} color={theme.colors.textTertiary} />

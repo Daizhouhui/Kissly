@@ -337,7 +337,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 |---|---|---|
 | 播放器视频 | `diagnoseLoadFailure` + `LoadTimeoutNotice` + 胶囊重试（`app/player.tsx`、`src/ui/playerHelpers.ts`） | — |
 | 播放器字幕 / 翻译 | 5s 超时提示 + 文字重试；断网只显示原文，恢复后自动续译 | — |
-| 首页 / 播客列表 | 骨架屏、下拉刷新、触底加载；失败走缓存池静默兜底 | 全量失败时没有可见错误态与重试按钮 |
+| 首页 / 播客列表 | 骨架屏、下拉刷新、触底加载；全部频道失败且无缓存时渲染 `NetworkErrorState`（三态文案 + 胶囊重试，重试先回骨架屏）；有缓存则静默降级 | 分页失败仍只有游标重试，无底部提示 |
 | 频道页 | 头部错误文案 + `ChannelEmpty` 危险色空态；播放列表单独错误态 | 错误文案不可点重试 |
 | 订阅流分页 | 失败保留游标，下次滚动可重试 | 无“本页加载失败”提示 |
 | 添加订阅 / YouTube 账号 WebView | 失败有可读文案 + 重试按钮 | — |

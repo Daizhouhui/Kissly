@@ -4,7 +4,14 @@ import type { SubtitleMode } from '@/src/core/types';
 import { captionToastKind, type CaptionStatusCode } from '@/src/core/captionStatus';
 import { toast } from '@/src/ui/app-toast';
 import { tr } from '@/src/core/i18n';
-import type { LoadFailureKind } from '@/src/core/networkDiagnose';
+import {
+  captionIssueCopy,
+  videoIssueCopy,
+  type LoadIssueCopy,
+} from '@/src/core/loadIssueCopy';
+
+export { captionIssueCopy, videoIssueCopy };
+export type { LoadIssueCopy };
 
 // 视频超过这个时间还没加载好就给出超时提示和重试按钮。
 export const LOAD_TIMEOUT_MS = 10000;
@@ -22,56 +29,6 @@ export function isNetworkLikeError(error: unknown): boolean {
       message
     )
   );
-}
-
-export type LoadIssueCopy = {
-  icon: 'wifi-off' | 'timer-outline';
-  title: string;
-  message: string;
-};
-
-export function videoIssueCopy(kind: LoadFailureKind): LoadIssueCopy {
-  if (kind === 'offline') {
-    return {
-      icon: 'wifi-off',
-      title: tr("网络未连接"),
-      message: tr("请检查 Wi-Fi 或移动数据后重试。"),
-    };
-  }
-  if (kind === 'blocked') {
-    return {
-      icon: 'wifi-off',
-      title: tr("视频加载超时"),
-      message: tr("连不上 YouTube，请检查网络或 VPN 后重试。"),
-    };
-  }
-  return {
-    icon: 'timer-outline',
-    title: tr("视频加载超时"),
-    message: tr("网络较慢，视频还没加载出来，请稍后重试。"),
-  };
-}
-
-export function captionIssueCopy(kind: LoadFailureKind): LoadIssueCopy {
-  if (kind === 'offline') {
-    return {
-      icon: 'wifi-off',
-      title: tr("字幕加载失败"),
-      message: tr("网络未连接"),
-    };
-  }
-  if (kind === 'blocked') {
-    return {
-      icon: 'wifi-off',
-      title: tr("字幕加载失败"),
-      message: tr("连不上 YouTube，请检查网络或 VPN"),
-    };
-  }
-  return {
-    icon: 'timer-outline',
-    title: tr("字幕加载失败"),
-    message: tr("网络较慢，请稍后重试"),
-  };
 }
 
 // Keep player feedback above the control bar instead of covering it.

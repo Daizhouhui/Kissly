@@ -277,6 +277,8 @@ export const SOURCE_EN: Record<string, string> = {
   "网络较慢，视频还没加载出来，请稍后重试。": "Slow network: the video hasn't loaded yet. Please try again later.",
   "连不上 YouTube，请检查网络或 VPN": "Can't reach YouTube. Check your network or VPN.",
   "网络较慢，请稍后重试": "Slow network. Please try again later.",
+  "网络较慢，请稍后重试。": "Slow network. Please try again later.",
+  "内容加载失败": "Failed to load content",
   "这个视频没有字幕": "This video has no captions",
   "字幕读取失败，请稍后重试": "Failed to load captions. Please try again later.",
   "字幕翻译失败，请稍后重试": "Caption translation failed. Please try again later.",

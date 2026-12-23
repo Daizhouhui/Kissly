@@ -26,6 +26,7 @@ import { useFeed } from '../../src/hooks/useFeed';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { PodcastListSkeleton } from '../../src/ui/ContentSkeletons';
+import { NetworkErrorState } from '../../src/ui/NetworkErrorState';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
 import { usePageAmbient } from '../../src/ui/root-background';
@@ -45,7 +46,8 @@ export default function PodcastScreen() {
   const subscriptionKey = useAppStore((state) =>
     state.subscriptions.map((item) => item.channelId).join(',')
   );
-  const { items, loading, refreshing, loadingMore, hasMore, refresh, loadMore } = useFeed();
+  const { items, loading, refreshing, loadingMore, hasMore, loadIssue, retry, refresh, loadMore } =
+    useFeed();
   const autoPageCount = useRef(0);
   const autoPaginationStopped = useRef(false);
   const [activeChannel, setActiveChannel] = useState<string | null>(null);
@@ -325,6 +327,9 @@ export default function PodcastScreen() {
         )}
         ListEmptyComponent={
           !loading ? (
+            loadIssue ? (
+              <NetworkErrorState kind={loadIssue} compact onRetry={retry} />
+            ) : (
             <View style={{ alignItems: 'center', justifyContent: 'center', flexGrow: 1, paddingVertical: 36, paddingHorizontal: 28, minHeight: 280, width: '100%' }}>
               <View
                 style={{
@@ -371,6 +376,7 @@ export default function PodcastScreen() {
                 </Pressable>
               ) : null}
             </View>
+            )
           ) : undefined
         }
         onEndReached={loadMore}

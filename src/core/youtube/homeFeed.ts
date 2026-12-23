@@ -41,6 +41,8 @@ export type HomeFeedOptions = {
 export type HomeFeedResult = {
   items: VideoItem[];
   pages: HomeChannelPage[];
+  /** 每个频道失败都会被吞掉，用这个计数判断“全部频道都没取到”。 */
+  failed: number;
 };
 
 export type HomeCursorSnapshot = {
@@ -118,7 +120,7 @@ export async function fetchHomeFeed(
   options: HomeFeedOptions = {}
 ): Promise<HomeFeedResult> {
   const total = subscriptions.length;
-  if (!total) return { items: [], pages: [] };
+  if (!total) return { items: [], pages: [], failed: 0 };
 
   const force = options.force ?? false;
   const timeoutMs = options.timeoutMs ?? HOME_REQUEST_TIMEOUT_MS;
@@ -129,6 +131,7 @@ export async function fetchHomeFeed(
   const batchSize = Math.max(1, options.batchSize ?? HOME_FIRST_BATCH);
   const pages: HomeChannelPage[] = [];
   let done = 0;
+  let failed = 0;
   let pending: HomeChannelPage[] = [];
 
   const flush = (final = false) => {
@@ -163,7 +166,9 @@ export async function fetchHomeFeed(
           pages.push(page);
           pending.push(page);
         } catch {
-          // A single dead channel must not block the rest of the home feed.
+          // A single dead channel must not block the rest of the home feed,
+          // but the caller still needs to know whether every channel failed.
+          failed += 1;
         }
         done += 1;
         if (flushEvery > 0 && done % flushEvery === 0) flush();
@@ -198,6 +203,7 @@ export async function fetchHomeFeed(
       HOME_POOL_LIMIT
     ),
     pages,
+    failed,
   };
 }
 

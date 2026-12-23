@@ -30,6 +30,10 @@ import {
   saveHomePoolCache,
 } from '../core/youtube/homeFeed';
 import { useChannelFeed } from './useChannelFeed';
+import {
+  diagnoseLoadFailure,
+  type LoadFailureKind,
+} from '../core/networkDiagnose';
 
 const HOME_PAGE_SIZE = 12;
 const NEXT_PAGE_SIZE = 10;
@@ -74,6 +78,8 @@ export function useFeed(channelFilter = '') {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(0);
+  // 首屏没有任何可用内容且请求失败时，记录三态结论给页面渲染错误态 + 重试。
+  const [loadIssue, setLoadIssue] = useState<LoadFailureKind | null>(null);
 
   const requestRef = useRef(0);
   const poolRef = useRef<VideoItem[]>([]);
@@ -212,6 +218,7 @@ export function useFeed(channelFilter = '') {
       HOME_POOL_LIMIT
     );
     setPoolSafe(merged);
+    setLoadIssue(null);
     const nextVisible = Math.max(
       visibleRef.current,
       Math.min(HOME_PAGE_SIZE, merged.length)
@@ -253,6 +260,7 @@ export function useFeed(channelFilter = '') {
       moreLock.current = false;
       setLoadingMore(false);
       translatedTitles.current = new Set();
+      setLoadIssue(null);
 
       if (!subs.length) {
         setPoolSafe([]);
@@ -267,8 +275,9 @@ export function useFeed(channelFilter = '') {
         return;
       }
 
-      if (force) setRefreshing(true);
-      else if (!poolRef.current.length) setLoading(true);
+      // 首屏没有内容时（包括点重试）先回到骨架屏，避免点了没有任何反馈。
+      if (!poolRef.current.length) setLoading(true);
+      else if (force) setRefreshing(true);
 
       const cached = await loadHomePoolCache();
       if (requestId !== requestRef.current) return;
@@ -426,10 +435,23 @@ export function useFeed(channelFilter = '') {
 
         setHasMore(computeHasMore());
         scheduleCacheSave();
+
+        // 每个频道的失败会被单独吞掉，所以正常返回也可能是“一条都没有”。
+        // 只有全部频道都失败且没有任何缓存可降级时，才探测三态并给出错误态。
+        if (!poolRef.current.length && !result.items.length && result.failed > 0) {
+          const kind = await diagnoseLoadFailure();
+          if (requestId !== requestRef.current) return;
+          setLoadIssue(kind);
+        }
       } catch {
         if (requestId !== requestRef.current) return;
         if (!poolRef.current.length) {
           setHasMore(false);
+          // 没有任何缓存可降级时才报错；先探测三态再一次性给出提示，避免
+          // 先显示“网络较慢”再改口，也避免把 VPN 问题误报成设备没网。
+          const kind = await diagnoseLoadFailure();
+          if (requestId !== requestRef.current) return;
+          setLoadIssue(kind);
         } else {
           setHasMore(computeHasMore());
         }
@@ -635,6 +657,11 @@ export function useFeed(channelFilter = '') {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [titleTranslationScope]);
 
+  // 错误态上的“重试”：强制拉取全部分组，失败时再用 `fresh` 重新探测。
+  const retry = useCallback(() => {
+    void load(true);
+  }, [load]);
+
   if (channelFilter) {
     return {
       items: channelFeed.items,
@@ -644,6 +671,8 @@ export function useFeed(channelFilter = '') {
       hasMore: channelFeed.hasMore,
       total: channelFeed.items.length,
       updatedAt: 0,
+      loadIssue: null as LoadFailureKind | null,
+      retry: channelFeed.refresh,
       refresh,
       refreshWithResult,
       loadMore,
@@ -658,6 +687,8 @@ export function useFeed(channelFilter = '') {
     hasMore,
     total: pool.length,
     updatedAt,
+    loadIssue,
+    retry,
     refresh,
     refreshWithResult,
     loadMore,
