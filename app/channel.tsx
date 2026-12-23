@@ -33,6 +33,7 @@ import {
   PlaylistListSkeleton,
   VideoListSkeleton,
 } from '../src/ui/ContentSkeletons';
+import { NetworkErrorState } from '../src/ui/NetworkErrorState';
 import { useAppTheme } from '../src/ui/theme';
 import { usePageAmbient } from '../src/ui/root-background';
 import { VideoListCard } from '../src/ui/VideoListCard';
@@ -93,6 +94,8 @@ export default function ChannelScreen() {
     channelInfo,
     hasMore,
     error,
+    loadIssue,
+    retry,
     loadMore,
   } = useChannelFeed(channelId, {
     channelTitle: title,
@@ -508,7 +511,7 @@ export default function ChannelScreen() {
         })}
       </View>
 
-      {error ? (
+      {error && !loadIssue ? (
         <Text style={{ color: theme.colors.danger, fontSize: 12, marginTop: 12, lineHeight: 18 }}>
           {error}
         </Text>
@@ -593,6 +596,8 @@ export default function ChannelScreen() {
             )
           ) : loading ? (
             <VideoListSkeleton variant="list" count={5} />
+          ) : loadIssue ? (
+            <NetworkErrorState kind={loadIssue} compact onRetry={() => void retry()} />
           ) : !error ? (
             <ChannelEmpty
               icon="videocam-outline"

@@ -12,6 +12,7 @@ import {
 } from '../core/youtube/channelVideos';
 import { CHANNEL_BATCH_SIZE } from '../core/youtube/constants';
 import { fetchChannelFeed } from '../core/youtube/rss';
+import { diagnoseLoadFailure, type LoadFailureKind } from '../core/networkDiagnose';
 import { useTranslatedTitles } from './useTranslatedTitles';
 
 export type ChannelFeedOptions = {
@@ -48,6 +49,8 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
   const [channelInfo, setChannelInfo] = useState<ChannelInfo | undefined>();
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
+  // 首屏两条通道都失败且没有缓存时，记录三态结论给页面渲染错误态 + 重试。
+  const [loadIssue, setLoadIssue] = useState<LoadFailureKind | null>(null);
 
   const itemsRef = useRef<VideoItem[]>([]);
   const bufferRef = useRef<VideoItem[]>([]);
@@ -87,6 +90,7 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
     setChannelInfo(undefined);
     setRefreshing(false);
     setError('');
+    setLoadIssue(null);
   };
 
   const addToBuffer = (pageItems: VideoItem[]) => {
@@ -342,6 +346,10 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
     setLoading(false);
     if (!pageOk && !rssOk && !itemsRef.current.length) {
       setError(tr('频道视频加载失败，请稍后重试。'));
+      // 两条通道都失败才探测网络，避免把“频道本身没内容”误报成断网。
+      const kind = await diagnoseLoadFailure();
+      if (generation !== generationRef.current) return;
+      setLoadIssue(kind);
     }
   }, [backgroundRefresh, channelAvatar, channelId, channelTitle, enabled, prefetchNext]);
 
@@ -369,6 +377,7 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
     const refreshSeq = ++refreshSeqRef.current;
     setRefreshing(true);
     setError('');
+    setLoadIssue(null);
     try {
       const page = await fetchChannelVideosPage(channelId, {
         channelTitle,
@@ -442,7 +451,9 @@ export function useChannelFeed(channelId: string, options: ChannelFeedOptions = 
     channelInfo: active ? channelInfo : undefined,
     hasMore: active ? hasMore : false,
     error: active ? error : '',
+    loadIssue: active ? loadIssue : null,
     refresh,
+    retry: loadInitial,
     loadMore,
   };
 }
