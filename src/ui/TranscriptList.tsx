@@ -34,7 +34,12 @@ function OriginalTokens({
   current,
   subtitleOriginalColor,
 }: Record<string, any>) {
-  const tokens = useMemo(() => cueWordTokens(cue), [cue]);
+  const cueText = cue.text;
+  const cueTokens = cue.tokens;
+  const tokens = useMemo(
+    () => cueWordTokens({ text: cueText, tokens: cueTokens }),
+    [cueText, cueTokens]
+  );
   const karaokeEnabled =
     active &&
     Boolean(settings.karaokeHighlight) &&

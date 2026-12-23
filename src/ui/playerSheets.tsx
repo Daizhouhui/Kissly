@@ -27,21 +27,43 @@ export function FontSizeSlider({
 }) {
   const theme = useAppTheme();
   const [active, setActive] = useState(false);
+  // 拖动过程只更新本地 draftValue（拇指/轨道即时跟手），不写 store、不落盘；
+  // 松手/终止时一次性提交 onChange，彻底避免防抖定时器晚到覆盖外部预设按钮点击的竞态。
+  const [draftValue, setDraftValue] = useState(value);
+  const draftValueRef = useRef(value);
+  const draggingRef = useRef(false);
+  const commitPendingRef = useRef<(() => void) | null>(null);
   const trackAreaRef = useRef<HostInstance | null>(null);
   const trackRectRef = useRef({ x: 0, width: 0 });
   const grow = useRef(new Animated.Value(0)).current;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const lastEmittedRef = useRef(value);
-  useEffect(() => {
-    lastEmittedRef.current = value;
-  }, [value]);
-  const emitChange = useCallback((next: number) => {
-    if (next === lastEmittedRef.current) return;
-    lastEmittedRef.current = next;
-    onChangeRef.current(next);
-  }, []);
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
+  useEffect(() => {
+    if (!draggingRef.current) {
+      draftValueRef.current = value;
+      setDraftValue(value);
+    }
+  }, [value]);
+
+  const commitDraft = useCallback(() => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    const next = draftValueRef.current;
+    if (next !== valueRef.current) {
+      onChangeRef.current(next);
+    }
+  }, []);
+  commitPendingRef.current = commitDraft;
+
+  // 若弹层在手指未松开时被外部卸载，兜底提交最后一次拖动值。
+  useEffect(() => {
+    return () => {
+      commitPendingRef.current?.();
+    };
+  }, []);
   const measureTrack = useCallback(() => {
     trackAreaRef.current?.measureInWindow((x, _y, width) => {
       trackRectRef.current = { x, width };
@@ -53,7 +75,7 @@ export function FontSizeSlider({
       toValue: active ? 1 : 0,
       duration: active ? 180 : 150,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
+      useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
@@ -64,10 +86,11 @@ export function FontSizeSlider({
       const { x, width } = trackRectRef.current;
       if (!width) return;
       const ratio = Math.max(0, Math.min(1, (pageX - x) / width));
-      const next = Math.round(min + ratio * (max - min));
-      emitChange(Math.min(max, Math.max(min, next)));
+      const next = Math.min(max, Math.max(min, Math.round(min + ratio * (max - min))));
+      draftValueRef.current = next;
+      setDraftValue(next);
     },
-    [emitChange, max, min]
+    [max, min]
   );
 
   // Claim the whole expanded hit box on touch-down. Once claimed, the parent
@@ -79,6 +102,7 @@ export function FontSizeSlider({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: (event) => {
+          draggingRef.current = true;
           setActive(true);
           measureTrack();
           applyFromPageX(event.nativeEvent.pageX);
@@ -90,20 +114,26 @@ export function FontSizeSlider({
           const pageX = gestureState.moveX || event.nativeEvent.pageX;
           applyFromPageX(pageX);
         },
-        onPanResponderRelease: () => setActive(false),
-        onPanResponderTerminate: () => setActive(false),
+        onPanResponderRelease: () => {
+          commitDraft();
+          setActive(false);
+        },
+        onPanResponderTerminate: () => {
+          commitDraft();
+          setActive(false);
+        },
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
       }),
-    [applyFromPageX, measureTrack]
+    [applyFromPageX, commitDraft, measureTrack]
   );
 
   const ratio =
-    max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0;
+    max > min ? Math.max(0, Math.min(1, (draftValue - min) / (max - min))) : 0;
   const percent = ratio * 100;
-  const trackHeight = grow.interpolate({
+  const trackScaleY = grow.interpolate({
     inputRange: [0, 1],
-    outputRange: [10, 14],
+    outputRange: [1, 14 / 10],
   });
   const thumbScale = grow.interpolate({
     inputRange: [0, 1],
@@ -122,14 +152,18 @@ export function FontSizeSlider({
         <Animated.View
           style={[
             styles.fontSizeSliderTrack,
-            { height: trackHeight, backgroundColor: theme.colors.surfaceAlt },
+            {
+              height: 10,
+              backgroundColor: theme.colors.surfaceAlt,
+              transform: [{ scaleY: trackScaleY }],
+            },
           ]}
         >
           <Animated.View
             style={[
               styles.fontSizeSliderFill,
               {
-                height: trackHeight,
+                height: '100%',
                 width: `${percent}%` as any,
                 backgroundColor: theme.colors.primary,
               },
@@ -156,7 +190,6 @@ export function FontSizeSlider({
     </View>
   );
 }
-
 export function SheetRow({
   icon,
   title,

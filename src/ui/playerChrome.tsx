@@ -13,14 +13,35 @@ export function CueFade(props: {
   past: boolean;
   children: ReactNode;
 }) {
-  if (!props.visible) {
-    return (
-      <View style={{ opacity: 0.7 }}>
-        {props.children}
-      </View>
-    );
-  }
-  return <CueFadeAnimated {...props} />;
+  // 根节点固定为 Animated.View：visible 翻转时不再在 View 与 Animated.View 之间切换，
+  // 避免整行单词 Text 子树被卸载重挂。不可见时仍保持 0.7 透明度，视觉与原先一致。
+  const { active, paused, visible, children } = props;
+  const opacity = useRef(
+    new Animated.Value(visible && active ? 1 : 0.7)
+  ).current;
+  useEffect(() => {
+    const dim = 0.7;
+    if (!visible) {
+      opacity.stopAnimation();
+      opacity.setValue(dim);
+      return;
+    }
+    if (active) {
+      // The incoming sentence must be fully readable as soon as it becomes
+      // current. Animating it while the transcript is scrolling made it look
+      // like it was still fading out after it had already reached the top.
+      opacity.stopAnimation();
+      opacity.setValue(1);
+      return;
+    }
+    const target = paused ? 0.9 : dim;
+    Animated.timing(opacity, {
+      toValue: target,
+      duration: paused ? 650 : 500,
+      useNativeDriver: true,
+    }).start();
+  }, [active, opacity, paused, visible]);
+  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
 /**
@@ -50,50 +71,6 @@ export function PlayPauseIcon({
     />
   );
 }
-
-
-function CueFadeAnimated({
-  active,
-  paused,
-  visible,
-  past,
-  children,
-}: {
-  active: boolean;
-  paused: boolean;
-  visible: boolean;
-  past: boolean;
-  children: ReactNode;
-}) {
-  const opacity = useRef(
-    new Animated.Value(active ? 1 : 0.7)
-  ).current;
-  useEffect(() => {
-    const dim = 0.7;
-    if (active) {
-      // The incoming sentence must be fully readable as soon as it becomes
-      // current. Animating it while the transcript is scrolling made it look
-      // like it was still fading out after it had already reached the top.
-      opacity.stopAnimation();
-      opacity.setValue(1);
-      return;
-    }
-    if (!visible) {
-      // Off-screen rows snap back to the default grey, so a later fast scroll
-      // always starts from grey and then fades in after they become visible.
-      opacity.setValue(dim);
-      return;
-    }
-    const target = paused ? 0.9 : dim;
-    Animated.timing(opacity, {
-      toValue: target,
-      duration: paused ? 650 : 500,
-      useNativeDriver: true,
-    }).start();
-  }, [active, opacity, past, paused, visible]);
-  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
-}
-
 export function CueTranslationSkeleton({
   text,
   color,

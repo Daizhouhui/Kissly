@@ -4,8 +4,8 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as NavigationBar from 'expo-navigation-bar';
 import * as Speech from 'expo-speech';
 import { StatusBar, setStatusBarHidden } from 'expo-status-bar';
-import { router, useLocalSearchParams } from 'expo-router';
-import { ReactNode, forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { ReactNode, forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -225,6 +225,744 @@ import { useI18n } from '../src/ui/use-i18n';
 /** 实际画质连续保持这么久，画质角标才更新，避免瞬时切档导致文字来回跳。 */
 const QUALITY_CHIP_HOLD_MS = 700;
 
+type SeekRailControlHandle = {
+  cancelDrag: () => void;
+  clearPreview: () => void;
+};
+
+const PlayerProgressRail = memo(function PlayerProgressRail(props: {
+  variant: 'portrait' | 'landscape';
+  showTimeRow?: boolean;
+  current: number;
+  duration: number;
+  bufferedStart: number;
+  bufferedEnd: number;
+  pointerEventsNone: boolean;
+  railBorderColor: string;
+  primaryColor: string;
+  timeTextColor: string;
+  controlRef: { current: SeekRailControlHandle | null };
+  onSeekingChange: (next: boolean) => void;
+  onCommitSeek: (value: number) => void;
+  onKeepControlsVisible: () => void;
+}) {
+  const {
+    variant,
+    showTimeRow = true,
+    current,
+    duration,
+    bufferedStart,
+    bufferedEnd,
+    pointerEventsNone,
+    railBorderColor,
+    primaryColor,
+    timeTextColor,
+    controlRef,
+    onSeekingChange,
+    onCommitSeek,
+    onKeepControlsVisible,
+  } = props;
+  const isLandscape = variant === 'landscape';
+  // 逐像素 touchmove 只更新本组件内部 preview state，不再触发外层 PlayerScreen 重渲染。
+  const [preview, setPreview] = useState<number | null>(null);
+  const [seekingLocal, setSeekingLocal] = useState(false);
+  const [progressWidth, setProgressWidth] = useState(0);
+  const previewRef = useRef<number | null>(null);
+  const seekDragRef = useRef<{
+    mode: 'relative' | 'absolute';
+    startPageX: number;
+    startValue: number;
+    trackLeft: number;
+    width: number;
+    duration: number;
+  } | null>(null);
+  const seekGrow = useRef(new Animated.Value(0)).current;
+  const lastKeepAliveAtRef = useRef(0);
+
+  useEffect(() => {
+    Animated.timing(seekGrow, {
+      toValue: seekingLocal ? 1 : 0,
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [seekingLocal, seekGrow]);
+
+  useEffect(
+    () => () => {
+      seekDragRef.current = null;
+      seekGrow.stopAnimation();
+    },
+    [seekGrow]
+  );
+
+  const clearPreview = useCallback(() => {
+    previewRef.current = null;
+    setPreview(null);
+  }, []);
+
+  const cancelDrag = useCallback(() => {
+    if (!seekDragRef.current && previewRef.current == null) return;
+    seekDragRef.current = null;
+    previewRef.current = null;
+    setPreview(null);
+    setSeekingLocal(false);
+    onSeekingChange(false);
+  }, [onSeekingChange]);
+
+  useEffect(() => {
+    const handle: SeekRailControlHandle = { cancelDrag, clearPreview };
+    controlRef.current = handle;
+    return () => {
+      if (controlRef.current === handle) controlRef.current = null;
+    };
+  }, [cancelDrag, clearPreview, controlRef]);
+
+  const setSeekPreviewValue = (value: number, limit = duration) => {
+    const max = Math.max(0, limit || 0);
+    const next = Math.round(Math.max(0, Math.min(max, value)) * 10) / 10;
+    previewRef.current = next;
+    setPreview(next);
+  };
+
+  const beginSeekDrag = (locationX: number, pageX: number) => {
+    if (!duration || progressWidth <= 0) return;
+    const playhead = Math.max(0, Math.min(duration, current));
+    const thumbX = (playhead / duration) * progressWidth;
+    // 保持就近抓取圆钮的相对拖动逻辑不变，点轨道空白处仍为点按定位。
+    const nearThumb = Math.abs(locationX - thumbX) <= SEEK_GRAB_RADIUS;
+    const touchValue =
+      (Math.max(0, Math.min(progressWidth, locationX)) / progressWidth) * duration;
+    const startValue = nearThumb ? playhead : touchValue;
+    seekDragRef.current = {
+      mode: nearThumb ? 'relative' : 'absolute',
+      startPageX: pageX,
+      startValue,
+      trackLeft: pageX - locationX,
+      width: progressWidth,
+      duration,
+    };
+    setSeekPreviewValue(startValue, duration);
+  };
+
+  const moveSeekDrag = (pageX: number) => {
+    const drag = seekDragRef.current;
+    if (!drag || drag.width <= 0) return;
+    const value =
+      drag.mode === 'relative'
+        ? drag.startValue +
+          ((pageX - drag.startPageX) / drag.width) * drag.duration
+        : ((pageX - drag.trackLeft) / drag.width) * drag.duration;
+    setSeekPreviewValue(value, drag.duration);
+  };
+
+  const commitLocalPreviewSeek = () => {
+    if (!seekDragRef.current) return;
+    const value = previewRef.current;
+    seekDragRef.current = null;
+    if (value == null) return;
+    const target = Math.max(0, Math.min(duration || value, value));
+    // 松手后本地预览先停在目标位置，由父层 pendingSeekRef 确认/超时后再 clearPreview。
+    previewRef.current = target;
+    setPreview(target);
+    onCommitSeek(target);
+  };
+
+  const bufferStartRatio = duration
+    ? Math.max(0, Math.min(1, bufferedStart / duration))
+    : 0;
+  const bufferEndRatio = duration
+    ? Math.max(0, Math.min(1, bufferedEnd / duration))
+    : 0;
+  const bufferLeft = bufferStartRatio * progressWidth;
+  const bufferWidth = Math.max(0, (bufferEndRatio - bufferStartRatio) * progressWidth);
+  const progressRailScaleY = seekGrow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 7 / 3],
+  });
+  const landProgressRailScaleY = seekGrow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 2],
+  });
+  const progressThumbScale = seekGrow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.7],
+  });
+  const shownTime = preview ?? current;
+
+  if (isLandscape) {
+    return (
+      <View
+        style={[
+          styles.landProgressPill,
+          { backgroundColor: 'rgba(18,15,23,0.55)' },
+        ]}
+      >
+        <Text style={styles.landTime}>{formatTime(shownTime)}</Text>
+        <View
+          pointerEvents={pointerEventsNone ? 'none' : 'auto'}
+          style={styles.landProgressTouch}
+          hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
+          onLayout={(event) => {
+            if (seekDragRef.current) return;
+            setProgressWidth(event.nativeEvent.layout.width);
+          }}
+          onStartShouldSetResponderCapture={() => true}
+          onMoveShouldSetResponderCapture={() => true}
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderGrant={(event) => {
+            lastKeepAliveAtRef.current = Date.now();
+            onKeepControlsVisible();
+            setSeekingLocal(true);
+            onSeekingChange(true);
+            beginSeekDrag(event.nativeEvent.locationX, event.nativeEvent.pageX);
+          }}
+          onResponderMove={(event) => {
+            // 拖动期间仅每 2s 保活一次控制栏，避免每次 move 都 bump controlsActivity 重刷父层。
+            const now = Date.now();
+            if (now - lastKeepAliveAtRef.current >= 2000) {
+              lastKeepAliveAtRef.current = now;
+              onKeepControlsVisible();
+            }
+            moveSeekDrag(event.nativeEvent.pageX);
+          }}
+          onResponderRelease={() => {
+            onKeepControlsVisible();
+            commitLocalPreviewSeek();
+            setSeekingLocal(false);
+            onSeekingChange(false);
+          }}
+          onResponderTerminate={() => {
+            onKeepControlsVisible();
+            commitLocalPreviewSeek();
+            setSeekingLocal(false);
+            onSeekingChange(false);
+          }}
+          onResponderTerminationRequest={() => false}
+        >
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.landProgressRail,
+              {
+                height: 4,
+                transform: [{ scaleY: landProgressRailScaleY }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.landProgressBuffer,
+                {
+                  left: bufferLeft,
+                  width: bufferWidth,
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.landProgressFill,
+                {
+                  width: duration
+                    ? Math.max(
+                        0,
+                        Math.min(
+                          progressWidth,
+                          (shownTime / duration) * progressWidth
+                        )
+                      )
+                    : 0,
+                },
+              ]}
+            />
+          </Animated.View>
+          {seekingLocal ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.landProgressThumb,
+                {
+                  backgroundColor: primaryColor,
+                  transform: [{ scale: progressThumbScale }],
+                  left: duration
+                    ? Math.max(
+                        0,
+                        Math.min(
+                          progressWidth,
+                          (shownTime / duration) * progressWidth
+                        )
+                      )
+                    : 0,
+                },
+              ]}
+            />
+          ) : null}
+        </View>
+        <Text style={styles.landTime}>{formatTime(duration)}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <View
+        style={styles.progressTouch}
+        hitSlop={{ top: 13, bottom: 13, left: 12, right: 12 }}
+        pointerEvents={pointerEventsNone ? 'none' : 'auto'}
+        onLayout={(event) => {
+          if (seekDragRef.current) return;
+          setProgressWidth(event.nativeEvent.layout.width);
+        }}
+        onStartShouldSetResponderCapture={() => true}
+        onMoveShouldSetResponderCapture={() => true}
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderGrant={(event) => {
+          setSeekingLocal(true);
+          onSeekingChange(true);
+          beginSeekDrag(event.nativeEvent.locationX, event.nativeEvent.pageX);
+        }}
+        onResponderMove={(event) => {
+          moveSeekDrag(event.nativeEvent.pageX);
+        }}
+        onResponderRelease={() => {
+          commitLocalPreviewSeek();
+          setSeekingLocal(false);
+          onSeekingChange(false);
+        }}
+        onResponderTerminate={() => {
+          commitLocalPreviewSeek();
+          setSeekingLocal(false);
+          onSeekingChange(false);
+        }}
+        onResponderTerminationRequest={() => false}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.progressRail,
+            {
+              backgroundColor: railBorderColor,
+              height: 3,
+              transform: [{ scaleY: progressRailScaleY }],
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.progressBuffer,
+              {
+                left: bufferLeft,
+                width: bufferWidth,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.progressFill,
+              {
+                backgroundColor: primaryColor,
+                width: duration
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        progressWidth,
+                        (shownTime / duration) * progressWidth
+                      )
+                    )
+                  : 0,
+              },
+            ]}
+          />
+        </Animated.View>
+        {seekingLocal ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.progressThumb,
+              {
+                backgroundColor: primaryColor,
+                transform: [{ scale: progressThumbScale }],
+                left: duration
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        progressWidth,
+                        (shownTime / duration) * progressWidth
+                      )
+                    )
+                  : 0,
+              },
+            ]}
+          />
+        ) : null}
+      </View>
+      {showTimeRow ? (
+        <View style={styles.timeRow}>
+          <Text style={[styles.timeText, { color: timeTextColor }]}>
+            {formatTime(shownTime)}
+          </Text>
+          <Text style={[styles.timeText, { color: timeTextColor }]}>
+            {formatTime(duration)}
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+});
+
+const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(props: {
+  realFs: boolean;
+  interfaceLang: string;
+  settings: ReturnType<typeof useAppStore.getState>['settings'];
+  fontSize: number;
+  landscapeFontSize: number;
+  subtitlePosition: number;
+  showTranslation: boolean;
+  hideVideo: boolean;
+  hideTitle: boolean;
+  karaokeHasTokens: boolean;
+  cueCount: number;
+  sleepLabel: string;
+  vocabularyCount: number;
+  isFavorite: boolean;
+  metaAuthor: string;
+  openSheetPanel: (panel: any, back?: any) => void;
+  onAction: (id: string) => void;
+}) {
+  const {
+    realFs,
+    interfaceLang,
+    settings,
+    fontSize,
+    landscapeFontSize,
+    subtitlePosition,
+    showTranslation,
+    hideVideo,
+    hideTitle,
+    karaokeHasTokens,
+    cueCount,
+    sleepLabel,
+    vocabularyCount,
+    isFavorite,
+    metaAuthor,
+    openSheetPanel,
+    onAction,
+  } = props;
+  const showExplainerCopy = settings.showExplainerCopy === true;
+  // interfaceLang 作为 memo 浅比较键：切换界面语言时强制刷新面板内的 tr() 文案。
+  void interfaceLang;
+  const theme = useAppTheme();
+  const patchSettings = useAppStore((state) => state.patchSettings);
+
+  if (realFs) {
+    return (
+    <>
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="color-wand-outline"
+          title={tr("翻译引擎")}
+          value={providerDisplayName(settings.provider)}
+          onPress={() => onAction('openTranslationSettings')}
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="cut-outline"
+          title={tr("断句模式")}
+          value={sentenceModeLabel(settings.subtitle.sentenceMode)}
+          onPress={() => openSheetPanel('sentence', 'main')}
+        />
+        <SheetRow
+          icon="text-outline"
+          title={tr("字体大小")}
+          subtitle={tr("仅横屏全屏字幕")}
+          value={`${landscapeFontSize}px`}
+          onPress={() => openSheetPanel('fontSize', 'main')}
+        />
+        <SheetRow
+          icon="swap-vertical-outline"
+          title={tr("横屏字幕位置")}
+          value={`${Math.round(subtitlePosition * 100)}%`}
+          onPress={() => onAction('adjustLandSubPosition')}
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="sunny-outline"
+          title={tr("播放时屏幕常亮")}
+          subtitle={tr("播放页不会自动变暗或锁屏")}
+          right={
+            <SwitchPill
+              value={settings.keepAwake}
+              onPress={() => patchSettings({ keepAwake: !settings.keepAwake })}
+            />
+          }
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="share-social-outline"
+          title={tr("分享视频")}
+          onPress={() => onAction('shareVideo')}
+        />
+        <SheetRow
+          icon="bookmark-outline"
+          title={isFavorite ? tr("取消收藏") : tr("收藏视频")}
+          hideChevron
+          right={
+            <Ionicons
+              name={isFavorite ? 'bookmark' : 'bookmark-outline'}
+              size={19}
+              color={theme.colors.textSecondary}
+            />
+          }
+          onPress={() => onAction('saveFavorite')}
+        />
+      </View>
+    </>
+    );
+  }
+  return (
+    <>
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="language-outline"
+          title={tr("显示翻译")}
+          right={<SwitchPill value={showTranslation} onPress={() => onAction('toggleTranslation')} />}
+        />
+        <SheetRow
+          icon="color-wand-outline"
+          title={tr("翻译引擎")}
+          value={providerDisplayName(settings.provider)}
+          onPress={() => onAction('openTranslationSettings')}
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="text-outline"
+          title={tr("逐词高亮")}
+          subtitle={
+            karaokeHasTokens
+              ? tr("按词级时间轴着色当前词")
+              : tr("无词级时间时整句高亮")
+          }
+          keepSubtitle
+          right={
+            <SwitchPill
+              value={settings.karaokeHighlight}
+              onPress={() =>
+                patchSettings({
+                  karaokeHighlight: !settings.karaokeHighlight,
+                })
+              }
+            />
+          }
+        />
+        <SheetRow
+          icon="book-outline"
+          title={tr("生词高亮")}
+          subtitle={tr("字幕里标注已收藏的单词")}
+          keepSubtitle
+          right={
+            <SwitchPill
+              value={settings.vocabularyHighlight}
+              onPress={() =>
+                patchSettings({
+                  vocabularyHighlight: !settings.vocabularyHighlight,
+                })
+              }
+            />
+          }
+        />
+        <SheetRow
+          icon="flash-outline"
+          title={tr("播放手势")}
+          subtitle={tr("长按 2 倍速 · 双击两侧 ±10 秒")}
+          keepSubtitle
+          right={
+            <SwitchPill
+              value={settings.playerGestures}
+              onPress={() =>
+                patchSettings({
+                  playerGestures: !settings.playerGestures,
+                })
+              }
+            />
+          }
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="swap-vertical-outline"
+          title={tr("字幕滚动")}
+          value={settings.subtitle.scrollMode === 'top' ? tr("置顶") : tr("翻页")}
+          onPress={() => openSheetPanel('scroll', 'main')}
+        />
+        <SheetRow
+          icon="cut-outline"
+          title={tr("断句模式")}
+          value={sentenceModeLabel(settings.subtitle.sentenceMode)}
+          onPress={() => openSheetPanel('sentence', 'main')}
+        />
+        <SheetRow
+          icon="text-outline"
+          title={tr("字体大小")}
+          subtitle={tr("仅竖屏逐句稿")}
+          value={`${fontSize}px`}
+          onPress={() => openSheetPanel('fontSize', 'main')}
+        />
+        <SheetRow
+          icon="brush-outline"
+          title={tr("字体")}
+          value={tr(subtitleFontLabel(ORIGINAL_FONT_OPTIONS, settings.subtitle.originalFont))}
+          onPress={() => openSheetPanel('font', 'main')}
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="search-outline"
+          title={tr("搜索字幕")}
+          subtitle={cueCount ? tr("共 {count} 句，可搜原文和译文", { count: cueCount }) : tr("当前没有字幕")}
+          keepSubtitle
+          onPress={() => openSheetPanel('search', 'main')}
+        />
+        <SheetRow
+          icon="document-text-outline"
+          title={tr("导出字幕")}
+          subtitle={tr("SRT / VTT，原文 / 译文 / 双语")}
+          keepSubtitle
+          onPress={() => openSheetPanel('export', 'main')}
+        />
+        <SheetRow
+          icon="timer-outline"
+          title={tr("定时关闭")}
+          value={sleepLabel}
+          onPress={() => openSheetPanel('sleep', 'main')}
+        />
+        <SheetRow
+          icon="mic-outline"
+          title={tr("跟读录音")}
+          subtitle={tr("录音回放，对比自己的发音")}
+          keepSubtitle
+          onPress={() => openSheetPanel('record', 'main')}
+        />
+        <SheetRow
+          icon="book-outline"
+          title={tr("生词本")}
+          subtitle={tr("{count} 个生词", { count: vocabularyCount })}
+          keepSubtitle
+          onPress={() => onAction('openVocabulary')}
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="eye-off-outline"
+          title={tr("隐藏视频")}
+          right={
+            <SwitchPill
+              value={hideVideo}
+              onPress={() =>
+                patchSettings({
+                  subtitle: { ...settings.subtitle, hideVideo: !hideVideo },
+                })
+              }
+            />
+          }
+        />
+        <SheetRow
+          icon="text-outline"
+          title={tr("隐藏标题")}
+          right={
+            <SwitchPill
+              value={hideTitle}
+              onPress={() =>
+                patchSettings({
+                  subtitle: { ...settings.subtitle, hideTitle: !hideTitle },
+                })
+              }
+            />
+          }
+        />
+        <SheetRow
+          icon="sunny-outline"
+          title={tr("播放时屏幕常亮")}
+          subtitle={tr("播放页不会自动变暗或锁屏")}
+          right={
+            <SwitchPill
+              value={settings.keepAwake}
+              onPress={() => patchSettings({ keepAwake: !settings.keepAwake })}
+            />
+          }
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="share-social-outline"
+          title={tr("分享视频")}
+          onPress={() => onAction('shareVideo')}
+        />
+        <SheetRow
+          icon="bookmark-outline"
+          title={isFavorite ? tr("取消收藏") : tr("收藏视频")}
+          hideChevron
+          right={
+            <Ionicons
+              name={isFavorite ? 'bookmark' : 'bookmark-outline'}
+              size={19}
+              color={theme.colors.textSecondary}
+            />
+          }
+          onPress={() => onAction('saveFavorite')}
+        />
+        <SheetRow
+          icon="document-text-outline"
+          title={tr("导出字幕 PDF")}
+          subtitle={
+            cueCount
+              ? tr("{count} 句{suffix}", {
+                  count: cueCount,
+                  suffix: showExplainerCopy ? tr(" · 含双语对照") : '',
+                })
+              : tr("当前没有字幕")
+          }
+          keepSubtitle
+          onPress={() => onAction('exportPdf')}
+        />
+        <SheetRow
+          icon="albums-outline"
+          title={tr("频道详情")}
+          value={metaAuthor || 'YouTube'}
+          onPress={() => onAction('openChannel')}
+        />
+        <SheetRow
+          icon="person-circle-outline"
+          title={tr("登录 YouTube")}
+          subtitle={tr("同步订阅与账号播放权限")}
+          onPress={() => onAction('openYoutubeAccount')}
+        />
+      </View>
+
+      <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
+        <SheetRow
+          icon="refresh-outline"
+          title={tr("重新翻译字幕")}
+          subtitle={tr("清除本地字幕缓存，重新加载并逐段翻译")}
+          onPress={() => onAction('retranslate')}
+        />
+      </View>
+    </>
+  );
+});
 export default function PlayerScreen() {
   useI18n();
   const params = useLocalSearchParams<{
@@ -481,11 +1219,14 @@ export default function PlayerScreen() {
     makeCaptionStatus('loading', tr("正在读取字幕…"))
   );
   const setStatus = useCallback((code: CaptionStatusCode, text = '') => {
-    setCaptionStatus(makeCaptionStatus(code, text));
+    setCaptionStatus((prev) =>
+      prev.code === code && prev.text === text
+        ? prev
+        : makeCaptionStatus(code, text)
+    );
   }, []);
   const captionErrorToastRef = useRef('');
-  const [progressWidth, setProgressWidth] = useState(0);
-  const [seekPreview, setSeekPreview] = useState<number | null>(null);
+  const seekRailControlRef = useRef<{ cancelDrag: () => void; clearPreview: () => void } | null>(null);
   const [seeking, setSeeking] = useState(false);
   const playbackStateRef = useRef({
     playing,
@@ -499,28 +1240,8 @@ export default function PlayerScreen() {
     ad: adShowing,
     seeking,
   };
-  const seekPreviewRef = useRef<number | null>(null);
-  const seekDragRef = useRef<{
-    mode: 'relative' | 'absolute';
-    startPageX: number;
-    startValue: number;
-    trackLeft: number;
-    width: number;
-    duration: number;
-  } | null>(null);
   const pendingSeekRef = useRef<number | null>(null);
   const pendingSeekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekGrow = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(seekGrow, {
-      toValue: seeking ? 1 : 0,
-      duration: 180,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [seeking, seekGrow]);
-
   useEffect(
     () => () => {
       if (pendingSeekTimerRef.current) {
@@ -1229,6 +1950,32 @@ export default function PlayerScreen() {
     return () => clearInterval(timer);
   }, [blindMode]);
 
+  // 进入播放页之上的设置页（如 /settings/translation）时路由只失焦、不卸载本页。
+  // 此时立即重建会话会在后台反复停掉并重启翻译；把翻译相关设置合成内容键，
+  // 仅在页面处于焦点时才同步到 appliedSubtitleSettingsKey，回到播放页后最多只重建一次会话。
+  const isPlayerFocused = useIsFocused();
+  const rawSubtitleSettingsKey = JSON.stringify([
+    settings.provider,
+    settings.sourceLang,
+    settings.targetLang,
+    settings.autoFallbackDeepSeek,
+    settings.deepseekModel,
+    settings.siliconflowModel,
+    settings.openrouterModel,
+    settings.openaiProfiles,
+    settings.openaiProfileId,
+    settings.autoFreeOrder,
+    settings.autoPaidOrder,
+    settings.requestTimeoutMs,
+    settings.deepseekThinking,
+  ]);
+  const [appliedSubtitleSettingsKey, setAppliedSubtitleSettingsKey] =
+    useState(rawSubtitleSettingsKey);
+  useEffect(() => {
+    if (isPlayerFocused && appliedSubtitleSettingsKey !== rawSubtitleSettingsKey) {
+      setAppliedSubtitleSettingsKey(rawSubtitleSettingsKey);
+    }
+  }, [isPlayerFocused, appliedSubtitleSettingsKey, rawSubtitleSettingsKey]);
   useEffect(() => {
     if (!videoId) return;
     let cancelled = false;
@@ -1498,19 +2245,8 @@ export default function PlayerScreen() {
     // The player opens settings on top of itself. When the user changes the
     // engine, model or target language and comes back, retranslate instead of
     // leaving the old provider's subtitles on screen.
-    settings.provider,
-    settings.sourceLang,
-    settings.targetLang,
-    settings.autoFallbackDeepSeek,
-    settings.deepseekModel,
-    settings.siliconflowModel,
-    settings.openrouterModel,
-    settings.openaiProfiles,
-    settings.openaiProfileId,
-    settings.autoFreeOrder,
-    settings.autoPaidOrder,
-    settings.requestTimeoutMs,
-    settings.deepseekThinking,
+    appliedSubtitleSettingsKey,
+
   ]);
 
   useEffect(() => {
@@ -2453,79 +3189,40 @@ export default function PlayerScreen() {
     pendingSeekRef.current = null;
   };
 
-  const setSeekPreviewValue = (value: number, limit = duration) => {
-    const max = Math.max(0, limit || 0);
-    const next = Math.round(Math.max(0, Math.min(max, value)) * 10) / 10;
-    seekPreviewRef.current = next;
-    setSeekPreview(next);
-  };
-
-  const cancelSeekDrag = () => {
-    seekDragRef.current = null;
-    seekPreviewRef.current = null;
-    clearPendingSeek();
-    setSeekPreview(null);
-    setSeeking(false);
-  };
-
-  const beginSeekDrag = (locationX: number, pageX: number) => {
-    if (!duration || progressWidth <= 0) return;
-    clearPendingSeek();
-    const playhead = Math.max(0, Math.min(duration, current));
-    const thumbX = (playhead / duration) * progressWidth;
-    // Touching the knob should grab it, not teleport it to the finger. Touching
-    // the rest of the rail keeps the familiar tap-to-seek behaviour.
-    const nearThumb = Math.abs(locationX - thumbX) <= SEEK_GRAB_RADIUS;
-    const touchValue =
-      (Math.max(0, Math.min(progressWidth, locationX)) / progressWidth) * duration;
-    const startValue = nearThumb ? playhead : touchValue;
-    seekDragRef.current = {
-      mode: nearThumb ? 'relative' : 'absolute',
-      startPageX: pageX,
-      startValue,
-      trackLeft: pageX - locationX,
-      width: progressWidth,
-      duration,
-    };
-    setSeekPreviewValue(startValue, duration);
-  };
-
-  const moveSeekDrag = (pageX: number) => {
-    const drag = seekDragRef.current;
-    if (!drag || drag.width <= 0) return;
-    const value =
-      drag.mode === 'relative'
-        ? drag.startValue +
-          ((pageX - drag.startPageX) / drag.width) * drag.duration
-        : ((pageX - drag.trackLeft) / drag.width) * drag.duration;
-    setSeekPreviewValue(value, drag.duration);
-  };
-
-  const commitPreviewSeek = () => {
-    if (!seekDragRef.current) return;
-    const value = seekPreviewRef.current;
-    seekDragRef.current = null;
-    if (value == null) return;
+  // 松手后的提交与防滑回弹护栏保留在父层（pendingSeekRef 由 WebView 桥确认消息清理）；
+  // 拖动预览值与逐像素 move 状态全部下沉到 PlayerProgressRail 内部。
+  const commitSeekValue = (value: number) => {
     const target = Math.max(0, Math.min(duration || value, value));
-    seekPreviewRef.current = target;
-    setSeekPreview(target);
     pendingSeekRef.current = target;
     if (pendingSeekTimerRef.current) {
       clearTimeout(pendingSeekTimerRef.current);
       pendingSeekTimerRef.current = null;
     }
-    // Keep the preview on the target until the WebView confirms the seek, so
-    // stale `current` frames cannot snap the thumb back for a moment.
     pendingSeekTimerRef.current = setTimeout(() => {
       if (pendingSeekRef.current === target) {
         pendingSeekRef.current = null;
-        seekPreviewRef.current = null;
-        setSeekPreview(null);
+        seekRailControlRef.current?.clearPreview();
       }
     }, SEEK_CONFIRM_TIMEOUT_MS);
     seekTo(target);
   };
-
+  const seekRailBridgeRef = useRef({
+    commitSeek: commitSeekValue,
+    keepControlsVisible: () => keepControlsVisible(),
+  });
+  seekRailBridgeRef.current = {
+    commitSeek: commitSeekValue,
+    keepControlsVisible: () => keepControlsVisible(),
+  };
+  const handleRailSeekingChange = useCallback((next: boolean) => {
+    setSeeking(next);
+  }, []);
+  const handleRailCommitSeek = useCallback((value: number) => {
+    seekRailBridgeRef.current.commitSeek(value);
+  }, []);
+  const handleRailKeepControlsVisible = useCallback(() => {
+    seekRailBridgeRef.current.keepControlsVisible();
+  }, []);
   const jumpCue = (direction: -1 | 1) => {
     if (!cues.length) return;
     let index = activeIndex;
@@ -2735,8 +3432,7 @@ export default function PlayerScreen() {
       // 恢复重载期间保持海报隐藏，避免跳转加载时又闪回视频封面。
       suppressPosterOnNextLoadRef.current = true;
       clearPendingSeek();
-      seekPreviewRef.current = null;
-      setSeekPreview(null);
+      seekRailControlRef.current?.clearPreview();
       startAtRef.current = target;
       progressRef.current.current = target;
       setCurrent(target);
@@ -2852,7 +3548,8 @@ export default function PlayerScreen() {
       progressRef.current.ad = next.ad;
       if (changed.ad) setAdShowing(next.ad);
       if (adStarted) {
-        cancelSeekDrag();
+        seekRailControlRef.current?.cancelDrag();
+        clearPendingSeek();
         resetVideoBuffering();
       }
       if (isAd) resetVideoBuffering();
@@ -2900,8 +3597,7 @@ export default function PlayerScreen() {
             clearTimeout(pendingSeekTimerRef.current);
             pendingSeekTimerRef.current = null;
           }
-          seekPreviewRef.current = null;
-          setSeekPreview(null);
+          seekRailControlRef.current?.clearPreview();
         }
       }
       if (typeof message.playing === 'boolean' && message.playing !== playing) {
@@ -3487,126 +4183,63 @@ export default function PlayerScreen() {
     );
   }
 
-  const bufferStartRatio = duration
-    ? Math.max(0, Math.min(1, bufferedStart / duration))
-    : 0;
-  const bufferEndRatio = duration
-    ? Math.max(0, Math.min(1, bufferedEnd / duration))
-    : 0;
-  const bufferLeft = bufferStartRatio * progressWidth;
-  const bufferWidth = Math.max(0, (bufferEndRatio - bufferStartRatio) * progressWidth);
-  const progressRailHeight = seekGrow.interpolate({
-    inputRange: [0, 1],
-    outputRange: [3, 7],
-  });
-  const progressThumbScale = seekGrow.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 1.7],
-  });
-  const landProgressRailHeight = seekGrow.interpolate({
-    inputRange: [0, 1],
-    outputRange: [4, 8],
-  });
-
-  const progress = (
-    <View
-      style={styles.progressTouch}
-      hitSlop={{ top: 13, bottom: 13, left: 12, right: 12 }}
-      pointerEvents={blindMode || adShowing ? 'none' : 'auto'}
-      onLayout={(event) => {
-        if (seekDragRef.current) return;
-        setProgressWidth(event.nativeEvent.layout.width);
-      }}
-      onStartShouldSetResponderCapture={() => true}
-      onMoveShouldSetResponderCapture={() => true}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderGrant={(event) => {
-        setSeeking(true);
-        beginSeekDrag(event.nativeEvent.locationX, event.nativeEvent.pageX);
-      }}
-      onResponderMove={(event) => {
-        moveSeekDrag(event.nativeEvent.pageX);
-      }}
-      onResponderRelease={() => {
-        commitPreviewSeek();
-        setSeeking(false);
-      }}
-      onResponderTerminate={() => {
-        commitPreviewSeek();
-        setSeeking(false);
-      }}
-      onResponderTerminationRequest={() => false}
-    >
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.progressRail,
-          { backgroundColor: theme.colors.borderStrong, height: progressRailHeight },
-        ]}
-      >
-        <View
-          style={[
-            styles.progressBuffer,
-            {
-              left: bufferLeft,
-              width: bufferWidth,
-            },
-          ]}
-        />
-        <View
-          style={[
-            styles.progressFill,
-            {
-              backgroundColor: theme.colors.primary,
-              width: duration
-                ? Math.max(
-                    0,
-                    Math.min(
-                      progressWidth,
-                      ((seekPreview ?? current) / duration) * progressWidth
-                    )
-                  )
-                : 0,
-            },
-          ]}
-        />
-      </Animated.View>
-      {seeking ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.progressThumb,
-            {
-              backgroundColor: theme.colors.primary,
-              transform: [{ scale: progressThumbScale }],
-              left: duration
-                ? Math.max(
-                    0,
-                    Math.min(
-                      progressWidth,
-                      ((seekPreview ?? current) / duration) * progressWidth
-                    )
-                  )
-                : 0,
-            },
-          ]}
-        />
-      ) : null}
-    </View>
+  const mainPanelActionsRef = useRef<Record<string, () => void>>({});
+  mainPanelActionsRef.current = {
+    toggleTranslation: () => toggleTranslation(),
+    openTranslationSettings: () => {
+      setSheet(false);
+      router.push('/settings/translation' as any);
+    },
+    openVocabulary: () => {
+      setSheet(false);
+      router.push('/vocabulary' as any);
+    },
+    shareVideo: () => {
+      shareVideo();
+      setSheet(false);
+    },
+    saveFavorite: () => {
+      saveFavorite();
+      setSheet(false);
+    },
+    exportPdf: () => {
+      setSheet(false);
+      exportSubtitlePdf();
+    },
+    openChannel: () => {
+      setSheet(false);
+      router.push({
+        pathname: '/channel',
+        params: {
+          channelId: metaChannelId,
+          title: metaAuthor || 'YouTube',
+        },
+      } as any);
+    },
+    openYoutubeAccount: () => {
+      setSheet(false);
+      router.push('/youtube-account' as any);
+    },
+    retranslate: () => {
+      setSheet(false);
+      retranslate();
+    },
+    adjustLandSubPosition: () => {
+      setSheet(false);
+      setLandSubAdjustOpen(true);
+    },
+  };
+  const onMainPanelAction = useCallback((id: string) => {
+    mainPanelActionsRef.current[id]?.();
+  }, []);
+  const openSheetPanelBridgeRef = useRef(openSheetPanel);
+  openSheetPanelBridgeRef.current = openSheetPanel;
+  const handlePanelOpenSubSheet = useCallback(
+    (panel: any, back?: any) => {
+      openSheetPanelBridgeRef.current(panel, back);
+    },
+    []
   );
-
-  const timeRow = (
-    <View style={styles.timeRow}>
-      <Text style={[styles.timeText, { color: theme.colors.textTertiary }]}>
-        {formatTime(seekPreview ?? current)}
-      </Text>
-      <Text style={[styles.timeText, { color: theme.colors.textTertiary }]}>
-        {formatTime(duration)}
-      </Text>
-    </View>
-  );
-
   const transport = (
     <View style={styles.transport}>
       <View style={styles.speedButtonWrap}>
@@ -3698,8 +4331,23 @@ export default function PlayerScreen() {
         },
       ]}
     >
-      {!blindMode ? progress : null}
-      {!blindMode ? timeRow : null}
+      {!blindMode ? (
+        <PlayerProgressRail
+          variant="portrait"
+          current={current}
+          duration={duration}
+          bufferedStart={bufferedStart}
+          bufferedEnd={bufferedEnd}
+          pointerEventsNone={blindMode || adShowing}
+          railBorderColor={theme.colors.borderStrong}
+          primaryColor={theme.colors.primary}
+          timeTextColor={theme.colors.textTertiary}
+          controlRef={seekRailControlRef}
+          onSeekingChange={handleRailSeekingChange}
+          onCommitSeek={handleRailCommitSeek}
+          onKeepControlsVisible={handleRailKeepControlsVisible}
+        />
+      ) : null}
       {transport}
       {blindMode ? (
         <View style={styles.bottomActions}>
@@ -3847,106 +4495,21 @@ export default function PlayerScreen() {
       >
         <>
           <View style={[styles.landTop, { paddingTop: Math.max(8, viewInsets.top) }]}>
-            <View
-              style={[
-                styles.landProgressPill,
-                { backgroundColor: 'rgba(18,15,23,0.55)' },
-              ]}
-            >
-              <Text style={styles.landTime}>{formatTime(seekPreview ?? current)}</Text>
-              <View
-                pointerEvents={adShowing ? 'none' : 'auto'}
-                style={styles.landProgressTouch}
-                hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
-                onLayout={(event) => {
-                  if (seekDragRef.current) return;
-                  setProgressWidth(event.nativeEvent.layout.width);
-                }}
-                onStartShouldSetResponderCapture={() => true}
-                onMoveShouldSetResponderCapture={() => true}
-                onStartShouldSetResponder={() => true}
-                onMoveShouldSetResponder={() => true}
-                onResponderGrant={(event) => {
-                  keepControlsVisible();
-                  setSeeking(true);
-                  beginSeekDrag(
-                    event.nativeEvent.locationX,
-                    event.nativeEvent.pageX
-                  );
-                }}
-                onResponderMove={(event) => {
-                  keepControlsVisible();
-                  moveSeekDrag(event.nativeEvent.pageX);
-                }}
-                onResponderRelease={() => {
-                  keepControlsVisible();
-                  commitPreviewSeek();
-                  setSeeking(false);
-                }}
-                onResponderTerminate={() => {
-                  keepControlsVisible();
-                  commitPreviewSeek();
-                  setSeeking(false);
-                }}
-                onResponderTerminationRequest={() => false}
-              >
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.landProgressRail,
-                    { height: landProgressRailHeight },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.landProgressBuffer,
-                      {
-                        left: bufferLeft,
-                        width: bufferWidth,
-                      },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.landProgressFill,
-                      {
-                        width: duration
-                          ? Math.max(
-                              0,
-                              Math.min(
-                                progressWidth,
-                                ((seekPreview ?? current) / duration) * progressWidth
-                              )
-                            )
-                          : 0,
-                      },
-                    ]}
-                  />
-                </Animated.View>
-                {seeking ? (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      styles.landProgressThumb,
-                      {
-                        backgroundColor: theme.colors.primary,
-                        transform: [{ scale: progressThumbScale }],
-                        left: duration
-                          ? Math.max(
-                              0,
-                              Math.min(
-                                progressWidth,
-                                ((seekPreview ?? current) / duration) * progressWidth
-                              )
-                            )
-                          : 0,
-                      },
-                    ]}
-                  />
-                ) : null}
-              </View>
-              <Text style={styles.landTime}>{formatTime(duration)}</Text>
-            </View>
+            <PlayerProgressRail
+              variant="landscape"
+              current={current}
+              duration={duration}
+              bufferedStart={bufferedStart}
+              bufferedEnd={bufferedEnd}
+              pointerEventsNone={adShowing}
+              railBorderColor={theme.colors.borderStrong}
+              primaryColor={theme.colors.primary}
+              timeTextColor={theme.colors.textTertiary}
+              controlRef={seekRailControlRef}
+              onSeekingChange={handleRailSeekingChange}
+              onCommitSeek={handleRailCommitSeek}
+              onKeepControlsVisible={handleRailKeepControlsVisible}
+            />
             <RipplePressable
               pressableRef={landscapeCcButtonRef}
               collapsable={false}
@@ -4870,7 +5433,22 @@ export default function PlayerScreen() {
               paddingBottom: 2.5,
             }}
           >
-            {progress}
+            <PlayerProgressRail
+              variant="portrait"
+              showTimeRow={false}
+              current={current}
+              duration={duration}
+              bufferedStart={bufferedStart}
+              bufferedEnd={bufferedEnd}
+              pointerEventsNone={blindMode || adShowing}
+              railBorderColor={theme.colors.borderStrong}
+              primaryColor={theme.colors.primary}
+              timeTextColor={theme.colors.textTertiary}
+              controlRef={seekRailControlRef}
+              onSeekingChange={handleRailSeekingChange}
+              onCommitSeek={handleRailCommitSeek}
+              onKeepControlsVisible={handleRailKeepControlsVisible}
+            />
           </View>
         ) : null}
         {blindMode ? (
@@ -5128,358 +5706,32 @@ export default function PlayerScreen() {
             contentContainerStyle={{ paddingBottom: 8 }}
             keyboardShouldPersistTaps="handled"
           >
-            {sheetPanel === 'main' && !realFs ? (
-              <>
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="language-outline"
-                    title={tr("显示翻译")}
-                    right={<SwitchPill value={showTranslation} onPress={toggleTranslation} />}
-                  />
-                  <SheetRow
-                    icon="color-wand-outline"
-                    title={tr("翻译引擎")}
-                    value={providerDisplayName(settings.provider)}
-                    onPress={() => {
-                      setSheet(false);
-                      router.push('/settings/translation' as any);
-                    }}
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="text-outline"
-                    title={tr("逐词高亮")}
-                    subtitle={
-                      activeCue?.tokens?.length
-                        ? tr("按词级时间轴着色当前词")
-                        : tr("无词级时间时整句高亮")
-                    }
-                    keepSubtitle
-                    right={
-                      <SwitchPill
-                        value={settings.karaokeHighlight}
-                        onPress={() =>
-                          patchSettings({
-                            karaokeHighlight: !settings.karaokeHighlight,
-                          })
-                        }
-                      />
-                    }
-                  />
-                  <SheetRow
-                    icon="book-outline"
-                    title={tr("生词高亮")}
-                    subtitle={tr("字幕里标注已收藏的单词")}
-                    keepSubtitle
-                    right={
-                      <SwitchPill
-                        value={settings.vocabularyHighlight}
-                        onPress={() =>
-                          patchSettings({
-                            vocabularyHighlight: !settings.vocabularyHighlight,
-                          })
-                        }
-                      />
-                    }
-                  />
-                  <SheetRow
-                    icon="flash-outline"
-                    title={tr("播放手势")}
-                    subtitle={tr("长按 2 倍速 · 双击两侧 ±10 秒")}
-                    keepSubtitle
-                    right={
-                      <SwitchPill
-                        value={settings.playerGestures}
-                        onPress={() =>
-                          patchSettings({
-                            playerGestures: !settings.playerGestures,
-                          })
-                        }
-                      />
-                    }
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="swap-vertical-outline"
-                    title={tr("字幕滚动")}
-                    value={settings.subtitle.scrollMode === 'top' ? tr("置顶") : tr("翻页")}
-                    onPress={() => openSheetPanel('scroll', 'main')}
-                  />
-                  <SheetRow
-                    icon="cut-outline"
-                    title={tr("断句模式")}
-                    value={sentenceModeLabel(settings.subtitle.sentenceMode)}
-                    onPress={() => openSheetPanel('sentence', 'main')}
-                  />
-                  <SheetRow
-                    icon="text-outline"
-                    title={tr("字体大小")}
-                    subtitle={tr("仅竖屏逐句稿")}
-                    value={`${fontSize}px`}
-                    onPress={() => openSheetPanel('fontSize', 'main')}
-                  />
-                  <SheetRow
-                    icon="brush-outline"
-                    title={tr("字体")}
-                    value={tr(subtitleFontLabel(ORIGINAL_FONT_OPTIONS, settings.subtitle.originalFont))}
-                    onPress={() => openSheetPanel('font', 'main')}
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="search-outline"
-                    title={tr("搜索字幕")}
-                    subtitle={cues.length ? tr("共 {count} 句，可搜原文和译文", { count: cues.length }) : tr("当前没有字幕")}
-                    keepSubtitle
-                    onPress={() => openSheetPanel('search', 'main')}
-                  />
-                  <SheetRow
-                    icon="document-text-outline"
-                    title={tr("导出字幕")}
-                    subtitle={tr("SRT / VTT，原文 / 译文 / 双语")}
-                    keepSubtitle
-                    onPress={() => openSheetPanel('export', 'main')}
-                  />
-                  <SheetRow
-                    icon="timer-outline"
-                    title={tr("定时关闭")}
-                    value={
-                      sleepPreset == null
-                        ? tr("关闭")
-                        : sleepDeadlineAt != null
-                          ? formatSleepRemaining(sleepRemainingMs)
-                          : tr("本集结束")
-                    }
-                    onPress={() => openSheetPanel('sleep', 'main')}
-                  />
-                  <SheetRow
-                    icon="mic-outline"
-                    title={tr("跟读录音")}
-                    subtitle={tr("录音回放，对比自己的发音")}
-                    keepSubtitle
-                    onPress={() => openSheetPanel('record', 'main')}
-                  />
-                  <SheetRow
-                    icon="book-outline"
-                    title={tr("生词本")}
-                    subtitle={tr("{count} 个生词", { count: vocabulary.length })}
-                    keepSubtitle
-                    onPress={() => {
-                      setSheet(false);
-                      router.push('/vocabulary' as any);
-                    }}
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="eye-off-outline"
-                    title={tr("隐藏视频")}
-                    right={
-                      <SwitchPill
-                        value={hideVideo}
-                        onPress={() =>
-                          patchSettings({
-                            subtitle: { ...settings.subtitle, hideVideo: !hideVideo },
-                          })
-                        }
-                      />
-                    }
-                  />
-                  <SheetRow
-                    icon="text-outline"
-                    title={tr("隐藏标题")}
-                    right={
-                      <SwitchPill
-                        value={hideTitle}
-                        onPress={() =>
-                          patchSettings({
-                            subtitle: { ...settings.subtitle, hideTitle: !hideTitle },
-                          })
-                        }
-                      />
-                    }
-                  />
-                  <SheetRow
-                    icon="sunny-outline"
-                    title={tr("播放时屏幕常亮")}
-                    subtitle={tr("播放页不会自动变暗或锁屏")}
-                    right={
-                      <SwitchPill
-                        value={settings.keepAwake}
-                        onPress={() => patchSettings({ keepAwake: !settings.keepAwake })}
-                      />
-                    }
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="share-social-outline"
-                    title={tr("分享视频")}
-                    onPress={() => {
-                      shareVideo();
-                      setSheet(false);
-                    }}
-                  />
-                  <SheetRow
-                    icon="bookmark-outline"
-                    title={isFavorite ? tr("取消收藏") : tr("收藏视频")}
-                    hideChevron
-                    right={
-                      <Ionicons
-                        name={isFavorite ? 'bookmark' : 'bookmark-outline'}
-                        size={19}
-                        color={theme.colors.textSecondary}
-                      />
-                    }
-                    onPress={() => {
-                      saveFavorite();
-                      setSheet(false);
-                    }}
-                  />
-                  <SheetRow
-                    icon="document-text-outline"
-                    title={tr("导出字幕 PDF")}
-                    subtitle={
-                      cues.length
-                        ? tr("{count} 句{suffix}", {
-                            count: cues.length,
-                            suffix: showExplainerCopy ? tr(" · 含双语对照") : '',
-                          })
-                        : tr("当前没有字幕")
-                    }
-                    keepSubtitle
-                    onPress={() => {
-                      setSheet(false);
-                      exportSubtitlePdf();
-                    }}
-                  />
-                  <SheetRow
-                    icon="albums-outline"
-                    title={tr("频道详情")}
-                    value={metaAuthor || 'YouTube'}
-                    onPress={() => {
-                      setSheet(false);
-                      router.push({
-                        pathname: '/channel',
-                        params: {
-                          channelId: metaChannelId,
-                          title: metaAuthor || 'YouTube',
-                        },
-                      } as any);
-                    }}
-                  />
-                  <SheetRow
-                    icon="person-circle-outline"
-                    title={tr("登录 YouTube")}
-                    subtitle={tr("同步订阅与账号播放权限")}
-                    onPress={() => {
-                      setSheet(false);
-                      router.push('/youtube-account' as any);
-                    }}
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="refresh-outline"
-                    title={tr("重新翻译字幕")}
-                    subtitle={tr("清除本地字幕缓存，重新加载并逐段翻译")}
-                    onPress={() => {
-                      setSheet(false);
-                      retranslate();
-                    }}
-                  />
-                </View>
-              </>
-            ) : null}
-
-            {sheetPanel === 'main' && realFs ? (
-              <>
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="color-wand-outline"
-                    title={tr("翻译引擎")}
-                    value={providerDisplayName(settings.provider)}
-                    onPress={() => {
-                      setSheet(false);
-                      router.push('/settings/translation' as any);
-                    }}
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="cut-outline"
-                    title={tr("断句模式")}
-                    value={sentenceModeLabel(settings.subtitle.sentenceMode)}
-                    onPress={() => openSheetPanel('sentence', 'main')}
-                  />
-                  <SheetRow
-                    icon="text-outline"
-                    title={tr("字体大小")}
-                    subtitle={tr("仅横屏全屏字幕")}
-                    value={`${landscapeFontSize}px`}
-                    onPress={() => openSheetPanel('fontSize', 'main')}
-                  />
-                  <SheetRow
-                    icon="swap-vertical-outline"
-                    title={tr("横屏字幕位置")}
-                    value={`${Math.round(subtitlePosition * 100)}%`}
-                    onPress={() => {
-                      setSheet(false);
-                      setLandSubAdjustOpen(true);
-                    }}
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="sunny-outline"
-                    title={tr("播放时屏幕常亮")}
-                    subtitle={tr("播放页不会自动变暗或锁屏")}
-                    right={
-                      <SwitchPill
-                        value={settings.keepAwake}
-                        onPress={() => patchSettings({ keepAwake: !settings.keepAwake })}
-                      />
-                    }
-                  />
-                </View>
-
-                <View style={[styles.sheetGroup, { backgroundColor: theme.colors.surfaceAlt }]}>
-                  <SheetRow
-                    icon="share-social-outline"
-                    title={tr("分享视频")}
-                    onPress={() => {
-                      shareVideo();
-                      setSheet(false);
-                    }}
-                  />
-                  <SheetRow
-                    icon="bookmark-outline"
-                    title={isFavorite ? tr("取消收藏") : tr("收藏视频")}
-                    hideChevron
-                    right={
-                      <Ionicons
-                        name={isFavorite ? 'bookmark' : 'bookmark-outline'}
-                        size={19}
-                        color={theme.colors.textSecondary}
-                      />
-                    }
-                    onPress={() => {
-                      saveFavorite();
-                      setSheet(false);
-                    }}
-                  />
-                </View>
-              </>
+            {sheetPanel === 'main' ? (
+              <PlayerMainSettingsPanel
+                realFs={realFs}
+                interfaceLang={settings.interfaceLang}
+                settings={settings}
+                fontSize={fontSize}
+                landscapeFontSize={landscapeFontSize}
+                subtitlePosition={subtitlePosition}
+                showTranslation={showTranslation}
+                hideVideo={hideVideo}
+                hideTitle={hideTitle}
+                karaokeHasTokens={Boolean(activeCue?.tokens?.length)}
+                cueCount={cues.length}
+                sleepLabel={
+                  sleepPreset == null
+                    ? tr("关闭")
+                    : sleepDeadlineAt != null
+                      ? formatSleepRemaining(sleepRemainingMs)
+                      : tr("本集结束")
+                }
+                vocabularyCount={vocabulary.length}
+                isFavorite={isFavorite}
+                metaAuthor={metaAuthor}
+                openSheetPanel={handlePanelOpenSubSheet}
+                onAction={onMainPanelAction}
+              />
             ) : null}
 
             {sheetPanel === 'scroll' ? (
@@ -6360,42 +6612,6 @@ export default function PlayerScreen() {
     );
   }
 
-  function Stepper({
-    value,
-    min,
-    max,
-    suffix,
-    onChange,
-  }: {
-    value: number;
-    min: number;
-    max: number;
-    suffix?: string;
-    onChange: (value: number) => void;
-  }) {
-    return (
-      <View style={[styles.fontStepper, { backgroundColor: theme.colors.surface }]}>
-        <Pressable
-          onPress={() => onChange(Math.max(min, value - 1))}
-          style={styles.stepButton}
-          disabled={value <= min}
-        >
-          <Ionicons name="remove" size={17} color={value <= min ? theme.colors.textTertiary : theme.colors.text} />
-        </Pressable>
-        <Text style={[styles.fontStepValue, { color: theme.colors.textSecondary }]}>
-          {value}
-          {suffix ?? ''}
-        </Text>
-        <Pressable
-          onPress={() => onChange(Math.min(max, value + 1))}
-          style={styles.stepButton}
-          disabled={value >= max}
-        >
-          <Ionicons name="add" size={17} color={value >= max ? theme.colors.textTertiary : theme.colors.text} />
-        </Pressable>
-      </View>
-    );
-  }
 
   function setFontSizeForTarget(target: FontSizeTarget, next: number) {
     const profile = FONT_SIZE_PROFILES[target];
