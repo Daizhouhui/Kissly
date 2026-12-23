@@ -472,10 +472,29 @@ function buildCategories(learningLang: string): Category[] {
 
 function requestErrorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
-  if (/failed to fetch|network request failed|load failed/i.test(raw)) {
+  if (/failed to fetch|network request failed|load failed|timeout|timed out|abort/i.test(raw)) {
     return tr("网络请求失败：请检查本机代理是否可用，或稍后重试。");
   }
   return raw;
+}
+
+/** 推荐频道 / 搜索的兜底超时：请求卡住时不能让骨架屏一直转。 */
+const RECOMMEND_TIMEOUT_MS = 12_000;
+
+function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    task.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
 }
 
 function ChannelAvatar({
@@ -591,11 +610,11 @@ export default function SearchChannelsScreen() {
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const subscribedIds = new Set(subscriptions.map((sub) => sub.channelId));
 
-  const loadRecommendations = async (selectedCategory: string) => {
+  const loadRecommendations = async (selectedCategory: string, force = false) => {
     const config = categories.find((item) => item.id === selectedCategory) ?? categories[0];
     const cacheKey = `${learningLang}:${selectedCategory}`;
     const requestId = ++requestRef.current;
-    const cached = feedCacheRef.current.get(cacheKey);
+    const cached = force ? undefined : feedCacheRef.current.get(cacheKey);
     if (cached) {
       feedRef.current = cached;
       setRecommended(cached.sorted);
@@ -622,11 +641,21 @@ export default function SearchChannelsScreen() {
       minSubscribers: 10_000,
     });
     try {
-      let found = await loadInitialChannelFeed(feed);
+      let found = await withTimeout(
+        loadInitialChannelFeed(feed),
+        RECOMMEND_TIMEOUT_MS
+      );
       let extraRounds = 0;
-      while (!found.length && !feed.exhausted && extraRounds < 3) {
+      const startedAt = Date.now();
+      // 补轮询也有总时限，避免“每轮都不慢但加起来很久”地一直转圈。
+      while (
+        !found.length &&
+        !feed.exhausted &&
+        extraRounds < 3 &&
+        Date.now() - startedAt < 20_000
+      ) {
         extraRounds += 1;
-        await loadMoreChannelFeed(feed);
+        await withTimeout(loadMoreChannelFeed(feed), RECOMMEND_TIMEOUT_MS);
         found = feed.sorted;
       }
       if (requestId !== requestRef.current) return;
@@ -685,10 +714,13 @@ export default function SearchChannelsScreen() {
     setLoading(true);
     setMessage('');
     try {
-      const found = await searchChannels(trimmed, {
-        hl: languageProfile.hl,
-        gl: languageProfile.gl,
-      });
+      const found = await withTimeout(
+        searchChannels(trimmed, {
+          hl: languageProfile.hl,
+          gl: languageProfile.gl,
+        }),
+        RECOMMEND_TIMEOUT_MS
+      );
       if (requestId !== requestRef.current) return;
       setResults(found);
       setMessage(found.length ? '' : tr("没有找到匹配的频道，换个关键词试试。"));
@@ -1062,6 +1094,36 @@ export default function SearchChannelsScreen() {
             >
               {message}
             </Text>
+          ) : null}
+
+          {!loading && message ? (
+            <View style={{ alignItems: 'center', marginTop: 14 }}>
+              <Pressable
+                onPress={() => {
+                  if (query.trim()) void runSearch(query);
+                  else void loadRecommendations(category, true);
+                }}
+                radius={RADIUS.pill}
+                feedback="ripple"
+                accessibilityRole="button"
+                accessibilityLabel={tr("重试")}
+                style={{
+                  height: 34,
+                  paddingHorizontal: 16,
+                  borderRadius: RADIUS.pill,
+                  ...CONTINUOUS_CORNER,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: theme.colors.surfaceAlt,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: theme.colors.border,
+                }}
+              >
+                <Text style={{ color: theme.colors.primary, fontSize: 13, fontWeight: '700' }}>
+                  {tr("重试")}
+                </Text>
+              </Pressable>
+            </View>
           ) : null}
 
           <View

@@ -338,9 +338,9 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 | 播放器视频 | `diagnoseLoadFailure` + `LoadTimeoutNotice` + 胶囊重试（`app/player.tsx`、`src/ui/playerHelpers.ts`） | — |
 | 播放器字幕 / 翻译 | 5s 超时提示 + 文字重试；断网只显示原文，恢复后自动续译 | — |
 | 首页 / 播客列表 | 骨架屏、下拉刷新、触底加载；全部频道失败且无缓存时渲染 `NetworkErrorState`（三态文案 + 胶囊重试，重试先回骨架屏）；有缓存则静默降级；分页整页失败时底部提示“这一页没加载出来，继续上滑会重试”，下一次上滑自动重试 | — |
-| 频道页 | 首屏两条通道（Innertube + RSS）都失败且无缓存时渲染 `NetworkErrorState`（三态 + 重试，重试走 `loadInitial` 回骨架屏）；非网络错误用 `InlineRetryNotice` 显示原文案 + 重试；播放列表单独错误态 | 播放列表错误态尚未接重试 |
+| 频道页 | 首屏两条通道（Innertube + RSS）都失败且无缓存时渲染 `NetworkErrorState`（三态 + 重试，重试走 `loadInitial` 回骨架屏）；非网络错误用 `InlineRetryNotice` 显示原文案 + 重试；播放列表失败同样走 `NetworkErrorState`（标题「播放列表加载失败」+ 具体原因 + 重试，重试走 `loadPlaylists(true)`），`network/fetch/timeout/abort/socket/超时/网络/连接失败` 一类底层报错统一换成「网络请求失败：请检查本机代理是否可用，或稍后重试。」 | — |
 | 订阅流分页 | 失败保留游标，下次滚动可重试 | 无“本页加载失败”提示 |
-| 添加订阅 / YouTube 账号 WebView | 失败有可读文案 + 重试按钮 | — |
+| 添加订阅 / YouTube 账号 WebView | 失败有可读文案 + 重试按钮；推荐频道列表每轮请求 12s 超时（`RECOMMEND_TIMEOUT_MS` + `withTimeout`），补轮询总时限 20s，超时/失败显示可执行文案 + 「重试」（有搜索词走重搜，否则重拉当前分类），不会无限骨架屏 | — |
 | WebDAV 同步 / 检查更新 / 导出 / AI | 失败 toast 报错并保留原状态；WebDAV 同步失败在“同步状态”行内直接给「重试」；检查更新、导出、导入本身就是按钮动作，可原地再点一次 | AI 断句 / 详解失败仍只有提示，无重试按钮 |
 | 全局 | 无 NetInfo 监听、无离线横幅（有意不做全屏离线页） | — |
 

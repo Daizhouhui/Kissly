@@ -174,7 +174,13 @@ export default function ChannelScreen() {
       setPlaylistsContinuation(page.continuation);
     } catch (reason) {
       if (requestId !== playlistsRequestRef.current) return;
-      setPlaylistError(reason instanceof Error ? reason.message : String(reason));
+      const raw = reason instanceof Error ? reason.message : String(reason);
+      // 代理断开、DNS 失败这类底层报错对用户没有意义，统一换成可执行的说法。
+      setPlaylistError(
+        /network|fetch|timeout|timed out|abort|socket|超时|网络|连接失败/i.test(raw)
+          ? tr("网络请求失败：请检查本机代理是否可用，或稍后重试。")
+          : raw
+      );
       setPlaylistsContinuation(undefined);
     } finally {
       if (requestId === playlistsRequestRef.current) {
@@ -585,7 +591,16 @@ export default function ChannelScreen() {
             playlistLoading ? (
               <PlaylistListSkeleton count={5} />
             ) : playlistError ? (
-              <ChannelEmpty icon="alert-circle-outline" text={playlistError} tone="danger" />
+              <NetworkErrorState
+                kind="slow"
+                compact
+                icon="alert-circle-outline"
+                title={tr("播放列表加载失败")}
+                message={playlistError}
+                onRetry={() => {
+                  void loadPlaylists(true);
+                }}
+              />
             ) : (
               <ChannelEmpty
                 icon="albums-outline"

@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { ComponentProps } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
@@ -20,14 +21,24 @@ export function NetworkErrorState({
   subject = 'feed',
   onRetry,
   compact = false,
+  icon,
+  title,
+  message,
 }: {
   kind: LoadFailureKind;
   subject?: LoadIssueSubject;
   onRetry: () => void;
   compact?: boolean;
+  /** 非网络原因（播放列表失败等）可覆盖图标与两行文案。 */
+  icon?: ComponentProps<typeof MaterialCommunityIcons>['name'];
+  title?: string;
+  message?: string;
 }) {
   const theme = useAppTheme();
   const copy = loadIssueCopy(subject, kind);
+  const iconName = icon ?? copy.icon;
+  const titleText = title ?? copy.title;
+  const messageText = message ?? copy.message;
 
   return (
     <View
@@ -37,14 +48,14 @@ export function NetworkErrorState({
       ]}
     >
       <View style={[styles.iconWrap, { backgroundColor: theme.colors.primarySoft }]}>
-        <MaterialCommunityIcons name={copy.icon} size={30} color={theme.colors.primary} />
+        <MaterialCommunityIcons name={iconName} size={30} color={theme.colors.primary} />
       </View>
-      <Text style={[styles.title, { color: theme.colors.text }]}>{copy.title}</Text>
+      <Text style={[styles.title, { color: theme.colors.text }]}>{titleText}</Text>
       <Text
         style={[styles.message, { color: theme.colors.textSecondary }]}
         accessibilityLiveRegion="polite"
       >
-        {copy.message}
+        {messageText}
       </Text>
       <AppPressable
         onPress={onRetry}
