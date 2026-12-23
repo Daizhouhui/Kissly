@@ -1,149 +1,31 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { FlatList, Text, View } from 'react-native';
 
 import type { Cue } from '@/src/core/types';
-import { cueWordTokens, tokenKaraokeState } from '@/src/core/srs';
-import { normalizeWord, vocabularyKey } from '@/src/core/vocabulary';
 import { tr } from '@/src/core/i18n';
-import { hasWordTiming, useKaraokeClock } from '@/src/ui/useKaraokeClock';
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
-import { PopIcon } from '@/src/ui/PopIcon';
-import { CueFade, CueTranslationSkeleton, TranscriptSkeleton } from '@/src/ui/playerChrome';
-import { formatTime, sentenceFavoriteId } from '@/src/ui/playerHelpers';
+import { TranscriptSkeleton } from '@/src/ui/playerChrome';
+import { sentenceFavoriteId } from '@/src/ui/playerHelpers';
 import { Pressable } from '@/src/ui/playerRuntime';
 import { styles } from '@/src/ui/playerStyles';
+import {
+  TranscriptCueRow,
+  type TranscriptRowActions,
+} from '@/src/ui/TranscriptCueRow';
 
 type TranscriptListProps = Record<string, any>;
 
-function OriginalTokens({
-  cue,
-  cueIndex,
-  active,
-  settings,
-  theme,
-  originalFont,
-  transcriptOriginalStyle,
-  cueSourceLinesRef,
-  vocabularyWordSet,
-  handleWordLongPress,
-  playing,
-  progressRef,
-  rateRef,
-  lastTimeReportAtRef,
-  current,
-  subtitleOriginalColor,
-}: Record<string, any>) {
-  const cueText = cue.text;
-  const cueTokens = cue.tokens;
-  const tokens = useMemo(
-    () => cueWordTokens({ text: cueText, tokens: cueTokens }),
-    [cueText, cueTokens]
-  );
-  const karaokeEnabled =
-    active &&
-    Boolean(settings.karaokeHighlight) &&
-    hasWordTiming(tokens);
-  const liveTime = useKaraokeClock({
-    enabled: karaokeEnabled,
-    playing,
-    current: current ?? 0,
-    progressRef,
-    rateRef,
-    lastReportAtRef: lastTimeReportAtRef,
-  });
-  const states = useMemo(() => {
-    if (!karaokeEnabled) return [];
-    if (liveTime < cue.start - 0.2 || liveTime > cue.end + 0.6) {
-      return [];
-    }
-    return tokenKaraokeState(tokens, liveTime, false);
-  }, [karaokeEnabled, cue.start, cue.end, tokens, liveTime]);
-  const hasTimed = states.length > 0;
-  const explicitOriginalColor = subtitleOriginalColor as string | undefined;
-  const highlightColor = explicitOriginalColor ?? theme.colors.primary;
-  const activeUntimedColor =
-    explicitOriginalColor ??
-    (active && !hasTimed ? theme.colors.primary : theme.colors.text);
-  const inactiveColor = explicitOriginalColor ?? theme.colors.text;
-  const baseTextStyle = {
-    fontSize: transcriptOriginalStyle.fontSize,
-    lineHeight: transcriptOriginalStyle.lineHeight,
-    fontFamily: originalFont,
-    fontWeight: transcriptOriginalStyle.fontWeight,
-  };
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-      }}
-      onLayout={(event) => {
-        const lineHeight = Math.max(1, transcriptOriginalStyle.lineHeight || 1);
-        const lines = Math.max(
-          1,
-          Math.round(event.nativeEvent.layout.height / lineHeight)
-        );
-        cueSourceLinesRef.current.set(cueIndex, lines);
-      }}
-    >
-      {tokens.map((token: any, index: number) => {
-        const state = hasTimed ? states[index] : undefined;
-        if (!token.isWord) {
-          return (
-            <Text
-              key={`cue-token-${index}`}
-              style={[baseTextStyle, { color: hasTimed ? inactiveColor : activeUntimedColor }]}
-            >
-              {token.text}
-            </Text>
-          );
-        }
-        const normalized = normalizeWord(token.text);
-        const inVocabulary =
-          settings.vocabularyHighlight &&
-          Boolean(normalized) &&
-          vocabularyWordSet.has(vocabularyKey(normalized));
-        return (
-          <Text
-            key={`cue-token-${index}`}
-            suppressHighlighting
-            onLongPress={(event) => {
-              event?.stopPropagation?.();
-              void handleWordLongPress(cue, cueIndex, token.text);
-            }}
-            style={[
-              baseTextStyle,
-              {
-                color: hasTimed
-                  ? state === 'past' || state === 'current'
-                    ? highlightColor
-                    : inactiveColor
-                  : activeUntimedColor,
-              },
-              state === 'current' && {
-                color: highlightColor,
-                backgroundColor: theme.colors.primarySoft,
-                borderRadius: 5,
-                paddingHorizontal: 3,
-                overflow: 'hidden' as const,
-              },
-              inVocabulary && {
-                color: theme.colors.warning,
-                fontWeight: '800' as const,
-                textDecorationLine: 'underline' as const,
-              },
-            ]}
-          >
-            {token.text}
-          </Text>
-        );
-      })}
-    </View>
-  );
-}
-
+/**
+ * 逐句稿列表壳（perf: transcript-row-memo）。
+ *
+ * 行渲染已经拆到 `TranscriptCueRow`（独立 memo），这里只负责把父层的
+ * props 展开成每行的原始值。父层每秒一次的时间推进、滚动时的可见范围刷新
+ * 都会重新执行 renderItem，但行组件按值浅比较后会跳过重渲染。
+ *
+ * `test-player-transcript-windowing.mjs` 依赖本文件里的 FlatList 窗口参数，
+ * 改动窗口策略时必须同步更新该测试的断言。
+ */
 export function TranscriptList(props: TranscriptListProps) {
   const {
     cues,
@@ -160,16 +42,13 @@ export function TranscriptList(props: TranscriptListProps) {
     cueRowRefsRef,
     cueHeightsRef,
     cueHeightStatsRef,
-    seekFromTranscript,
     playing,
     showOriginal,
     transcriptOriginalStyle,
     originalFont,
-    handleWordLongPress,
     vocabularyWordSet,
     subtitleOriginalColor,
     subtitleTranslationColor,
-    toggleCueFavorite,
     theme,
     translationPlaceholder,
     skeletonColor,
@@ -197,185 +76,101 @@ export function TranscriptList(props: TranscriptListProps) {
     followingTranscript,
     activeCue,
     resumeTranscriptFollow,
-    TRANSCRIPT_CONTENT_PADDING_TOP,
     progressRef,
     rateRef,
     lastTimeReportAtRef,
-    current,
+    rowActionsRef,
+    transcriptLayoutRef,
+    TRANSCRIPT_CONTENT_PADDING_TOP,
   } = props;
 
-  function renderTranscriptCue(cue: Cue, index: number) {
-    const active = index === activeIndex;
-    const past = index < activeIndex;
-    if (active) activeCueIndexRef.current = index;
+  // 播放页每秒都会因为播放时间重渲染。renderItem 一旦每秒换引用，
+  // VirtualizedList 会认为每个 cell 都变了，25 行逐句稿被反复重建；
+  // 这里把 renderItem 固定成稳定引用并从 ref 读最新 props，
+  // 只有 data / extraData 真正变化时 cell 才会刷新。
+  const rowCtxRef = useRef<TranscriptListProps>(props);
+  rowCtxRef.current = props;
+  const actionsRef = rowActionsRef as { current: TranscriptRowActions };
+
+  const renderItem = useCallback(({ item, index }: { item: Cue; index: number }) => {
+    const p = rowCtxRef.current;
+    const active = index === p.activeIndex;
+    const past = index < p.activeIndex;
     const visible =
-      index >= visibleCueRange.first && index <= visibleCueRange.last;
-    const translationFontSize = transcriptTranslationStyle.fontSize;
-    const chineseTarget = settings.targetLang.startsWith('zh');
-    // Chinese packs more meaning per line than the English source, so one
-    // translated line covers a one-line source and two lines cover longer ones.
-    // Reserving that space up front keeps the row height identical when the
-    // translation arrives, which is what stops the list from jumping.
-    const measuredSourceLines = cueSourceLinesRef.current.get(index);
-    const sourceLines =
-      measuredSourceLines ??
-      Math.min(3, Math.max(1, Math.ceil(cue.text.length / 36)));
-    const translationReserveLines = chineseTarget
-      ? sourceLines >= 2
-        ? 2
-        : 1
-      : 1;
+      index >= p.visibleCueRange.first && index <= p.visibleCueRange.last;
     const saved = active
-      ? sentenceFavorites.some(
-          (fav: any) => fav.id === sentenceFavoriteId(videoId, cue.start)
+      ? p.sentenceFavorites.some(
+          (fav: any) => fav.id === sentenceFavoriteId(p.videoId, item.start)
         )
       : false;
+    const chineseTarget = Boolean(p.settings.targetLang?.startsWith('zh'));
+    const translationLineHeight =
+      p.transcriptTranslationLineHeight ?? p.transcriptTranslationStyle.lineHeight;
     return (
-      <View
-        ref={(node: any) => {
-          if (active) activeCueRef.current = node;
-          if (node) {
-            cueRowRefsRef.current.set(index, node);
-          } else {
-            cueRowRefsRef.current.delete(index);
-            if (active) activeCueRef.current = null;
-          }
-        }}
-        style={{ marginBottom: 1 }}
-        onLayout={(event) => {
-          const height = event.nativeEvent.layout.height;
-          if (height <= 0) return;
-          const heights = cueHeightsRef.current;
-          const stats = cueHeightStatsRef.current;
-          const previous = heights.get(index);
-          if (previous === undefined) {
-            stats.count += 1;
-            stats.sum += height;
-          } else if (Math.abs(previous - height) > 0.5) {
-            stats.sum += height - previous;
-          } else {
-            return;
-          }
-          heights.set(index, height);
-        }}
-      >
-        <Pressable
-          onPress={() => seekFromTranscript(cue, index)}
-          feedback="ripple"
-          radius={0}
-          style={styles.cue}
-          accessibilityLabel={tr("跳到 {time}", { time: formatTime(cue.start) })}
-        >
-          <View style={styles.cueHeader}>
-            {active ? (
-              <>
-                <Text style={[styles.cueTime, { color: theme.colors.textSecondary }]}>
-                  {formatTime(cue.start)}
-                </Text>
-                <Pressable
-                  onPress={(event) => {
-                    event.stopPropagation();
-                    toggleCueFavorite(cue);
-                  }}
-                  hitSlop={8}
-                  accessibilityLabel={saved ? tr("取消收藏这句") : tr("收藏这句")}
-                  style={styles.cueHeart}
-                >
-                  <PopIcon
-                    active={saved}
-                    iconOn="heart"
-                    iconOff="heart-outline"
-                    size={19}
-                    colorOn={theme.colors.primary}
-                    colorOff={theme.colors.textSecondary}
-                  />
-                </Pressable>
-              </>
-            ) : null}
-          </View>
-          <CueFade
-            active={active}
-            paused={!playing}
-            visible={visible}
-            past={past}
-          >
-            {showOriginal ? (
-              <OriginalTokens
-                cue={cue}
-                cueIndex={index}
-                active={active}
-                settings={settings}
-                theme={theme}
-                originalFont={originalFont}
-                transcriptOriginalStyle={transcriptOriginalStyle}
-                cueSourceLinesRef={cueSourceLinesRef}
-                vocabularyWordSet={vocabularyWordSet}
-                subtitleOriginalColor={subtitleOriginalColor}
-                handleWordLongPress={handleWordLongPress}
-                playing={playing}
-                progressRef={progressRef}
-                rateRef={rateRef}
-                lastTimeReportAtRef={lastTimeReportAtRef}
-                current={current}
-              />
-            ) : null}
-            {showTranslation && (cue.translation || translationPlaceholder) ? (
-              <View
-                style={{
-                  marginTop: showOriginal ? 10 : 0,
-                  minHeight: chineseTarget
-                    ? transcriptTranslationLineHeight * translationReserveLines
-                    : undefined,
-                }}
-              >
-                {cue.translation ? (
-                  <Text
-                    style={[
-                      styles.cueTranslation,
-                      {
-                        color: subtitleTranslationColor ?? theme.colors.textSecondary,
-                        fontSize: translationFontSize,
-                        lineHeight: transcriptTranslationStyle.lineHeight,
-                        fontFamily: translationFont,
-                        fontWeight: transcriptTranslationStyle.fontWeight,
-                      },
-                      active &&
-                        !subtitleTranslationColor && {
-                          color: showOriginal
-                            ? theme.colors.text
-                            : theme.colors.primary,
-                        },
-                    ]}
-                  >
-                    {cue.translation}
-                  </Text>
-                ) : (
-                  <CueTranslationSkeleton
-                    text={cue.text}
-                    color={skeletonColor}
-                    height={translationFontSize}
-                    lineHeight={transcriptTranslationLineHeight}
-                    lines={chineseTarget ? translationReserveLines : 1}
-                    marginTop={0}
-                    opacity={active ? 1 : past ? 0.85 : 0.7}
-                  />
-                )}
-              </View>
-            ) : null}
-          </CueFade>
-        </Pressable>
-      </View>
+      <TranscriptCueRow
+        cue={item}
+        index={index}
+        totalCues={p.cues.length}
+        active={active}
+        past={past}
+        visible={visible}
+        saved={saved}
+        playing={p.playing}
+        showOriginal={p.showOriginal}
+        showTranslation={p.showTranslation}
+        translationPlaceholder={Boolean(p.translationPlaceholder)}
+        karaokeHighlight={Boolean(p.settings.karaokeHighlight)}
+        vocabularyHighlight={Boolean(p.settings.vocabularyHighlight)}
+        vocabularyWordSet={p.vocabularyWordSet}
+        chineseTarget={chineseTarget}
+        originalFont={p.originalFont}
+        originalFontSize={p.transcriptOriginalStyle.fontSize}
+        originalLineHeight={p.transcriptOriginalStyle.lineHeight}
+        originalFontWeight={p.transcriptOriginalStyle.fontWeight}
+        translationFont={p.translationFont}
+        translationFontSize={p.transcriptTranslationStyle.fontSize}
+        translationLineHeight={translationLineHeight}
+        translationFontWeight={p.transcriptTranslationStyle.fontWeight}
+        originalColor={p.subtitleOriginalColor}
+        translationColor={p.subtitleTranslationColor}
+        skeletonColor={p.skeletonColor}
+        themePrimary={p.theme.colors.primary}
+        themePrimarySoft={p.theme.colors.primarySoft}
+        themeText={p.theme.colors.text}
+        themeTextSecondary={p.theme.colors.textSecondary}
+        themeWarning={p.theme.colors.warning}
+        rowActionsRef={actionsRef}
+        progressRef={p.progressRef}
+        rateRef={p.rateRef}
+        lastTimeReportAtRef={p.lastTimeReportAtRef}
+        cueSourceLinesRef={p.cueSourceLinesRef}
+        cueRowRefsRef={p.cueRowRefsRef}
+        activeCueRef={p.activeCueRef}
+        activeCueIndexRef={p.activeCueIndexRef}
+        cueHeightsRef={p.cueHeightsRef}
+        cueHeightStatsRef={p.cueHeightStatsRef}
+        transcriptLayoutRef={p.transcriptLayoutRef}
+      />
     );
-  };
+  }, []);
 
-  const transcript = (
+  const contentContainerStyle = useMemo(
+    () => ({
+      paddingTop: TRANSCRIPT_CONTENT_PADDING_TOP,
+      paddingBottom: 240,
+      flexGrow: cues.length === 0 ? 1 : 0,
+    }),
+    [TRANSCRIPT_CONTENT_PADDING_TOP, cues.length]
+  );
+
+  return (
     <View style={styles.transcriptWrap}>
       <FlatList
         ref={scrollRef}
         style={{ flex: 1 }}
         data={cues}
         keyExtractor={(cue, index) => `${cue.start}-${index}`}
-        renderItem={({ item, index }) => renderTranscriptCue(item, index)}
+        renderItem={renderItem}
         // Keep the viewable range out of extraData: it is derived from this
         // list itself, so feeding it back made VirtualizedList reset its
         // viewability cache on every callback and loop during font changes.
@@ -386,11 +181,7 @@ export function TranscriptList(props: TranscriptListProps) {
         updateCellsBatchingPeriod={40}
         windowSize={5}
         removeClippedSubviews={false}
-        contentContainerStyle={{
-          paddingTop: TRANSCRIPT_CONTENT_PADDING_TOP,
-          paddingBottom: 240,
-          flexGrow: cues.length === 0 ? 1 : 0,
-        }}
+        contentContainerStyle={contentContainerStyle}
         showsVerticalScrollIndicator={false}
         alwaysBounceVertical={false}
         bounces={false}
@@ -466,6 +257,4 @@ export function TranscriptList(props: TranscriptListProps) {
       ) : null}
     </View>
   );
-
-  return transcript;
 }

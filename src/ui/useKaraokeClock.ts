@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type ClockRefs = {
   progressRef: { current: { current: number; duration: number } };
@@ -16,6 +16,10 @@ type KaraokeClockHost = ClockRefs & {
  * Smooth 10 Hz karaoke clock isolated to the component that renders tokens.
  * Keeping this local avoids re-rendering the entire player screen while the
  * video is playing.
+ *
+ * `current` 只作为暂停时的兜底时间使用，因此存进 ref 而不是放进 effect
+ * 依赖：桥接侧的时间每秒都会推进一次，挂在依赖上会让 active 行的
+ * interval 每秒被清掉重建一次，逐词高亮每秒钟都从零重新起步。
  */
 export function useKaraokeClock({
   enabled,
@@ -26,11 +30,13 @@ export function useKaraokeClock({
   lastReportAtRef,
 }: KaraokeClockHost) {
   const [liveTime, setLiveTime] = useState(0);
+  const currentRef = useRef(current);
+  currentRef.current = current;
 
   useEffect(() => {
     if (!enabled) return;
     if (!playing) {
-      setLiveTime(progressRef.current.current || current || 0);
+      setLiveTime(progressRef.current.current || currentRef.current || 0);
       return;
     }
     setLiveTime(progressRef.current.current || 0);
@@ -45,7 +51,7 @@ export function useKaraokeClock({
       setLiveTime(Math.min(durationCap, base + drift));
     }, 100);
     return () => clearInterval(timer);
-  }, [enabled, playing, current, progressRef, rateRef, lastReportAtRef]);
+  }, [enabled, playing, progressRef, rateRef, lastReportAtRef]);
 
   return liveTime;
 }

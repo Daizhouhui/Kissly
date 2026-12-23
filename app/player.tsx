@@ -40,6 +40,10 @@ import {
   type StageRect,
 } from '@/src/core/playerFullscreen';
 import { findCueIndexAt } from '@/src/core/cueIndex';
+import {
+  createTranscriptLayout,
+  transcriptItemLayout,
+} from '@/src/core/transcriptLayout';
 import { resolveSpeechOptions } from '@/src/core/speechOptions';
 import {
   captionErrorKind,
@@ -214,6 +218,7 @@ import {
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { VideoStage } from '@/src/ui/VideoStage';
 import { LandscapeSubtitlePositionControl } from '@/src/ui/LandscapeSubtitlePositionControl';
+import type { TranscriptRowActions } from '@/src/ui/TranscriptCueRow';
 import { TranscriptList } from '@/src/ui/TranscriptList';
 import {
   diagnoseLoadFailure,
@@ -964,6 +969,7 @@ const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(props: {
   );
 });
 export default function PlayerScreen() {
+
   useI18n();
   const params = useLocalSearchParams<{
     videoId?: string;
@@ -1091,6 +1097,9 @@ export default function PlayerScreen() {
   // the running average when estimating where a far seek should land.
   const cueHeightsRef = useRef(new Map<number, number>());
   const cueHeightStatsRef = useRef({ sum: 0, count: 0 });
+  // cueHeightsRef 的前缀和镜像：getItemLayout 每帧被调用多次，直接累加
+  // 612 行会把 JS 线程吃满，这里只在行高变化后做一次增量重建。
+  const transcriptLayoutRef = useRef(createTranscriptLayout());
   const cueSourceLinesRef = useRef(new Map<number, number>());
   const visibleVersionRef = useRef(0);
   const progressRef = useRef({
@@ -2506,20 +2515,16 @@ export default function PlayerScreen() {
    * scrollToIndex throws. Heights come from the rows already laid out, so the
    * estimate is local and keeps improving as the user watches.
    */
-  const getTranscriptItemLayout = (_data: any, index: number) => {
-    const heights = cueHeightsRef.current;
-    const stats = cueHeightStatsRef.current;
-    const fallback = stats.count > 0 ? stats.sum / stats.count : 140;
-    let offset = 0;
-    for (let i = 0; i < index; i += 1) {
-      offset += heights.get(i) ?? fallback;
-    }
-    return {
-      length: heights.get(index) ?? fallback,
-      offset,
+  const transcriptCueCountRef = useRef(0);
+  transcriptCueCountRef.current = cues.length;
+  const getTranscriptItemLayout = useCallback((_data: any, index: number) => {
+    const layout = transcriptItemLayout(
+      transcriptLayoutRef.current,
       index,
-    };
-  };
+      transcriptCueCountRef.current
+    );
+    return { length: layout.length, offset: layout.offset, index: layout.index };
+  }, []);
 
   /** Pull the target into view with corrections measured on the spot. */
   const verifyTranscriptTarget = (
@@ -3404,6 +3409,7 @@ export default function PlayerScreen() {
   ]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
+
     // 解析与字段校验在纯函数里完成（OPT-A1），便于单测。
     const message = parsePlayerBridgeMessage(event.nativeEvent.data);
     if (!message) return;
@@ -4320,6 +4326,19 @@ export default function PlayerScreen() {
     </View>
   );
 
+  // 行组件被 memo 后不会随父层每秒重渲染，回调必须经 ref 取最新闭包，
+  // 否则命中的仍是旧 render 里的 activeIndex / 收藏列表等状态。
+  const transcriptRowActionsRef = useRef<TranscriptRowActions>({
+    seekFromTranscript: () => {},
+    toggleCueFavorite: () => {},
+    handleWordLongPress: () => {},
+  });
+  transcriptRowActionsRef.current = {
+    seekFromTranscript,
+    toggleCueFavorite,
+    handleWordLongPress,
+  };
+
   const controls = (
     <View
       style={[
@@ -4806,16 +4825,13 @@ export default function PlayerScreen() {
       cueRowRefsRef={cueRowRefsRef}
       cueHeightsRef={cueHeightsRef}
       cueHeightStatsRef={cueHeightStatsRef}
-      seekFromTranscript={seekFromTranscript}
       playing={playing}
       showOriginal={showOriginal}
       transcriptOriginalStyle={transcriptOriginalStyle}
       originalFont={originalFont}
-      handleWordLongPress={handleWordLongPress}
       vocabularyWordSet={vocabularyWordSet}
       subtitleOriginalColor={subtitleOriginalColor}
       subtitleTranslationColor={subtitleTranslationColor}
-      toggleCueFavorite={toggleCueFavorite}
       theme={theme}
       translationPlaceholder={translationPlaceholder}
       skeletonColor={skeletonColor}
@@ -4846,7 +4862,8 @@ export default function PlayerScreen() {
       progressRef={progressRef}
       rateRef={rateRef}
       lastTimeReportAtRef={lastTimeReportAtRef}
-      current={current}
+      rowActionsRef={transcriptRowActionsRef}
+      transcriptLayoutRef={transcriptLayoutRef}
       TRANSCRIPT_CONTENT_PADDING_TOP={TRANSCRIPT_CONTENT_PADDING_TOP}
     />
   );
