@@ -1,7 +1,7 @@
 import { findCueIndexAt } from '../cueIndex';
 import { getSettings } from '../store';
 import type { Cue, ProviderId } from '../types';
-import { loadCachedEntry, saveCached } from '../storage';
+import { loadCachedEntriesMany, saveCachedMany } from '../storage';
 import { autoCacheProviders, buildProviderChain } from './autoOrder';
 import {
   collectPendingCueIndices,
@@ -169,7 +169,12 @@ export function createSubtitleSession(
   let emitTimer: ReturnType<typeof setTimeout> | null = null;
   let anchorTimer: ReturnType<typeof setTimeout> | null = null;
   let lastEmitAt = 0;
-  let lastAnchorAt = 0;
+  // L5：译文版本与上次已发进度的元数据指纹，用于拦截完全无变化的重复 emit
+  let translationsVersion = 0;
+  let lastEmittedVersion = -1;
+  let lastEmittedMetaKey = '';
+  let lastBuiltTranslations: string[] = [];
+  let lastBuiltCueElements: Cue[] = [];  let lastAnchorAt = 0;
   let writeChain: Promise<void> = Promise.resolve();
   let readyWait: Promise<void> = Promise.resolve();
   const idleWaiters: Array<() => void> = [];
@@ -223,11 +228,25 @@ export function createSubtitleSession(
 
   const buildProgress = (): SubtitleProgress => {
     const summary = stats();
+    // L5：元素级引用复用——未变化的字幕行复用上次创建的 Cue 对象，供下游 memo 行跳过渲染
+    const nextElements = new Array<Cue>(cues.length);
+    const nextValues = new Array<string>(cues.length);
+    for (let index = 0; index < cues.length; index += 1) {
+      const value = translations[index] ?? '';
+      nextValues[index] = value;
+      if (
+        index < lastBuiltCueElements.length &&
+        lastBuiltTranslations[index] === value
+      ) {
+        nextElements[index] = lastBuiltCueElements[index];
+      } else {
+        nextElements[index] = { ...cues[index], translation: value };
+      }
+    }
+    lastBuiltCueElements = nextElements;
+    lastBuiltTranslations = nextValues;
     return {
-      cues: cues.map((cue, index) => ({
-        ...cue,
-        translation: translations[index] ?? '',
-      })),
+      cues: nextElements,
       provider: currentProvider(),
       phase: currentPhase(),
       pending: hasForegroundPending(),
@@ -254,6 +273,28 @@ export function createSubtitleSession(
       emitTimer = null;
     }
     lastEmitAt = now;
+    // L5：即使 force=true（如播放状态 tick 反复 force），只要译文版本与状态摘要完全没变就不回调
+    const summary = stats();
+    const metaKey = [
+      ready,
+      currentPhase(),
+      currentProvider(),
+      hasForegroundPending(),
+      summary.translated,
+      summary.total,
+      playback.foreground,
+      playback.ad,
+      playback.seeking,
+      backgroundInFlight,
+    ].join('|');
+    if (
+      lastEmittedVersion === translationsVersion &&
+      lastEmittedMetaKey === metaKey
+    ) {
+      return;
+    }
+    lastEmittedVersion = translationsVersion;
+    lastEmittedMetaKey = metaKey;
     options.onProgress?.(buildProgress());
   };
 
@@ -303,19 +344,23 @@ export function createSubtitleSession(
 
   const loadCache = async () => {
     if (options.ignoreCache) return;
-    const entries = await Promise.all(
-      loadCacheKeys().map((key) =>
-        loadCachedEntry<CueCachePayload>(key, CUE_CACHE_TTL_MS)
-      )
+    const entries = await loadCachedEntriesMany<CueCachePayload>(
+      loadCacheKeys(),
+      CUE_CACHE_TTL_MS
     );
     const cached = pickBestCueCache(cues, entries);
     if (!cached) return;
+    let appliedAny = false;
     for (let index = 0; index < cues.length; index += 1) {
       const value = cached.translations[index];
       if (!cues[index]?.text?.trim() || !value?.trim()) continue;
-      translations[index] = value;
+      if (translations[index] !== value) {
+        translations[index] = value;
+        appliedAny = true;
+      }
       completed.add(index);
     }
+    if (appliedAny) translationsVersion += 1;
     provider = cached.provider;
   };
 
@@ -328,7 +373,7 @@ export function createSubtitleSession(
       provider: actualProvider,
     };
     const targets = Array.from(new Set(cacheKeyList(actualProvider)));
-    await Promise.all(targets.map((key) => saveCached(key, payload)));
+    await saveCachedMany(targets, payload);
   };
 
   const flush = (): Promise<void> => {
@@ -372,6 +417,7 @@ export function createSubtitleSession(
     indices.forEach((cueIndex, offset) => {
       const value = texts[offset];
       if (typeof value === 'string' && value.trim()) {
+        if (translations[cueIndex] !== value) translationsVersion += 1;
         translations[cueIndex] = value;
         completed.add(cueIndex);
         failed.delete(cueIndex);

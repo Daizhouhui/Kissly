@@ -42,7 +42,12 @@ function loadSessionFactory({ settings, translateTexts }) {
         case '../types':
           return {};
         case '../storage':
-          return { loadCachedEntry: async () => null, saveCached: async () => {} };
+return {
+            loadCachedEntry: async () => null,
+            saveCached: async () => {},
+            loadCachedEntriesMany: async (keys) => keys.map(() => null),
+            saveCachedMany: async () => {},
+          };
         case './autoOrder':
           return {
             autoCacheProviders: () => ['auto', 'system', 'microsoft', 'google2'],

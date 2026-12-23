@@ -42,27 +42,35 @@ export function pickBestCueCache(
   cues: Cue[],
   entries: Array<LoadedCueCache | null>
 ): PickedCueCache | null {
-  let best: (PickedCueCache & { translated: number }) | null = null;
+  // L6：先用计数循环比较候选，只为最终胜出的那一份构造 translations 数组，
+  // 避免 auto 模式 5~10 个候选键各自 map+filter 出几百个临时字符串数组。
+  let bestEntry: LoadedCueCache | null = null;
+  let bestTranslated = 0;
   for (const entry of entries) {
     if (!entry?.value || !cueCacheMatches(cues, entry.value)) continue;
-    const translations = cues.map((_, index) => {
+    let translated = 0;
+    for (let index = 0; index < cues.length; index += 1) {
       const value = entry.value.cues[index]?.translation;
-      return typeof value === 'string' ? value : '';
-    });
-    const translated = translations.filter(Boolean).length;
+      if (typeof value === 'string' && value.length > 0) translated += 1;
+    }
     if (!translated) continue;
     if (
-      !best ||
-      translated > best.translated ||
-      (translated === best.translated && entry.at > best.at)
+      !bestEntry ||
+      translated > bestTranslated ||
+      (translated === bestTranslated && entry.at > bestEntry.at)
     ) {
-      best = {
-        at: entry.at,
-        provider: entry.value.provider,
-        translations,
-        translated,
-      };
+      bestEntry = entry;
+      bestTranslated = translated;
     }
   }
-  return best;
+  if (!bestEntry) return null;
+  const translations = cues.map((_, index) => {
+    const value = bestEntry.value.cues[index]?.translation;
+    return typeof value === 'string' ? value : '';
+  });
+  return {
+    at: bestEntry.at,
+    provider: bestEntry.value.provider,
+    translations,
+  };
 }

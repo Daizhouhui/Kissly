@@ -1391,6 +1391,22 @@ function splitForSmart(unit: Segment): Segment[] {
   );
 }
 
+// L4：sentence 级 splitForSmart 缓存。既有 cueSegmentCache 只缓存单条 splitCue，
+// 每次字幕进度更新后 groupSentences 出来的长句仍会重新跑 clauseRanges/balanced 切分。
+const SMART_SENTENCE_CACHE_LIMIT = 4096;
+const smartSentenceSplitCache = new Map<string, Segment[]>();
+
+function splitForSmartCached(unit: Segment): Segment[] {
+  const key = cueSegmentKey(unit);
+  const hit = smartSentenceSplitCache.get(key);
+  if (hit) {
+    touchLru(smartSentenceSplitCache, key);
+    return hit;
+  }
+  const computed = splitForSmart(unit);
+  setLru(smartSentenceSplitCache, key, computed, SMART_SENTENCE_CACHE_LIMIT);
+  return computed;
+}
 function limitWhole(unit: Segment): Segment[] {
   const duration = unit.end - unit.start;
   if (unit.text.length <= WHOLE_MAX_CHARS && duration <= WHOLE_MAX_DURATION) {
@@ -1503,7 +1519,7 @@ export function segmentSubtitleCues(
   const sentences = groupSentences(segments);
   const output =
     mode === 'smart'
-      ? sentences.flatMap(splitForSmart)
+      ? sentences.flatMap(splitForSmartCached)
       : sentences.flatMap(limitWhole);
   return toDisplayCues(output);
 }

@@ -178,6 +178,75 @@ export async function saveCached<T>(key: string, value: T): Promise<void> {
   await saveJson(key, { at: Date.now(), value });
 }
 
+/**
+ * P0 / L13 批量写入同一译文快照到多个缓存键：
+ * 只 JSON.stringify 一次、一次 AsyncStorage.multiSet 落盘，
+ * 替代此前 Promise.all(keys.map(saveCached)) 导致的多次全量序列化与多次跨桥写。
+ */
+export async function saveCachedMany<T>(
+  keys: string[],
+  value: T
+): Promise<void> {
+  const uniqueKeys = Array.from(new Set(keys.filter((key) => Boolean(key))));
+  if (!uniqueKeys.length) return;
+  const raw = JSON.stringify({ at: Date.now(), value });
+  try {
+    await AsyncStorage.multiSet(uniqueKeys.map((key) => [NS + key, raw]));
+  } catch (error) {
+    for (const key of uniqueKeys) recordStorageWriteFailure(key, error);
+  }
+}
+
+/**
+ * P0 / L13 批量读取多个候选缓存：一次 multiGet，结果顺序与传入 keys 严格对齐。
+ * 语义与 loadCachedEntry 一致：缺失/坏 JSON/无 at 返回 null（不删），过期项返回
+ * null 并合并为一次 multiRemove 清理。
+ */
+export async function loadCachedEntriesMany<T>(
+  keys: string[],
+  ttlMs: number
+): Promise<Array<LoadedCacheEntry<T> | null>> {
+  if (!keys.length) return [];
+  const uniqueKeys = Array.from(new Set(keys.filter((key) => Boolean(key))));
+  let pairs: ReadonlyArray<readonly [string, string | null]> = [];
+  try {
+    pairs = await AsyncStorage.multiGet(uniqueKeys.map((key) => NS + key));
+  } catch {
+    return keys.map(() => null);
+  }
+
+  const rawByFullKey = new Map<string, string | null>();
+  for (const [fullKey, raw] of pairs) rawByFullKey.set(fullKey, raw);
+
+  const byKey = new Map<string, LoadedCacheEntry<T> | null>();
+  const staleFullKeys: string[] = [];
+  const now = Date.now();
+  for (const key of uniqueKeys) {
+    const fullKey = NS + key;
+    const raw = rawByFullKey.get(fullKey);
+    let resolved: LoadedCacheEntry<T> | null = null;
+    if (raw) {
+      try {
+        const entry = JSON.parse(raw) as TimedValue<T> | null;
+        if (entry && entry.at) {
+          if (now - entry.at > ttlMs) {
+            staleFullKeys.push(fullKey);
+          } else {
+            resolved = { at: entry.at, value: entry.value };
+          }
+        }
+      } catch {
+        resolved = null;
+      }
+    }
+    byKey.set(key, resolved);
+  }
+
+  if (staleFullKeys.length) {
+    void AsyncStorage.multiRemove(staleFullKeys).catch(() => {});
+  }
+  return keys.map((key) => (key ? byKey.get(key) ?? null : null));
+}
 export type CachePruneRule = {
   prefix: string;
   ttlMs: number;
@@ -206,22 +275,34 @@ export async function pruneExpiredCaches(
       )
     );
     if (!matches.length) return 0;
-    const entries = await AsyncStorage.multiGet(matches);
-    const stale: string[] = [];
-    for (const [key, raw] of entries) {
-      if (!raw) continue;
-      const rule = rules.find(
-        (item) =>
-          key.startsWith(NS + item.prefix) &&
-          !(item.excludePrefixes ?? []).some((prefix) =>
-            key.startsWith(NS + prefix)
-          )
-      );
-      if (!rule) continue;
-      if (shouldPruneCacheEntry(raw, rule.ttlMs)) stale.push(key);
+    // L12：分批读取并让出事件循环，避免缓存键多时单次大 multiGet + 全量同步解析卡住主线程
+    const batchSize = 40;
+    let removedCount = 0;
+    for (let start = 0; start < matches.length; start += batchSize) {
+      if (start > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+      const batch = matches.slice(start, start + batchSize);
+      const entries = await AsyncStorage.multiGet(batch);
+      const stale: string[] = [];
+      for (const [key, raw] of entries) {
+        if (!raw) continue;
+        const rule = rules.find(
+          (item) =>
+            key.startsWith(NS + item.prefix) &&
+            !(item.excludePrefixes ?? []).some((prefix) =>
+              key.startsWith(NS + prefix)
+            )
+        );
+        if (!rule) continue;
+        if (shouldPruneCacheEntry(raw, rule.ttlMs)) stale.push(key);
+      }
+      if (stale.length) {
+        await AsyncStorage.multiRemove(stale);
+        removedCount += stale.length;
+      }
     }
-    if (stale.length) await AsyncStorage.multiRemove(stale);
-    return stale.length;
+    return removedCount;
   } catch {
     return 0;
   }

@@ -47,7 +47,12 @@ function loadSessionFactory({
         case '../types':
           return {};
         case '../storage':
-          return { loadCachedEntry, saveCached };
+return {
+            loadCachedEntry,
+            saveCached,
+            loadCachedEntriesMany: async (keys, ttlMs) => Promise.all(keys.map((k) => loadCachedEntry(k, ttlMs))),
+            saveCachedMany: async (keys, payload) => { for (const k of keys) await saveCached(k, payload); },
+          };
         case './autoOrder':
           return {
             autoCacheProviders: () => ['auto', 'system', 'microsoft', 'google2'],
