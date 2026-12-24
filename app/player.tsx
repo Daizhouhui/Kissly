@@ -222,6 +222,7 @@ import { PlayerHeader } from '@/src/ui/player/PlayerHeader';
 import { PlayerBottomActions } from '@/src/ui/player/PlayerBottomActions';
 import { PlayerRateSheet } from '@/src/ui/player/PlayerRateSheet';
 import { PlayerQualitySheet } from '@/src/ui/player/PlayerQualitySheet';
+import { PlayerPrecisionCard } from '@/src/ui/player/PlayerPrecisionCard';
 import { LandscapeSubtitlePositionControl } from '@/src/ui/LandscapeSubtitlePositionControl';
 import type { TranscriptRowActions } from '@/src/ui/TranscriptCueRow';
 import { TranscriptList } from '@/src/ui/TranscriptList';
@@ -4825,136 +4826,23 @@ export default function PlayerScreen() {
   );
 
   const blindCard = (
-    <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 2 }}>
-      <Pressable
-        onPress={revealPrecisionText}
-        style={{
-          flex: 1,
-          backgroundColor: theme.colors.card,
-          ...radiusStyle(RADIUS.card),
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          paddingHorizontal: 20,
-          paddingTop: 18,
-          paddingBottom: 16,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-          <Ionicons name="time-outline" size={15} color={theme.colors.textSecondary} />
-          <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
-            {formatTime(precisionElapsed)}
-          </Text>
-          <View style={{ flex: 1 }} />
-          <View
-            style={{
-              backgroundColor: theme.colors.primary,
-              ...radiusStyle(RADIUS.pill),
-              paddingHorizontal: 11,
-              paddingVertical: 4,
-            }}
-          >
-            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>
-              {tr("精听")}{precisionPass}/{listeningRepeatCount}
-            </Text>
-          </View>
-        </View>
-
-        {precisionCue ? (
-          <View style={{ flex: 1, marginTop: 22 }}>
-            <Animated.View style={{ flex: 1, opacity: precisionContentOpacity }}>
-            {blindReveal ? (
-              <Text
-                style={{
-                  color: subtitleOriginalColor ?? theme.colors.text,
-                  fontSize: listeningOriginalStyle.fontSize,
-                  lineHeight: listeningOriginalStyle.lineHeight,
-                  fontFamily: originalFont,
-                  fontWeight: listeningOriginalStyle.fontWeight,
-                }}
-              >
-                {precisionCue.text}
-              </Text>
-            ) : (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  columnGap: precisionMaskColumnGap,
-                  rowGap: precisionMaskRowGap,
-                }}
-              >
-                {precisionWords.map((word, index) => (
-                  <View
-                    key={`${word}-${index}`}
-                    style={{
-                      height: precisionMaskHeight,
-                      minWidth: precisionMaskHeight,
-                      justifyContent: 'center',
-                      borderRadius: precisionMaskRadius,
-                      backgroundColor: theme.colors.border,
-                    }}
-                  >
-                    <Text
-                      accessible={false}
-                      importantForAccessibility="no-hide-descendants"
-                      numberOfLines={1}
-                      style={{
-                        opacity: 0,
-                        fontSize: listeningOriginalStyle.fontSize,
-                        lineHeight: listeningOriginalStyle.lineHeight,
-                        fontFamily: originalFont,
-                        fontWeight: listeningOriginalStyle.fontWeight,
-                      }}
-                    >
-                      {word}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {precisionTranslationVisible && precisionCue.translation ? (
-              <Text
-                style={{
-                  color:
-                    subtitleTranslationColor ?? theme.colors.textSecondary,
-                  fontSize: listeningTranslationStyle.fontSize,
-                  lineHeight: listeningTranslationStyle.lineHeight,
-                  marginTop: blindReveal ? 14 : 24,
-                  fontFamily: translationFont,
-                  fontWeight: listeningTranslationStyle.fontWeight,
-                }}
-              >
-                {precisionCue.translation}
-              </Text>
-            ) : null}
-
-            {!blindReveal || !precisionTranslationVisible ? (
-              <Text
-                style={{
-                  color: theme.colors.textTertiary,
-                  fontSize: 12,
-                  marginTop: 22,
-                }}
-              >
-                {!blindReveal
-                  ? precisionTranslationVisible
-                    ? tr("轻点显示原文")
-                    : tr("轻点显示原文和译文")
-                  : tr("轻点显示译文")}
-              </Text>
-            ) : null}
-            </Animated.View>
-          </View>
-        ) : (
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <Text style={{ color: theme.colors.textTertiary, fontSize: 14 }}>
-              {tr("播放到有字幕的位置后会自动出现。")}</Text>
-          </View>
-        )}
-      </Pressable>
-    </View>
+    <PlayerPrecisionCard
+      text={precisionCue?.text}
+      translation={precisionCue?.translation}
+      revealed={blindReveal}
+      translationVisible={precisionTranslationVisible}
+      onReveal={revealPrecisionText}
+      elapsed={precisionElapsed}
+      pass={precisionPass}
+      repeatCount={listeningRepeatCount}
+      originalStyle={listeningOriginalStyle}
+      translationStyle={listeningTranslationStyle}
+      originalColor={subtitleOriginalColor}
+      translationColor={subtitleTranslationColor}
+      originalFont={originalFont}
+      translationFont={translationFont}
+      contentOpacity={precisionContentOpacity}
+    />
   );
 
   const rateSheetOverlay = () => (
