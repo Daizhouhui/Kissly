@@ -3,10 +3,9 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { openSettings } from '../../src/ui/settings-shell-nav';
-import { ReactNode, useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -29,6 +28,7 @@ import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
+import { ChoiceDialog, MeGroup, MeRow } from '../../src/ui/me/MeRow';
 import { upgradeYoutubeAvatarUrl } from '../../src/ui/youtube-avatar-url';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
@@ -36,109 +36,7 @@ import { useI18n } from '../../src/ui/use-i18n';
 
 const Pressable = AppPressable;
 
-function MeRow({
-  icon,
-  leading,
-  title,
-  subtitle,
-  value,
-  valueColor,
-  onPress,
-  last,
-  disabled,
-  roomy,
-  keepSubtitle,
-}: {
-  icon: any;
-  leading?: ReactNode;
-  title: string;
-  subtitle?: string;
-  value?: string;
-  valueColor?: string;
-  onPress?: () => void;
-  last?: boolean;
-  disabled?: boolean;
-  roomy?: boolean;
-  keepSubtitle?: boolean;
-}) {
-  const theme = useAppTheme();
-  const showExplainer = useShowExplainerCopy();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress || disabled}
-      radius={0}
-      style={[
-        styles.row,
-        roomy && styles.rowRoomy,
-        !last && {
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.border,
-        },
-        disabled && { opacity: 0.45 },
-      ]}
-    >
-      {leading ? (
-        <View style={styles.rowAvatarBox}>{leading}</View>
-      ) : (
-        <Ionicons name={icon} size={21} color={theme.colors.textSecondary} style={styles.rowIcon} />
-      )}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle && (showExplainer || keepSubtitle) ? (
-          <Text
-            style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}
-            numberOfLines={1}
-          >
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      {value ? (
-        <Text
-          style={{
-            color: valueColor ?? theme.colors.textTertiary,
-            fontSize: 12.5,
-            marginLeft: 8,
-            maxWidth: 150,
-          }}
-          numberOfLines={1}
-        >
-          {value}
-        </Text>
-      ) : null}
-      {onPress && !disabled ? (
-        <Ionicons
-          name="chevron-forward"
-          size={16}
-          color={theme.colors.textTertiary}
-          style={{ marginLeft: 8 }}
-        />
-      ) : null}
-    </Pressable>
-  );
-}
 
-function Group({ children, first }: { children: ReactNode; first?: boolean }) {
-  const theme = useAppTheme();
-  return (
-    <View
-      style={{
-        marginTop: first ? 24 : 14,
-        backgroundColor: theme.colors.card,
-        borderRadius: RADIUS.card,
-        ...CONTINUOUS_CORNER,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        overflow: 'hidden',
-      }}
-    >
-      {children}
-    </View>
-  );
-}
 
 function providerLabel(provider: string) {
   return tr(PROVIDER_LABELS[provider] ?? provider);
@@ -248,7 +146,7 @@ export default function MeScreen() {
         >
           {tr("我的")}</Text>
 
-        <Group first>
+        <MeGroup first>
           <MeRow
             icon="person-circle-outline"
             leading={
@@ -275,9 +173,9 @@ export default function MeScreen() {
             onPress={() => router.push('/history' as any)}
             last
           />
-        </Group>
+        </MeGroup>
 
-        <Group>
+        <MeGroup>
           <MeRow
             icon="globe-outline"
             title={tr("语言设置")}
@@ -334,9 +232,9 @@ export default function MeScreen() {
             onPress={() => setDialog('tab')}
             last
           />
-        </Group>
+        </MeGroup>
 
-        <Group>
+        <MeGroup>
           <MeRow
             icon="cloud-outline"
             title={tr("WebDAV 同步")}
@@ -352,7 +250,7 @@ export default function MeScreen() {
             onPress={() => openSettings('more')}
             last
           />
-        </Group>
+        </MeGroup>
 
         {settings.webdav.enabled ? (
           <Pressable
@@ -384,165 +282,34 @@ export default function MeScreen() {
         </Text>
       </ScrollView>
 
-      <Modal visible={dialog === 'tab'} transparent animationType="fade">
-        <Pressable feedback="none" style={styles.dialogMask} onPress={() => setDialog(null)}>
-          <Pressable
-            feedback="none"
-            style={[styles.dialogCard, { backgroundColor: theme.colors.card }]}
-            onPress={() => {}}
-          >
-            <Text style={{ color: theme.colors.text, fontSize: 20, fontWeight: '800', marginBottom: 18 }}>
-              {tr("默认打开页")}
-            </Text>
-            {TAB_OPTIONS.map((option) => {
-              const current = settings.defaultTab === option.id;
-              return (
-                <Pressable
-                  key={option.id}
-                  feedback="ripple"
-                  radius={RADIUS.control}
-                  onPress={() => {
-                    patchSettings({ defaultTab: option.id as typeof settings.defaultTab });
-                    setDialog(null);
-                  }}
-                  style={styles.dialogRow}
-                >
-                  <View
-                    style={[
-                      styles.radio,
-                      { borderColor: current ? theme.colors.primary : theme.colors.borderStrong },
-                      current && { backgroundColor: theme.colors.primary },
-                    ]}
-                  >
-                    {current ? <View style={styles.radioInner} /> : null}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '600' }}>
-                      {tr(option.label)}
-                    </Text>
-                    {showExplainer ? (
-                      <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                        {tr(option.desc)}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-            <Pressable
-              onPress={() => setDialog(null)}
-              feedback="ripple"
-              radius={RADIUS.pill}
-              style={styles.dialogCancel}
-            >
-              <Text style={{ color: theme.colors.primary, fontSize: 13, fontWeight: '700' }}>
-                {tr("取消")}</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <ChoiceDialog
+        visible={dialog === 'tab'}
+        variant="center"
+        title={tr("默认打开页")}
+        options={TAB_OPTIONS}
+        currentId={settings.defaultTab}
+        onSelect={(id) => {
+          patchSettings({ defaultTab: id as typeof settings.defaultTab });
+          setDialog(null);
+        }}
+        onClose={() => setDialog(null)}
+      />
 
-      <Modal
+      <ChoiceDialog
         visible={dialog === 'title'}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setDialog(null)}
-      >
-        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <Pressable
-            feedback="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,6,14,.55)' }]}
-            onPress={() => setDialog(null)}
-          />
-          <Pressable
-            feedback="none"
-            onPress={() => {}}
-            style={{
-              backgroundColor: theme.colors.surface,
-              borderTopLeftRadius: RADIUS.modal,
-              borderTopRightRadius: RADIUS.modal,
-              ...CONTINUOUS_CORNER,
-              paddingTop: 10,
-              paddingHorizontal: 20,
-              paddingBottom: 20 + insets.bottom,
-            }}
-          >
-            <View
-              style={{
-                alignSelf: 'center',
-                width: 38,
-                height: 4,
-                borderRadius: RADIUS.pill,
-                backgroundColor: theme.colors.border,
-                marginBottom: 14,
-              }}
-            />
-            <Text
-              style={{
-                color: theme.colors.text,
-                fontSize: 19,
-                fontWeight: '800',
-                marginBottom: 4,
-              }}
-            >
-              {tr("翻译视频标题")}
-            </Text>
-            {TITLE_MODE_OPTIONS.map((option) => {
-              const current = !titleState.effective
-                ? option.id === 'none'
-                : titleState.mode === option.id;
-              return (
-                <Pressable
-                  key={option.id}
-                  feedback="ripple"
-                  radius={RADIUS.control}
-                  onPress={() => selectTitleMode(option.id)}
-                  style={styles.dialogRow}
-                >
-                  <View
-                    style={[
-                      styles.radio,
-                      { borderColor: current ? theme.colors.primary : theme.colors.borderStrong },
-                      current && { backgroundColor: theme.colors.primary },
-                    ]}
-                  >
-                    {current ? <View style={styles.radioInner} /> : null}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '600' }}>
-                      {tr(option.label)}
-                    </Text>
-                    {showExplainer ? (
-                      <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 2 }}>
-                        {tr(option.desc)}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </Pressable>
-        </View>
-      </Modal>
+        variant="sheet"
+        title={tr("翻译视频标题")}
+        options={TITLE_MODE_OPTIONS}
+        currentId={!titleState.effective ? 'none' : titleState.mode}
+        onSelect={selectTitleMode}
+        onClose={() => setDialog(null)}
+        sheetBottomInset={insets.bottom}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 54,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  rowRoomy: {
-    minHeight: 66,
-    paddingVertical: 12,
-  },
-  rowIcon: { width: 28, marginRight: 9 },
-  rowAvatarBox: { width: 28, height: 28, marginRight: 9 },
   rowAvatar: { width: 28, height: 28, borderRadius: 14 },
   syncButton: {
     marginTop: 14,
@@ -553,32 +320,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-  },
-  dialogMask: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.38)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 28,
-  },
-  dialogCard: { width: '100%', maxWidth: 390, borderRadius: RADIUS.modal, ...CONTINUOUS_CORNER, padding: 22, paddingBottom: 12 },
-  dialogRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioInner: { width: 8, height: 8, borderRadius: RADIUS.pill, backgroundColor: '#FFFFFF' },
-  dialogCancel: {
-    alignSelf: 'flex-end',
-    marginTop: 4,
-    height: 36,
-    paddingHorizontal: 16,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
