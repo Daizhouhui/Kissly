@@ -133,7 +133,7 @@ check('F-18: 横屏字幕无切换动画、连续位置可调，颜色可自定�
   assert.match(playerSrc, /translateY=\{landSubTranslateY\}/);
   assert.doesNotMatch(playerSrc, /styles\.landSubWrap,[\s\S]{0,260}controlsVisible/);
   assert.match(playerSrc, /title=\{tr\("横屏字幕位置"\)\}/);
-  assert.match(playerSrc, /setLandSubAdjustOpen\(true\)/);
+  assert.match(playerSrc, /landSub\.openAdjust\(\)/);
   assert.match(playerSrc, /<LandscapeSubtitlePositionControl/);
   assert.match(playerSrc, /onChange=\{\(next\) => \{[\s\S]{0,160}landSubTranslateY\.setValue/);
   assert.match(

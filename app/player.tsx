@@ -191,6 +191,7 @@ import { useWordLookup } from '@/src/ui/useWordLookup';
 import { usePlayerSleepTimer } from '@/src/ui/usePlayerSleepTimer';
 import { useCaptionNetworkDiagnostics } from '@/src/hooks/useCaptionNetworkDiagnostics';
 import { usePlayerQuality } from '@/src/hooks/usePlayerQuality';
+import { useLandscapeSubtitleLayout } from '@/src/hooks/useLandscapeSubtitleLayout';
 import { useSubtitleExport } from '@/src/ui/useSubtitleExport';
 import { useSheetPanelTransition } from '@/src/ui/useSheetPanelTransition';
 import {
@@ -603,8 +604,6 @@ export default function PlayerScreen() {
   const visibleCueRangeRef = useRef({ first: -1, last: -1 });
   const rateTrackWidthRef = useRef(0);
   const orientationResumeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const [landSubBoxHeight, setLandSubBoxHeight] = useState(96);
-  const [landSubAdjustOpen, setLandSubAdjustOpen] = useState(false);
 
   const isFavorite = favorites.some((item) => item.videoId === videoId);
   const subtitleMode = settings.subtitle.mode;
@@ -633,24 +632,17 @@ export default function PlayerScreen() {
   const subtitlePosition = normalizeLandscapePosition(
     settings.subtitle.landscapePosition
   );
-  const landSubMinTop = Math.max(4, viewInsets.top + 4);
-  const landSubBottomMargin = Math.max(4, viewInsets.bottom + 4);
-  const landSubMaxTop = Math.max(
-    landSubMinTop,
-    viewSize.height - landSubBottomMargin - landSubBoxHeight
-  );
-  const landSubRange = landSubMaxTop - landSubMinTop;
-  const landSubTranslateY = useRef(
-    new Animated.Value(subtitlePosition * landSubRange)
-  ).current;
-  const landSubRangeRef = useRef(landSubRange);
-  landSubRangeRef.current = landSubRange;
-  useEffect(() => {
-    landSubTranslateY.setValue(subtitlePosition * landSubRange);
-  }, [landSubTranslateY, landSubRange, subtitlePosition]);
-  useEffect(() => {
-    if (!immersive) setLandSubAdjustOpen(false);
-  }, [immersive]);
+  // 横屏字幕布局域（盒子高度 / 位移范围 / 调节条开关）统一收在 hook 里。
+  const landSub = useLandscapeSubtitleLayout({
+    subtitlePosition,
+    insets: viewInsets,
+    viewport: viewSize,
+    immersive,
+  });
+  const landSubMinTop = landSub.minTop;
+  const landSubTranslateY = landSub.translateY;
+  const landSubRangeRef = landSub.rangeRef;
+  const landSubAdjustOpen = landSub.adjustOpen;
   const subtitleBackground = settings.subtitle.backgroundOpacity ?? 0.55;
   const subtitleOriginalColor = resolveSubtitleTextColor(
     settings.subtitle.originalColor,
@@ -3452,7 +3444,7 @@ export default function PlayerScreen() {
     },
     adjustLandSubPosition: () => {
       setSheet(false);
-      setLandSubAdjustOpen(true);
+      landSub.openAdjust();
     },
   };
   const onMainPanelAction = useCallback((id: string) => {
@@ -3715,7 +3707,7 @@ export default function PlayerScreen() {
               : undefined
           }
           onMeasure={(nextHeight) => {
-            setLandSubBoxHeight((current) =>
+            landSub.setBoxHeight((current) =>
               Math.abs(current - nextHeight) > 1 ? nextHeight : current
             );
           }}
@@ -3748,7 +3740,7 @@ export default function PlayerScreen() {
               subtitle: { ...settings.subtitle, landscapePosition: next },
             });
           }}
-          onClose={() => setLandSubAdjustOpen(false)}
+          onClose={landSub.closeAdjust}
         />
       ) : null}
     </View>
