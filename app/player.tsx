@@ -191,6 +191,7 @@ import { useCueSearch } from '@/src/ui/useCueSearch';
 import { hasWordTiming, useKaraokeClock } from '@/src/ui/useKaraokeClock';
 import { useWordLookup } from '@/src/ui/useWordLookup';
 import { usePlayerSleepTimer } from '@/src/ui/usePlayerSleepTimer';
+import { useCaptionNetworkDiagnostics } from '@/src/hooks/useCaptionNetworkDiagnostics';
 import { useSubtitleExport } from '@/src/ui/useSubtitleExport';
 import { useSheetPanelTransition } from '@/src/ui/useSheetPanelTransition';
 import {
@@ -802,10 +803,6 @@ export default function PlayerScreen() {
   const videoLoadTokenRef = useRef(0);
   // 一旦确定加载失败/超时，就不再让后续 onLoadEnd 重置计时和提示，避免文案来回跳。
   const videoLoadFailedRef = useRef(false);
-  const [captionLoadIssue, setCaptionLoadIssue] =
-    useState<LoadFailureKind | null>(null);
-  // 有原文字幕但本机没有网络时：只显示原文，不显示翻译骨架。
-  const [translationOffline, setTranslationOffline] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [sheetPanel, setSheetPanel] = useState<
     | 'main'
@@ -1147,6 +1144,22 @@ export default function PlayerScreen() {
   }, [videoId, trackKey, sentenceMode, sourceCues, initialTitle]);
 
   const captionLoading = cues.length === 0 && isCaptionBusy(captionStatus.code);
+  // 字幕网络诊断：超时提示 / 翻译中断网判定 / 断网恢复自动续译（见 src/hooks/useCaptionNetworkDiagnostics.ts）。
+  const {
+    captionLoadIssue,
+    translationOffline,
+    setCaptionLoadIssue,
+    setTranslationOffline,
+  } = useCaptionNetworkDiagnostics({
+    captionLoading,
+    captionReloadToken,
+    hasCues: cues.length > 0,
+    showTranslation,
+    translationPending,
+    timeoutMs: CAPTION_LOAD_TIMEOUT_MS,
+    onRecovered: () => setCaptionReloadToken((value) => value + 1),
+  });
+
   const skeletonColor = theme.dark
     ? 'rgba(255,255,255,0.18)'
     : 'rgba(0,0,0,0.10)';
@@ -1166,60 +1179,6 @@ export default function PlayerScreen() {
     !translationOffline &&
     !hidesTranslationPlaceholder(captionStatus.code);
 
-  // 原文字幕超过 5 秒还没加载出来：显示超时提示 + 重试，再探测具体原因。
-  useEffect(() => {
-    if (!captionLoading) {
-      setCaptionLoadIssue(null);
-      return;
-    }
-    let cancelled = false;
-    setCaptionLoadIssue(null);
-    const timer = setTimeout(() => {
-      if (cancelled) return;
-      // 先探测出唯一结论再显示，骨架保持到结论出来，避免文案跳变。
-      void diagnoseLoadFailure().then((kind) => {
-        if (cancelled) return;
-        setCaptionLoadIssue(kind);
-        if (kind === 'offline') setTranslationOffline(true);
-      });
-    }, CAPTION_LOAD_TIMEOUT_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [captionLoading, captionReloadToken]);
-
-  // 有原文字幕、正在翻译但还没出译文：探测一次是不是设备断网。
-  useEffect(() => {
-    if (!cues.length || !showTranslation) return;
-    if (!translationPending || translationOffline) return;
-    let cancelled = false;
-    void diagnoseLoadFailure(1800).then((kind) => {
-      if (cancelled) return;
-      setTranslationOffline(kind === 'offline');
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [cues.length, showTranslation, translationPending, translationOffline]);
-
-  // 断网后只显示原文字幕；每隔几秒探测一次，网络恢复后自动继续翻译。
-  useEffect(() => {
-    if (!translationOffline || !cues.length) return;
-    let cancelled = false;
-    const timer = setInterval(() => {
-      void diagnoseLoadFailure(1500).then((kind) => {
-        if (cancelled || kind === 'offline') return;
-        setTranslationOffline(false);
-        setCaptionReloadToken((value) => value + 1);
-      });
-    }, 4000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [translationOffline, cues.length]);
-  
   useEffect(() => {
     setPosterFailed(false);
     captionErrorToastRef.current = '';
