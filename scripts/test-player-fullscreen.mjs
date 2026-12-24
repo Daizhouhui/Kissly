@@ -9,6 +9,10 @@ const geometrySource = readFileSync(
 );
 const stageSource = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
 const playerSource = readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8');
+const railSource = readFileSync(
+  new URL('../src/ui/player/PlayerProgressRail.tsx', import.meta.url),
+  'utf8'
+);
 const webScriptSource = readFileSync(
   new URL('../src/core/playerWebScript.ts', import.meta.url),
   'utf8'
@@ -285,7 +289,7 @@ check('player.tsx: 横屏弹层/控件使用真实窗口尺寸，不再做伪横
     '横屏控件使用真实安全区'
   );
   assert.ok(
-    /beginSeekDrag\([\s\S]{0,160}?event\.nativeEvent\.pageX/.test(playerSource),
+    /beginSeekDrag\([\s\S]{0,160}?event\.nativeEvent\.pageX/.test(railSource),
     '横屏进度条拖动直接使用真实窗口 pageX'
   );
 });

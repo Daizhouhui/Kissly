@@ -7,6 +7,8 @@ const source =
   '\n' +
   readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8') +
   '\n' +
+  readFileSync(new URL('../src/ui/player/PlayerProgressRail.tsx', import.meta.url), 'utf8') +
+  '\n' +
   readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8');
 
 let count = 0;
