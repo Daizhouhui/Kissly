@@ -35,6 +35,7 @@ import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import { useAppTheme } from '../../src/ui/theme';
+import { FormField } from '@/src/ui/settings/FormField';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
 
@@ -588,7 +589,7 @@ export default function WebdavSettingsScreen() {
           }
         />
         <Card style={{ gap: 14 }}>
-          <Field
+          <FormField
             label={tr("服务器地址")}
             value={url}
             onChangeText={(value) => {
@@ -598,7 +599,7 @@ export default function WebdavSettingsScreen() {
             placeholder={KOOFIR_WEBDAV_URL}
             autoCapitalize="none"
           />
-          <Field
+          <FormField
             label={tr("用户名")}
             value={username}
             onChangeText={(value) => {
@@ -608,7 +609,7 @@ export default function WebdavSettingsScreen() {
             placeholder={activeProvider ? tr(activeProvider.usernamePlaceholder) : tr("WebDAV 用户名")}
             autoCapitalize="none"
           />
-          <Field
+          <FormField
             label={activeProvider ? tr(activeProvider.passwordLabel) : tr("密码")}
             value={password}
             onChangeText={setPassword}
@@ -616,7 +617,7 @@ export default function WebdavSettingsScreen() {
             secureTextEntry
             autoCapitalize="none"
           />
-          <Field
+          <FormField
             label={tr("同步文件夹")}
             value={folder}
             onChangeText={(value) => {
@@ -796,44 +797,3 @@ export default function WebdavSettingsScreen() {
   );
 }
 
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  secureTextEntry,
-  autoCapitalize,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (value: string) => void;
-  placeholder?: string;
-  secureTextEntry?: boolean;
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
-}) {
-  const theme = useAppTheme();
-  return (
-    <View>
-      <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, fontWeight: '600', marginBottom: 6 }}>
-        {label}
-      </Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={theme.colors.textTertiary}
-        secureTextEntry={secureTextEntry}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={false}
-        style={{
-          height: 44,
-          borderRadius: RADIUS.control,
-          backgroundColor: theme.colors.surfaceAlt,
-          paddingHorizontal: 12,
-          color: theme.colors.text,
-          fontSize: 13,
-        }}
-      />
-    </View>
-  );
-}
