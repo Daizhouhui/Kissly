@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import {
+  LIQUID_GLASS_TAB_BAR_DISABLED,
   canUseLiquidGlassTabBar,
   isLiquidGlassTabBarEnabled,
 } from '../../src/core/tabBarGlass';
@@ -31,6 +32,12 @@ const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
   isLiquidGlassAvailable(),
   isGlassEffectAPIAvailable()
 );
+
+/**
+ * iOS 26 上液态玻璃底栏会让「切到任一非初始 Tab」必定闪退（进程被杀），
+ * 已排除动画因素（把玻璃改成静态渲染仍复现），因此由 tabBarGlass 里的
+ * 全局开关统一关闭，底栏与设置页开关共用同一开关位。
+ */
 
 type TabAnimValues = {
   pressScale: SharedValue<number>;
@@ -404,10 +411,9 @@ export default function TabLayout() {
   const liquidGlassPreference = useAppStore(
     (state) => state.settings.tabBarLiquidGlass
   );
-  const liquidGlassTabBar = isLiquidGlassTabBarEnabled(
-    LIQUID_GLASS_TAB_BAR_AVAILABLE,
-    liquidGlassPreference
-  );
+  const liquidGlassTabBar =
+    !LIQUID_GLASS_TAB_BAR_DISABLED &&
+    isLiquidGlassTabBarEnabled(LIQUID_GLASS_TAB_BAR_AVAILABLE, liquidGlassPreference);
   const routedRef = useRef(false);
 
   useEffect(() => {

@@ -11,6 +11,14 @@
  * 这里只负责收口调用条件、槽位几何、拖动进度和弹性形变。
  */
 
+/**
+ * iOS 26 上液态玻璃底栏会让「切到任一非初始 Tab」必定闪退（进程被杀，非 JS 报错）。
+ * 已经试过移除全部逐帧动画、把玻璃底板改成静态渲染，仍然复现，说明问题出在
+ * GlassView 参与 scene 切换本身。在定位到稳定实现之前，双端统一关闭该特性：
+ * 底栏回落普通样式，设置页也隐藏对应开关。恢复时把这里改回 false。
+ */
+export const LIQUID_GLASS_TAB_BAR_DISABLED = true;
+
 export const LIQUID_TAB_BAR = {
   /** 悬浮胶囊高度（对照 Trancy 底部 Dock 实测约 61pt） */
   height: 62,
