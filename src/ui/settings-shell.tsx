@@ -132,27 +132,20 @@ function ShellLayer({ active, children }: { active: boolean; children: ReactNode
 
 /**
  * 冷启动空闲时预热设置区：
- * 1. 把"我的"页一级可见的那几屏错峰预挂载——第一次点进去时页面已经在树里，
- *    只剩一层 130ms 淡入，不再有"点下去要等一两百毫秒才出来"的挂载成本；
+ * 1. 把最常用的三屏错峰预挂载——第一次点进去时页面已经在树里，只剩一层淡入；
  * 2. 把翻译引擎所需的密钥读进进程内快照，避免那次"先灰后亮"的跳变。
  *
- * 刻意不预热 cache / export / self-check：这几屏挂载时会算缓存、扫文件、
- * 发探测请求，预热等于凭空制造后台开销。它们仍走"首次打开才挂载"。
+ * 只预热三屏、间隔 600ms、并且等首批交互结束后才开始：
+ * 之前一次挂 8 屏，等于在用户刚打开 App 时连续排了 8 次整页渲染，
+ * 观感就是"越优化越卡"。预热是为了省后续的开销，不能自己变成卡顿源。
  */
-const WARM_KEYS: SettingsScreenKey[] = [
-  'translation',
-  'language',
-  'appearance',
-  'subtitle',
-  'playback',
-  'voice',
-  'webdav',
-  'more',
-];
+const WARM_KEYS: SettingsScreenKey[] = ['translation', 'appearance', 'more'];
 
 export function warmSettingsArea() {
   warmTranslationSecrets();
-  warmSettingsShellMany(WARM_KEYS, 220);
+  // 再等一拍才开始挂页面：调用点本身已经在冷启动之后，这里只保证不与
+  // 首屏渲染 / 首次滚动抢同一段 JS 时间。
+  setTimeout(() => warmSettingsShellMany(WARM_KEYS, 600), 1200);
 }
 
 export function SettingsShellHost() {

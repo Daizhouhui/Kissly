@@ -17,8 +17,6 @@ import {
   View,
 } from 'react-native';
 import Reanimated, {
-  FadeInDown,
-  LinearTransition,
   interpolateColor,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -274,19 +272,21 @@ export default function HomeScreen() {
   const layout = useAppStore((state) => state.settings.discoverLayout);
   const patchSettings = useAppStore((state) => state.patchSettings);
   /**
-   * 布局切换过渡：先把内容压暗一点（80ms），在暗处完成重排，再在 220ms 内
-   * 亮回来。重排瞬间的"跳"被压暗掩盖，配合每行 16ms 的错峰入场，
-   * 读起来是"内容重新排好落位"，不是"整屏换成另一张画"。
+   * 布局切换过渡。刻意**不用**包裹整个列表做 opacity 动画，也不给每个 cell 挂
+   * layout / entering 动画：那等于让滚动容器每帧都参与一次动画计算，越用越卡。
+   * 这里只在列表之上盖一层纯色遮罩（单层 View，成本恒定）：
+   * 80ms 压暗 → 在暗处完成重排 → 220ms 亮回。视觉上"内容在暗处换好位置"，
+   * 列表本身结构完全不动，滚动不受影响。
    */
-  const feedTint = useSharedValue(1);
-  const feedTintStyle = useAnimatedStyle(() => ({ opacity: feedTint.value }));
+  const switchScrim = useSharedValue(0);
+  const switchScrimStyle = useAnimatedStyle(() => ({ opacity: switchScrim.value }));
   const applyLayout = (next: DiscoverLayout) => {
     if (next === layout) return;
-    feedTint.value = withTiming(0.45, { duration: 80 });
+    switchScrim.value = withTiming(0.55, { duration: 90 });
     setTimeout(() => {
       patchSettings({ discoverLayout: next });
-      feedTint.value = withTiming(1, { duration: 220 });
-    }, 80);
+      switchScrim.value = withTiming(0, { duration: 240 });
+    }, 90);
   };
   const bgStyle = useAppStore((state) => state.settings.bgStyle);
   const showChannelNickname = useAppStore(
@@ -931,14 +931,10 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
-      <Reanimated.View style={[{ flex: 1 }, feedTintStyle]}>
-        <Reanimated.FlatList
-          ref={listRef}
+      <Reanimated.FlatList
+        ref={listRef}
         data={feedRows}
-        // 列表↔大图只是一行内尺寸变化，不换 key，交给 layout 过渡做几何插值；
-        // 网格会改变分组（两项一行），换 key 让可见行重新挂载，从而播放错峰入场，
-        // 而不是整屏"啪"地换成另一个排列。
-        keyExtractor={(row) => `${layout === 'grid' ? 'grid' : 'stack'}:${row.key}`}
+        keyExtractor={(row) => row.key}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
         windowSize={7}
@@ -953,14 +949,8 @@ export default function HomeScreen() {
         ListHeaderComponent={listHeader}
         onScroll={handleFeedScroll}
         scrollEventThrottle={16}
-        renderItem={({ item: row, index }: { item: FeedRow; index: number }) => (
-          <Reanimated.View
-            // 列表↔大图：同一行的行高在 240ms 内插值，卡片高度是连续长出来的。
-            layout={layout === 'grid' ? undefined : LinearTransition.duration(240)}
-            // 进入网格、或从网格切回来：可见行按位置错峰落位（每行 16ms，最多 8 档）。
-            entering={FadeInDown.duration(190).delay(Math.min(index, 8) * 16)}
-            style={layout === 'grid' ? { flexDirection: 'row', gap: 12 } : undefined}
-          >
+        renderItem={({ item: row }: { item: FeedRow }) => (
+          <View style={layout === 'grid' ? { flexDirection: 'row', gap: 12 } : undefined}>
             {row.items.map((item) => (
               <View
                 key={item.videoId}
@@ -987,7 +977,7 @@ export default function HomeScreen() {
                 />
               </View>
             ))}
-          </Reanimated.View>
+          </View>
         )}
         onEndReached={() => {
           // 「观看中」来自历史记录，没有可继续加载的下一页。
@@ -1096,8 +1086,20 @@ export default function HomeScreen() {
         }
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        />
-      </Reanimated.View>
+      />
+
+      {/*
+        布局切换用的纯色遮罩：只有这一层参与动画，列表结构不动。
+        盖在列表之上、顶部标题/搜索栏之下，所以切换时只有内容区变暗。
+      */}
+      <Reanimated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: theme.colors.bg },
+          switchScrimStyle,
+        ]}
+      />
 
       {/* 顶部可折叠标题 + 吸顶搜索栏：覆盖在视频流上方，随列表滚动平移。 */}
       <View
