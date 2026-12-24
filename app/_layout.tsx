@@ -27,8 +27,7 @@ import { AppAlertHost } from '../src/ui/app-alert';
 import { AppToastHost } from '../src/ui/app-toast';
 import { ErrorBoundary } from '../src/ui/error-boundary';
 import { RootBackgroundProvider } from '../src/ui/root-background';
-import { SettingsShellHost } from '../src/ui/settings-shell';
-import { warmSettingsShell } from '../src/ui/settings-shell-nav';
+import { SettingsShellHost, warmSettingsArea } from '../src/ui/settings-shell';
 import { useAppTheme } from '../src/ui/theme';
 import { YoutubeLoginProbe } from '../src/ui/youtube-login-probe';
 
@@ -119,7 +118,7 @@ export default function RootLayout() {
     maybeAutoSync().catch(() => {});
     // 冷启动 4s 后在空闲里预挂载设置区首页：之后从"我的"点进设置不再有
     // 首帧挂载成本，只是把一层已渲染好的视图显示出来。
-    setTimeout(() => warmSettingsShell(), 4000);
+    setTimeout(() => warmSettingsArea(), 4000);
     // F-21：启动时安装通知处理器，并按当前设置重排每日提醒（安装/升级后也能恢复）。
     installNotificationHandler();
     const reminderState = useAppStore.getState().settings;

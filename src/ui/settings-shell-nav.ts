@@ -90,6 +90,16 @@ export function warmSettingsShell(key: SettingsScreenKey = 'more') {
   store.close();
 }
 
+/**
+ * 分批预挂载：一屏一屏错开挂，避免一次性把 8 个设置页全部渲染造成的长任务。
+ * 只在冷启动空闲时调用（见 `settings-shell.tsx` 的 `warmSettingsArea`）。
+ */
+export function warmSettingsShellMany(keys: SettingsScreenKey[], gapMs = 200) {
+  keys.forEach((key, index) => {
+    setTimeout(() => warmSettingsShell(key), index * gapMs);
+  });
+}
+
 /** 旧的深链地址（`/settings/xxx` 仍作为独立路由保留，供系统直达场景使用）。 */
 export function settingsHref(key: SettingsScreenKey) {
   return `/settings/${key}` as any;

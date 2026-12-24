@@ -1,4 +1,5 @@
 import {
+  memo,
   type ComponentType,
   type ReactNode,
   useEffect,
@@ -18,7 +19,7 @@ import PlaybackScreen from '../../app/settings/playback';
 import SelfCheckScreen from '../../app/settings/self-check';
 import StudyPlanScreen from '../../app/settings/study-plan';
 import SubtitleScreen from '../../app/settings/subtitle';
-import TranslationScreen from '../../app/settings/translation';
+import TranslationScreen, { warmTranslationSecrets } from '../../app/settings/translation';
 import VoiceScreen from '../../app/settings/voice';
 import WebdavScreen from '../../app/settings/webdav';
 import { useAppStore } from '../core/store';
@@ -28,6 +29,7 @@ import {
   SettingsScreenKey,
   settingsBack,
   useSettingsShellStore,
+  warmSettingsShellMany,
 } from './settings-shell-nav';
 import { useAppTheme } from './theme';
 
@@ -44,19 +46,19 @@ import { useAppTheme } from './theme';
  * - 整个设置区进出时额外加一层 140ms 淡入，避免从"我的"直接跳到设置。
  */
 const SCREENS: Record<SettingsScreenKey, ComponentType<any>> = {
-  language: LanguageScreen,
-  translation: TranslationScreen,
-  voice: VoiceScreen,
-  appearance: AppearanceScreen,
-  subtitle: SubtitleScreen,
-  playback: PlaybackScreen,
-  webdav: WebdavScreen,
-  more: MoreScreen,
-  cache: CacheScreen,
-  export: ExportScreen,
-  about: AboutScreen,
-  'self-check': SelfCheckScreen,
-  'study-plan': StudyPlanScreen,
+  language: memo(LanguageScreen) as ComponentType<any>,
+  translation: memo(TranslationScreen) as ComponentType<any>,
+  voice: memo(VoiceScreen) as ComponentType<any>,
+  appearance: memo(AppearanceScreen) as ComponentType<any>,
+  subtitle: memo(SubtitleScreen) as ComponentType<any>,
+  playback: memo(PlaybackScreen) as ComponentType<any>,
+  webdav: memo(WebdavScreen) as ComponentType<any>,
+  more: memo(MoreScreen) as ComponentType<any>,
+  cache: memo(CacheScreen) as ComponentType<any>,
+  export: memo(ExportScreen) as ComponentType<any>,
+  about: memo(AboutScreen) as ComponentType<any>,
+  'self-check': memo(SelfCheckScreen) as ComponentType<any>,
+  'study-plan': memo(StudyPlanScreen) as ComponentType<any>,
 };
 
 /** 子页之间切换的动效参数。 */
@@ -74,8 +76,11 @@ const SHELL_MOTION = { inMs: 140, outMs: 120 } as const;
  * `active` 只影响显隐与透明度，组件本身始终保留在树里（这正是不再重建的关键）。
  */
 function ShellLayer({ active, children }: { active: boolean; children: ReactNode }) {
-  const progress = useRef(new Animated.Value(active ? 1 : 0)).current;
-  const [shown, setShown] = useState(active);
+  // 初值一律从 0 起：哪怕这一层是"首次挂载即当前页"，也要走一次淡入。
+  // 之前按 active 初始化成 1，导致第一次点任何设置项都是硬切——那正是
+  // "还是很生硬"的来源。
+  const progress = useRef(new Animated.Value(0)).current;
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     if (active) {
@@ -121,6 +126,31 @@ function ShellLayer({ active, children }: { active: boolean; children: ReactNode
       {children}
     </Animated.View>
   );
+}
+
+/**
+ * 冷启动空闲时预热设置区：
+ * 1. 把"我的"页一级可见的那几屏错峰预挂载——第一次点进去时页面已经在树里，
+ *    只剩一层 130ms 淡入，不再有"点下去要等一两百毫秒才出来"的挂载成本；
+ * 2. 把翻译引擎所需的密钥读进进程内快照，避免那次"先灰后亮"的跳变。
+ *
+ * 刻意不预热 cache / export / self-check：这几屏挂载时会算缓存、扫文件、
+ * 发探测请求，预热等于凭空制造后台开销。它们仍走"首次打开才挂载"。
+ */
+const WARM_KEYS: SettingsScreenKey[] = [
+  'translation',
+  'language',
+  'appearance',
+  'subtitle',
+  'playback',
+  'voice',
+  'webdav',
+  'more',
+];
+
+export function warmSettingsArea() {
+  warmTranslationSecrets();
+  warmSettingsShellMany(WARM_KEYS, 220);
 }
 
 export function SettingsShellHost() {

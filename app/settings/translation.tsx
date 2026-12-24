@@ -63,6 +63,54 @@ import { useI18n } from '../../src/ui/use-i18n';
 
 const Pressable = AppPressable;
 
+/**
+ * 密钥走系统安全存储，一次读取要 100~300ms。页面挂载后才读，就会出现
+ * "先整页 45% 灰、过一会儿全部同时变亮"的跳变，看起来就像内容硬塞进来。
+ *
+ * 这里做进程内快照：冷启动空闲时预热一次（见 settings-shell 的
+ * warmSettingsArea），之后打开本页直接用缓存渲染，不再有灰→亮的抖动。
+ */
+type TranslationSecrets = {
+  deepseek: string;
+  siliconflow: string;
+  openrouter: string;
+  openai: Record<string, string>;
+};
+
+let secretsSnapshot: TranslationSecrets | null = null;
+let secretsPending: Promise<TranslationSecrets> | null = null;
+
+function readTranslationSecrets(): Promise<TranslationSecrets> {
+  if (secretsSnapshot) return Promise.resolve(secretsSnapshot);
+  if (secretsPending) return secretsPending;
+  const profiles = useAppStore.getState().settings.openaiProfiles;
+  secretsPending = Promise.all([
+    getSecret('deepseek'),
+    getSecret('siliconflow'),
+    getSecret('openrouter'),
+    Promise.all(
+      profiles.map(
+        async (profile) => [profile.id, await getOpenAiProfileKey(profile.id)] as const
+      )
+    ),
+  ]).then(([deepseek, siliconflow, openrouter, profileEntries]) => {
+    secretsSnapshot = {
+      deepseek,
+      siliconflow,
+      openrouter,
+      openai: Object.fromEntries(profileEntries),
+    };
+    secretsPending = null;
+    return secretsSnapshot;
+  });
+  return secretsPending;
+}
+
+/** 冷启动空闲时预热，避免第一次打开"翻译引擎"时的灰→亮跳变。 */
+export function warmTranslationSecrets() {
+  void readTranslationSecrets().catch(() => {});
+}
+
 const ENGINE_ROW_HEIGHT = 56;
 const ENGINE_ROW_HEIGHT_EXPLAINER = 64;
 const ENGINE_HANDLE_WIDTH = 38;
@@ -500,15 +548,17 @@ export default function TranslationSettingsScreen() {
   const showExplainer = useShowExplainerCopy();
   const patchSettings = useAppStore((state) => state.patchSettings);
   const [provider, setProvider] = useState<ProviderId>(settings.provider);
-  const [deepseekKey, setDeepseekKey] = useState('');
-  const [siliconflowKey, setSiliconflowKey] = useState('');
-  const [openrouterKey, setOpenrouterKey] = useState('');
-  const [openaiKeys, setOpenaiKeys] = useState<Record<string, string>>({});
+  const [deepseekKey, setDeepseekKey] = useState(secretsSnapshot?.deepseek ?? '');
+  const [siliconflowKey, setSiliconflowKey] = useState(secretsSnapshot?.siliconflow ?? '');
+  const [openrouterKey, setOpenrouterKey] = useState(secretsSnapshot?.openrouter ?? '');
+  const [openaiKeys, setOpenaiKeys] = useState<Record<string, string>>(
+    secretsSnapshot?.openai ?? {}
+  );
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [systemAvailable, setSystemAvailable] = useState(false);
-  const [secretsLoaded, setSecretsLoaded] = useState(false);
+  const [secretsLoaded, setSecretsLoaded] = useState(Boolean(secretsSnapshot));
   const [gateTick, setGateTick] = useState(0);
   const [dragging, setDragging] = useState(false);
   const activeProfile = activeOpenAiProfile(settings);
@@ -544,22 +594,12 @@ export default function TranslationSettingsScreen() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      getSecret('deepseek'),
-      getSecret('siliconflow'),
-      getSecret('openrouter'),
-      Promise.all(
-        settings.openaiProfiles.map(async (profile) => [
-          profile.id,
-          await getOpenAiProfileKey(profile.id),
-        ] as const)
-      ),
-    ]).then(([deepseek, siliconflow, openrouter, profileEntries]) => {
+    readTranslationSecrets().then((secrets) => {
       if (!active) return;
-      setDeepseekKey(deepseek);
-      setSiliconflowKey(siliconflow);
-      setOpenrouterKey(openrouter);
-      setOpenaiKeys(Object.fromEntries(profileEntries));
+      setDeepseekKey(secrets.deepseek);
+      setSiliconflowKey(secrets.siliconflow);
+      setOpenrouterKey(secrets.openrouter);
+      setOpenaiKeys(secrets.openai);
       setSecretsLoaded(true);
     });
     return () => {
@@ -730,6 +770,18 @@ export default function TranslationSettingsScreen() {
         ),
       ]);
       patchSettings({ provider });
+      // 保存后同步刷新进程内快照，重新进入本页不会读到旧密钥。
+      secretsSnapshot = {
+        deepseek: deepseekKey.trim(),
+        siliconflow: siliconflowKey.trim(),
+        openrouter: openrouterKey.trim(),
+        openai: Object.fromEntries(
+          settings.openaiProfiles.map((profile) => [
+            profile.id,
+            (openaiKeys[profile.id] ?? '').trim(),
+          ])
+        ),
+      };
       return true;
     } catch (error) {
       toast.error(
