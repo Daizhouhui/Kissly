@@ -12,7 +12,13 @@ const defaults = await import('../src/core/defaults.ts');
 const playerSrc =
   readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8') +
   '\n' +
-  readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8');
+  readFileSync(new URL('../src/core/playerWebScript.ts', import.meta.url), 'utf8') +
+  '\n' +
+  // 横屏字幕层已抽成独立组件，位置与动画断言跟着组件走。
+  readFileSync(
+    new URL('../src/ui/player/LandscapeSubtitleOverlay.tsx', import.meta.url),
+    'utf8'
+  );
 const layoutSrc = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
 const appJson = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
 const languageSrc = readFileSync(new URL('../app/settings/language.tsx', import.meta.url), 'utf8');
@@ -118,8 +124,10 @@ check('F-18: 横屏字幕无切换动画、连续位置可调，颜色可自定�
   assert.doesNotMatch(playerSrc, /subtitleEnterStyle/);
   assert.doesNotMatch(playerSrc, /subEnterOpacity/);
   assert.doesNotMatch(playerSrc, /<Reanimated\.View/);
-  assert.match(playerSrc, /styles\.landSubWrap,[\s\S]{0,180}top: landSubMinTop/);
-  assert.match(playerSrc, /transform: \[\{ translateY: landSubTranslateY \}\]/);
+  assert.match(playerSrc, /styles\.landSubWrap,[\s\S]{0,120}top: minTop/);
+  assert.match(playerSrc, /transform: \[\{ translateY \}\]/);
+  assert.match(playerSrc, /minTop=\{landSubMinTop\}/);
+  assert.match(playerSrc, /translateY=\{landSubTranslateY\}/);
   assert.doesNotMatch(playerSrc, /styles\.landSubWrap,[\s\S]{0,260}controlsVisible/);
   assert.match(playerSrc, /title=\{tr\("横屏字幕位置"\)\}/);
   assert.match(playerSrc, /setLandSubAdjustOpen\(true\)/);
@@ -133,8 +141,10 @@ check('F-18: 横屏字幕无切换动画、连续位置可调，颜色可自定�
     playerSrc,
     /overlayTranslationColor =[\s\S]{0,160}\?\? '#FFFFFF'/
   );
-  assert.match(playerSrc, /styles\.landSubOriginal,[\s\S]{0,120}color: overlayOriginalColor/);
-  assert.match(playerSrc, /styles\.landSubTranslation,[\s\S]{0,120}color: overlayTranslationColor/);
+  assert.match(playerSrc, /styles\.landSubOriginal,[\s\S]{0,120}color: originalColor/);
+  assert.match(playerSrc, /styles\.landSubTranslation,[\s\S]{0,120}color: translationColor/);
+  assert.match(playerSrc, /originalColor=\{overlayOriginalColor\}/);
+  assert.match(playerSrc, /translationColor=\{overlayTranslationColor\}/);
 });
 
 check('F-23: 响应式布局纯函数', () => {

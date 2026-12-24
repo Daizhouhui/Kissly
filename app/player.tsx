@@ -221,6 +221,7 @@ import { PlayerBottomActions } from '@/src/ui/player/PlayerBottomActions';
 import { PlayerRateSheet } from '@/src/ui/player/PlayerRateSheet';
 import { PlayerQualitySheet } from '@/src/ui/player/PlayerQualitySheet';
 import { PlayerPrecisionCard } from '@/src/ui/player/PlayerPrecisionCard';
+import { LandscapeSubtitleOverlay } from '@/src/ui/player/LandscapeSubtitleOverlay';
 import { LandscapeSubtitlePositionControl } from '@/src/ui/LandscapeSubtitlePositionControl';
 import type { TranscriptRowActions } from '@/src/ui/TranscriptCueRow';
 import { TranscriptList } from '@/src/ui/TranscriptList';
@@ -4110,105 +4111,31 @@ export default function PlayerScreen() {
       </Animated.View>
 
       {showOnVideo && activeCue ? (
-        <Animated.View
-          style={[
-            styles.landSubWrap,
-            {
-              top: landSubMinTop,
-              transform: [{ translateY: landSubTranslateY }],
-            },
-          ]}
-          pointerEvents="none"
-        >
-          <View
-            onLayout={(event) => {
-              const nextHeight = Math.round(event.nativeEvent.layout.height);
-              if (nextHeight <= 0) return;
-              setLandSubBoxHeight((current) =>
-                Math.abs(current - nextHeight) > 1 ? nextHeight : current
-              );
-            }}
-            style={[
-              styles.landSubBox,
-              {
-                backgroundColor:
-                  subtitleBackground > 0
-                    ? `rgba(16,13,24,${subtitleBackground})`
-                    : 'transparent',
-              },
-            ]}
-          >
-            {showOriginal ? (
-              <Text
-                style={[
-                  styles.landSubOriginal,
-                  {
-                    color: overlayOriginalColor,
-                    fontSize: landscapeOriginalStyle.fontSize,
-                    fontFamily: originalFont,
-                    fontWeight: landscapeOriginalStyle.fontWeight,
-                  },
-                ]}
-                numberOfLines={3}
-              >
-                {overlayUsesRichTokens
-                  ? renderOverlayOriginalTokens(activeCue)
-                  : activeCue.text}
-              </Text>
-            ) : null}
-            {showTranslation && activeCue.translation ? (
-              <Text
-                style={[
-                  styles.landSubTranslation,
-                  {
-                    color: overlayTranslationColor,
-                    fontSize: landscapeTranslationStyle.fontSize,
-                    fontFamily: translationFont,
-                    fontWeight: landscapeTranslationStyle.fontWeight,
-                  },
-                ]}
-                numberOfLines={3}
-              >
-                {activeCue.translation}
-              </Text>
-            ) : null}
-            {showTranslation && !activeCue.translation && translationPlaceholder ? (
-              <View
-                style={{
-                  marginTop: 8,
-                  alignItems: 'center',
-                  gap: 5,
-                  opacity: 0.5,
-                }}
-              >
-                <View
-                  style={{
-                    width: Math.min(
-                      320,
-                      Math.max(80, 60 + activeCue.text.length * 2.4)
-                    ),
-                    height: 10,
-                    borderRadius: 5,
-                    backgroundColor: '#FFFFFF',
-                  }}
-                />
-                {activeCue.text.length > 45 ? (
-                  <View
-                    style={{
-                      width: Math.min(
-                        260,
-                        Math.max(60, 40 + activeCue.text.length * 1.6)
-                      ),
-                      height: 10,
-                      borderRadius: 5,
-                      backgroundColor: '#FFFFFF',
-                    }}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        </Animated.View>
+        <LandscapeSubtitleOverlay
+          cue={activeCue}
+          minTop={landSubMinTop}
+          translateY={landSubTranslateY}
+          backgroundAlpha={subtitleBackground}
+          showOriginal={showOriginal}
+          showTranslation={showTranslation}
+          translationPlaceholder={translationPlaceholder}
+          originalStyle={landscapeOriginalStyle}
+          translationStyle={landscapeTranslationStyle}
+          originalColor={overlayOriginalColor}
+          translationColor={overlayTranslationColor}
+          originalFont={originalFont}
+          translationFont={translationFont}
+          renderOriginal={
+            overlayUsesRichTokens
+              ? () => renderOverlayOriginalTokens(activeCue)
+              : undefined
+          }
+          onMeasure={(nextHeight) => {
+            setLandSubBoxHeight((current) =>
+              Math.abs(current - nextHeight) > 1 ? nextHeight : current
+            );
+          }}
+        />
       ) : null}
 
       {captionIssue && !activeCue ? (
