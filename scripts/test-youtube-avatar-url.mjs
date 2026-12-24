@@ -44,6 +44,11 @@ const files = {
   subscriptions: readFileSync(resolve(scriptDir, '../app/subscriptions.tsx'), 'utf8'),
   channel: readFileSync(resolve(scriptDir, '../app/channel.tsx'), 'utf8'),
   addSub: readFileSync(resolve(scriptDir, '../app/add-subscription.tsx'), 'utf8'),
+  // 频道头像升级逻辑随组件搬到 src/ui/ChannelAvatar.tsx。
+  channelAvatar: readFileSync(
+    resolve(scriptDir, '../src/ui/ChannelAvatar.tsx'),
+    'utf8'
+  ),
   account: readFileSync(resolve(scriptDir, '../app/youtube-account.tsx'), 'utf8'),
   me: readFileSync(resolve(scriptDir, '../app/(tabs)/me.tsx'), 'utf8'),
 };
@@ -101,9 +106,11 @@ check('首页、订阅管理、频道页、搜索页、账号导入页、我的�
   assert.ok(files.homeFeedHeader.includes('upgradeYoutubeAvatarUrl(sub.avatar)'));
   assert.ok(files.subscriptions.includes('upgradeYoutubeAvatarUrl(item.avatar)'));
   assert.ok(files.channel.includes('upgradeYoutubeAvatarUrl(params.avatar)'));
-  assert.ok(files.addSub.includes('upgradeYoutubeAvatarUrl(uri)'));
+  assert.ok(files.channelAvatar.includes('upgradeYoutubeAvatarUrl(uri)'));
   assert.ok(files.addSub.includes('upgradeYoutubeAvatarUrl(channel.avatar)'));
   assert.ok(files.account.includes('upgradeYoutubeAvatarUrl(uri)'));
+  // 头像组件仍把 http 头像强制升级成 https（明文图片会被系统拦掉）。
+  assert.ok(files.channelAvatar.includes("replace(/^http:\\/\\//i, 'https://')"));
   assert.ok(files.account.includes('upgradeYoutubeAvatarUrl(item.avatar)'));
   assert.ok(files.me.includes('upgradeYoutubeAvatarUrl(youtubeAvatar)'));
 });

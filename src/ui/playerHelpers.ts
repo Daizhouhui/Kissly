@@ -19,17 +19,8 @@ export const LOAD_TIMEOUT_MS = 10000;
 export const CAPTION_LOAD_TIMEOUT_MS = 5000;
 
 
-export function isNetworkLikeError(error: unknown): boolean {
-  const err = error as { name?: string; message?: string } | null;
-  const message = String(err?.message ?? error ?? '');
-  return (
-    err?.name === 'TypeError' ||
-    err?.name === 'HttpTimeoutError' ||
-    /network request failed|failed to fetch|load failed|timed out|timeout|超时|abort/i.test(
-      message
-    )
-  );
-}
+// 统一实现放在 src/core/netError.ts，这里只做转发，播放器侧引用路径不变。
+export { isNetworkLikeError } from '../core/netError';
 
 // Keep player feedback above the control bar instead of covering it.
 export const PLAYER_TOAST_OFFSET = { bottomOffset: 120 };

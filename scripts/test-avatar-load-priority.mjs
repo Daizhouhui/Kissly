@@ -32,6 +32,15 @@ const { avatarLoadDelayMs, avatarLoadPriority } = loadTs(
   resolve(scriptDir, '../src/ui/image-load-priority.ts')
 );
 const addSub = readFileSync(resolve(scriptDir, '../app/add-subscription.tsx'), 'utf8');
+// 头像加载逻辑与行渲染在解耦后分别搬到组件里，断言跟着组件走。
+const channelAvatar = readFileSync(
+  resolve(scriptDir, '../src/ui/ChannelAvatar.tsx'),
+  'utf8'
+);
+const channelRow = readFileSync(
+  resolve(scriptDir, '../src/ui/subscriptions/ChannelSearchRow.tsx'),
+  'utf8'
+);
 
 let count = 0;
 function check(name, fn) {
@@ -59,13 +68,16 @@ check('逐行加载延迟顶部为 0，按 20ms 递增并封顶 160ms', () => {
 });
 
 check('添加订阅页按列表索引传入头像优先级与逐行延迟', () => {
-  assert.ok(addSub.includes("from '../src/ui/image-load-priority'"));
-  assert.ok(addSub.includes('priority={avatarLoadPriority(index)}'));
-  assert.ok(addSub.includes('index={index}'));
-  assert.ok(addSub.includes('avatarLoadDelayMs(index)'));
-  assert.ok(addSub.includes('priority={priority}'));
-  assert.ok(addSub.includes('cachePolicy="memory-disk"'));
-  assert.ok(addSub.includes('if (!loadStarted)'));
+  // 行组件负责把序号传给头像；头像组件负责错峰延迟与占位/回退。
+  assert.ok(channelRow.includes("from '../image-load-priority'"));
+  assert.ok(channelRow.includes('priority={avatarLoadPriority(index)}'));
+  assert.ok(channelRow.includes('index={index}'));
+  assert.ok(channelAvatar.includes('avatarLoadDelayMs(index)'));
+  assert.ok(channelAvatar.includes('priority={priority}'));
+  assert.ok(channelAvatar.includes('cachePolicy="memory-disk"'));
+  assert.ok(channelAvatar.includes('if (!loadStarted)'));
+  // 页面不再自己写一份头像实现。
+  assert.ok(!addSub.includes('cachePolicy="memory-disk"'));
 });
 
 console.log(`avatar-load-priority: ${count} checks passed`);
