@@ -72,7 +72,6 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const subscriptions = useAppStore((state) => state.subscriptions);
   const history = useAppStore((state) => state.history);
-  const favorites = useAppStore((state) => state.favorites);
   const toggleFavorite = useAppStore((state) => state.toggleFavorite);
   const recordHistory = useAppStore((state) => state.recordHistory);
   const removeHistory = useAppStore((state) => state.removeHistory);
@@ -135,7 +134,15 @@ export default function HomeScreen() {
   const handleFeedScroll = useAnimatedScrollHandler((event) => {
     scrollY.value = Math.max(0, event.contentOffset.y);
   });
-  const collapseShiftStyle = useAnimatedStyle(() => ({
+
+  // 首页只需要「当前操作项是否已收藏」这一个布尔：按目标 videoId 做选择器，
+  // 收藏任意其它视频时不会让整页重渲。
+  const actionTargetVideoId = actionTarget?.item.videoId ?? '';
+  const actionTargetFavorited = useAppStore((state) =>
+    actionTargetVideoId
+      ? state.favorites.some((fav) => fav.videoId === actionTargetVideoId)
+      : false
+  );  const collapseShiftStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.min(scrollY.value, collapseDistance) }],
   }));
   // 搜索栏吸顶时多上移 TOP_GAP，直接贴住状态栏下方，不留细缝。
@@ -814,11 +821,7 @@ export default function HomeScreen() {
 
       <VideoActionMenu
         anchor={actionTarget?.anchor ?? null}
-        favorited={
-          actionTarget
-            ? favorites.some((fav) => fav.videoId === actionTarget.item.videoId)
-            : false
-        }
+        favorited={actionTargetFavorited}
         onClose={closeActionMenu}
         onPlay={handleMenuPlay}
         onMarkWatched={handleMenuMarkWatched}
