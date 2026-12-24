@@ -9,7 +9,11 @@ import ts from 'typescript';
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const requirePackage = createRequire(resolve(scriptDir, '../package.json'));
 
-const playerSource = readFileSync(resolve(scriptDir, '../app/player.tsx'), 'utf8');
+const playerSource =
+  readFileSync(resolve(scriptDir, '../app/player.tsx'), 'utf8') +
+  '\n' +
+  // 画质偏好域已抽成 hook，画质协议的调用点跟着 hook 走。
+  readFileSync(resolve(scriptDir, '../src/hooks/usePlayerQuality.ts'), 'utf8');
 const scriptSource = readFileSync(
   resolve(scriptDir, '../src/core/playerWebScript.ts'),
   'utf8'

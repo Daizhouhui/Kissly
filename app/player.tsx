@@ -93,8 +93,6 @@ import {
 import { removeKeysByPrefix } from '@/src/core/storage';
 import {
   availableQualityOptions,
-  isQualityPref,
-  loadQualityPref,
   normalizeAvailableLevels,
   prefFromYouTubeLevel,
   qualityLabelForActual,
@@ -192,6 +190,7 @@ import { hasWordTiming, useKaraokeClock } from '@/src/ui/useKaraokeClock';
 import { useWordLookup } from '@/src/ui/useWordLookup';
 import { usePlayerSleepTimer } from '@/src/ui/usePlayerSleepTimer';
 import { useCaptionNetworkDiagnostics } from '@/src/hooks/useCaptionNetworkDiagnostics';
+import { usePlayerQuality } from '@/src/hooks/usePlayerQuality';
 import { useSubtitleExport } from '@/src/ui/useSubtitleExport';
 import { useSheetPanelTransition } from '@/src/ui/useSheetPanelTransition';
 import {
@@ -441,8 +440,6 @@ export default function PlayerScreen() {
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [quality, setQuality] = useState('');
   const qualityPendingRef = useRef<{ value: string; since: number }>({ value: '', since: 0 });
-  const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
-  const qualityPrefRef = useRef<QualityPref>('auto');
   const [qualitySheet, setQualitySheet] = useState(false);
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
   const [videoProblem, setVideoProblem] = useState('');
@@ -2526,42 +2523,21 @@ export default function PlayerScreen() {
     setRateSheet(true);
   };
 
-  const applyQualityPref = (pref: QualityPref) => {
-    if (!isQualityPref(pref)) return;
-    qualityPrefRef.current = pref;
-    setQualityPref(pref);
-    setQualitySheet(false);
-    // 播放页弹层只是当前这次播放的手动覆盖，等价于在 YouTube 原生菜单点一次档位；
-    // 全局默认画质统一在「我的 → 播放设置」里维护。
-    send(`window.__kiss && window.__kiss.quality(${JSON.stringify(pref)}); true;`);
-  };
-
-  const openQualitySheet = () => {
-    setModeMenu(false);
-    setRateSheet(false);
-    send('window.__kiss && window.__kiss.qualities && window.__kiss.qualities(); true;');
-    setQualitySheet(true);
-  };
-
-  const pushQualityToWeb = () => {
-    const pref = qualityPrefRef.current || 'auto';
-    send(
-      `window.__kiss && window.__kiss.qualitySettings && window.__kiss.qualitySettings(${JSON.stringify(pref)}); true;`
-    );
-  };
-
-  useEffect(() => {
-    let mounted = true;
-    loadQualityPref().then((savedPref) => {
-      if (!mounted) return;
-      qualityPrefRef.current = savedPref;
-      setQualityPref(savedPref);
-      pushQualityToWeb();
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  // 画质偏好域（状态 + 持久化 + WebView 画质协议）统一收在 hook 里。
+  const {
+    qualityPref,
+    qualityPrefRef,
+    applyQualityPref,
+    openQualitySheet,
+    pushQualityToWeb,
+  } = usePlayerQuality({
+    send,
+    closeSheets: () => {
+      setModeMenu(false);
+      setRateSheet(false);
+    },
+    setQualitySheetOpen: setQualitySheet,
+  });
 
   const setSubtitleMode = (mode: SubtitleMode) => {
     patchSettings({ subtitle: { ...settings.subtitle, mode } });
