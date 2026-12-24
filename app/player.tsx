@@ -2104,17 +2104,37 @@ export default function PlayerScreen() {
     fullscreenRef.current = true;
     setFullscreen(true);
     requestRealLandscape();
-    // 兜底：若系统拒绝/未执行横屏（极少数设备），窗口仍在竖屏超过 900ms 就收回全屏，避免停在黑底全屏。
+    // 兜底：若系统拒绝/未执行横屏（极少数设备），窗口仍在竖屏就收回全屏，避免停在黑底全屏。
+    // 系统已接受横屏锁（getOrientationLockAsync 返回横向）时只说明旋转动画未完成，继续等。
     if (enterFallbackTimerRef.current) clearTimeout(enterFallbackTimerRef.current);
+    const revertEnterFullscreen = () => {
+      orientationRequestedRef.current = false;
+      fullscreenRef.current = false;
+      setFullscreen(false);
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    };
     enterFallbackTimerRef.current = setTimeout(() => {
       enterFallbackTimerRef.current = null;
       if (!fullscreenRef.current || exitPendingRef.current) return;
       const { width, height } = windowSizeRef.current;
       if (width > height) return;
-      orientationRequestedRef.current = false;
-      fullscreenRef.current = false;
-      setFullscreen(false);
-      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+      ScreenOrientation.getOrientationLockAsync()
+        .then((lock) => {
+          if (!fullscreenRef.current || exitPendingRef.current) return;
+          const { width: w, height: h } = windowSizeRef.current;
+          if (w > h) return;
+          const landscapeLocks: number[] = [
+            ScreenOrientation.OrientationLock.LANDSCAPE,
+            ScreenOrientation.OrientationLock.LANDSCAPE_LEFT,
+            ScreenOrientation.OrientationLock.LANDSCAPE_RIGHT,
+          ];
+          if (landscapeLocks.includes(lock as number)) return;
+          revertEnterFullscreen();
+        })
+        .catch(() => {
+          if (!fullscreenRef.current || exitPendingRef.current) return;
+          revertEnterFullscreen();
+        });
     }, 900);
   }, [exitFullscreen, requestRealLandscape, setControlsVisible]);
 
