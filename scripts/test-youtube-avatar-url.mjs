@@ -49,7 +49,11 @@ const files = {
     resolve(scriptDir, '../src/ui/ChannelAvatar.tsx'),
     'utf8'
   ),
-  account: readFileSync(resolve(scriptDir, '../app/youtube-account.tsx'), 'utf8'),
+  account:
+    readFileSync(resolve(scriptDir, '../app/youtube-account.tsx'), 'utf8') +
+    '\n' +
+    // 小头像组件已抽到 src/ui/youtube/YoutubeAvatar.tsx，升级断言跟着组件走。
+    readFileSync(resolve(scriptDir, '../src/ui/youtube/YoutubeAvatar.tsx'), 'utf8'),
   me: readFileSync(resolve(scriptDir, '../app/(tabs)/me.tsx'), 'utf8'),
 };
 

@@ -21,6 +21,7 @@ import { resolveChannelInput } from '@/src/core/youtube/channel';
 import { CONTINUOUS_CORNER, RADIUS } from '@/src/tokens';
 import { AppPressable } from '@/src/ui/app-pressable';
 import { useAppTheme } from '@/src/ui/theme';
+import { YoutubeAvatar } from '@/src/ui/youtube/YoutubeAvatar';
 import {
   normalizeYoutubeAvatarUrl,
   upgradeYoutubeAvatarUrl,
@@ -372,38 +373,6 @@ type ExtractDebug = {
   path?: string;
 };
 
-function ImportAvatar({ uri, title }: { uri?: string; title: string }) {
-  const theme = useAppTheme();
-  const [failed, setFailed] = useState(false);
-  const src = upgradeYoutubeAvatarUrl(uri);
-  if (!src || failed) {
-    return (
-      <View
-        style={{
-          width: 42,
-          height: 42,
-          borderRadius: RADIUS.pill,
-          backgroundColor: theme.colors.primarySoft,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text style={{ color: theme.colors.primary, fontSize: 15, fontWeight: '800' }}>
-          {(title || '?').slice(0, 1).toUpperCase()}
-        </Text>
-      </View>
-    );
-  }
-  return (
-    <Image
-      source={{ uri: src }}
-      style={{ width: 42, height: 42, borderRadius: RADIUS.pill }}
-      contentFit="cover"
-      transition={120}
-      onError={() => setFailed(true)}
-    />
-  );
-}
 
 export default function YoutubeAccountScreen() {
   useI18n();
@@ -941,7 +910,7 @@ export default function YoutubeAccountScreen() {
                       opacity: exists ? 0.55 : 1,
                     }}
                   >
-                    <ImportAvatar uri={item.avatar} title={item.title} />
+                    <YoutubeAvatar uri={item.avatar} title={item.title} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text
                         numberOfLines={1}
