@@ -23,7 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speechRate: 0.9,
   speechPitch: 1,
   speechAccent: 'en-US',
-  designVersion: 1,
+  designVersion: 2,
   updateUsePreview: false,
   showExplainerCopy: false,
   showChannelNickname: false,

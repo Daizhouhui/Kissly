@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import {
-  LIQUID_GLASS_TAB_BAR_DISABLED,
   canUseLiquidGlassTabBar,
   isLiquidGlassTabBarEnabled,
 } from '../../src/core/tabBarGlass';
@@ -34,9 +33,10 @@ const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
 );
 
 /**
- * iOS 26 上液态玻璃底栏会让「切到任一非初始 Tab」必定闪退（进程被杀），
- * 已排除动画因素（把玻璃改成静态渲染仍复现），因此由 tabBarGlass 里的
- * 全局开关统一关闭，底栏与设置页开关共用同一开关位。
+ * iOS 26 切 Tab 闪退的根因是 6a17384 给 Tabs 加的 `animation: 'fade'`：
+ * react-native-screens 的淡入转场和原生玻璃底栏在同一 window 层合成时，
+ * 切到非初始 Tab 会直接杀进程；首页不触发转场，所以停在首页看起来一切正常。
+ * 因此玻璃底栏启用时把转场退回 'none'，关闭玻璃时仍保留淡入。
  */
 
 type TabAnimValues = {
@@ -411,9 +411,10 @@ export default function TabLayout() {
   const liquidGlassPreference = useAppStore(
     (state) => state.settings.tabBarLiquidGlass
   );
-  const liquidGlassTabBar =
-    !LIQUID_GLASS_TAB_BAR_DISABLED &&
-    isLiquidGlassTabBarEnabled(LIQUID_GLASS_TAB_BAR_AVAILABLE, liquidGlassPreference);
+  const liquidGlassTabBar = isLiquidGlassTabBarEnabled(
+    LIQUID_GLASS_TAB_BAR_AVAILABLE,
+    liquidGlassPreference
+  );
   const routedRef = useRef(false);
 
   useEffect(() => {
@@ -450,7 +451,8 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: 'transparent' },
-        animation: 'fade',
+        // 玻璃底栏与 fade 转场同层合成会让 iOS 切 Tab 崩溃，启用玻璃时退回无转场
+        animation: liquidGlassTabBar ? 'none' : 'fade',
         tabBarShowLabel: true,
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,

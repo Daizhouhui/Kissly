@@ -4,7 +4,7 @@ import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-ef
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAppStore } from '../../src/core/store';
-import { LIQUID_GLASS_TAB_BAR_DISABLED, canUseLiquidGlassTabBar } from '../../src/core/tabBarGlass';
+import { canUseLiquidGlassTabBar } from '../../src/core/tabBarGlass';
 import { BackgroundStyle, ThemePreference } from '../../src/core/types';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
@@ -24,9 +24,8 @@ const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
   isGlassEffectAPIAvailable()
 );
 
-/** 玻璃底栏当前被全局关闭（切 Tab 闪退），对应开关一并隐藏 */
-const SHOW_LIQUID_GLASS_TOGGLE =
-  LIQUID_GLASS_TAB_BAR_AVAILABLE && !LIQUID_GLASS_TAB_BAR_DISABLED;
+/** 玻璃底栏可用时展示开关（切 Tab 闪退已由禁用 fade 转场解决） */
+const SHOW_LIQUID_GLASS_TOGGLE = LIQUID_GLASS_TAB_BAR_AVAILABLE;
 
 const MODES: Array<{ id: ThemePreference; label: string; icon: any }> = [
   { id: 'system', label: '跟随系统', icon: 'phone-portrait-outline' },

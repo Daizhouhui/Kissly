@@ -12,12 +12,13 @@
  */
 
 /**
- * iOS 26 上液态玻璃底栏会让「切到任一非初始 Tab」必定闪退（进程被杀，非 JS 报错）。
- * 已经试过移除全部逐帧动画、把玻璃底板改成静态渲染，仍然复现，说明问题出在
- * GlassView 参与 scene 切换本身。在定位到稳定实现之前，双端统一关闭该特性：
- * 底栏回落普通样式，设置页也隐藏对应开关。恢复时把这里改回 false。
+ * 历史坑（2026-12-25 定位完成）：
+ * `app/(tabs)/_layout.tsx` 在 6a17384 给 Tabs 加了 `animation: 'fade'`。iOS 上
+ * react-native-screens 的 fade 转场与原生玻璃底栏在同一 window 层合成时，
+ * 切到任一非初始 Tab 会让进程崩溃；首页不触发转场所以看起来正常。
+ * 修复方式：只要玻璃底栏启用，就把转场退回 'none'（见 _layout.tsx）。
+ * 玻璃的逐帧动画不是原因，c6fb46f 那次简化可以保留。
  */
-export const LIQUID_GLASS_TAB_BAR_DISABLED = true;
 
 export const LIQUID_TAB_BAR = {
   /** 悬浮胶囊高度（对照 Trancy 底部 Dock 实测约 61pt） */
