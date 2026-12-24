@@ -1726,8 +1726,15 @@ export default function PlayerScreen() {
     () => (activeCue ? cueWordTokens(activeCue) : []),
     [activeCue]
   );
+  // 逐词高亮时钟只在「横屏全屏 + 逐词高亮 + 当前句真的有词级时间戳」时才需要。
+  // 之前没有词级时间戳的视频在横屏下也会每 100ms setState 一次，
+  // 每秒 10 次整页重渲染纯属空转，这里按 token 能力直接关掉。
+  const karaokeTokensReady = useMemo(
+    () => hasWordTiming(activeCueTokens),
+    [activeCueTokens]
+  );
   const liveTime = useKaraokeClock({
-    enabled: immersive && settings.karaokeHighlight,
+    enabled: immersive && settings.karaokeHighlight && karaokeTokensReady,
     playing,
     current,
     progressRef,
