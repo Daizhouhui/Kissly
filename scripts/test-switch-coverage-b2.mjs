@@ -93,7 +93,11 @@ assert.equal(subtitleFontLabel(ORIGINAL_FONT_OPTIONS, undefined), '默认');
 const vocabularySource = readFileSync(resolve(mobileRoot, 'app/vocabulary.tsx'), 'utf8');
 assert.ok(vocabularySource.includes('resolveSpeechOptions('));
 assert.ok(!vocabularySource.includes("language: 'en-US', rate: 0.9"));
-const playerSource = readFileSync(resolve(mobileRoot, 'app/player.tsx'), 'utf8');
+const playerSource =
+  readFileSync(resolve(mobileRoot, 'app/player.tsx'), 'utf8') +
+  '\n' +
+  // 主设置面板已抽成独立组件，面板内的字体标签断言跟着组件走。
+  readFileSync(resolve(mobileRoot, 'src/ui/player/PlayerMainSettingsPanel.tsx'), 'utf8');
 assert.ok(playerSource.includes('Speech.speak(word, resolveSpeechOptions(settings))'));
 assert.ok(playerSource.includes('overlayUsesRichTokens'));
 assert.ok(!playerSource.includes('settings.karaokeHighlight && activeKaraokeStates.length > 0'));

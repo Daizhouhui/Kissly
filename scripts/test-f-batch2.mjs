@@ -18,7 +18,10 @@ const playerSrc =
   readFileSync(
     new URL('../src/ui/player/LandscapeSubtitleOverlay.tsx', import.meta.url),
     'utf8'
-  );
+  ) +
+  '\n' +
+  // 主设置面板已抽成独立组件，面板内的行断言跟着组件走。
+  readFileSync(new URL('../src/ui/player/PlayerMainSettingsPanel.tsx', import.meta.url), 'utf8');
 const layoutSrc = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
 const appJson = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
 const languageSrc = readFileSync(new URL('../app/settings/language.tsx', import.meta.url), 'utf8');
