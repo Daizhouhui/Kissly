@@ -182,7 +182,16 @@ jobs:
           fi
           ls -lh release-assets
 
-          if [ -n "${IPA_MISSING:-}" ]; then
+          # 只重跑单平台（例如只补 iOS）时，另一平台的校验行要沿用已有 Release，
+          # 否则本次生成的正文会把上一轮已发布的校验值覆盖掉。
+          EXISTING_APK_LINE=""
+          EXISTING_IPA_LINE=""
+          if EXISTING_BODY=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq .body 2>/dev/null); then
+            EXISTING_APK_LINE=$(printf '%s\n' "$EXISTING_BODY" | grep -F 'kissly-android.apk`：' | head -n 1 || true)
+            EXISTING_IPA_LINE=$(printf '%s\n' "$EXISTING_BODY" | grep -F 'Kissly-unsigned.ipa`：' | head -n 1 || true)
+          fi
+
+          if [ -n "${IPA_MISSING:-}" ] && [ -z "${EXISTING_IPA_LINE:-}" ]; then
             {
               echo ""
               echo "> 本次未包含 iOS IPA：GitHub 托管 macOS runner 排队后未分配到机器（容量紧张，任务被取消），与代码无关。Android APK 不受影响，容量恢复后可重新触发补发。"
@@ -195,11 +204,17 @@ jobs:
             echo ""
             if [ -n "$APK" ]; then
               echo "- \`kissly-android.apk\`：\`$(sha256sum "$APK" | awk '{print $1}' | tr '[:lower:]' '[:upper:]')\`"
+            elif [ -n "${EXISTING_APK_LINE:-}" ]; then
+              echo "$EXISTING_APK_LINE"
             fi
             if [ -n "$IPA" ]; then
               echo "- \`Kissly-unsigned.ipa\`：\`$(sha256sum "$IPA" | awk '{print $1}' | tr '[:lower:]' '[:upper:]')\`"
+            elif [ -n "${EXISTING_IPA_LINE:-}" ]; then
+              echo "$EXISTING_IPA_LINE"
             fi
           } >> "$NOTES"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Resolve release channel
         id: channel
         run: |
