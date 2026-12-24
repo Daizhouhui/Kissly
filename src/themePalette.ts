@@ -63,7 +63,9 @@ type AccentPreset = {
  * 深色主色对卡片 #141416 统一落在 6.6–7.3:1，避免某一主题过亮或过暗。
  */
 export const THEME_ACCENTS: AccentPreset[] = [
-  { id: 'blue', label: '青蓝', light: '#2563EB', dark: '#6F9BFF' },
+  // 青蓝取 cyan 系：#0E7490 对白底 5.36:1，#3AABBF 对 #141416 6.8:1，
+  // 与原蓝值（5.17 / 6.84）基本同档，换成偏青的蓝而不牺牲对比度。
+  { id: 'blue', label: '青蓝', light: '#0E7490', dark: '#3AABBF' },
   { id: 'violet', label: '紫罗兰', light: '#6246D9', dark: '#A48BFF' },
   { id: 'red', label: '绯红', light: '#B83232', dark: '#F27C74' },
   { id: 'amber', label: '琥珀', light: '#A6510D', dark: '#DD883C' },

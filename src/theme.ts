@@ -71,4 +71,4 @@ export function getBrandGradient(theme: Theme): [string, string, string] {
 }
 
 /** 默认品牌渐变（青蓝）：用于主题尚未就绪时的静态占位。 */
-export const brandGradient = ['#2563EB', '#1D4ED8', '#2563EB'] as const;
+export const brandGradient = ['#0E7490', '#0B5F78', '#0E7490'] as const;
