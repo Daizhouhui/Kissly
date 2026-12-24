@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -20,6 +19,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
 import { useShowExplainerCopy } from './explainer-copy';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from './motion';
+import { useSettingsBack } from './settings-shell-nav';
 import { useAppTheme } from './theme';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
@@ -89,7 +89,7 @@ export function NavHeader({
   right?: ReactNode;
 }) {
   const theme = useAppTheme();
-  const router = useRouter();
+  const settingsBack = useSettingsBack();
   const insets = useSafeAreaInsets();
   const showExplainer = useShowExplainerCopy();
   return (
@@ -104,7 +104,7 @@ export function NavHeader({
       }}
     >
       <AppPressable
-        onPress={() => router.back()}
+        onPress={settingsBack}
         hitSlop={8}
         feedback="ripple"
         radius={RADIUS.pill}

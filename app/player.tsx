@@ -5,6 +5,7 @@ import * as NavigationBar from 'expo-navigation-bar';
 import * as Speech from 'expo-speech';
 import { StatusBar, setStatusBarHidden } from 'expo-status-bar';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { openSettings } from '../src/ui/settings-shell-nav';
 import { ReactNode, forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -3946,7 +3947,7 @@ export default function PlayerScreen() {
           { text: tr("知道了"), style: 'cancel' },
           {
             text: tr("去配置"),
-            onPress: () => router.push('/settings/translation' as any),
+            onPress: () => openSettings('translation'),
           },
         ]
       );
@@ -4201,7 +4202,7 @@ export default function PlayerScreen() {
     toggleTranslation: () => toggleTranslation(),
     openTranslationSettings: () => {
       setSheet(false);
-      router.push('/settings/translation' as any);
+      openSettings('translation');
     },
     openVocabulary: () => {
       setSheet(false);

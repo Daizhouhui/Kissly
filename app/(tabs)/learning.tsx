@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { openSettings } from '../../src/ui/settings-shell-nav';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -155,7 +156,7 @@ export default function LearningScreen() {
         </View>
 
         <Pressable
-          onPress={() => router.push('/settings/study-plan' as any)}
+          onPress={() => openSettings('study-plan')}
           style={[
             styles.goalCard,
             { backgroundColor: theme.colors.card, borderColor: theme.colors.border },

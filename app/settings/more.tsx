@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { useRouter } from 'expo-router';
+import { closeSettings, useSettingsNavigate } from '../../src/ui/settings-shell-nav';
 import { useState } from 'react';
 import {
   Linking,
@@ -163,6 +164,7 @@ export default function MoreSettingsScreen() {
   useI18n();
   const theme = useAppTheme();
   const router = useRouter();
+  const openSettings = useSettingsNavigate();
   const currentVersion = cleanVersion(
     Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? '0.0.0'
   );
@@ -464,19 +466,19 @@ export default function MoreSettingsScreen() {
             icon="calendar-outline"
             title={tr("学习计划")}
             subtitle={tr("每日生词/句子目标与本地提醒时间")}
-            onPress={() => router.push('/settings/study-plan' as any)}
+            onPress={() => openSettings('study-plan')}
           />
           <Row
             icon="book-outline"
             title={tr("生词本")}
             subtitle={tr("复习已收藏生词，导出 CSV 或 Anki")}
-            onPress={() => router.push('/vocabulary' as any)}
+            onPress={() => { closeSettings(); router.push('/vocabulary' as any); }}
           />
           <Row
             icon="stats-chart-outline"
             title={tr("学习统计")}
             subtitle={tr("连续学习天数、7 日趋势与学习概览")}
-            onPress={() => router.push('/learning-stats' as any)}
+            onPress={() => { closeSettings(); router.push('/learning-stats' as any); }}
             last
           />
         </Card>
@@ -487,13 +489,13 @@ export default function MoreSettingsScreen() {
             icon="pie-chart-outline"
             title={tr("缓存管理")}
             subtitle={tr("按分类查看占用并清理全部缓存")}
-            onPress={() => router.push('/settings/cache' as any)}
+            onPress={() => openSettings('cache')}
           />
           <Row
             icon="download-outline"
             title={tr("导出")}
             subtitle={tr("历史、收藏、订阅、生词与设置")}
-            onPress={() => router.push('/settings/export' as any)}
+            onPress={() => openSettings('export')}
             last
           />
         </Card>
@@ -530,13 +532,13 @@ export default function MoreSettingsScreen() {
             icon="shield-checkmark-outline"
             title={tr("应用自检")}
             subtitle={tr("方向锁、登录探测、WebDAV 与更新源")}
-            onPress={() => router.push('/settings/self-check' as any)}
+            onPress={() => openSettings('self-check')}
           />
           <Row
             icon="information-circle-outline"
             title={tr("关于")}
             value={`v${currentVersion}`}
-            onPress={() => router.push('/settings/about' as any)}
+            onPress={() => openSettings('about')}
           />
           <View
             style={{

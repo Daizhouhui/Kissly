@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useSettingsBack } from '../../src/ui/settings-shell-nav';
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -495,7 +495,7 @@ const AI: Engine[] = [
 export default function TranslationSettingsScreen() {
   useI18n();
   const theme = useAppTheme();
-  const router = useRouter();
+  const settingsBack = useSettingsBack();
   const settings = useAppStore((state) => state.settings);
   const showExplainer = useShowExplainerCopy();
   const patchSettings = useAppStore((state) => state.patchSettings);
@@ -748,7 +748,7 @@ export default function TranslationSettingsScreen() {
   };
 
   const saveAndExit = async () => {
-    if (await persistKeys()) router.back();
+    if (await persistKeys()) settingsBack();
   };
 
   const test = async () => {

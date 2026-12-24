@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
+import { openSettings } from '../../src/ui/settings-shell-nav';
 import { ReactNode, useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -186,7 +187,7 @@ export default function MeScreen() {
 
   const runSync = async () => {
     if (!settings.webdav.enabled) {
-      router.push('/settings/webdav' as any);
+      openSettings('webdav');
       return;
     }
     setSyncing(true);
@@ -284,19 +285,19 @@ export default function MeScreen() {
         learning: tr(targetLabel(settings.learningLang)),
         target: tr(targetLabel(settings.targetLang)),
       })}
-            onPress={() => router.push('/settings/language' as any)}
+            onPress={() => openSettings('language')}
           />
           <MeRow
             icon="language-outline"
             title={tr("翻译引擎")}
             value={providerLabel(settings.provider)}
-            onPress={() => router.push('/settings/translation' as any)}
+            onPress={() => openSettings('translation')}
           />
           <MeRow
             icon="volume-high-outline"
             title={tr("发音与朗读")}
             value={speechLabel}
-            onPress={() => router.push('/settings/voice' as any)}
+            onPress={() => openSettings('voice')}
           />
           <MeRow
             icon="color-palette-outline"
@@ -304,21 +305,21 @@ export default function MeScreen() {
             value={
               settings.theme === 'system' ? tr("跟随系统") : settings.theme === 'light' ? tr("浅色") : tr("深色")
             }
-            onPress={() => router.push('/settings/appearance' as any)}
+            onPress={() => openSettings('appearance')}
           />
           <MeRow
             icon="document-text-outline"
             title={tr("字幕样式")}
             subtitle={tr("字号、显示方式与位置")}
             value={`${settings.subtitle.fontSize} / ${settings.subtitle.listeningFontSize} / ${settings.subtitle.landscapeFontSize}`}
-            onPress={() => router.push('/settings/subtitle' as any)}
+            onPress={() => openSettings('subtitle')}
           />
           <MeRow
             icon="tv-outline"
             title={tr("播放设置")}
             subtitle={tr("画质与播放行为")}
             value={qualityFixedOptionLabel(qualityPref)}
-            onPress={() => router.push('/settings/playback' as any)}
+            onPress={() => openSettings('playback')}
           />
           <MeRow
             icon="text-outline"
@@ -342,13 +343,13 @@ export default function MeScreen() {
             subtitle={lastSyncAt ? tr("上次同步 {time}", { time: relativeTime(lastSyncAt) }) : tr("与网盘同步订阅、收藏、生词本与进度")}
             keepSubtitle={Boolean(lastSyncAt)}
             value={settings.webdav.enabled ? (syncState === 'error' ? tr("异常") : tr("已开启")) : tr("未配置")}
-            onPress={() => router.push('/settings/webdav' as any)}
+            onPress={() => openSettings('webdav')}
           />
           <MeRow
             icon="ellipsis-horizontal-circle-outline"
             title={tr("更多设置")}
             subtitle={tr("学习、缓存、导出与维护")}
-            onPress={() => router.push('/settings/more' as any)}
+            onPress={() => openSettings('more')}
             last
           />
         </Group>

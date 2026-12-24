@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent } from 'react-native';
 
+import { MOTION } from './motionSystem';
+
 /** 小菜单/锚定气泡统一的进场、退场时长与缩放参数。 */
 export const POPOVER_MOTION = {
-  inOpacityMs: 90,
-  inTransformMs: 110,
-  outMs: 85,
+  /** 淡入用最快档：气泡必须像"跟着手指出现" */
+  inOpacityMs: MOTION.duration.instant,
+  /** 位移比淡入略慢，才有轻微的层次感 */
+  inTransformMs: 120,
+  /** 退场必须比入场短，用户只需要确认它消失了 */
+  outMs: MOTION.duration.instant - 20,
   initialScale: 0.95,
   exitScale: 0.96,
-  shift: 3,
+  shift: MOTION.distance.popoverShift,
 } as const;
 
 /** 开关滑块统一位移时长。 */
-export const SWITCH_KNOB_MS = 160;
+export const SWITCH_KNOB_MS = MOTION.duration.quick;
 
 type SheetSpringConfig = {
   damping: number;
@@ -182,28 +187,31 @@ export function useSheetTransition(
 
 /** 各弹层沿用的动效参数，集中维护，避免每处各写一套数字。 */
 export const SHEET_TRANSITIONS = {
+  /** 播放页主设置面板：面积大，位移走最慢档，但只比标准慢 80ms。 */
   player: {
-    openOpacityMs: 220,
-    openTranslateMs: 280,
-    openScaleMs: 220,
-    closeOpacityMs: 200,
-    closeTranslateMs: 240,
-    closeScaleMs: 200,
+    openOpacityMs: MOTION.duration.standard,
+    openTranslateMs: MOTION.duration.slow,
+    openScaleMs: MOTION.duration.standard,
+    closeOpacityMs: MOTION.duration.exit,
+    closeTranslateMs: 200,
+    closeScaleMs: MOTION.duration.exit,
   },
+  /** 评分/轻量弹层：比主面板再快一档。 */
   rate: {
-    openOpacityMs: 200,
-    openTranslateMs: 270,
-    openScaleMs: 210,
-    closeOpacityMs: 170,
-    closeTranslateMs: 220,
-    closeScaleMs: 190,
-  },
-  generic: {
     openOpacityMs: 180,
-    openTranslateMs: 0,
-    closeOpacityMs: 160,
+    openTranslateMs: 240,
+    openScaleMs: 180,
+    closeOpacityMs: 140,
     closeTranslateMs: 180,
-    openTranslateSpring: { damping: 18, stiffness: 180 },
+    closeScaleMs: 140,
+  },
+  /** 通用小面板：靠 spring 收尾，时长只影响淡入。 */
+  generic: {
+    openOpacityMs: 160,
+    openTranslateMs: 0,
+    closeOpacityMs: 140,
+    closeTranslateMs: 160,
+    openTranslateSpring: { damping: 20, stiffness: 220 },
   },
 } as const;
 
