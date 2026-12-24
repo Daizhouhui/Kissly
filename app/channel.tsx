@@ -37,6 +37,8 @@ import { NetworkErrorState, InlineRetryNotice } from '../src/ui/NetworkErrorStat
 import { useAppTheme } from '../src/ui/theme';
 import { usePageAmbient } from '../src/ui/root-background';
 import { VideoListCard } from '../src/ui/VideoListCard';
+import { ChannelEmpty } from '../src/ui/channel/ChannelEmpty';
+import { PlaylistRow } from '../src/ui/channel/PlaylistRow';
 import { upgradeYoutubeAvatarUrl } from '../src/ui/youtube-avatar-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
@@ -523,40 +525,6 @@ export default function ChannelScreen() {
     </View>
   );
 
-  const renderPlaylistRow = (playlist: ChannelPlaylist) => (
-    <AppPressable
-      onPress={() => void openPlaylist(playlist)}
-      feedback="ripple"
-      accessibilityRole="button"
-      accessibilityLabel={tr("打开播放列表 {title}", { title: playlist.title })}
-      style={[styles.playlistRow, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}
-    >
-      {playlist.thumbnail ? (
-        <Image
-          source={{ uri: playlist.thumbnail }}
-          style={styles.playlistThumb as any}
-          contentFit="cover"
-          transition={150}
-        />
-      ) : (
-        <View style={[styles.playlistThumb, styles.playlistThumbFallback, { backgroundColor: theme.colors.primarySoft }] as any}>
-          <Ionicons name="albums-outline" size={26} color={theme.colors.primary} />
-        </View>
-      )}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text
-          style={{ color: theme.colors.text, fontSize: 14.5, fontWeight: '800', lineHeight: 19 }}
-          numberOfLines={2}
-        >
-          {playlist.title}
-        </Text>
-        <Text style={{ color: theme.colors.textTertiary, fontSize: 11, marginTop: 5 }}>
-          {playlist.videoCount ? tr("{count} 个视频", { count: playlist.videoCount }) : tr("播放列表")}
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={theme.colors.textTertiary} />
-    </AppPressable>
-  );
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
@@ -572,7 +540,7 @@ export default function ChannelScreen() {
         ListHeaderComponent={header}
         renderItem={({ item }) => {
           if (tab === 'playlists') {
-            return renderPlaylistRow(item as ChannelPlaylist);
+            return <PlaylistRow playlist={item as ChannelPlaylist} onOpen={openPlaylist} />;
           }
           const video = item as VideoItem;
           return (
@@ -745,63 +713,6 @@ export default function ChannelScreen() {
   );
 }
 
-function ChannelEmpty({
-  icon,
-  text,
-  tone = 'muted',
-  compact = false,
-}: {
-  icon: any;
-  text: string;
-  tone?: 'muted' | 'danger';
-  compact?: boolean;
-}) {
-  const theme = useAppTheme();
-  const danger = tone === 'danger';
-  const iconSize = compact ? 58 : 68;
-  return (
-    <View
-      style={{
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexGrow: 1,
-        paddingVertical: compact ? 36 : 46,
-        paddingHorizontal: 20,
-        width: '100%',
-      }}
-    >
-      <View
-        style={{
-          width: iconSize,
-          height: iconSize,
-          borderRadius: RADIUS.pill,
-          backgroundColor: danger ? `${theme.colors.danger}14` : theme.colors.primarySoft,
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: 14,
-        }}
-      >
-        <Ionicons
-          name={icon}
-          size={compact ? 24 : 28}
-          color={danger ? theme.colors.danger : theme.colors.primary}
-        />
-      </View>
-      <Text
-        style={{
-          color: danger ? theme.colors.danger : theme.colors.textSecondary,
-          fontSize: 14,
-          fontWeight: '700',
-          lineHeight: 20,
-          textAlign: 'center',
-          maxWidth: 270,
-        }}
-      >
-        {text}
-      </Text>
-    </View>
-  );
-}
 
 const styles = StyleSheet.create({
   statsRow: {
