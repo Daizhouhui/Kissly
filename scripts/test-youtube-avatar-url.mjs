@@ -52,6 +52,12 @@ const files = {
   account:
     readFileSync(resolve(scriptDir, '../app/youtube-account.tsx'), 'utf8') +
     '\n' +
+    // 登录/导入状态机已抽到 src/hooks/useYoutubeLoginFlow.ts，升级断言跟着走。
+    readFileSync(
+      resolve(scriptDir, '../src/hooks/useYoutubeLoginFlow.ts'),
+      'utf8'
+    ) +
+    '\n' +
     // 小头像组件已抽到 src/ui/youtube/YoutubeAvatar.tsx，升级断言跟着组件走。
     readFileSync(resolve(scriptDir, '../src/ui/youtube/YoutubeAvatar.tsx'), 'utf8'),
   me: readFileSync(resolve(scriptDir, '../app/(tabs)/me.tsx'), 'utf8'),

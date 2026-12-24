@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -13,19 +13,24 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView, WebViewMessageEvent } from 'react-native-webview';
+import { WebView } from 'react-native-webview';
 
-import { useAppStore } from '@/src/core/store';
-import { Subscription } from '@/src/core/types';
-import { resolveChannelInput } from '@/src/core/youtube/channel';
+import {
+  ANDROID_UA,
+  CHANNEL_BRIDGE,
+  IOS_UA,
+  LOGIN_EARLY,
+  LOGIN_URL,
+} from '@/src/core/youtube/loginProbeScript';
+import {
+  useYoutubeLoginFlow,
+  type YoutubeWebViewHandle,
+} from '@/src/hooks/useYoutubeLoginFlow';
 import { CONTINUOUS_CORNER, RADIUS } from '@/src/tokens';
 import { AppPressable } from '@/src/ui/app-pressable';
 import { useAppTheme } from '@/src/ui/theme';
 import { YoutubeAvatar } from '@/src/ui/youtube/YoutubeAvatar';
-import {
-  normalizeYoutubeAvatarUrl,
-  upgradeYoutubeAvatarUrl,
-} from '@/src/ui/youtube-avatar-url';
+
 import { isAllowedYoutubeProbeUrl } from '@/src/ui/youtube-login-probe-url';
 import { tr } from '../src/core/i18n';
 import { useI18n } from '../src/ui/use-i18n';
@@ -35,626 +40,39 @@ const Pressable = AppPressable;
 
 const AnyWebView: any = WebView;
 
-const ANDROID_UA =
-  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
-const IOS_UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
-
-const LOGIN_URL = 'https://m.youtube.com/feed/channels?hl=zh-CN';
-
-const LOGIN_EARLY = `
-(function(){
-  try {
-    Object.defineProperty(navigator, 'webdriver', { get: function(){ return false; } });
-    window.chrome = window.chrome || { runtime: {} };
-    var ua = navigator.userAgent || '';
-    if (ua.indexOf('wv') >= 0) {
-      Object.defineProperty(navigator, 'userAgent', {
-        get: function(){ return ua.replace(/; wv\\)/, ')').replace(/ wv\\./, '.'); }
-      });
-    }
-  } catch(e) {}
-})();
-true;
-`;
-
-const CHANNEL_BRIDGE = `
-(function(){
-  function post(payload){ try{ window.ReactNativeWebView.postMessage(JSON.stringify(payload)); }catch(e){} }
-  function textOf(value){
-    if (!value) return '';
-    if (typeof value === 'string') return value;
-    if (typeof value.content === 'string') return value.content;
-    if (value.simpleText) return value.simpleText;
-    if (value.runs && value.runs.length) return value.runs.map(function(r){return r.text||'';}).join('');
-    return '';
-  }
-  function normalizeUrl(url){
-    var value=String(url||'');
-    if (!value) return '';
-    return value.indexOf('//')===0 ? 'https:'+value : value;
-  }
-  function thumbOf(value){
-    var found='';
-    function scan(node, depth){
-      if(found || !node || depth>9) return;
-      if(Array.isArray(node)){ for(var i=0;i<node.length;i++) scan(node[i], depth+1); return; }
-      if(typeof node!=='object') return;
-      var list=node.thumbnails || node.sources;
-      if(Array.isArray(list) && list.length){
-        for(var j=list.length-1;j>=0;j--){
-          if(list[j] && list[j].url){ found=normalizeUrl(list[j].url); return; }
-        }
-      }
-      for(var key in node){
-        if(key==='thumbnails'||key==='sources') continue;
-        if(node[key] && typeof node[key]==='object') scan(node[key], depth+1);
-      }
-    }
-    scan(value,0);
-    return found;
-  }
-  function parseData(){
-    var items=[];
-    var seen={};
-    var byId={};
-    var byHandle={};
-    var dataCount=0;
-    var domCount=0;
-    var domLinks=0;
-    var channelIdRe=/^UC[\\w-]{22}$/;
-    function decodePart(value){
-      var text=String(value||'');
-      try{ return decodeURIComponent(text); }catch(e){ return text; }
-    }
-    function normalizeHandle(value){
-      var handle=String(value||'').trim();
-      if(!handle) return '';
-      if(handle.indexOf('/@')===0) handle=handle.slice(1);
-      if(handle.charAt(0)!=='@') handle='@'+handle;
-      return '@'+decodePart(handle.slice(1));
-    }
-    function channelIdOf(value){
-      var found='';
-      function scan(node, depth){
-        if(found || !node || depth>10) return;
-        if(Array.isArray(node)){ for(var i=0;i<node.length;i++) scan(node[i], depth+1); return; }
-        if(typeof node!=='object') return;
-        var candidates=[node.channelId,node.contentId,node.browseId,node.externalId];
-        for(var c=0;c<candidates.length;c++){
-          var candidate=String(candidates[c]||'');
-          if(channelIdRe.test(candidate)){ found=candidate; return; }
-        }
-        for(var key in node){
-          if(key==='channelId'||key==='contentId'||key==='browseId'||key==='externalId') continue;
-          if(node[key] && typeof node[key]==='object') scan(node[key], depth+1);
-        }
-      }
-      scan(value,0);
-      return found;
-    }
-    function handleOf(value){
-      var found='';
-      function scan(node, depth){
-        if(found || !node || depth>9) return;
-        if(Array.isArray(node)){ for(var i=0;i<node.length;i++) scan(node[i], depth+1); return; }
-        if(typeof node!=='object') return;
-        if(typeof node.canonicalBaseUrl==='string' && node.canonicalBaseUrl.indexOf('/@')===0){
-          found=node.canonicalBaseUrl; return;
-        }
-        if(typeof node.url==='string'){
-          var match=node.url.match(/\\/@([^/?#]+)/);
-          if(match){ found='/@'+match[1]; return; }
-        }
-        for(var key in node){
-          if(key==='canonicalBaseUrl'||key==='url') continue;
-          if(node[key] && typeof node[key]==='object') scan(node[key], depth+1);
-        }
-      }
-      scan(value,0);
-      return normalizeHandle(found);
-    }
-    function titleOf(value){
-      var title=textOf(value.title) || textOf(value.channelTitle) ||
-        textOf(value.channelName) || textOf(value.name);
-      if(title) return title;
-      var metadata=value.metadata && value.metadata.lockupMetadataViewModel;
-      return textOf(metadata && metadata.title);
-    }
-    function isChannelNode(node){
-      if(!node || typeof node!=='object') return false;
-      var type=String(node.contentType||'');
-      if(type.indexOf('CHANNEL')>=0 && channelIdRe.test(String(node.contentId||''))) return true;
-      if(channelIdRe.test(String(node.contentId||'')) && (titleOf(node)||handleOf(node))) return true;
-      if(channelIdRe.test(String(node.channelId||''))) return true;
-      return false;
-    }
-    function add(raw, source){
-      if(!raw) return;
-      var id=String(raw.channelId||'');
-      if(!channelIdRe.test(id)) id='';
-      var handle=normalizeHandle(raw.handle);
-      var title=String(raw.title||'').trim();
-      if(!id && !handle) return;
-      if(!title) title=handle || id;
-      var handleKey=handle.toLowerCase();
-      var existing=(id && byId[id]) || (handleKey && byHandle[handleKey]) || null;
-      if(existing){
-        if(!existing.channelId && id){ existing.channelId=id; byId[id]=existing; seen[id]=true; }
-        if(!existing.handle && handle){ existing.handle=handle; byHandle[handleKey]=existing; }
-        if(!existing.title && title) existing.title=title;
-        if(!existing.avatar && raw.avatar) existing.avatar=normalizeUrl(raw.avatar);
-        return;
-      }
-      var key=id || ('h:'+handleKey);
-      if(seen[key]) return;
-      seen[key]=true;
-      if(handleKey) seen['h:'+handleKey]=true;
-      var item={ channelId:id, title:title, handle:handle, avatar:normalizeUrl(raw.avatar) };
-      items.push(item);
-      if(id) byId[id]=item;
-      if(handleKey) byHandle[handleKey]=item;
-      if(source==='data') dataCount++;
-      if(source==='dom') domCount++;
-    }
-    function walk(node, depth){
-      if(!node || depth>20) return;
-      if(Array.isArray(node)){ for(var i=0;i<node.length;i++) walk(node[i], depth+1); return; }
-      if(typeof node!=='object') return;
-      if(isChannelNode(node)){
-        add({ channelId:channelIdOf(node), title:titleOf(node), handle:handleOf(node), avatar:thumbOf(node) }, 'data');
-      }
-      for(var key in node){
-        if(key==='channelId'||key==='contentId'||key==='title'||key==='channelTitle'||key==='thumbnail'||key==='navigationEndpoint'||key==='metadata'||key==='image') continue;
-        if(node[key] && typeof node[key]==='object') walk(node[key], depth+1);
-      }
-    }
-    function closestChannel(node){
-      var selector='yt-lockup-view-model, ytm-channel-item-renderer, ytd-channel-renderer, ytd-grid-channel-renderer, ytm-compact-channel-renderer, ytd-compact-channel-renderer, ytm-channel-renderer';
-      for(var i=0;i<8 && node;i++){
-        try{ if(node.matches && node.matches(selector)) return node; }catch(e){}
-        node=node.parentElement;
-      }
-      return null;
-    }
-    function domTitle(container, anchor){
-      if(container){
-        var selectors=['#channel-title','.channel-title','.ytLockupMetadataViewModelTitle','.yt-core-attributed-string[role="text"]','h3','yt-formatted-string','span[role="text"]'];
-        for(var i=0;i<selectors.length;i++){
-          var nodes=container.querySelectorAll(selectors[i]);
-          for(var j=0;j<nodes.length;j++){
-            var text=(nodes[j].textContent||'').trim();
-            if(text) return text;
-          }
-        }
-      }
-      var own=(anchor.getAttribute('aria-label')||anchor.textContent||'').trim();
-      return own.charAt(0)==='@' ? '' : own;
-    }
-    function collectDom(){
-      var anchors=document.querySelectorAll('a[href]');
-      for(var i=0;i<anchors.length;i++){
-        var href=anchors[i].getAttribute('href')||'';
-        var path=href.replace(/^https?:\\/\\/[^/]+/, '');
-        var idMatch=path.match(/\\/channel\\/(UC[\\w-]{22})/);
-        var handleMatch=path.match(/^\\/@([^/?#]+)/) || path.match(/\\/@([^/?#]+)/);
-        if(!idMatch && !handleMatch) continue;
-        domLinks++;
-        var id=idMatch ? idMatch[1] : '';
-        var handle=handleMatch ? normalizeHandle(handleMatch[1]) : '';
-        var mapped=(id && byId[id]) || (handle && byHandle[handle.toLowerCase()]) || null;
-        var container=closestChannel(anchors[i]) || anchors[i].parentElement;
-        var title=domTitle(container, anchors[i]) || (mapped && mapped.title) || handle || id;
-        var img=container ? container.querySelector('img') : null;
-        var avatar=(img && (img.currentSrc || img.src)) || (mapped && mapped.avatar) || '';
-        add({ channelId:id || (mapped && mapped.channelId) || '', title:title, handle:handle || (mapped && mapped.handle) || '', avatar:avatar }, 'dom');
-      }
-    }
-    function addRoot(root){
-      if(!root) return;
-      if(typeof root==='string'){
-        try{ root=JSON.parse(root); }catch(e){ return; }
-      }
-      try{ walk(root,0); }catch(e){}
-    }
-    try{ addRoot(window.ytInitialData); }catch(e){}
-    try{
-      var app=document.querySelector('ytd-app, ytm-app');
-      if(app && app.data && app.data.response) addRoot(app.data.response);
-    }catch(e){}
-    try{
-      var browse=document.querySelector('ytd-browse, ytm-browse');
-      if(browse && browse.data && browse.data.response) addRoot(browse.data.response);
-      else if(browse && browse.data) addRoot(browse.data);
-    }catch(e){}
-    collectDom();
-    var unresolved=0;
-    for(var u=0;u<items.length;u++){ if(!items[u].channelId) unresolved++; }
-    post({
-      type:'channels',
-      items:items,
-      loggedIn:detectLogin(),
-      avatar:avatarOf(),
-      count:items.length,
-      debug:{ data:dataCount, dom:domCount, domLinks:domLinks, unresolved:unresolved, path:location.pathname }
-    });
-  }
-  function isErrorPage(){
-    try{
-      var href=String(location.href||'');
-      if(href.indexOf('chrome-error://')===0 || href.indexOf('about:')===0 || href.indexOf('data:')===0) return true;
-      var text=(document.body&&document.body.innerText||'').toLowerCase();
-      if(text.indexOf('error loading page')>=0) return true;
-      if(text.indexOf('err_connection')>=0 || text.indexOf('err_name_not_resolved')>=0 ||
-         text.indexOf('err_internet_disconnected')>=0 || text.indexOf('err_timed_out')>=0) return true;
-      if(text.indexOf('网页无法打开')>=0 || text.indexOf('无法访问此网站')>=0 || text.indexOf('无法打开页面')>=0) return true;
-      return false;
-    }catch(e){ return false; }
-  }
-  function detectLogin(){
-    try{
-      if(isErrorPage()) return null;
-      if(document.querySelector('a[href*="SignOutOptions"], #avatar-btn, ytm-account-button')) return true;
-      var text=(document.body&&document.body.innerText||'').toLowerCase();
-      if(text.indexOf('sign in')>=0 || text.indexOf('登录')>=0) return false;
-      return null;
-    }catch(e){ return null; }
-  }
-  function avatarOf(){
-    try{
-      var selectors=[
-        'ytm-pivot-bar-item-renderer.pivot-you img',
-        '.pivot-you img',
-        '#avatar-btn img',
-        'ytm-account-button img',
-        'button[aria-label*="Account"] img',
-        'a[href*="account"] img'
-      ];
-      for(var i=0;i<selectors.length;i++){
-        var img=document.querySelector(selectors[i]);
-        var src=img && (img.currentSrc || img.src || '');
-        if(src) return src;
-      }
-    }catch(e){}
-    return '';
-  }
-  function pageState(){
-    var text='';
-    try{ text=(document.body&&document.body.innerText||'').toLowerCase(); }catch(e){}
-    var blocked = text.indexOf('disallowed_useragent')>=0 ||
-      text.indexOf('此浏览器或应用可能不安全')>=0 ||
-      text.indexOf('this browser or app may not be secure')>=0 ||
-      text.indexOf('couldn\\'t sign you in')>=0 ||
-      text.indexOf('无法登录')>=0;
-    post({ type:'page', url:location.href, loggedIn:detectLogin(), blocked:blocked, avatar:avatarOf() });
-  }
-  window.__kissExtractChannels = function(){
-    var tries=0;
-    post({type:'status', text:'正在加载频道列表…'});
-    function scrollDown(){
-      try{ window.scrollTo(0, (document.body && document.body.scrollHeight) || 0); }catch(e){}
-      try{
-        var scroller=document.scrollingElement || document.documentElement;
-        if(scroller) scroller.scrollTop=scroller.scrollHeight;
-      }catch(e){}
-      try{
-        var app=document.querySelector('ytm-app, ytd-app');
-        if(app) app.scrollTop=app.scrollHeight;
-      }catch(e){}
-    }
-    function step(){
-      tries++;
-      scrollDown();
-      if(tries<10){ setTimeout(step, 550); }
-      else { setTimeout(parseData, 1000); }
-    }
-    step();
-    return true;
-  };
-  setTimeout(pageState, 900);
-  setTimeout(pageState, 3500);
-  true;
-})();
-true;
-`;
-
-type ExtractedChannel = {
-  channelId: string;
-  title: string;
-  handle?: string;
-  avatar?: string;
-};
-
-type ExtractDebug = {
-  data?: number;
-  dom?: number;
-  domLinks?: number;
-  unresolved?: number;
-  path?: string;
-};
-
-
 export default function YoutubeAccountScreen() {
   useI18n();
   const insets = useSafeAreaInsets();
   const theme = useAppTheme();
-  const addSubscriptions = useAppStore((state) => state.addSubscriptions);
-  const subscriptions = useAppStore((state) => state.subscriptions);
-  const setYoutubeLoginStatus = useAppStore((state) => state.setYoutubeLoginStatus);
-  const setYoutubeAvatar = useAppStore((state) => state.setYoutubeAvatar);
-  const webRef = useRef<any>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const progressHideRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hasLoadedRef = useRef(false);
-  const firstLoadRef = useRef(true);
-  const [status, setStatus] = useState(tr("请在上方网页中登录 YouTube 账号"));
-  const [progress, setProgress] = useState(0.06);
-  const [progressVisible, setProgressVisible] = useState(true);
-  const [extracting, setExtracting] = useState(false);
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [loginChecked, setLoginChecked] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [lastCount, setLastCount] = useState<number | null>(null);
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewItems, setReviewItems] = useState<Subscription[]>([]);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [reviewNote, setReviewNote] = useState('');
-  const existingIds = new Set(subscriptions.map((item) => item.channelId));
-  const importableItems = reviewItems.filter((item) => !existingIds.has(item.channelId));
-
-  const clearTimer = () => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    timeoutRef.current = null;
-  };
-
-  const clearProgressHide = () => {
-    if (progressHideRef.current) clearTimeout(progressHideRef.current);
-    progressHideRef.current = null;
-  };
-
-  const beginLoad = () => {
-    clearTimer();
-    clearProgressHide();
-    hasLoadedRef.current = false;
-    setProgress(0.06);
-    setProgressVisible(true);
-    setFailed(false);
-    setLoggedIn(false);
-    setLoginChecked(false);
-    timeoutRef.current = setTimeout(() => {
-      // Never cover the WebView. Google's consent/login redirect chain can
-      // legitimately take longer than 20 s on slow networks; hiding the page
-      // behind an overlay made the previous build look "stuck forever".
-      setProgressVisible(false);
-      setFailed(true);
-      setStatus(tr("页面仍在加载。可以继续等待，或点下方按钮重试/改用浏览器。"));
-    }, 20000);
-  };
-
-  useEffect(() => {
-    beginLoad();
-    return () => {
-      clearTimer();
-      clearProgressHide();
-    };
-  }, []);
-
-  const reload = () => {
-    setStatus(tr("正在重新打开 YouTube…"));
-    firstLoadRef.current = true;
-    beginLoad();
-    webRef.current?.reload();
-  };
-
-  const extract = () => {
-    setExtracting(true);
-    setStatus(tr("正在读取你的订阅频道…"));
-    webRef.current?.injectJavaScript('window.__kissExtractChannels && window.__kissExtractChannels(); true;');
-  };
-
-  const importChannels = async (message: any) => {
-    const debug = message.debug as ExtractDebug | undefined;
-    const raw = ((message.items as ExtractedChannel[] | undefined) ?? []).filter(
-      (item) => Boolean(item?.title && (item.channelId || item.handle))
-    );
-    if (!raw.length) {
-      setExtracting(false);
-      setLastCount(0);
-      setStatus(
-        debug
-          ? tr("没有读取到频道（页面找到 {data} 个数据项、{links} 个频道链接）。请确认停在“订阅频道”页面后重试。", {
-            data: debug.data ?? 0,
-            links: debug.domLinks ?? 0,
-          })
-          : tr("没有读取到频道。请确认已登录，并停在“订阅频道”页面后重试。")
-      );
-      return;
-    }
-
-    const direct = raw.filter(
-      (item) => item.channelId?.startsWith('UC') && item.title
-    );
-    const pending = raw.filter(
-      (item) => !item.channelId?.startsWith('UC') && item.handle
-    );
-    const resolved: Subscription[] = direct.map((item) => ({
-      channelId: item.channelId,
-      title: item.title,
-      handle: item.handle || undefined,
-      avatar: upgradeYoutubeAvatarUrl(item.avatar) || item.avatar || undefined,
-      addedAt: Date.now(),
-    }));
-    let failed = raw.length - direct.length - pending.length;
-
-    if (pending.length) {
-      let cursor = 0;
-      let finished = 0;
-      setStatus(tr("已找到 {total} 个频道，正在解析 {pending} 个账号…", {
-        total: raw.length,
-        pending: pending.length,
-      }));
-      const worker = async () => {
-        while (true) {
-          const index = cursor++;
-          if (index >= pending.length) return;
-          const item = pending[index];
-          try {
-            const sub = await resolveChannelInput(item.handle as string);
-            resolved.push({
-              channelId: sub.channelId,
-              title: sub.title || item.title,
-              handle: sub.handle || item.handle,
-              avatar:
-                upgradeYoutubeAvatarUrl(sub.avatar || item.avatar) ||
-                sub.avatar ||
-                item.avatar,
-              addedAt: Date.now(),
-            });
-          } catch {
-            failed++;
-          }
-          finished++;
-          if (finished % 5 === 0 || finished === pending.length) {
-            setStatus(
-              tr("已找到 {total} 个频道，正在解析账号 {finished}/{pending}…", {
-                total: raw.length,
-                finished,
-                pending: pending.length,
-              })
-            );
-          }
-        }
-      };
-      await Promise.all(
-        Array.from({ length: Math.min(4, pending.length) }, () => worker())
-      );
-    }
-
-    setExtracting(false);
-    const uniqueResolved = Array.from(
-      new Map(resolved.map((item) => [item.channelId, item])).values()
-    );
-    const suffix = failed > 0 ? tr("，{count} 个未能识别账号", { count: failed }) : '';
-    setLastCount(uniqueResolved.length);
-    if (uniqueResolved.length === 0) {
-      setStatus(
-        tr("没有读取到有效的 Channel ID（找到 {count} 个频道项{suffix}）。请重试或改用 CSV 导入。", {
-          count: raw.length,
-          suffix,
-        })
-      );
-      return;
-    }
-    const currentExisting = new Set(
-      useAppStore.getState().subscriptions.map((item) => item.channelId)
-    );
-    setReviewItems(uniqueResolved);
-    setSelectedIds(
-      new Set(
-        uniqueResolved
-          .filter((item) => !currentExisting.has(item.channelId))
-          .map((item) => item.channelId)
-      )
-    );
-    setReviewNote(suffix);
-    setReviewOpen(true);
-    setStatus(tr("读取到 {count} 个频道，请选择要导入的频道{suffix}。", { count: uniqueResolved.length, suffix }));
-  };
-
-  const toggleReviewItem = (channelId: string) => {
-    if (existingIds.has(channelId)) return;
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      if (next.has(channelId)) next.delete(channelId);
-      else next.add(channelId);
-      return next;
-    });
-  };
-
-  const toggleAllReviewItems = () => {
-    if (selectedIds.size >= importableItems.length) {
-      setSelectedIds(new Set());
-      return;
-    }
-    setSelectedIds(new Set(importableItems.map((item) => item.channelId)));
-  };
-
-  const importSelectedChannels = () => {
-    const currentExisting = new Set(
-      useAppStore.getState().subscriptions.map((item) => item.channelId)
-    );
-    const chosen = reviewItems.filter(
-      (item) => selectedIds.has(item.channelId) && !currentExisting.has(item.channelId)
-    );
-    if (!chosen.length) {
-      setStatus(tr("还没有选择要导入的频道。"));
-      return;
-    }
-    const before = useAppStore.getState().subscriptions.length;
-    addSubscriptions(chosen);
-    const after = useAppStore.getState().subscriptions.length;
-    const added = Math.max(0, after - before);
-    setReviewOpen(false);
-    setStatus(
-      tr("已导入 {chosen} 个频道，新增 {added} 个{note}。", {
-        chosen: chosen.length,
-        added,
-        note: reviewNote,
-      })
-    );
-  };
-
-  const onMessage = (event: WebViewMessageEvent) => {
-    let message: any = null;
-    try {
-      message = JSON.parse(event.nativeEvent.data);
-    } catch {
-      return;
-    }
-    if (message?.type === 'status') {
-      setStatus(String(message.text ?? ''));
-      return;
-    }
-    if (message?.type === 'page') {
-      if (typeof message.loggedIn === 'boolean') {
-        setLoggedIn(message.loggedIn);
-        setLoginChecked(true);
-        if (!message.blocked) {
-          setYoutubeLoginStatus(message.loggedIn ? 'loggedIn' : 'loggedOut');
-          if (message.loggedIn) {
-            const avatar = normalizeYoutubeAvatarUrl(message.avatar);
-            if (avatar) setYoutubeAvatar(avatar);
-          } else {
-            setYoutubeAvatar('');
-          }
-        }
-      }
-      if (message.blocked) {
-        clearTimer();
-        clearProgressHide();
-        setProgressVisible(false);
-        setFailed(true);
-        setStatus(tr("Google 拦截了应用内登录，请改用 CSV 导入订阅。"));
-      }
-      return;
-    }
-    if (message?.type === 'channels') {
-      clearTimer();
-      if (typeof message.loggedIn === 'boolean') {
-        setLoggedIn(message.loggedIn);
-        setLoginChecked(true);
-        setYoutubeLoginStatus(message.loggedIn ? 'loggedIn' : 'loggedOut');
-        if (message.loggedIn) {
-          const avatar = normalizeYoutubeAvatarUrl(message.avatar);
-          if (avatar) setYoutubeAvatar(avatar);
-        } else {
-          setYoutubeAvatar('');
-        }
-      }
-      void importChannels(message);
-      return;
-    }
-  };
+  const webRef = useRef<YoutubeWebViewHandle>(null);
+  const {
+    status,
+    progress,
+    progressVisible,
+    extracting,
+    loggedIn,
+    loginChecked,
+    failed,
+    lastCount,
+    subscriptionCount,
+    reviewOpen,
+    setReviewOpen,
+    reviewItems,
+    selectedIds,
+    reviewNote,
+    existingIds,
+    importableItems,
+    reload,
+    extract,
+    toggleReviewItem,
+    toggleAllReviewItems,
+    importSelectedChannels,
+    onMessage,
+    onLoadStart,
+    onLoadProgress,
+    onLoadEnd,
+    onLoadError,
+  } = useYoutubeLoginFlow(webRef);
 
   return (
     <View style={[styles.root, { backgroundColor: 'transparent' }]}>
@@ -717,49 +135,14 @@ export default function YoutubeAccountScreen() {
           injectedJavaScript={LOGIN_EARLY + CHANNEL_BRIDGE}
           cacheEnabled
           javaScriptCanOpenWindowsAutomatically
-          onLoadStart={() => {
-            if (!hasLoadedRef.current) {
-              clearProgressHide();
-              setProgress(0.06);
-              setProgressVisible(true);
-            }
-            if (firstLoadRef.current) {
-              firstLoadRef.current = false;
-              beginLoad();
-            }
-          }}
-          onLoadProgress={({ nativeEvent }: any) => {
-            if (hasLoadedRef.current) return;
-            const next = Number(nativeEvent?.progress);
-            if (Number.isFinite(next)) {
-              setProgress(Math.max(0.06, Math.min(0.98, next)));
-            }
-          }}
-          onLoadEnd={(event: any) => {
-            hasLoadedRef.current = true;
-            clearTimer();
-            clearProgressHide();
-            setProgress(1);
-            setProgressVisible(true);
-            progressHideRef.current = setTimeout(() => setProgressVisible(false), 250);
-            setFailed(false);
-            firstLoadRef.current = false;
-            setStatus((current) =>
-              current.startsWith(tr("页面仍在加载")) || current.startsWith(tr("正在打开"))
-                ? tr("请在上方网页中登录 YouTube 账号")
-                : current
-            );
-            if (isAllowedYoutubeProbeUrl(String(event?.nativeEvent?.url || ''))) {
-              webRef.current?.injectJavaScript(CHANNEL_BRIDGE);
-            }
-          }}
-          onError={() => {
-            clearTimer();
-            clearProgressHide();
-            setProgressVisible(false);
-            setFailed(true);
-            setStatus(tr("网页加载失败，请检查网络后重试。"));
-          }}
+          onLoadStart={onLoadStart}
+          onLoadProgress={({ nativeEvent }: any) =>
+            onLoadProgress(Number(nativeEvent?.progress))
+          }
+          onLoadEnd={(event: any) =>
+            onLoadEnd(String(event?.nativeEvent?.url || ''))
+          }
+          onError={onLoadError}
           onMessage={onMessage}
           onShouldStartLoadWithRequest={(request: any) => {
             const url = String(request.url || '');
@@ -801,7 +184,7 @@ export default function YoutubeAccountScreen() {
           </Text>
           {lastCount !== null ? (
             <Text style={[styles.count, { color: theme.colors.textTertiary }]}>
-              {tr("上次读取")}{lastCount} {tr("个频道 · 当前共")}{subscriptions.length} {tr("个")}</Text>
+              {tr("上次读取")}{lastCount} {tr("个频道 · 当前共")}{subscriptionCount} {tr("个")}</Text>
           ) : null}
         </View>
         <Pressable
