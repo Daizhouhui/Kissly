@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   Modal,
   Platform,
   Pressable,
@@ -12,6 +13,7 @@ import {
 import type { AlertButton, AlertOptions } from 'react-native';
 
 import { AppPressable } from './app-pressable';
+import { MOTION } from './motionSystem';
 import { RADIUS } from '../tokens';
 import { useAppTheme } from './theme';
 import { tr } from '../../src/core/i18n';
@@ -60,13 +62,44 @@ export function AppAlertHost() {
   const theme = useAppTheme();
   const { width } = useWindowDimensions();
   const [config, setConfig] = useState<DialogConfig | null>(null);
+  /** 0 = 收起，1 = 完全展开。遮罩与卡片共用同一条值，保证同时起落。 */
+  const reveal = useRef(new Animated.Value(0)).current;
+  const closing = useRef(false);
 
   useEffect(() => {
-    presenter = setConfig;
+    presenter = (next) => {
+      closing.current = false;
+      reveal.setValue(0);
+      setConfig(next);
+      Animated.timing(reveal, {
+        toValue: 1,
+        duration: MOTION.duration.standard,
+        easing: MOTION.easing.entrance,
+        useNativeDriver: true,
+      }).start();
+    };
     return () => {
       presenter = null;
     };
-  }, []);
+  }, [reveal]);
+
+  /** 先播退场再卸载，避免对话框"啪"地消失。 */
+  const animateOut = useCallback(
+    (done: () => void) => {
+      if (closing.current) return;
+      closing.current = true;
+      Animated.timing(reveal, {
+        toValue: 0,
+        duration: MOTION.duration.exit,
+        easing: MOTION.easing.exit,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        closing.current = false;
+        if (finished) done();
+      });
+    },
+    [reveal]
+  );
 
   const cancelButton = useMemo(
     () => config?.buttons.find((button) => button.style === 'cancel'),
@@ -74,11 +107,13 @@ export function AppAlertHost() {
   );
 
   const close = (button?: AlertButton) => {
-    setConfig(null);
-    if (button?.onPress) {
-      // Let the modal disappear before a navigation/confirmation side effect.
-      setTimeout(button.onPress, 0);
-    }
+    animateOut(() => {
+      setConfig(null);
+      if (button?.onPress) {
+        // Let the modal disappear before a navigation/confirmation side effect.
+        setTimeout(button.onPress, 0);
+      }
+    });
   };
 
   const dismiss = () => {
@@ -87,7 +122,7 @@ export function AppAlertHost() {
       close(cancelButton);
       return;
     }
-    setConfig(null);
+    close();
   };
 
   if (!config) return null;
@@ -100,23 +135,46 @@ export function AppAlertHost() {
     <Modal
       visible
       transparent
-      animationType="fade"
+      animationType="none"
       statusBarTranslucent
       onRequestClose={dismiss}
     >
-      <Pressable style={[styles.mask, { backgroundColor: theme.colors.overlay }]} onPress={dismiss}>
-        <Pressable
-          onPress={() => {}}
+      <Pressable style={styles.mask} onPress={dismiss}>
+        {/* 遮罩单独动画：卡片缩放时遮罩只做淡入淡出，两者共用一个进度值。 */}
+        <Animated.View
+          pointerEvents="none"
           style={[
-            styles.card,
-            {
-              width: cardWidth,
-              backgroundColor: theme.colors.card,
-              borderColor: theme.colors.border,
-            },
-            theme.shadow.floating,
+            StyleSheet.absoluteFill,
+            { backgroundColor: theme.colors.overlay, opacity: reveal },
           ]}
-        >
+        />
+        <Pressable onPress={() => {}}>
+          <Animated.View
+            style={[
+              styles.card,
+              {
+                width: cardWidth,
+                backgroundColor: theme.colors.card,
+                borderColor: theme.colors.border,
+                opacity: reveal,
+                transform: [
+                  {
+                    scale: reveal.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.96, 1],
+                    }),
+                  },
+                  {
+                    translateY: reveal.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [6, 0],
+                    }),
+                  },
+                ],
+              },
+              theme.shadow.floating,
+            ]}
+          >
           <View style={styles.copy}>
             <Text style={[styles.title, { color: theme.colors.text }]}>{config.title}</Text>
             {config.message ? (
@@ -181,6 +239,7 @@ export function AppAlertHost() {
             >
               {tr("此操作无法撤销")}</Text>
           ) : null}
+          </Animated.View>
         </Pressable>
       </Pressable>
     </Modal>
@@ -190,7 +249,6 @@ export function AppAlertHost() {
 const styles = StyleSheet.create({
   mask: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.54)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,

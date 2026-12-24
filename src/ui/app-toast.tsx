@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RADIUS } from '../tokens';
+import { MOTION } from './motionSystem';
 import { useAppTheme } from './theme';
 
 export type ToastKind = 'success' | 'info' | 'error';
@@ -73,14 +74,31 @@ export function AppToastHost() {
   const insets = useSafeAreaInsets();
   const [payload, setPayload] = useState<ToastPayload | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 0 = 收起，1 = 完全展开；入场/退场都只动这一个值，避免多处状态打架。 */
+  const reveal = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const show = (next: ToastPayload) => {
       if (timer.current) clearTimeout(timer.current);
       setPayload(next);
+      reveal.setValue(0);
+      Animated.timing(reveal, {
+        toValue: 1,
+        duration: MOTION.duration.standard,
+        easing: MOTION.easing.entrance,
+        useNativeDriver: true,
+      }).start();
       timer.current = setTimeout(() => {
-        setPayload(null);
         timer.current = null;
+        // 退场比入场短：用户只需要确认它消失了，不需要看清怎么消失的。
+        Animated.timing(reveal, {
+          toValue: 0,
+          duration: MOTION.duration.exit,
+          easing: MOTION.easing.exit,
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (finished) setPayload(null);
+        });
       }, next.duration);
     };
     presenter = show;
@@ -93,8 +111,9 @@ export function AppToastHost() {
     return () => {
       presenter = null;
       if (timer.current) clearTimeout(timer.current);
+      reveal.stopAnimation();
     };
-  }, []);
+  }, [reveal]);
 
   useEffect(() => {
     if (payload) AccessibilityInfo.announceForAccessibility(payload.message);
@@ -132,7 +151,7 @@ export function AppToastHost() {
         elevation: 12,
       }}
     >
-      <View
+      <Animated.View
         style={[
           {
             flexDirection: 'row',
@@ -145,6 +164,15 @@ export function AppToastHost() {
             backgroundColor: palette.bg,
             borderWidth: 1,
             borderColor: palette.border,
+            opacity: reveal,
+            transform: [
+              {
+                translateY: reveal.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [MOTION.distance.rise, 0],
+                }),
+              },
+            ],
           },
           theme.shadow.floating,
         ]}
@@ -161,7 +189,7 @@ export function AppToastHost() {
         >
           {payload.message}
         </Text>
-      </View>
+      </Animated.View>
     </View>
   );
 }

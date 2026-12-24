@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { forwardRef, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Text, View, type HostInstance } from 'react-native';
+import { Animated, PanResponder, Text, View, type HostInstance } from 'react-native';
 
 import { AppPressable, AppPressableProps } from '@/src/ui/app-pressable';
 import { useSwitchKnob } from '@/src/ui/motion';
+import { MOTION } from '@/src/ui/motionSystem';
 import { styles } from '@/src/ui/playerStyles';
 import { useAppTheme } from '@/src/ui/theme';
 import { useAppStore } from '@/src/core/store';
@@ -73,8 +74,8 @@ export function FontSizeSlider({
   useEffect(() => {
     const animation = Animated.timing(grow, {
       toValue: active ? 1 : 0,
-      duration: active ? 180 : 150,
-      easing: Easing.out(Easing.cubic),
+      duration: active ? MOTION.duration.standard : MOTION.duration.exit,
+      easing: MOTION.easing.entrance,
       useNativeDriver: true,
     });
     animation.start();

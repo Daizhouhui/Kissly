@@ -27,7 +27,6 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -51,6 +50,7 @@ import {
   tabProgressFromPillCenter,
 } from '../core/tabBarGlass';
 import { CONTINUOUS_CORNER } from '../tokens';
+import { MOTION } from './motionSystem';
 import { useAppTheme } from './theme';
 
 const AnimatedGlassView = Animated.createAnimatedComponent(GlassView);
@@ -92,9 +92,11 @@ const OVERFLOW_SPRING = {
   stiffness: 260,
   mass: 0.7,
 } as const;
+/** 玻璃外壳的挤压只做 80ms：再长就会被看成「卡了一下」。条形专用值。 */
 const SQUISH_IN_TIMING = { duration: 80 } as const;
-const PRESS_IN_TIMING = { duration: 90 } as const;
-const PRESS_OUT_TIMING = { duration: 140 } as const;
+const PRESS_IN_TIMING = { duration: MOTION.duration.instant } as const;
+const PRESS_OUT_TIMING = { duration: MOTION.duration.quick } as const;
+/** 甩动余速衰减属于物理收尾，不是界面过渡，保留条形专用值。 */
 const VELOCITY_RELEASE_TIMING = { duration: 220 } as const;
 const GLASS_SHEEN_GRADIENT = {
   start: { x: 0.5, y: 0 },
@@ -394,7 +396,7 @@ function LiquidTabItem({
     const target = hovered >= 0 ? (hovered === index ? 1 : 0) : active ? 1 : 0;
     return withTiming(target, {
       duration: LIQUID_TAB_ITEM.emphasisTransitionMs,
-      easing: Easing.out(Easing.cubic),
+      easing: MOTION.easing.entrance,
     });
   }, [active, hoveredIndex, index]);
 
