@@ -17,10 +17,13 @@ import {
   View,
 } from 'react-native';
 import Reanimated, {
+  FadeInDown,
+  LinearTransition,
   interpolateColor,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -133,7 +136,7 @@ function LayoutGlyph({
   );
 }
 
-function LayoutSwitcher() {
+function LayoutSwitcher({ onSelect }: { onSelect?: (id: DiscoverLayout) => void }) {
   const theme = useAppTheme();
   const layout = useAppStore((state) => state.settings.discoverLayout);
   const patchSettings = useAppStore((state) => state.patchSettings);
@@ -209,7 +212,9 @@ function LayoutSwitcher() {
                   key={option.id}
                   onPress={() => {
                     setMenuOpen(false);
-                    if (!active) patchSettings({ discoverLayout: option.id });
+                    if (active) return;
+                    if (onSelect) onSelect(option.id);
+                    else patchSettings({ discoverLayout: option.id });
                   }}
                   feedback="ripple"
                   radius={RADIUS.control}
@@ -267,6 +272,22 @@ export default function HomeScreen() {
   const recordHistory = useAppStore((state) => state.recordHistory);
   const removeHistory = useAppStore((state) => state.removeHistory);
   const layout = useAppStore((state) => state.settings.discoverLayout);
+  const patchSettings = useAppStore((state) => state.patchSettings);
+  /**
+   * 布局切换过渡：先把内容压暗一点（80ms），在暗处完成重排，再在 220ms 内
+   * 亮回来。重排瞬间的"跳"被压暗掩盖，配合每行 16ms 的错峰入场，
+   * 读起来是"内容重新排好落位"，不是"整屏换成另一张画"。
+   */
+  const feedTint = useSharedValue(1);
+  const feedTintStyle = useAnimatedStyle(() => ({ opacity: feedTint.value }));
+  const applyLayout = (next: DiscoverLayout) => {
+    if (next === layout) return;
+    feedTint.value = withTiming(0.45, { duration: 80 });
+    setTimeout(() => {
+      patchSettings({ discoverLayout: next });
+      feedTint.value = withTiming(1, { duration: 220 });
+    }, 80);
+  };
   const bgStyle = useAppStore((state) => state.settings.bgStyle);
   const showChannelNickname = useAppStore(
     (state) => state.settings.showChannelNickname === true
@@ -903,17 +924,21 @@ export default function HomeScreen() {
             );
           })}
         </ScrollView>
-        <LayoutSwitcher />
+        <LayoutSwitcher onSelect={applyLayout} />
       </View>
     </View>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
-      <Reanimated.FlatList
-        ref={listRef}
+      <Reanimated.View style={[{ flex: 1 }, feedTintStyle]}>
+        <Reanimated.FlatList
+          ref={listRef}
         data={feedRows}
-        keyExtractor={(row) => row.key}
+        // 列表↔大图只是一行内尺寸变化，不换 key，交给 layout 过渡做几何插值；
+        // 网格会改变分组（两项一行），换 key 让可见行重新挂载，从而播放错峰入场，
+        // 而不是整屏"啪"地换成另一个排列。
+        keyExtractor={(row) => `${layout === 'grid' ? 'grid' : 'stack'}:${row.key}`}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
         windowSize={7}
@@ -928,8 +953,14 @@ export default function HomeScreen() {
         ListHeaderComponent={listHeader}
         onScroll={handleFeedScroll}
         scrollEventThrottle={16}
-        renderItem={({ item: row }: { item: FeedRow }) => (
-          <View style={layout === 'grid' ? { flexDirection: 'row', gap: 12 } : undefined}>
+        renderItem={({ item: row, index }: { item: FeedRow; index: number }) => (
+          <Reanimated.View
+            // 列表↔大图：同一行的行高在 240ms 内插值，卡片高度是连续长出来的。
+            layout={layout === 'grid' ? undefined : LinearTransition.duration(240)}
+            // 进入网格、或从网格切回来：可见行按位置错峰落位（每行 16ms，最多 8 档）。
+            entering={FadeInDown.duration(190).delay(Math.min(index, 8) * 16)}
+            style={layout === 'grid' ? { flexDirection: 'row', gap: 12 } : undefined}
+          >
             {row.items.map((item) => (
               <View
                 key={item.videoId}
@@ -956,7 +987,7 @@ export default function HomeScreen() {
                 />
               </View>
             ))}
-          </View>
+          </Reanimated.View>
         )}
         onEndReached={() => {
           // 「观看中」来自历史记录，没有可继续加载的下一页。
@@ -1065,7 +1096,8 @@ export default function HomeScreen() {
         }
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-      />
+        />
+      </Reanimated.View>
 
       {/* 顶部可折叠标题 + 吸顶搜索栏：覆盖在视频流上方，随列表滚动平移。 */}
       <View

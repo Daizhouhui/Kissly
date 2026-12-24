@@ -44,6 +44,8 @@ export const MOTION = {
   distance: {
     /** 页面/卡片入场上浮距离。 */
     rise: 8,
+    /** 设置页分区入场的上浮距离：要"看得见在动"，8px 偏小。 */
+    sectionRise: 12,
     /** 锚定气泡的位移。 */
     popoverShift: 4,
   },

@@ -25,6 +25,7 @@ import WebdavScreen from '../../app/settings/webdav';
 import { useAppStore } from '../core/store';
 import { getAmbientGradient } from '../themePalette';
 import { MOTION } from './motionSystem';
+import { SettingsEntranceProvider } from './settings-entrance';
 import {
   SettingsScreenKey,
   settingsBack,
@@ -63,13 +64,14 @@ const SCREENS: Record<SettingsScreenKey, ComponentType<any>> = {
 
 /** 子页之间切换的动效参数。 */
 const LAYER_MOTION = {
-  inMs: 130,
-  outMs: 100,
-  rise: MOTION.distance.popoverShift,
+  inMs: 190,
+  outMs: 130,
+  /** 上浮距离（px）。8px 太快太轻，肉眼读成"瞬间出现"；20px 才有"面板推上来"的实体感。 */
+  rise: 20,
 } as const;
 
 /** 整个设置区出场的动效参数。 */
-const SHELL_MOTION = { inMs: 140, outMs: 120 } as const;
+const SHELL_MOTION = { inMs: 190, outMs: 130 } as const;
 
 /**
  * 一个已挂载的设置子页。
@@ -123,7 +125,7 @@ function ShellLayer({ active, children }: { active: boolean; children: ReactNode
       ]}
       pointerEvents={active ? 'auto' : 'none'}
     >
-      {children}
+      <SettingsEntranceProvider active={active}>{children}</SettingsEntranceProvider>
     </Animated.View>
   );
 }

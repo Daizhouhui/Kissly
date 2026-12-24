@@ -19,6 +19,7 @@ import { CONTINUOUS_CORNER, RADIUS } from '../tokens';
 import { AppPressable } from './app-pressable';
 import { useShowExplainerCopy } from './explainer-copy';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from './motion';
+import { SettingsEntranceItem } from './settings-entrance';
 import { useSettingsBack } from './settings-shell-nav';
 import { useAppTheme } from './theme';
 import { tr } from '../../src/core/i18n';
@@ -190,37 +191,41 @@ export function Card({
   );
   if (!onPress) {
     return (
-      <View
-        style={[
-          styles.cardShadow,
-          { backgroundColor: theme.colors.card, ...CONTINUOUS_CORNER },
-          theme.shadow.card,
-        ]}
-      >
-        {surface}
-      </View>
+      <SettingsEntranceItem>
+        <View
+          style={[
+            styles.cardShadow,
+            { backgroundColor: theme.colors.card, ...CONTINUOUS_CORNER },
+            theme.shadow.card,
+          ]}
+        >
+          {surface}
+        </View>
+      </SettingsEntranceItem>
     );
   }
   return (
-    <View
-      style={[
-        styles.cardShadow,
-        {
-          backgroundColor: theme.colors.card,
-          ...CONTINUOUS_CORNER,
-        },
-        theme.shadow.card,
-      ]}
-    >
-      <AppPressable
-        onPress={onPress}
-        feedback="ripple"
-        radius={RADIUS.card}
-        accessibilityRole="button"
+    <SettingsEntranceItem>
+      <View
+        style={[
+          styles.cardShadow,
+          {
+            backgroundColor: theme.colors.card,
+            ...CONTINUOUS_CORNER,
+          },
+          theme.shadow.card,
+        ]}
       >
-        {surface}
-      </AppPressable>
-    </View>
+        <AppPressable
+          onPress={onPress}
+          feedback="ripple"
+          radius={RADIUS.card}
+          accessibilityRole="button"
+        >
+          {surface}
+        </AppPressable>
+      </View>
+    </SettingsEntranceItem>
   );
 }
 
@@ -411,12 +416,14 @@ export function Chip({
 export function SectionTitle({ title, action }: { title: string; action?: ReactNode }) {
   const theme = useAppTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, marginTop: 22 }}>
-      <Text style={{ color: theme.colors.textSecondary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
-        {title.toUpperCase()}
-      </Text>
-      {action}
-    </View>
+    <SettingsEntranceItem>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, marginTop: 22 }}>
+        <Text style={{ color: theme.colors.textSecondary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+          {title.toUpperCase()}
+        </Text>
+        {action}
+      </View>
+    </SettingsEntranceItem>
   );
 }
 
