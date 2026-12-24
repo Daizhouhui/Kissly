@@ -21,7 +21,10 @@ const playerSrc =
   ) +
   '\n' +
   // 主设置面板已抽成独立组件，面板内的行断言跟着组件走。
-  readFileSync(new URL('../src/ui/player/PlayerMainSettingsPanel.tsx', import.meta.url), 'utf8');
+  readFileSync(new URL('../src/ui/player/PlayerMainSettingsPanel.tsx', import.meta.url), 'utf8') +
+  '\n' +
+  // 横屏叠层（手势层/顶栏/字幕层）已抽成独立组件，手势层断言跟着组件走。
+  readFileSync(new URL('../src/ui/player/PlayerLandscapeLayer.tsx', import.meta.url), 'utf8');
 const layoutSrc = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
 const appJson = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
 const languageSrc = readFileSync(new URL('../app/settings/language.tsx', import.meta.url), 'utf8');
@@ -120,7 +123,9 @@ check('F-11: 手势开关透传、运行期切换与横屏手势层', () => {
   assert.match(playerSrc, /window\.__kissGesturesEnabled === false\) return;/);
   assert.match(playerSrc, /settings\.playerGestures !== false/);
   assert.match(playerSrc, /__kissGesturesEnabled=.*playerGestures/);
-  assert.match(playerSrc, /<PlayerGestureLayer[\s\S]{0,700}onSeek=\{handleGestureSeek\}/);
+  // 手势层已随横屏叠层搬到 PlayerLandscapeLayer，页面侧改为传 onSeek 回调。
+  assert.match(playerSrc, /onSeek: handleGestureSeek/);
+  assert.match(playerSrc, /<PlayerGestureLayer[\s\S]{0,700}onSeek=\{gesture\.onSeek\}/);
 });
 
 check('F-18: 横屏字幕无切换动画、连续位置可调，颜色可自定义且默认纯白', () => {
@@ -129,13 +134,14 @@ check('F-18: 横屏字幕无切换动画、连续位置可调，颜色可自定�
   assert.doesNotMatch(playerSrc, /<Reanimated\.View/);
   assert.match(playerSrc, /styles\.landSubWrap,[\s\S]{0,120}top: minTop/);
   assert.match(playerSrc, /transform: \[\{ translateY \}\]/);
-  assert.match(playerSrc, /minTop=\{landSubMinTop\}/);
-  assert.match(playerSrc, /translateY=\{landSubTranslateY\}/);
+  // 字幕层参数改为对象字面量传入 PlayerLandscapeLayer，断言跟着新写法走。
+  assert.match(playerSrc, /minTop: landSubMinTop/);
+  assert.match(playerSrc, /translateY: landSubTranslateY/);
   assert.doesNotMatch(playerSrc, /styles\.landSubWrap,[\s\S]{0,260}controlsVisible/);
   assert.match(playerSrc, /title=\{tr\("横屏字幕位置"\)\}/);
   assert.match(playerSrc, /landSub\.openAdjust\(\)/);
-  assert.match(playerSrc, /<LandscapeSubtitlePositionControl/);
-  assert.match(playerSrc, /onChange=\{\(next\) => \{[\s\S]{0,160}landSubTranslateY\.setValue/);
+  assert.match(playerSrc, /<PlayerLandscapeLayer/);
+  assert.match(playerSrc, /onChange: \(next\) => \{[\s\S]{0,160}landSubTranslateY\.setValue/);
   assert.match(
     playerSrc,
     /overlayOriginalColor =[\s\S]{0,160}\?\? '#FFFFFF'/
@@ -146,8 +152,8 @@ check('F-18: 横屏字幕无切换动画、连续位置可调，颜色可自定�
   );
   assert.match(playerSrc, /styles\.landSubOriginal,[\s\S]{0,120}color: originalColor/);
   assert.match(playerSrc, /styles\.landSubTranslation,[\s\S]{0,120}color: translationColor/);
-  assert.match(playerSrc, /originalColor=\{overlayOriginalColor\}/);
-  assert.match(playerSrc, /translationColor=\{overlayTranslationColor\}/);
+  assert.match(playerSrc, /originalColor: overlayOriginalColor/);
+  assert.match(playerSrc, /translationColor: overlayTranslationColor/);
 });
 
 check('F-23: 响应式布局纯函数', () => {

@@ -238,11 +238,10 @@ import {
   type SeekRailControlHandle,
 } from '../src/ui/player/PlayerProgressRail';
 import {
-  PlayerLandscapeTopBar,
-  PlayerLandscapeTransport,
   type LandscapeTopActions,
   type LandscapeTransportActions,
 } from '../src/ui/player/PlayerLandscapeChrome';
+import { PlayerLandscapeLayer } from '../src/ui/player/PlayerLandscapeLayer';
 
 /** 实际画质连续保持这么久，画质角标才更新，避免瞬时切档导致文字来回跳。 */
 const QUALITY_CHIP_HOLD_MS = 700;
@@ -3665,126 +3664,86 @@ export default function PlayerScreen() {
   };
 
   const landscapeOverlay = realFs ? (
-    <View style={styles.landscapeOverlayRoot} pointerEvents="box-none">
-      {showUnifiedSpinner && !controlsVisible ? (
-        <View style={styles.landBuffering} pointerEvents="none">
-          <ActivityIndicator size="large" color="#FFFFFF" />
-        </View>
-      ) : null}
-      <PlayerGestureLayer
-        width={viewSize.width}
-        height={viewSize.height}
-        // YouTube's ad UI (including Skip Ad) lives in the WebView. Keep the
-        // gesture layer out of the way while an ad is playing.
-        tappable={!adShowing && !videoLoadIssue}
-        gestureEnabled={videoTappable && settings.playerGestures !== false}
-        playing={playing}
-        onTap={handleVideoStageTap}
-        onSeek={handleGestureSeek}
-        onRateHoldStart={handleGestureRateHoldStart}
-        onRateHoldEnd={handleGestureRateHoldEnd}
-        style={{ zIndex: 1 }}
-      />
-      <Animated.View
-        pointerEvents={controlsVisible && !videoLoadIssue ? 'box-none' : 'none'}
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            zIndex: 10,
-            opacity: controlsAnim,
-            transform: [
-              {
-                translateY: controlsAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [-6, 0],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <PlayerLandscapeTopBar
-          topInset={viewInsets.top}
-          current={currentTimeRef.current}
-        clock={clockRef.current}
-          duration={duration}
-          bufferedStart={bufferedStart}
-          bufferedEnd={bufferedEnd}
-          adShowing={adShowing}
-          railBorderColor={theme.colors.borderStrong}
-          primaryColor={theme.colors.primary}
-          timeTextColor={theme.colors.textTertiary}
-          qualityLabel={qualityChipLabel}
-          rateLabel={rateLabel}
-          controlRef={seekRailControlRef}
-          ccButtonRef={landscapeCcButtonRef}
-          actionsRef={landTopActionsRef}
-        />
-        <PlayerLandscapeTransport
-          playing={playing}
-          loading={showUnifiedSpinner && controlsVisible}
-          actionsRef={landTransportActionsRef}
-        />
-      </Animated.View>
-
-      {showOnVideo && activeCue ? (
-        <LandscapeSubtitleOverlay
-          cue={activeCue}
-          minTop={landSubMinTop}
-          translateY={landSubTranslateY}
-          backgroundAlpha={subtitleBackground}
-          showOriginal={showOriginal}
-          showTranslation={showTranslation}
-          translationPlaceholder={translationPlaceholder}
-          originalStyle={landscapeOriginalStyle}
-          translationStyle={landscapeTranslationStyle}
-          originalColor={overlayOriginalColor}
-          translationColor={overlayTranslationColor}
-          originalFont={originalFont}
-          translationFont={translationFont}
-          renderOriginal={
-            overlayUsesRichTokens
-              ? () => renderOverlayOriginalTokens(activeCue)
-              : undefined
-          }
-          onMeasure={(nextHeight) => {
-            landSub.setBoxHeight((current) =>
-              Math.abs(current - nextHeight) > 1 ? nextHeight : current
-            );
-          }}
-        />
-      ) : null}
-
-      {captionIssue && !activeCue ? (
-        <View style={styles.landCaptionTimeout} pointerEvents="box-none">
-          <LoadTimeoutNotice
-            variant="inline"
-            title={captionIssue.title}
-            message={captionIssue.message}
-            onRetry={retryCaptions}
-          />
-        </View>
-      ) : null}
-
-      {landSubAdjustOpen ? (
-        <LandscapeSubtitlePositionControl
-          value={subtitlePosition}
-          topInset={viewInsets.top}
-          rightInset={viewInsets.right}
-          screenHeight={viewSize.height}
-          onChange={(next) => {
-            landSubTranslateY.setValue(next * landSubRangeRef.current);
-          }}
-          onCommit={(next) => {
-            landSubTranslateY.setValue(next * landSubRangeRef.current);
-            patchSettings({
-              subtitle: { ...settings.subtitle, landscapePosition: next },
-            });
-          }}
-          onClose={landSub.closeAdjust}
-        />
-      ) : null}
-    </View>
+    <PlayerLandscapeLayer
+      gesture={{
+        width: viewSize.width,
+        height: viewSize.height,
+        tappable: !adShowing && !videoLoadIssue,
+        gestureEnabled: videoTappable && settings.playerGestures !== false,
+        playing,
+        onTap: handleVideoStageTap,
+        onSeek: handleGestureSeek,
+        onRateHoldStart: handleGestureRateHoldStart,
+        onRateHoldEnd: handleGestureRateHoldEnd,
+      }}
+      bufferingVisible={showUnifiedSpinner && !controlsVisible}
+      chrome={{
+        visible: controlsVisible && !videoLoadIssue,
+        opacity: controlsAnim,
+        topInset: viewInsets.top,
+        current: currentTimeRef.current,
+        clock: clockRef.current,
+        duration,
+        bufferedStart,
+        bufferedEnd,
+        adShowing,
+        railBorderColor: theme.colors.borderStrong,
+        primaryColor: theme.colors.primary,
+        timeTextColor: theme.colors.textTertiary,
+        qualityLabel: qualityChipLabel,
+        rateLabel,
+        controlRef: seekRailControlRef,
+        ccButtonRef: landscapeCcButtonRef,
+        actionsRef: landTopActionsRef,
+        playing,
+        loading: showUnifiedSpinner && controlsVisible,
+        transportActionsRef: landTransportActionsRef,
+      }}
+      subtitle={{
+        visible: Boolean(showOnVideo && activeCue),
+        // activeCue 为空时组件不会渲染，这里给一个占位满足类型。
+        cue: (activeCue ?? { start: 0, end: 0, text: '' }) as any,
+        minTop: landSubMinTop,
+        translateY: landSubTranslateY,
+        backgroundAlpha: subtitleBackground,
+        showOriginal,
+        showTranslation,
+        translationPlaceholder,
+        originalStyle: landscapeOriginalStyle,
+        translationStyle: landscapeTranslationStyle,
+        originalColor: overlayOriginalColor,
+        translationColor: overlayTranslationColor,
+        originalFont,
+        translationFont,
+        renderOriginal: overlayUsesRichTokens
+          ? () => renderOverlayOriginalTokens(activeCue as Cue)
+          : undefined,
+        onMeasure: (nextHeight) => {
+          landSub.setBoxHeight((current) =>
+            Math.abs(current - nextHeight) > 1 ? nextHeight : current
+          );
+        },
+      }}
+      captionIssue={!activeCue && captionIssue ? captionIssue : null}
+      onRetryCaptions={retryCaptions}
+      positionControl={{
+        open: landSubAdjustOpen,
+        value: subtitlePosition,
+        topInset: viewInsets.top,
+        rightInset: viewInsets.right,
+        screenHeight: viewSize.height,
+        onChange: (next) => {
+          landSubTranslateY.setValue(next * landSubRangeRef.current);
+        },
+        onCommit: (next) => {
+          landSubTranslateY.setValue(next * landSubRangeRef.current);
+          patchSettings({
+            subtitle: { ...settings.subtitle, landscapePosition: next },
+          });
+        },
+        onClose: landSub.closeAdjust,
+      }}
+    />
   ) : null;
 
   function renderOverlayOriginalTokens(cue: Cue) {

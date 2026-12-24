@@ -9,6 +9,10 @@ const geometrySource = readFileSync(
 );
 const stageSource = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
 const playerSource = readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8');
+const landscapeLayerSource = readFileSync(
+  new URL('../src/ui/player/PlayerLandscapeLayer.tsx', import.meta.url),
+  'utf8'
+);
 const railSource = readFileSync(
   new URL('../src/ui/player/PlayerProgressRail.tsx', import.meta.url),
   'utf8'
@@ -182,10 +186,14 @@ check('player.tsx: 根级全屏媒体层与横屏控件为根节点兄弟层级�
     '全屏布局由状态机决定'
   );
   assert.ok(
-    /const landscapeOverlay = realFs \? \([\s\S]{0,160}?style=\{styles\.landscapeOverlayRoot\}/.test(
+    /const landscapeOverlay = realFs \? \([\s\S]{0,160}?<PlayerLandscapeLayer/.test(
       playerSource
     ),
-    '横屏控件仅在真实横屏窗口渲染，并有独立顶层 zIndex'
+    '横屏控件仅在真实横屏窗口渲染'
+  );
+  // 顶层独立 zIndex 的样式随叠层搬到独立组件，断言跟着组件走。
+  assert.ok(
+    landscapeLayerSource.includes('style={styles.landscapeOverlayRoot}')
   );
   assert.ok(
     /styles\.portraitLayer,\s*\{ backgroundColor: theme\.colors\.playerBg, opacity: fullscreenLayout \? 0 : 1 \}/.test(
