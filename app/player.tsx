@@ -39,7 +39,8 @@ import {
   shouldFinishFullscreenExit,
   type StageRect,
 } from '@/src/core/playerFullscreen';
-import { findCueIndexAt } from '@/src/core/cueIndex';
+import { computeActiveCueIndex, findCueIndexAt } from '@/src/core/cueIndex';
+import { createPlaybackClock } from '@/src/core/playbackClock';
 import {
   createTranscriptLayout,
   transcriptItemLayout,
@@ -435,7 +436,14 @@ export default function PlayerScreen() {
   };
   const [adShowing, setAdShowing] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [current, setCurrent] = useState(0);
+  // 秒级播放时间进外部 store：进度条/时间文本自己订阅，主组件只在跨句时重渲染。
+  const clockRef = useRef(
+    createPlaybackClock(Number.isFinite(initialStartAt) ? Math.max(0, initialStartAt) : 0)
+  );
+  const currentTimeRef = useRef(
+    Number.isFinite(initialStartAt) ? Math.max(0, initialStartAt) : 0
+  );
+  const [activeIndex, setActiveIndex] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedStart, setBufferedStart] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
@@ -833,15 +841,26 @@ export default function PlayerScreen() {
     else playerToast.info(feedback.message);
   }, [captionStatus.code, translationOffline]);
 
-  const activeIndex = useMemo(() => {
-    const found = findCueIndexAt(cues, current, 0.12);
-    if (found >= 0) return found;
-    // Before the first caption actually starts, the first sentence is still
-    // the one the reader should see highlighted. YouTube tracks often begin
-    // well after 0:00, and leaving it at -1 made the whole transcript look dim.
-    if (cues.length && current < cues[0].start) return 0;
-    return found;
-  }, [cues, current]);
+  // 换句才更新 activeIndex：句内进度交给 playbackClock，避免桥接每秒上报都
+  // 让 PlayerScreen 整页重渲染。cues 变化（重新取字幕）时用当前时间重算一次。
+  const cuesRef = useRef(cues);
+  cuesRef.current = cues;
+  const syncActiveCueIndex = useCallback((time: number) => {
+    const next = computeActiveCueIndex(cuesRef.current, time);
+    setActiveIndex((prev) => (prev === next ? prev : next));
+  }, []);
+  useEffect(() => {
+    syncActiveCueIndex(currentTimeRef.current);
+  }, [cues, syncActiveCueIndex]);
+  const publishCurrentTime = useCallback(
+    (next: number) => {
+      if (!Number.isFinite(next)) return;
+      currentTimeRef.current = next;
+      clockRef.current.set(next);
+      syncActiveCueIndex(next);
+    },
+    [syncActiveCueIndex]
+  );
   const transcriptViewabilityConfig = useRef({
     minimumViewTime: 80,
     // Even a thin sliver counts: a previous line peeking in above the pinned
@@ -962,7 +981,7 @@ export default function PlayerScreen() {
   const liveTime = useKaraokeClock({
     enabled: immersive && settings.karaokeHighlight && karaokeTokensReady,
     playing,
-    current,
+    current: currentTimeRef.current,
     progressRef,
     rateRef,
     lastReportAtRef: lastTimeReportAtRef,
@@ -2368,7 +2387,7 @@ export default function PlayerScreen() {
       return;
     }
     if (!precisionCue || !precisionRange) return;
-    if (current >= precisionRange.end - 0.12) {
+    if (currentTimeRef.current >= precisionRange.end - 0.12) {
       seekTo(precisionRange.start + 0.01);
       setPrecisionPass(1);
       blindGuardRef.current = '';
@@ -2387,7 +2406,7 @@ export default function PlayerScreen() {
 
   const seekTo = (seconds: number) => {
     const next = Math.max(0, Math.min(duration || seconds, seconds));
-    setCurrent(next);
+    publishCurrentTime(next);
     send(`window.__kiss && window.__kiss.seek(${next}); true;`);
   };
 
@@ -2485,7 +2504,7 @@ export default function PlayerScreen() {
     if (!cues.length) return;
     let index = activeIndex;
     if (index < 0) {
-      const next = cues.findIndex((cue) => cue.start > current + 0.05);
+      const next = cues.findIndex((cue) => cue.start > currentTimeRef.current + 0.05);
       index = next < 0 ? cues.length - 1 : next;
     }
     index = Math.max(0, Math.min(cues.length - 1, index + direction));
@@ -2556,9 +2575,11 @@ export default function PlayerScreen() {
     setModeMenu(false);
   };
 
-  useEffect(() => {
+  // 逐句循环的句尾判定：改由 playbackClock 订阅触发，不再挂在 current 依赖上。
+  const sentenceLoopBoundaryRef = useRef<() => void>(() => {});
+  sentenceLoopBoundaryRef.current = () => {
     if (!loopSentence || !activeCue || !playing || blindMode) return;
-    if (current <= activeCue.end + 0.08) return;
+    if (currentTimeRef.current <= activeCue.end + 0.08) return;
     if (repeatBusyRef.current) return;
     const repeatCount = Math.max(1, settings.subtitle.repeatCount || 1);
     const pauseMs = Math.max(0, settings.subtitle.repeatInterval || 0) * 1000;
@@ -2582,7 +2603,7 @@ export default function PlayerScreen() {
       send('window.__kiss && window.__kiss.pause(); true;');
       mirrorPlaying(false);
     }
-  }, [activeCue, blindMode, current, loopSentence, playing, repeatPass, settings.subtitle.autoNext, settings.subtitle.repeatCount, settings.subtitle.repeatInterval]);
+  };
 
   const runPrecisionBoundary = (alreadyPaused = false) => {
     const cue = precisionCue;
@@ -2620,25 +2641,23 @@ export default function PlayerScreen() {
     }
   };
 
-  useEffect(() => {
-    // Fallback for a delayed/missing boundary event. The WebView normally
-    // sends cue-ended explicitly; this path preserves older cached pages.
+  // Fallback for a delayed/missing boundary event. The WebView normally
+  // sends cue-ended explicitly; this path preserves older cached pages.
+  // 同样改为由 playbackClock 订阅触发，避免 current 依赖。
+  const precisionBoundaryFallbackRef = useRef<() => void>(() => {});
+  precisionBoundaryFallbackRef.current = () => {
     if (!blindMode || !precisionCue || !precisionRange || !playing) return;
-    if (current <= precisionRange.end + 0.08) return;
+    if (currentTimeRef.current <= precisionRange.end + 0.08) return;
     runPrecisionBoundary();
-  }, [
-    blindMode,
-    current,
-    listeningOriginalMode,
-    listeningRepeatCount,
-    listeningRepeatInterval,
-    listeningTranslationMode,
-    playing,
-    precisionCue,
-    precisionPass,
-    precisionRange?.end,
-    settings.subtitle.autoNext,
-  ]);
+  };
+
+  // 时钟订阅只装一次：句尾判定在 tick 里用最新状态（ref 镜像）求值。
+  useEffect(() => {
+    return clockRef.current.subscribe(() => {
+      sentenceLoopBoundaryRef.current();
+      precisionBoundaryFallbackRef.current();
+    });
+  }, []);
 
   const handleMessage = (event: WebViewMessageEvent) => {
 
@@ -2653,7 +2672,7 @@ export default function PlayerScreen() {
       if (typeof message.current === 'number') {
         if (message.current >= 1) hasReachedPlaybackRef.current = true;
         progressRef.current.current = message.current;
-        setCurrent(message.current);
+        publishCurrentTime(message.current);
       }
       runPrecisionBoundary(true);
       return;
@@ -2673,7 +2692,7 @@ export default function PlayerScreen() {
       seekRailControlRef.current?.clearPreview();
       startAtRef.current = target;
       progressRef.current.current = target;
-      setCurrent(target);
+      publishCurrentTime(target);
       setWebRecovery({
         target,
         nonce: now,
@@ -2813,7 +2832,7 @@ export default function PlayerScreen() {
           hasReachedPlaybackRef.current = true;
         }
         if (changed.current) {
-          setCurrent(next.current);
+          publishCurrentTime(next.current);
           sessionRef.current?.setAnchor(next.current);
         }
         if (changed.duration) setDuration(next.duration);
@@ -2927,7 +2946,7 @@ export default function PlayerScreen() {
     setAdShowing(false);
     resetVideoBuffering();
     setPlaying(false);
-    setCurrent(0);
+    publishCurrentTime(0);
     startAtRef.current = Math.max(0, progressRef.current.current);
     setVideoLoading(true);
     setVideoPosterVisible(true);
@@ -3320,7 +3339,7 @@ export default function PlayerScreen() {
   const gestureHoldActiveRef = useRef(false);
   const handleGestureSeek = (side: 'left' | 'right') => {
     const delta = side === 'right' ? 10 : -10;
-    const base = progressRef.current.current || current || 0;
+    const base = progressRef.current.current || currentTimeRef.current || 0;
     const total = progressRef.current.duration || duration || 0;
     const next =
       total > 0
@@ -3585,7 +3604,8 @@ export default function PlayerScreen() {
       {!blindMode ? (
         <PlayerProgressRail
           variant="portrait"
-          current={current}
+          current={currentTimeRef.current}
+        clock={clockRef.current}
           duration={duration}
           bufferedStart={bufferedStart}
           bufferedEnd={bufferedEnd}
@@ -3685,7 +3705,8 @@ export default function PlayerScreen() {
       >
         <PlayerLandscapeTopBar
           topInset={viewInsets.top}
-          current={current}
+          current={currentTimeRef.current}
+        clock={clockRef.current}
           duration={duration}
           bufferedStart={bufferedStart}
           bufferedEnd={bufferedEnd}
@@ -4071,7 +4092,8 @@ export default function PlayerScreen() {
             <PlayerProgressRail
               variant="portrait"
               showTimeRow={false}
-              current={current}
+              current={currentTimeRef.current}
+        clock={clockRef.current}
               duration={duration}
               bufferedStart={bufferedStart}
               bufferedEnd={bufferedEnd}

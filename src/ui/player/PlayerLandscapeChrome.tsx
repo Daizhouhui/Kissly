@@ -3,6 +3,7 @@ import { memo, useCallback, type RefObject } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { tr } from '@/src/core/i18n';
+import type { PlaybackClockStore } from '@/src/core/playbackClock';
 import { CollapseIcon } from '@/src/ui/player-icons';
 import { PlayPauseIcon } from '@/src/ui/playerChrome';
 import { Pressable } from '@/src/ui/playerRuntime';
@@ -39,6 +40,8 @@ export type LandscapeTransportActions = {
 export const PlayerLandscapeTopBar = memo(function PlayerLandscapeTopBar(props: {
   topInset: number;
   current: number;
+  /** 传入后进度条自行订阅秒级时钟。 */
+  clock?: PlaybackClockStore;
   duration: number;
   bufferedStart: number;
   bufferedEnd: number;
@@ -55,6 +58,7 @@ export const PlayerLandscapeTopBar = memo(function PlayerLandscapeTopBar(props: 
   const {
     topInset,
     current,
+    clock,
     duration,
     bufferedStart,
     bufferedEnd,
@@ -90,6 +94,7 @@ export const PlayerLandscapeTopBar = memo(function PlayerLandscapeTopBar(props: 
       <PlayerProgressRail
         variant="landscape"
         current={current}
+        clock={clock}
         duration={duration}
         bufferedStart={bufferedStart}
         bufferedEnd={bufferedEnd}

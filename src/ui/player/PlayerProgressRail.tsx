@@ -1,8 +1,10 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 
+import type { PlaybackClockStore } from '@/src/core/playbackClock';
 import { RADIUS } from '@/src/tokens';
 import { formatTime } from '@/src/ui/playerHelpers';
+import { usePlaybackClockValue } from '@/src/ui/usePlaybackClockValue';
 import { SEEK_GRAB_RADIUS } from '@/src/ui/playerRuntime';
 import { styles } from '@/src/ui/playerStyles';
 
@@ -15,6 +17,8 @@ export const PlayerProgressRail = memo(function PlayerProgressRail(props: {
   variant: 'portrait' | 'landscape';
   showTimeRow?: boolean;
   current: number;
+  /** 传入后进度条自行订阅秒级时钟，父组件不必因时间推进而重渲染。 */
+  clock?: PlaybackClockStore;
   duration: number;
   bufferedStart: number;
   bufferedEnd: number;
@@ -31,6 +35,7 @@ export const PlayerProgressRail = memo(function PlayerProgressRail(props: {
     variant,
     showTimeRow = true,
     current,
+    clock,
     duration,
     bufferedStart,
     bufferedEnd,
@@ -44,6 +49,8 @@ export const PlayerProgressRail = memo(function PlayerProgressRail(props: {
     onKeepControlsVisible,
   } = props;
   const isLandscape = variant === 'landscape';
+  const clockCurrent = usePlaybackClockValue(clock, current);
+  const liveCurrent = clock ? clockCurrent : current;
   // 逐像素 touchmove 只更新本组件内部 preview state，不再触发外层 PlayerScreen 重渲染。
   const [preview, setPreview] = useState<number | null>(null);
   const [seekingLocal, setSeekingLocal] = useState(false);
@@ -108,7 +115,7 @@ export const PlayerProgressRail = memo(function PlayerProgressRail(props: {
 
   const beginSeekDrag = (locationX: number, pageX: number) => {
     if (!duration || progressWidth <= 0) return;
-    const playhead = Math.max(0, Math.min(duration, current));
+    const playhead = Math.max(0, Math.min(duration, liveCurrent));
     const thumbX = (playhead / duration) * progressWidth;
     // 保持就近抓取圆钮的相对拖动逻辑不变，点轨道空白处仍为点按定位。
     const nearThumb = Math.abs(locationX - thumbX) <= SEEK_GRAB_RADIUS;
@@ -169,7 +176,7 @@ export const PlayerProgressRail = memo(function PlayerProgressRail(props: {
     inputRange: [0, 1],
     outputRange: [1, 1.7],
   });
-  const shownTime = preview ?? current;
+  const shownTime = preview ?? liveCurrent;
 
   if (isLandscape) {
     return (

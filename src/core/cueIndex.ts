@@ -25,3 +25,20 @@ export function findCueIndexAt(
   }
   return result;
 }
+
+/**
+ * 当前高亮句的下标。
+ *
+ * 第一句字幕常常晚于 0:00 才开始（YouTube 音轨开头往往留白），这段时间里
+ * 仍然高亮第一句，否则整篇字幕看起来是灰的。
+ */
+export function computeActiveCueIndex(
+  cues: Pick<Cue, 'start'>[],
+  time: number,
+  tolerance = 0.12
+): number {
+  const found = findCueIndexAt(cues, time, tolerance);
+  if (found >= 0) return found;
+  if (cues.length && Number.isFinite(time) && time < cues[0].start) return 0;
+  return found;
+}
