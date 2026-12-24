@@ -220,6 +220,8 @@ import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { VideoStage } from '@/src/ui/VideoStage';
 import { PlayerHeader } from '@/src/ui/player/PlayerHeader';
 import { PlayerBottomActions } from '@/src/ui/player/PlayerBottomActions';
+import { PlayerRateSheet } from '@/src/ui/player/PlayerRateSheet';
+import { PlayerQualitySheet } from '@/src/ui/player/PlayerQualitySheet';
 import { LandscapeSubtitlePositionControl } from '@/src/ui/LandscapeSubtitlePositionControl';
 import type { TranscriptRowActions } from '@/src/ui/TranscriptCueRow';
 import { TranscriptList } from '@/src/ui/TranscriptList';
@@ -4955,206 +4957,37 @@ export default function PlayerScreen() {
     </View>
   );
 
-  const ratePercent = Math.max(
-    0,
-    Math.min(100, ((rate - RATE_MIN) / (RATE_MAX - RATE_MIN)) * 100)
-  );
-
   const rateSheetOverlay = () => (
-    <View style={[styles.rateSheetMask, realFs && styles.rateSheetMaskLandscape]}>
-      <Animated.View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: rateSheetOpacity }]}
-      />
-      <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setRateSheet(false)} />
-      <Animated.View
-        onLayout={handleRateSheetLayout}
-        style={[
-          styles.rateSheetCard,
-          realFs && styles.rateSheetCardLandscape,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            paddingBottom: Math.max(18, viewInsets.bottom + 10),
-            transform: realFs
-              ? [{ scale: rateSheetScale }]
-              : [{ translateY: rateSheetTranslateY }],
-          },
-        ]}
-      >
-        <View style={[styles.sheetHandle, { backgroundColor: theme.colors.border }]} />
-        <Text style={[styles.rateSheetTitle, { color: theme.colors.text }]}>{tr("调节播放速度")}</Text>
-        <View style={styles.ratePresetRow}>
-          {RATE_PRESETS.map((preset) => {
-            const active = Math.abs(rate - preset) < 0.001;
-            return (
-              <Pressable
-                key={preset}
-                onPress={() => applyRate(preset)}
-                tone={active ? 'onColor' : 'surface'}
-                style={[
-                  styles.ratePreset,
-                  {
-                    backgroundColor: theme.colors.surfaceAlt,
-                    borderColor: theme.colors.border,
-                  },
-                  active && {
-                    backgroundColor: theme.colors.primary,
-                    borderColor: theme.colors.primary,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
-                    fontSize: 12.5,
-                    fontWeight: '800',
-                  }}
-                >
-                  {preset}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <View style={styles.rateSliderRow}>
-          <Text style={[styles.rateEndLabel, { color: theme.colors.textSecondary }]}>0.5x</Text>
-          <View
-            style={styles.rateSliderTrack}
-            onLayout={(event) => {
-              rateTrackWidthRef.current = event.nativeEvent.layout.width;
-            }}
-            onStartShouldSetResponder={() => true}
-            onMoveShouldSetResponder={() => true}
-            onResponderGrant={(event) => {
-              const width = rateTrackWidthRef.current;
-              if (width <= 0) return;
-              applyRate(
-                RATE_MIN +
-                  (event.nativeEvent.locationX / width) * (RATE_MAX - RATE_MIN)
-              );
-            }}
-            onResponderMove={(event) => {
-              const width = rateTrackWidthRef.current;
-              if (width <= 0) return;
-              applyRate(
-                RATE_MIN +
-                  (event.nativeEvent.locationX / width) * (RATE_MAX - RATE_MIN)
-              );
-            }}
-          >
-            <View
-              pointerEvents="none"
-              style={[styles.rateSliderRail, { backgroundColor: theme.colors.surfaceAlt }]}
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                styles.rateSliderFill,
-                { width: `${ratePercent}%`, backgroundColor: theme.colors.primary },
-              ]}
-            />
-            {RATE_DOTS.map((dot) => (
-              <View
-                key={dot}
-                pointerEvents="none"
-                style={[
-                  styles.rateSliderDot,
-                  {
-                    left: `${((dot - RATE_MIN) / (RATE_MAX - RATE_MIN)) * 100}%`,
-                    backgroundColor: theme.colors.border,
-                  },
-                ]}
-              />
-            ))}
-            <View
-              pointerEvents="none"
-              style={[
-                styles.rateSliderThumb,
-                {
-                  left: `${ratePercent}%`,
-                  backgroundColor: theme.colors.primary,
-                },
-              ]}
-            />
-          </View>
-          <Text style={[styles.rateEndLabel, { color: theme.colors.textSecondary }]}>2x</Text>
-        </View>
-        <Text style={[styles.rateValueLabel, { color: theme.colors.text }]}>{rateLabel}</Text>
-      </Animated.View>
-    </View>
+    <PlayerRateSheet
+      realFs={realFs}
+      bottomInset={viewInsets.bottom}
+      opacity={rateSheetOpacity}
+      scale={rateSheetScale}
+      translateY={rateSheetTranslateY}
+      onLayout={handleRateSheetLayout}
+      rate={rate}
+      rateLabel={rateLabel}
+      onApplyRate={applyRate}
+      onClose={() => setRateSheet(false)}
+      trackWidthRef={rateTrackWidthRef}
+    />
   );
-
   const qualitySheetOverlay = () => (
-    <View style={[styles.rateSheetMask, realFs && styles.rateSheetMaskLandscape]}>
-      <Animated.View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFill, styles.rateSheetBackdrop, { opacity: qualitySheetOpacity }]}
-      />
-      <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setQualitySheet(false)} />
-      <Animated.View
-        onLayout={handleQualitySheetLayout}
-        style={[
-          styles.rateSheetCard,
-          realFs && styles.rateSheetCardLandscape,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            paddingBottom: Math.max(18, viewInsets.bottom + 10),
-            transform: realFs
-              ? [{ scale: qualitySheetScale }]
-              : [{ translateY: qualitySheetTranslateY }],
-          },
-        ]}
-      >
-        <View style={[styles.sheetHandle, { backgroundColor: theme.colors.border }]} />
-        <Text style={[styles.rateSheetTitle, { color: theme.colors.text }]}>{tr("当前视频画质")}</Text>
-        <View style={styles.qualityOptionRow}>
-          {qualitySheetOptions.map((option) => {
-            const active = qualitySelectedValue === option.value;
-            return (
-              <Pressable
-                key={option.value}
-                onPress={() => applyQualityPref(option.value)}
-                tone={active ? 'onColor' : 'surface'}
-                style={[
-                  styles.qualityPreset,
-                  {
-                    backgroundColor: theme.colors.surfaceAlt,
-                    borderColor: theme.colors.border,
-                  },
-                  active && {
-                    backgroundColor: theme.colors.primary,
-                    borderColor: theme.colors.primary,
-                  },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  allowFontScaling={false}
-                  style={{
-                    color: active ? theme.colors.onPrimary : theme.colors.textSecondary,
-                    fontSize: 12.5,
-                    fontWeight: '800',
-                  }}
-                >
-                  {tr(option.label)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={[styles.rateValueLabel, { color: theme.colors.textSecondary, fontSize: 12 }]}>
-          {availableQualities.length
-            ? tr("当前播放：{quality}", { quality: qualityChipLabel })
-            : tr("当前播放：{quality} · 正在获取可用画质…", { quality: qualityChipLabel })}
-        </Text>
-        <Text style={[styles.qualityHintText, { color: theme.colors.textTertiary }]}>
-          {tr("这里只影响当前视频；自动选择或所有视频固定画质，请到「我的 → 播放设置」设置。视频不支持所选档位时会自动选择最接近的可用画质。")}</Text>
-      </Animated.View>
-    </View>
+    <PlayerQualitySheet
+      realFs={realFs}
+      bottomInset={viewInsets.bottom}
+      opacity={qualitySheetOpacity}
+      scale={qualitySheetScale}
+      translateY={qualitySheetTranslateY}
+      onLayout={handleQualitySheetLayout}
+      options={qualitySheetOptions}
+      selectedValue={qualitySelectedValue}
+      onSelect={applyQualityPref}
+      onClose={() => setQualitySheet(false)}
+      chipLabel={qualityChipLabel}
+      hasAvailableQualities={availableQualities.length > 0}
+    />
   );
-
   const videoBlock = (
     <VideoStage
       videoId={videoId}
