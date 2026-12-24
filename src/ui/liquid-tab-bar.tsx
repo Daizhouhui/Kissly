@@ -10,11 +10,13 @@
  * - davidmokos/expo-glass-tabs（MIT）：外底栏 clear 玻璃、选中药丸 regular 玻璃、
  *   手指 1:1 擦选、松手才真正切换页面。
  *
- * 与上一版的区别：选中态不再是渐变贴片，而是与底栏同在原生 GlassContainer 里的
- * 第二块真实 UIGlassEffect 胶囊（原生模糊 + 边缘反射/融合折射）。
+ * 与上一版的区别：底栏玻璃只保留一块静态的 UIGlassEffect 底板，选中胶囊改为
+ * 普通 View 绘制的磨砂渐变 + 描边。原因：iOS 26 上把 GlassView 放进 GlassContainer
+ * 再用 Reanimated 逐帧改 transform（切 Tab 的拉伸-挤压、拖动跟手）会让原生进程
+ * 直接崩溃；玻璃不再参与任何逐帧变换，动效全部由上层普通 View 承担。
  */
 import * as Haptics from 'expo-haptics';
-import { GlassContainer, GlassView } from 'expo-glass-effect';
+import { GlassView } from 'expo-glass-effect';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -52,8 +54,6 @@ import {
 import { CONTINUOUS_CORNER } from '../tokens';
 import { MOTION } from './motionSystem';
 import { useAppTheme } from './theme';
-
-const AnimatedGlassView = Animated.createAnimatedComponent(GlassView);
 
 const TAB_BAR_RADIUS = LIQUID_TAB_BAR.height / 2;
 /** 指示器跟手 / 回弹的主弹簧（与 OmarShayya 参考默认弹簧同量级） */
@@ -509,9 +509,10 @@ function LiquidTabItem({
 
 /**
  * iOS 26+ 悬浮液态玻璃胶囊底栏：
- * - 底栏本体与选中胶囊指示器都在原生 GlassContainer 中，由系统 UIGlassEffect 提供
- *   半透明毛玻璃、背景模糊、边缘高光与相邻玻璃的融合/折射；
- * - 按下任意位置：整条底栏先微缩再弹起脉动，指示器按 Spring 跟到手指；
+ * - 底栏本体是一块静态的原生 GlassView（系统 UIGlassEffect 提供半透明毛玻璃、
+ *   背景模糊与边缘高光）；选中胶囊由普通 View 的磨砂渐变 + 描边绘制，
+ *   因为对 UIGlassEffectView 做逐帧 transform 会让 iOS 26 进程崩溃；
+ * - 按下任意位置：整条底栏的光泽层先微缩再弹起脉动，指示器按 Spring 跟到手指；
  * - 横向拖动：指示器 1:1 跟手擦选，速度越快拉得越长，拖出首尾槽位时按阻尼曲线
  *   越界拉长/压扁，经过每个槽位触发轻触反馈；松手前不切换页面；
  * - 松手：指示器以欠阻尼 Spring 吸附到最近槽位并做一次拉伸-挤压-回弹，整栏回弹。
@@ -834,14 +835,11 @@ export function LiquidGlassTabBar({
 
   if (keyboardVisible || routeCount === 0) return null;
 
-  // 材质参数：clear 玻璃底栏 + regular 玻璃选中指示器；
+  // 材质参数：clear 玻璃底栏 + 普通 View 绘制的磨砂选中胶囊；
   // 深色靠低透明中性色压底保证可读，浅色靠乳白提升通透度。
   const barTintColor = dark
     ? 'rgba(24,24,30,0.28)'
     : 'rgba(255,255,255,0.30)';
-  const pillTintColor = dark
-    ? 'rgba(255,255,255,0.06)'
-    : 'rgba(255,255,255,0.10)';
   const pillBorderColor = dark
     ? 'rgba(255,255,255,0.26)'
     : 'rgba(255,255,255,0.82)';
@@ -887,52 +885,34 @@ export function LiquidGlassTabBar({
         ]}
       >
         {/*
-         * 脉动缩放只作用于玻璃底板与胶囊，不作用于图标/文字所在的 row。
+         * 脉动缩放只作用于光泽/磨砂层，不作用于图标文字所在的 row。
          * 之前把 scale 加在整条 dock 上，虽然只有 1.035，却让 iOS 把
          * 文字和矢量图标先按 1x 栅格化再放大，拖动全程发虚，回弹约 1 秒后
          * 才变清晰。拆层后底板仍会脉动，图标与文字始终保持 1:1 清晰渲染。
+         *
+         * 原生玻璃底板单独放在不参与动画的静态层里：iOS 26 上对
+         * UIGlassEffectView 做逐帧 transform（尤其在 GlassContainer 融合
+         * 管线内）会导致进程崩溃（切 Tab 时必现），所以玻璃只渲染一次，
+         * 所有位移/形变都交给普通 View 的光泽层与磨砂层完成。
          */}
+        <View pointerEvents="none" style={styles.glassShell}>
+          <GlassView
+            glassEffectStyle="clear"
+            colorScheme={dark ? 'dark' : 'light'}
+            tintColor={barTintColor}
+            style={[
+              styles.glassBar,
+              {
+                borderRadius: TAB_BAR_RADIUS,
+                ...CONTINUOUS_CORNER,
+              },
+            ]}
+          />
+        </View>
         <Animated.View
           pointerEvents="none"
           style={[styles.glassShell, dockPulseStyle]}
         >
-          <GlassContainer
-            spacing={LIQUID_TAB_BAR.glassContainerSpacing}
-            pointerEvents="none"
-            style={StyleSheet.absoluteFill}
-          >
-            <GlassView
-              glassEffectStyle="clear"
-              colorScheme={dark ? 'dark' : 'light'}
-              tintColor={barTintColor}
-              style={[
-                styles.glassBar,
-                {
-                  borderRadius: TAB_BAR_RADIUS,
-                  ...CONTINUOUS_CORNER,
-                },
-              ]}
-            />
-            {layout.pillWidth > 0 ? (
-              <AnimatedGlassView
-                glassEffectStyle="regular"
-                colorScheme={dark ? 'dark' : 'light'}
-                tintColor={pillTintColor}
-                pointerEvents="none"
-                style={[
-                  styles.pill,
-                  {
-                    top: layout.innerPadding,
-                    width: layout.pillWidth,
-                    height: layout.pillHeight,
-                    borderRadius: layout.pillHeight / 2,
-                    ...CONTINUOUS_CORNER,
-                  },
-                  pillStyle,
-                ]}
-              />
-            ) : null}
-          </GlassContainer>
           <LinearGradient
             pointerEvents="none"
             colors={outerSheenColors}
