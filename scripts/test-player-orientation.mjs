@@ -39,11 +39,22 @@ check('P2-3: 横屏全屏态点返回先请求竖屏、收掉全屏状态再 rou
 });
 
 check('播放页左上返回按钮改用 leavePlayer，避免横屏直接 pop', () => {
+  // 顶栏已抽成 src/ui/player/PlayerHeader：按钮本身绑定 onLeave，页面把
+  // leavePlayer 传进去，语义不变。
+  const header = readFileSync(
+    new URL('../src/ui/player/PlayerHeader.tsx', import.meta.url),
+    'utf8'
+  );
   assert.ok(
-    player.includes('<Pressable style={styles.headerPlain} onPress={leavePlayer} hitSlop={10}>'),
-    '返回按钮应绑定 leavePlayer'
+    /<Pressable style=\{styles\.headerPlain\} onPress=\{onLeave\} hitSlop=\{10\}>/.test(header),
+    '返回按钮应绑定 onLeave'
+  );
+  assert.ok(
+    player.includes('onLeave={leavePlayer}'),
+    '播放页应把 leavePlayer 传给 PlayerHeader'
   );
   assert.ok(!player.includes('onPress={() => router.back()}'), '播放页不应再保留裸 router.back 返回按钮');
+  assert.ok(!header.includes('router.back()'), '顶栏不应自己 pop，路由回退由页面决定');
 });
 
 check('真全屏：点击全屏同一调用栈内立即请求系统横屏并瞬时隐藏系统栏，不等待布局/rAF', () => {

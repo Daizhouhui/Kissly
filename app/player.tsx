@@ -218,6 +218,8 @@ import {
 } from '@/src/ui/PlayerSkeletons';
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { VideoStage } from '@/src/ui/VideoStage';
+import { PlayerHeader } from '@/src/ui/player/PlayerHeader';
+import { PlayerBottomActions } from '@/src/ui/player/PlayerBottomActions';
 import { LandscapeSubtitlePositionControl } from '@/src/ui/LandscapeSubtitlePositionControl';
 import type { TranscriptRowActions } from '@/src/ui/TranscriptCueRow';
 import { TranscriptList } from '@/src/ui/TranscriptList';
@@ -4376,108 +4378,24 @@ export default function PlayerScreen() {
         />
       ) : null}
       {transport}
-      {blindMode ? (
-        <View style={styles.bottomActions}>
-          <Pressable
-            style={styles.action}
-            onPress={analyzeCurrentCue}
-            accessibilityLabel={tr("AI 对话分析")}
-          >
-            <Ionicons name="sparkles-outline" size={24} color={theme.colors.textSecondary} />
-          </Pressable>
-          <Pressable
-            style={styles.action}
-            onPress={togglePrecisionTranslation}
-            accessibilityLabel={tr("显示或隐藏译文")}
-          >
-            <Ionicons
-              name="language"
-              size={24}
-              color={
-                precisionTranslationVisible
-                  ? theme.colors.primary
-                  : theme.colors.textSecondary
-              }
-            />
-          </Pressable>
-          <Pressable
-            style={styles.action}
-            onPress={exitPrecision}
-            accessibilityLabel={tr("退出精听")}
-          >
-            <View
-              pointerEvents="none"
-              style={[
-                styles.precisionActiveBadge,
-                { backgroundColor: theme.colors.primarySoft },
-              ]}
-            />
-            <Ionicons name="headset" size={24} color={theme.colors.primary} />
-          </Pressable>
-          <Pressable
-            style={styles.action}
-            onPress={() => precisionCue && toggleCueFavorite(precisionCue)}
-            accessibilityLabel={tr("收藏当前句")}
-          >
-            <PopIcon
-              active={precisionCueSaved}
-              iconOn="heart"
-              iconOff="heart-outline"
-              size={24}
-              colorOn={theme.colors.primary}
-              colorOff={theme.colors.textSecondary}
-            />
-          </Pressable>
-        </View>
-      ) : (
-        <View style={styles.bottomActions}>
-          <Pressable
-            pressableRef={subtitleButtonRef}
-            collapsable={false}
-            style={styles.action}
-            onPress={openSubtitleModeMenu}
-            accessibilityLabel={tr("字幕设置")}
-          >
-            <Ionicons
-              name={subtitleModeOption(subtitleMode).icon}
-              size={24}
-              color={theme.colors.text}
-            />
-          </Pressable>
-          <Pressable
-            style={styles.action}
-            onPress={saveFavorite}
-            accessibilityLabel={isFavorite ? tr("取消收藏") : tr("收藏")}
-          >
-            <PopIcon
-              active={isFavorite}
-              iconOn="bookmark"
-              iconOff="bookmark-outline"
-              size={24}
-              colorOn={theme.colors.primary}
-              colorOff={theme.colors.text}
-            />
-          </Pressable>
-          <Pressable
-            style={styles.action}
-            onPress={togglePrecision}
-            accessibilityLabel={tr("进入精听")}
-          >
-            <Ionicons
-              name="headset-outline"
-              size={24}
-              color={theme.colors.text}
-            />
-          </Pressable>
-          <Pressable
-            style={styles.action}
-            onPress={handleFullscreen}
-            accessibilityLabel={tr("全屏")}
-          >
-            <Ionicons name="resize-outline" size={24} color={theme.colors.text} />
-          </Pressable>
-        </View>
-      )}
+      <PlayerBottomActions
+        blindMode={blindMode}
+        onAnalyzeCue={analyzeCurrentCue}
+        translationVisible={precisionTranslationVisible}
+        onToggleTranslation={togglePrecisionTranslation}
+        onExitPrecision={exitPrecision}
+        cueFavoriteActive={precisionCueSaved}
+        onToggleCueFavorite={() => {
+          if (precisionCue) toggleCueFavorite(precisionCue);
+        }}
+        subtitleIcon={subtitleModeOption(subtitleMode).icon}
+        subtitleButtonRef={subtitleButtonRef}
+        onOpenSubtitleModeMenu={openSubtitleModeMenu}
+        isFavorite={isFavorite}
+        onToggleFavorite={saveFavorite}
+        onTogglePrecision={togglePrecision}
+        onToggleFullscreen={handleFullscreen}
+      />
     </View>
   );
 
@@ -5303,117 +5221,21 @@ export default function PlayerScreen() {
         ]}
         pointerEvents={fullscreenLayout ? 'none' : 'auto'}
       >
-      <View
-        style={[
-          styles.header,
-          { paddingTop: headerPadTop },
-        ]}
-      >
-        {blindMode ? (
-          <>
-            <Pressable
-              style={[styles.headerPlain, { width: 76, flexDirection: 'row', gap: 3 }]}
-              onPress={exitPrecision}
-              hitSlop={10}
-            >
-              <Ionicons name="arrow-back" size={23} color={theme.colors.text} />
-              <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>
-                {tr("退出")}</Text>
-            </Pressable>
-            <View style={{ flex: 1, alignItems: 'center' }}>
-              <View
-                style={{
-                  backgroundColor: theme.colors.surfaceAlt,
-                  ...radiusStyle(RADIUS.pill),
-                  paddingHorizontal: 16,
-                  paddingVertical: 7,
-                }}
-              >
-                <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: '700' }}>
-                  {precisionPosition} / {cues.length}
-                </Text>
-              </View>
-            </View>
-            <Pressable
-              style={styles.headerPlain}
-              onPress={openListeningSettings}
-              hitSlop={10}
-            >
-              <Ionicons name="ellipsis-vertical" size={22} color={theme.colors.text} />
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <Pressable style={styles.headerPlain} onPress={leavePlayer} hitSlop={10}>
-              <Ionicons name="arrow-back" size={23} color={theme.colors.text} />
-            </Pressable>
-            <View style={{ flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 6 }}>
-              {!hideTitle ? (
-                showMetaSkeleton ? (
-                  <PlayerHeaderMetaSkeleton />
-                ) : (
-                  <>
-                  <Text
-                    style={[styles.headerTitle, { color: theme.colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {displayTitle}
-                  </Text>
-                  {displayAuthor || showTranslationHeader ? (
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        maxWidth: '100%',
-                        marginTop: 2,
-                      }}
-                    >
-                      {displayAuthor ? (
-                        <Text
-                          style={[
-                            styles.headerSubtitle,
-                            { color: theme.colors.textTertiary, marginTop: 0, flexShrink: 1 },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {displayAuthor}
-                        </Text>
-                      ) : null}
-                      {showTranslationHeader ? (
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.headerProvider,
-                            { color: theme.colors.textTertiary, flexShrink: 1 },
-                            displayAuthor ? { marginLeft: 5 } : null,
-                          ]}
-                        >
-                          {displayAuthor ? '· ' : ''}{tr("译 ·")}{translationHeaderLabel}
-                        </Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-                  </>
-                )
-              ) : showTranslationHeader ? (
-                <Text
-                  numberOfLines={1}
-                  style={[styles.headerProvider, { color: theme.colors.textTertiary }]}
-                >
-                  {tr("译 ·")}{translationHeaderLabel}
-                </Text>
-              ) : null}
-            </View>
-            <Pressable
-              style={styles.headerPlain}
-              onPress={openMainSettings}
-              hitSlop={10}
-            >
-              <Ionicons name="ellipsis-vertical" size={22} color={theme.colors.text} />
-            </Pressable>
-          </>
-        )}
-      </View>
+      <PlayerHeader
+        padTop={headerPadTop}
+        blindMode={blindMode}
+        precisionLabel={`${precisionPosition} / ${cues.length}`}
+        onExitPrecision={exitPrecision}
+        onOpenListeningSettings={openListeningSettings}
+        onLeave={leavePlayer}
+        onOpenMainSettings={openMainSettings}
+        hideTitle={hideTitle}
+        showMetaSkeleton={showMetaSkeleton}
+        title={displayTitle}
+        author={displayAuthor}
+        showTranslationHeader={showTranslationHeader}
+        translationLabel={translationHeaderLabel}
+      />
 
       <View
         style={[
