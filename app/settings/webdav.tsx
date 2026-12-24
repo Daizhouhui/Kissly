@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -11,26 +10,14 @@ import {
 } from 'react-native';
 
 import { KOOFIR_WEBDAV_URL } from '../../src/core/defaults';
-import {
-  getSecret,
-  setSecret,
-  webdavProfileSecretName,
-} from '../../src/core/secrets';
-import { useAppStore } from '../../src/core/store';
-import { syncNow, testWebdav } from '../../src/core/sync';
-import { relativeTime } from '../../src/core/utils';
-import {
-  findMatchingWebdavProfile,
-  loadWebdavProfiles,
-  newWebdavProfileId,
-  saveWebdavProfiles,
-  upsertWebdavProfile,
-  webdavServerUrlError,
-  type WebdavSavedProfile,
-} from '../../src/core/webdavProfiles';
-import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
-import { appAlert as Alert } from '../../src/ui/app-alert';
+import { WEBDAV_PROVIDERS, findWebdavProvider } from '../../src/core/webdavProviders';
+import { useWebdavForm } from '../../src/hooks/useWebdavForm';
 import { toast } from '../../src/ui/app-toast';
+
+import { useAppStore } from '../../src/core/store';
+import { relativeTime } from '../../src/core/utils';
+
+import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
 import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
@@ -39,348 +26,42 @@ import { FormField } from '@/src/ui/settings/FormField';
 import { tr } from '../../src/core/i18n';
 import { useI18n } from '../../src/ui/use-i18n';
 
-
 const Pressable = AppPressable;
-
-type WebdavProvider = {
-  id: string;
-  name: string;
-  url: string;
-  usernamePlaceholder: string;
-  passwordLabel: string;
-  passwordPlaceholder: string;
-  helpUrl: string;
-  helpLabel: string;
-  note?: string;
-};
-
-const WEBDAV_PROVIDERS: WebdavProvider[] = [
-  {
-    id: 'jianguoyun',
-    name: '坚果云',
-    url: 'https://dav.jianguoyun.com/dav/',
-    usernamePlaceholder: '坚果云注册邮箱',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '第三方应用密码',
-    helpUrl: 'https://www.jianguoyun.com/#/safety',
-    helpLabel: '打开坚果云生成应用密码',
-  },
-  {
-    id: '123pan',
-    name: '123云盘',
-    url: 'https://webdav.123pan.cn/webdav',
-    usernamePlaceholder: '123云盘账号',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '第三方挂载应用密码',
-    helpUrl: 'https://www.123pan.com/thirdPartyMount',
-    helpLabel: '打开 123 云盘生成挂载密码',
-    note: '在「第三方挂载」里生成应用密码，服务器地址保持 /webdav 路径。',
-  },
-  {
-    id: 'ctfile',
-    name: '城通网盘',
-    url: 'https://webdav.ctfile.com/',
-    usernamePlaceholder: '城通网盘账号',
-    passwordLabel: '账号密码',
-    passwordPlaceholder: '城通网盘登录密码',
-    helpUrl: 'https://www.ctfile.com/',
-    helpLabel: '打开城通网盘获取 WebDAV 信息',
-    note: '城通 WebDAV 条款不支持同步/备份，地址也可能需要补全个人专属路径。',
-  },
-  {
-    id: 'koofr',
-    name: 'Koofr',
-    url: KOOFIR_WEBDAV_URL,
-    usernamePlaceholder: 'Koofr 登录邮箱',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '应用专用密码',
-    helpUrl: 'https://app.koofr.net',
-    helpLabel: '打开 Koofr 生成应用密码',
-  },
-  {
-    id: 'pcloud',
-    name: 'pCloud',
-    url: 'https://webdav.pcloud.com',
-    usernamePlaceholder: 'pCloud 登录邮箱',
-    passwordLabel: '账号密码',
-    passwordPlaceholder: 'pCloud 登录密码',
-    helpUrl: 'https://help.pcloud.com/article/webdav',
-    helpLabel: '查看 pCloud WebDAV 设置',
-    note: '欧洲区账号请把地址改为 https://ewebdav.pcloud.com。',
-  },
-  {
-    id: 'infinicloud',
-    name: 'InfiniCLOUD',
-    url: 'https://你的节点.infini-cloud.net/dav/',
-    usernamePlaceholder: 'InfiniCLOUD 用户 ID',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '外部应用连接密码',
-    helpUrl: 'https://infini-cloud.net/en/support_service_aboutwebdav.html',
-    helpLabel: '查看 InfiniCLOUD WebDAV 设置',
-    note: '每个账号的节点地址不同，请把「你的节点」替换为 My Page 显示的地址。',
-  },
-];
-
-function normalizeServerUrl(value: string) {
-  return value.trim().replace(/\/+$/, '');
-}
-
-function findProvider(url: string) {
-  const normalizedUrl = normalizeServerUrl(url);
-  return WEBDAV_PROVIDERS.find((provider) => {
-    const baseUrl = normalizeServerUrl(provider.url);
-    return (
-      normalizedUrl === baseUrl || normalizedUrl.startsWith(`${baseUrl}/`)
-    );
-  });
-}
-
-function profileNameFor(url: string) {
-  const provider = findProvider(url);
-  if (provider) return provider.name;
-  try {
-    return new URL(url).hostname.replace(/^www\./, '') || tr("自定义 WebDAV");
-  } catch {
-    return tr("自定义 WebDAV");
-  }
-}
 
 export default function WebdavSettingsScreen() {
   useI18n();
   const theme = useAppTheme();
-  const settings = useAppStore((state) => state.settings);
   const showExplainer = useShowExplainerCopy();
-  const hydrated = useAppStore((state) => state.hydrated);
-  const patchSettings = useAppStore((state) => state.patchSettings);
   const lastSyncAt = useAppStore((state) => state.lastSyncAt);
   const syncState = useAppStore((state) => state.syncState);
   const syncMessage = useAppStore((state) => state.syncMessage);
 
-  const [url, setUrl] = useState(settings.webdav.url || KOOFIR_WEBDAV_URL);
-  const [username, setUsername] = useState(settings.webdav.username);
-  const [password, setPassword] = useState(settings.webdav.password);
-  const [folder, setFolder] = useState(settings.webdav.folder || 'Kissly');
-  const [enabled, setEnabled] = useState(settings.webdav.enabled);
-  const [testing, setTesting] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [passwordLoaded, setPasswordLoaded] = useState(
-    Boolean(settings.webdav.password)
-  );
-  const [profiles, setProfiles] = useState<WebdavSavedProfile[]>([]);
-  const [selectedProfileId, setSelectedProfileId] = useState('');
-  // The form mounts before AsyncStorage rehydration in some cold-start
-  // cases, so initialize from defaults and refill once the saved config
-  // arrives. Never overwrite text the user is currently editing.
-  const formEdited = useRef(false);
-  const profilesLoaded = useRef(false);
-  const activeProvider = findProvider(url);
-  const currentSavedProfile =
-    profiles.find((profile) => profile.id === selectedProfileId) ??
-    findMatchingWebdavProfile(profiles, { url, username, folder });
-
-  useEffect(() => {
-    if (formEdited.current) return;
-    setUrl(settings.webdav.url || KOOFIR_WEBDAV_URL);
-    setUsername(settings.webdav.username);
-    setFolder(settings.webdav.folder || 'Kissly');
-    setEnabled(settings.webdav.enabled);
-  }, [
-    settings.webdav.url,
-    settings.webdav.username,
-    settings.webdav.folder,
-    settings.webdav.enabled,
-  ]);
-
-  useEffect(() => {
-    if (settings.webdav.password) {
-      setPasswordLoaded(true);
-      return;
-    }
-    let active = true;
-    getSecret('webdavPassword').then((value) => {
-      if (!active) return;
-      if (value) setPassword(value);
-      setPasswordLoaded(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [settings.webdav.password]);
-
-  useEffect(() => {
-    if (!hydrated || profilesLoaded.current) return;
-    profilesLoaded.current = true;
-    let active = true;
-    (async () => {
-      const list = await loadWebdavProfiles();
-      const current = useAppStore.getState().settings.webdav;
-      const matched = findMatchingWebdavProfile(list, current);
-      if (!active) return;
-      setProfiles(list);
-      setSelectedProfileId(matched?.id ?? '');
-    })();
-    return () => {
-      active = false;
-    };
-  }, [hydrated]);
-
-  const persist = async (enabledOverride?: boolean) => {
-    // Saving before the SecureStore read completes would overwrite the stored
-    // password with the empty initial input.
-    if (!passwordLoaded) return;
-    const nextConfig = {
-      url: url.trim() || KOOFIR_WEBDAV_URL,
-      username: username.trim(),
-      folder: folder.trim() || 'Kissly',
-      enabled: enabledOverride ?? enabled,
-    };
-    const urlError = webdavServerUrlError(nextConfig.url);
-    if (urlError) throw new Error(urlError);
-    const existing = findMatchingWebdavProfile(profiles, nextConfig);
-    const profile: WebdavSavedProfile = {
-      id: existing?.id ?? newWebdavProfileId(),
-      name: profileNameFor(nextConfig.url),
-      providerId: findProvider(nextConfig.url)?.id ?? '',
-      url: nextConfig.url,
-      username: nextConfig.username,
-      folder: nextConfig.folder,
-      updatedAt: Date.now(),
-    };
-    const nextProfiles = upsertWebdavProfile(profiles, profile);
-    await setSecret(webdavProfileSecretName(profile.id), password);
-    await setSecret('webdavPassword', password);
-    await saveWebdavProfiles(nextProfiles);
-    setProfiles(nextProfiles);
-    setSelectedProfileId(profile.id);
-    patchSettings({
-      webdav: {
-        ...nextConfig,
-        password,
-      },
-    });
-    formEdited.current = false;
-  };
-
-  const switchProfile = async (profile: WebdavSavedProfile) => {
-    const nextPassword = await getSecret(webdavProfileSecretName(profile.id));
-    const current = useAppStore.getState().settings.webdav;
-    await setSecret('webdavPassword', nextPassword);
-    setUrl(profile.url);
-    setUsername(profile.username);
-    setPassword(nextPassword);
-    setFolder(profile.folder);
-    setSelectedProfileId(profile.id);
-    patchSettings({
-      webdav: {
-        ...current,
-        url: profile.url,
-        username: profile.username,
-        password: nextPassword,
-        folder: profile.folder,
-      },
-    });
-    formEdited.current = false;
-  };
-
-  const clearSaved = () => {
-    if (!currentSavedProfile) return;
-    const profile = currentSavedProfile;
-    Alert.alert(
-      tr("清空保存？"),
-      tr("将删除「{name}」在本机保存的账号和密码，不会删除网盘里的文件。", {
-        name: profile.name,
-      }),
-      [
-        { text: tr("取消"), style: 'cancel' },
-        {
-          text: tr("清空并保存"),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              const nextProfiles = profiles.filter(
-                (item) => item.id !== profile.id
-              );
-              await setSecret(webdavProfileSecretName(profile.id), '');
-              await setSecret('webdavPassword', '');
-              await saveWebdavProfiles(nextProfiles);
-              setProfiles(nextProfiles);
-              setSelectedProfileId('');
-              setUsername('');
-              setPassword('');
-              setFolder('Kissly');
-              setEnabled(false);
-              const current = useAppStore.getState().settings.webdav;
-              setUrl(current.url);
-              patchSettings({
-                webdav: {
-                  ...current,
-                  username: '',
-                  password: '',
-                  folder: 'Kissly',
-                  enabled: false,
-                },
-              });
-              formEdited.current = false;
-              toast.success(tr("已清空保存"));
-            })().catch((error) => {
-              toast.error(
-                tr("清空失败：{message}", {
-          message: error instanceof Error ? error.message : String(error),
-        })
-              );
-            });
-          },
-        },
-      ]
-    );
-  };
-
-  const test = async () => {
-    setTesting(true);
-    try {
-      await testWebdav({
-        // Test the same normalized values that "save" would persist, so
-        // clearing the field to use the placeholder does not fail the test.
-        url: url.trim() || KOOFIR_WEBDAV_URL,
-        username: username.trim(),
-        password,
-        folder: folder.trim() || 'Kissly',
-        enabled,
-      });
-      toast.success(tr("连接成功，WebDAV 目录可以访问"));
-    } catch (error) {
-      toast.error(
-        tr("连接失败：{message}", {
-          message: error instanceof Error ? error.message : String(error),
-        })
-      );
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const runSync = async () => {
-    if (!passwordLoaded) return;
-    if (!url.trim() || !username.trim() || !password) {
-      toast.info(tr("配置不完整，请先填写服务器地址、用户名和密码"));
-      return;
-    }
-    setSyncing(true);
-    try {
-      await persist(true);
-      setEnabled(true);
-      const message = await syncNow();
-      toast.success(message);
-    } catch (error) {
-      toast.error(
-        tr("同步失败：{message}", {
-          message: error instanceof Error ? error.message : String(error),
-        })
-      );
-    } finally {
-      setSyncing(false);
-    }
-  };
+  const {
+    url,
+    setUrl,
+    username,
+    setUsername,
+    password,
+    setPassword,
+    folder,
+    setFolder,
+    enabled,
+    setEnabled,
+    testing,
+    syncing,
+    passwordLoaded,
+    profiles,
+    selectedProfileId,
+    setSelectedProfileId,
+    currentSavedProfile,
+    activeProvider,
+    markEdited,
+    persist,
+    switchProfile,
+    clearSaved,
+    test,
+    runSync,
+  } = useWebdavForm();
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
@@ -443,7 +124,7 @@ export default function WebdavSettingsScreen() {
             const savedProfiles = profiles.filter(
               (profile) =>
                 profile.providerId === provider.id ||
-                findProvider(profile.url)?.id === provider.id
+                findWebdavProvider(profile.url)?.id === provider.id
             );
             const currentIndex = savedProfiles.findIndex(
               (profile) => profile.id === selectedProfileId
@@ -477,7 +158,7 @@ export default function WebdavSettingsScreen() {
                     });
                     return;
                   }
-                  formEdited.current = true;
+                  markEdited();
                   if (activeProvider?.id !== provider.id) {
                     setSelectedProfileId('');
                     setUsername('');
@@ -593,7 +274,7 @@ export default function WebdavSettingsScreen() {
             label={tr("服务器地址")}
             value={url}
             onChangeText={(value) => {
-              formEdited.current = true;
+              markEdited();
               setUrl(value);
             }}
             placeholder={KOOFIR_WEBDAV_URL}
@@ -603,7 +284,7 @@ export default function WebdavSettingsScreen() {
             label={tr("用户名")}
             value={username}
             onChangeText={(value) => {
-              formEdited.current = true;
+              markEdited();
               setUsername(value);
             }}
             placeholder={activeProvider ? tr(activeProvider.usernamePlaceholder) : tr("WebDAV 用户名")}
@@ -621,7 +302,7 @@ export default function WebdavSettingsScreen() {
             label={tr("同步文件夹")}
             value={folder}
             onChangeText={(value) => {
-              formEdited.current = true;
+              markEdited();
               setFolder(value);
             }}
             placeholder="Kissly"
@@ -781,7 +462,7 @@ export default function WebdavSettingsScreen() {
             <SettingSwitch
               value={enabled}
               onValueChange={(value) => {
-                formEdited.current = true;
+                markEdited();
                 setEnabled(value);
               }}
             />

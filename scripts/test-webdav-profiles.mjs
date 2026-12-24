@@ -131,13 +131,14 @@ check('BUG-P2-3: 保存与 WebdavClient 构造都经过 https 校验', () => {
     ),
     'WebdavClient 构造应拒绝非 https 地址'
   );
-  const screenSource = readFileSync(
-    new URL('../app/settings/webdav.tsx', import.meta.url),
+  // persist() 已从设置页搬到 useWebdavForm，契约跟着走。
+  const formSource = readFileSync(
+    new URL('../src/hooks/useWebdavForm.ts', import.meta.url),
     'utf8'
   );
   assert.ok(
     /const nextConfig = \{[\s\S]{0,300}?webdavServerUrlError\(nextConfig\.url\)[\s\S]{0,80}?if \(urlError\) throw new Error\(urlError\)/.test(
-      screenSource
+      formSource
     ),
     'persist() 保存前应校验地址'
   );
