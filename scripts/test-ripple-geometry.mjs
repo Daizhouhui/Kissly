@@ -186,6 +186,7 @@ check('全 App 交互入口审计：按钮不再绕过统一按压组件，原�
   // 这些位置是纯遮罩、吞掉穿透点击的容器或崩溃兜底页，不需要水波纹反馈。
   const allowedRaw = new Set([
     'app/(tabs)/index.tsx',
+    'src/ui/feed/FeedHeader.tsx',
     'src/ui/app-alert.tsx',
     'src/ui/app-pressable.tsx',
     'src/ui/components.tsx',

@@ -36,6 +36,11 @@ const {
 
 const files = {
   home: readFileSync(resolve(scriptDir, '../app/(tabs)/index.tsx'), 'utf8'),
+  // 首页频道头像条在数据/视图解耦后搬到了 FeedHeader，两者一起算「首页」。
+  homeFeedHeader: readFileSync(
+    resolve(scriptDir, '../src/ui/feed/FeedHeader.tsx'),
+    'utf8'
+  ),
   subscriptions: readFileSync(resolve(scriptDir, '../app/subscriptions.tsx'), 'utf8'),
   channel: readFileSync(resolve(scriptDir, '../app/channel.tsx'), 'utf8'),
   addSub: readFileSync(resolve(scriptDir, '../app/add-subscription.tsx'), 'utf8'),
@@ -93,7 +98,7 @@ check('拒绝非白名单域名、http 与空值，保持安全校验', () => {
 });
 
 check('首页、订阅管理、频道页、搜索页、账号导入页、我的页全部接入升级', () => {
-  assert.ok(files.home.includes('upgradeYoutubeAvatarUrl(sub.avatar)'));
+  assert.ok(files.homeFeedHeader.includes('upgradeYoutubeAvatarUrl(sub.avatar)'));
   assert.ok(files.subscriptions.includes('upgradeYoutubeAvatarUrl(item.avatar)'));
   assert.ok(files.channel.includes('upgradeYoutubeAvatarUrl(params.avatar)'));
   assert.ok(files.addSub.includes('upgradeYoutubeAvatarUrl(uri)'));
@@ -104,7 +109,7 @@ check('首页、订阅管理、频道页、搜索页、账号导入页、我的�
 });
 
 check('没有残留直接渲染旧 s176 头像地址的入口', () => {
-  assert.ok(!files.home.includes('source={{ uri: sub.avatar }}'));
+  assert.ok(!files.homeFeedHeader.includes('source={{ uri: sub.avatar }}'));
   assert.ok(!files.subscriptions.includes('source={{ uri: item.avatar }}'));
   assert.ok(files.channel.includes('const avatar = upgradeYoutubeAvatarUrl(params.avatar)'));
   assert.ok(!files.account.includes('source={{ uri }}'));

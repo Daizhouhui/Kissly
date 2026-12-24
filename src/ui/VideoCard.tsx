@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   GestureResponderEvent,
   StyleSheet,
@@ -23,7 +23,7 @@ export type VideoCardVariant = 'list' | 'grid' | 'large';
 // Layout switches remount the list; a short fade keeps it responsive.
 const THUMBNAIL_TRANSITION = 70;
 
-export function VideoCard({
+function VideoCardBase({
   item,
   onPress,
   onLongPress,
@@ -290,6 +290,12 @@ export function VideoCard({
     </AppPressable>
   );
 }
+
+/**
+ * 卡片本身 memo：父级重渲染（滚动、页签切换、无关 store 变化）不带着它一起重算。
+ * 前提是调用方传稳定的 `item` 引用——不要再用 `{ ...item }` 展开新建对象。
+ */
+export const VideoCard = memo(VideoCardBase);
 
 const styles = StyleSheet.create({
   duration: {
