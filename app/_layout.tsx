@@ -167,14 +167,16 @@ export default function RootLayout() {
                 screenOptions={{
                   headerShown: false,
                   contentStyle: { backgroundColor: 'transparent' },
-                  animation: 'fade',
-                  animationDuration: 180,
+                  // 转场交回平台约定：iOS 原生右滑推入、Android 自下而上淡入。
+                  // 之前统一写死 animation:'fade' + 180ms，页面是"啪"地整块换掉，
+                  // 又短又没有方向感，这是"生硬"的来源。
+                  animation: Platform.OS === 'ios' ? 'default' : 'fade_from_bottom',
                 }}
               >
                 <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
                 <Stack.Screen
                   name="player"
-                  options={{ animation: 'fade', gestureEnabled: false }}
+                  options={{ animation: 'fade', animationDuration: 220, gestureEnabled: false }}
                 />
                 <Stack.Screen name="subscriptions" />
                 <Stack.Screen name="favorites" />

@@ -1,8 +1,13 @@
-import { type ComponentType, useEffect, useMemo } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Animated, BackHandler, StyleSheet, View } from 'react-native';
 
-import { useAppStore } from '../core/store';
-import { getAmbientGradient } from '../themePalette';
 import AboutScreen from '../../app/settings/about';
 import AppearanceScreen from '../../app/settings/appearance';
 import CacheScreen from '../../app/settings/cache';
@@ -16,6 +21,9 @@ import SubtitleScreen from '../../app/settings/subtitle';
 import TranslationScreen from '../../app/settings/translation';
 import VoiceScreen from '../../app/settings/voice';
 import WebdavScreen from '../../app/settings/webdav';
+import { useAppStore } from '../core/store';
+import { getAmbientGradient } from '../themePalette';
+import { MOTION } from './motionSystem';
 import {
   SettingsScreenKey,
   settingsBack,
@@ -27,11 +35,13 @@ import { useAppTheme } from './theme';
  * 设置区常驻容器。
  *
  * 挂在 `app/_layout.tsx` 的 Stack 之上，整个 App 只有这一份。子页首次打开时
- * 挂载，之后只切 `display`，所以"设置 → 播放 → 返回 → 字幕"这种来回不再
- * 重建任何页面。
+ * 挂载，之后只切显隐，所以"设置 → 播放 → 返回 → 字幕"这种来回不再重建任何页面。
  *
- * 刻意不做内容过渡动画：设置是工具型导航，任何 >100ms 的渐变都会被读成"慢"。
- * 动效集中在按压反馈（AppPressable）与弹层（见 motionSystem.ts）。
+ * 动效取舍：
+ * - 不做路由过渡（那是几百毫秒 + 一次挂载），但也不是"硬切"——切换时
+ *   新页 130ms 淡入 + 4px 上浮，旧页 100ms 淡出，两层叠着交叉完成；
+ * - 130ms 低于"能被感知为等待"的门槛，只会被读成"顺"，不会被读成"慢"；
+ * - 整个设置区进出时额外加一层 140ms 淡入，避免从"我的"直接跳到设置。
  */
 const SCREENS: Record<SettingsScreenKey, ComponentType<any>> = {
   language: LanguageScreen,
@@ -49,6 +59,70 @@ const SCREENS: Record<SettingsScreenKey, ComponentType<any>> = {
   'study-plan': StudyPlanScreen,
 };
 
+/** 子页之间切换的动效参数。 */
+const LAYER_MOTION = {
+  inMs: 130,
+  outMs: 100,
+  rise: MOTION.distance.popoverShift,
+} as const;
+
+/** 整个设置区出场的动效参数。 */
+const SHELL_MOTION = { inMs: 140, outMs: 120 } as const;
+
+/**
+ * 一个已挂载的设置子页。
+ * `active` 只影响显隐与透明度，组件本身始终保留在树里（这正是不再重建的关键）。
+ */
+function ShellLayer({ active, children }: { active: boolean; children: ReactNode }) {
+  const progress = useRef(new Animated.Value(active ? 1 : 0)).current;
+  const [shown, setShown] = useState(active);
+
+  useEffect(() => {
+    if (active) {
+      setShown(true);
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: LAYER_MOTION.inMs,
+        easing: MOTION.easing.entrance,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    Animated.timing(progress, {
+      toValue: 0,
+      duration: LAYER_MOTION.outMs,
+      easing: MOTION.easing.exit,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setShown(false);
+    });
+  }, [active, progress]);
+
+  return (
+    <Animated.View
+      style={[
+        styles.layer,
+        { display: shown ? 'flex' : 'none', opacity: progress },
+        shown
+          ? {
+              transform: [
+                {
+                  translateY: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [LAYER_MOTION.rise, 0],
+                  }),
+                },
+              ],
+            }
+          : null,
+      ]}
+      pointerEvents={active ? 'auto' : 'none'}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 export function SettingsShellHost() {
   const theme = useAppTheme();
   const bgStyle = useAppStore((state) => state.settings.bgStyle);
@@ -56,6 +130,8 @@ export function SettingsShellHost() {
   const mounted = useSettingsShellStore((state) => state.mounted);
   const visible = stack.length > 0;
   const active = stack[stack.length - 1];
+  const shell = useRef(new Animated.Value(0)).current;
+  const [shown, setShown] = useState(false);
 
   // 设置区是一层覆盖视图，没有路由历史，实体返回键在这里自己处理。
   useEffect(() => {
@@ -67,6 +143,27 @@ export function SettingsShellHost() {
     return () => subscription.remove();
   }, [visible]);
 
+  useEffect(() => {
+    if (visible) {
+      setShown(true);
+      Animated.timing(shell, {
+        toValue: 1,
+        duration: SHELL_MOTION.inMs,
+        easing: MOTION.easing.entrance,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    Animated.timing(shell, {
+      toValue: 0,
+      duration: SHELL_MOTION.outMs,
+      easing: MOTION.easing.exit,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setShown(false);
+    });
+  }, [visible, shell]);
+
   const base = useMemo(
     () => getAmbientGradient(theme.mode, theme.accent, bgStyle).base,
     [theme.mode, theme.accent, bgStyle]
@@ -76,29 +173,26 @@ export function SettingsShellHost() {
   if (mounted.length === 0) return null;
 
   return (
-    <View
-      style={[styles.host, { backgroundColor: base }, visible ? null : styles.hidden]}
+    <Animated.View
+      style={[
+        styles.host,
+        { backgroundColor: base, display: shown ? 'flex' : 'none', opacity: shell },
+      ]}
       pointerEvents={visible ? 'auto' : 'none'}
     >
       {mounted.map((key) => {
         const Screen = SCREENS[key];
-        const isActive = key === active;
         return (
-          <View
-            key={key}
-            style={[styles.layer, isActive ? null : styles.hidden]}
-            pointerEvents={isActive ? 'auto' : 'none'}
-          >
+          <ShellLayer key={key} active={key === active}>
             <Screen />
-          </View>
+          </ShellLayer>
         );
       })}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   host: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 900 },
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  hidden: { display: 'none' },
 });
