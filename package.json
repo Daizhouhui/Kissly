@@ -1,6 +1,6 @@
 {
   "name": "kissly",
-  "version": "1.4.2-preview.20261223.3",
+  "version": "1.4.2",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
