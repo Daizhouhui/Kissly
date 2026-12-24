@@ -36,6 +36,17 @@ import { useAppStore } from '../src/core/store';
 import { cleanupTempExportFile } from '../src/core/exportCleanup';
 import { Subscription } from '../src/core/types';
 import { parseTakeoutCsv } from '../src/core/youtube/takeout';
+import {
+  buildSlotIndex,
+  buildSubscriptionsCsv,
+  filterSubscriptions,
+  indexSubscriptions,
+  listWindowSize,
+  maxRowDrift,
+  reconcileFrozenIds,
+  sameIdList,
+  selectDomSubscriptions,
+} from '../src/core/subscriptions/subscriptionList';
 import { CONTINUOUS_CORNER, RADIUS } from '../src/tokens';
 import { appAlert } from '../src/ui/app-alert';
 import { toast } from '../src/ui/app-toast';
@@ -105,10 +116,6 @@ const subscriptionItemLayout = (_: any, index: number) => ({
   offset: ROW_HEIGHT * index,
   index,
 });
-
-function csvEscape(value: string) {
-  return `"${value.replace(/"/g, '""')}"`;
-}
 
 function CheckCircle({ checked }: { checked: boolean }) {
   const theme = useAppTheme();
@@ -786,45 +793,28 @@ export default function SubscriptionsScreen() {
   );
 
   const searchActive = query.trim().length > 0;
-  const filteredSubscriptions = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return subscriptions;
-    return subscriptions.filter((item) =>
-      [item.title, item.handle, item.channelId]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(needle))
-    );
-  }, [query, subscriptions]);
+  const filteredSubscriptions = useMemo(
+    () => filterSubscriptions(subscriptions, query),
+    [query, subscriptions]
+  );
 
   // 行视图的 DOM 顺序固定不变（按首次挂载时的顺序，仅增删条目时同步），
   // 业务顺序变化只通过每行的 translateY 偏移表现。这样松手提交新顺序时
   // FlatList 不会重排原生子视图，行内常驻偏移已对准新槽位，不会闪一帧。
-  const slotById = useMemo(() => {
-    const map = new Map<string, number>();
-    filteredSubscriptions.forEach((sub, index) => map.set(sub.channelId, index));
-    return map;
-  }, [filteredSubscriptions]);
+  const slotById = useMemo(
+    () => buildSlotIndex(filteredSubscriptions),
+    [filteredSubscriptions]
+  );
   const subscriptionsById = useMemo(
-    () => new Map(subscriptions.map((sub) => [sub.channelId, sub])),
+    () => indexSubscriptions(subscriptions),
     [subscriptions]
   );
   const frozenIdsRef = useRef<string[] | null>(null);
   const storedFrozenIds = frozenIdsRef.current;
-  const frozenIds =
-    storedFrozenIds ?? subscriptions.map((sub) => sub.channelId);
+  const frozenIds = storedFrozenIds ?? subscriptions.map((sub) => sub.channelId);
   if (storedFrozenIds) {
-    const reconciled = frozenIds.filter((id) => subscriptionsById.has(id));
-    const seen = new Set(reconciled);
-    for (const sub of subscriptions) {
-      if (!seen.has(sub.channelId)) {
-        reconciled.push(sub.channelId);
-        seen.add(sub.channelId);
-      }
-    }
-    if (
-      reconciled.length !== frozenIds.length ||
-      reconciled.some((id, index) => id !== frozenIds[index])
-    ) {
+    const reconciled = reconcileFrozenIds(storedFrozenIds, subscriptions);
+    if (!sameIdList(reconciled, storedFrozenIds)) {
       frozenIdsRef.current = reconciled;
     }
   } else {
@@ -833,19 +823,14 @@ export default function SubscriptionsScreen() {
   const visibleIdSet = searchActive
     ? new Set(filteredSubscriptions.map((sub) => sub.channelId))
     : null;
-  const domSubscriptions = (
-    visibleIdSet ? frozenIds.filter((id) => visibleIdSet.has(id)) : frozenIds
-  )
-    .map((id) => subscriptionsById.get(id))
-    .filter((sub): sub is Subscription => Boolean(sub));
+  const domSubscriptions = selectDomSubscriptions(
+    frozenIds,
+    subscriptionsById,
+    visibleIdSet
+  );
   // 冻结 DOM 顺序后，行可能在垂直方向跨过若干槽位；按最大偏移量放宽
   // FlatList 的渲染窗口，避免快速滚动时远处的行还没挂载出现空位。
-  let maxDrift = 0;
-  domSubscriptions.forEach((sub, domIndex) => {
-    const drift = Math.abs((slotById.get(sub.channelId) ?? domIndex) - domIndex);
-    if (drift > maxDrift) maxDrift = drift;
-  });
-  const listWindowSize = Math.min(101, 5 + Math.ceil(maxDrift / 6) * 2);
+  const listWindow = listWindowSize(maxRowDrift(domSubscriptions, slotById));
 
   const selectedKey = useMemo(() => Array.from(selected).join('|'), [selected]);
   const draggingChannelId =
@@ -1030,16 +1015,7 @@ export default function SubscriptionsScreen() {
     setBusy(true);
     let path: string | null = null;
     try {
-      const header = 'Channel ID,Channel Title,Channel URL,Group';
-      const lines = subscriptions.map((sub) => {
-        const url = sub.handle
-          ? `https://www.youtube.com/${sub.handle}`
-          : `https://www.youtube.com/channel/${sub.channelId}`;
-        return [sub.channelId, sub.title, url, sub.group ?? '']
-          .map(csvEscape)
-          .join(',');
-      });
-      const csv = [header, ...lines].join('\n');
+      const csv = buildSubscriptionsCsv(subscriptions);
       path = `${FileSystem.cacheDirectory}kiss-subscriptions.csv`;
       await FileSystem.writeAsStringAsync(path, csv);
       await Sharing.shareAsync(path, {
@@ -1362,7 +1338,7 @@ export default function SubscriptionsScreen() {
         // cell 裁剪/层级；让位动画在 UI 线程平移，不需要强制多挂载几十行。
         removeClippedSubviews={false}
         getItemLayout={subscriptionItemLayout}
-        windowSize={listWindowSize}
+        windowSize={listWindow}
         maxToRenderPerBatch={8}
         updateCellsBatchingPeriod={32}
         onLayout={(event) => {
