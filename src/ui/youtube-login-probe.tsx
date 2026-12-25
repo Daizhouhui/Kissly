@@ -77,7 +77,6 @@ export function YoutubeLoginProbe({ enabled }: { enabled: boolean }) {
   const [active, setActive] = useState(false);
   const [foregroundAt, setForegroundAt] = useState(0);
   const fallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const webRef = useRef<any>(null);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -134,7 +133,6 @@ export function YoutubeLoginProbe({ enabled }: { enabled: boolean }) {
   return (
     <View pointerEvents="none" style={styles.probe}>
       <AnyWebView
-        ref={webRef}
         source={{ uri: LOGIN_PROBE_URL }}
         style={styles.webview}
         originWhitelist={['*']}
@@ -145,13 +143,12 @@ export function YoutubeLoginProbe({ enabled }: { enabled: boolean }) {
         setSupportMultipleWindows={false}
         userAgent={Platform.OS === 'ios' ? IOS_UA : ANDROID_UA}
         cacheEnabled
-        onLoadEnd={() => {
-          webRef.current?.injectJavaScript(LOGIN_CHECK_SCRIPT);
-        }}
         onMessage={onMessage}
         onShouldStartLoadWithRequest={(request: any) => {
           return isAllowedYoutubeProbeUrl(String(request.url || ''));
         }}
+        // 只在这里注入一次：脚本内部已按 1.2s / 2.6s / 4.5s 自行复检三次。
+        // 之前 onLoadEnd 里又 injectJavaScript 了一遍，同一个页面白跑两份探针。
         injectedJavaScript={LOGIN_CHECK_SCRIPT}
       />
     </View>
