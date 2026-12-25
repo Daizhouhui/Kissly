@@ -43,6 +43,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import {
   LIQUID_TAB_BAR,
   LIQUID_TAB_ITEM,
+  USE_NATIVE_TAB_BAR_GLASS,
   computeLiquidTabLayout,
   liquidGlassPillTransform,
   pillCenterForIndex,
@@ -840,6 +841,10 @@ export function LiquidGlassTabBar({
   const barTintColor = dark
     ? 'rgba(24,24,30,0.28)'
     : 'rgba(255,255,255,0.30)';
+  // 纯 JS 磨砂底的填充色：比原生 tint 更实一点，保证没有背景模糊时文字也可读
+  const barBackdropColor = dark
+    ? 'rgba(26,26,32,0.74)'
+    : 'rgba(255,255,255,0.82)';
   const pillBorderColor = dark
     ? 'rgba(255,255,255,0.26)'
     : 'rgba(255,255,255,0.82)';
@@ -896,18 +901,33 @@ export function LiquidGlassTabBar({
          * 所有位移/形变都交给普通 View 的光泽层与磨砂层完成。
          */}
         <View pointerEvents="none" style={styles.glassShell}>
-          <GlassView
-            glassEffectStyle="clear"
-            colorScheme={dark ? 'dark' : 'light'}
-            tintColor={barTintColor}
-            style={[
-              styles.glassBar,
-              {
-                borderRadius: TAB_BAR_RADIUS,
-                ...CONTINUOUS_CORNER,
-              },
-            ]}
-          />
+          {USE_NATIVE_TAB_BAR_GLASS ? (
+            <GlassView
+              glassEffectStyle="clear"
+              colorScheme={dark ? 'dark' : 'light'}
+              tintColor={barTintColor}
+              style={[
+                styles.glassBar,
+                {
+                  borderRadius: TAB_BAR_RADIUS,
+                  ...CONTINUOUS_CORNER,
+                },
+              ]}
+            />
+          ) : (
+            // iOS 26 原生玻璃会让进程在切 Tab 时被杀，这里用半透明磨砂底
+            // 替代：视觉上是同一条悬浮胶囊，但没有系统级的背景折射。
+            <View
+              style={[
+                styles.glassBar,
+                {
+                  borderRadius: TAB_BAR_RADIUS,
+                  backgroundColor: barBackdropColor,
+                  ...CONTINUOUS_CORNER,
+                },
+              ]}
+            />
+          )}
         </View>
         <Animated.View
           pointerEvents="none"

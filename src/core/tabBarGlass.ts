@@ -12,13 +12,18 @@
  */
 
 /**
- * 历史坑（2026-12-25 定位完成）：
- * `app/(tabs)/_layout.tsx` 在 6a17384 给 Tabs 加了 `animation: 'fade'`。iOS 上
- * react-native-screens 的 fade 转场与原生玻璃底栏在同一 window 层合成时，
- * 切到任一非初始 Tab 会让进程崩溃；首页不触发转场所以看起来正常。
- * 修复方式：只要玻璃底栏启用，就把转场退回 'none'（见 _layout.tsx）。
- * 玻璃的逐帧动画不是原因，c6fb46f 那次简化可以保留。
+ * 是否使用系统原生 UIGlassEffect 作为底栏材质。
+ *
+ * 结论（2026-12-25，三轮修复均无效）：iOS 26 上只要这条自定义底栏里挂了
+ * 原生 GlassView，点其它 Tab 就会杀进程；已排除的因素包括——
+ * 逐帧 transform（c6fb46f 改成静态渲染）、GlassContainer 融合（已移除）、
+ * Tabs 的 fade 转场（c7f9d95 已对玻璃关闭）；而总开关关掉（底栏完全不渲染）
+ * 就恢复正常，说明问题出在 GlassView 参与 scene 切换本身。
+ *
+ * 因此改为「纯 JS 绘制的磨砂底」：半透明底 + 渐变高光 + 描边 + 阴影，
+ * 零原生玻璃依赖。苹果修好这块或找到稳定用法后，把这里改回 true 即可。
  */
+export const USE_NATIVE_TAB_BAR_GLASS = false;
 
 export const LIQUID_TAB_BAR = {
   /** 悬浮胶囊高度（对照 Trancy 底部 Dock 实测约 61pt） */
