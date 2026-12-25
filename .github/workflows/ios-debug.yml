@@ -11,6 +11,11 @@ name: iOS Debug (dev build)
 
 on:
   workflow_dispatch:
+    inputs:
+      metro_host:
+        description: 'Metro 所在开发机的内网 IP（写进包内 ip.txt）'
+        required: false
+        default: '192.168.0.2'
   push:
     paths:
       - '.github/workflows/ios-debug.yml'
@@ -51,8 +56,13 @@ jobs:
           pod install --repo-update
 
       # Debug 配置不会把 JS 打进包里：App 启动时向 Metro 请求 bundle，
-      # 这正是热重载的前提。first-launch 需要在 Dev Menu 里把 Metro 地址
-      # 指到开发机的内网 IP（摇一摇或三指长按呼出）。
+      # 这正是热重载的前提。
+      #
+      # 关键：RN 构建时会把「构建机自己的局域网 IP」写进 app 内的 ip.txt，
+      # 而 RCTBundleURLProvider 启动时优先读这个文件当 Metro 地址。云端 runner 的
+      # IP 在用户家里不可达，探测 6 秒失败后不会退回 localhost，而是回退到内嵌
+      # bundle（Debug 没有）→ 直接红屏 "No script URL provided"。
+      # 所以打包前必须用开发机的真实内网 IP 覆盖它。
       - name: Build unsigned debug app
         run: |
           set -o pipefail
@@ -74,6 +84,8 @@ jobs:
             ONLY_ACTIVE_ARCH=NO
 
       - name: Package unsigned IPA
+        env:
+          METRO_HOST: ${{ inputs.metro_host || '192.168.0.2' }}
         run: |
           APP_PATH=$(find build/Build/Products/Debug-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
           echo "App: $APP_PATH"
@@ -81,6 +93,9 @@ jobs:
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
+          # 用开发机内网 IP 覆盖构建机写入的 ip.txt（见上面注释）
+          printf '%s' "$METRO_HOST" > Payload/Kissly.app/ip.txt
+          echo "ip.txt => $(cat Payload/Kissly.app/ip.txt)"
           zip -qry Kissly-debug-unsigned.ipa Payload
           ls -lh Kissly-debug-unsigned.ipa
 
@@ -94,8 +109,10 @@ jobs:
 
       - name: Summary
         run: |
+          METRO_HOST=$(cat Payload/Kissly.app/ip.txt)
           echo "### iOS Debug 包（未签名）" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- 产物：Kissly-debug-unsigned.ipa" >> $GITHUB_STEP_SUMMARY
-          echo "- 这是 Debug 构建：首次启动需在 Dev Menu 里把 Metro 地址设成开发机内网 IP" >> $GITHUB_STEP_SUMMARY
-          echo "- 装到 iPhone 需自签（Sideloadly / AltStore）或 TrollStore" >> $GITHUB_STEP_SUMMARY
+          echo "- 包内 ip.txt（Metro 地址）：\`$METRO_HOST\`" >> $GITHUB_STEP_SUMMARY
+          echo "- 这是 Debug 构建：装好后打开 App 会自动向该地址的 Metro 请求 bundle；换网络后需重跑本工作流并填新的 IP" >> $GITHUB_STEP_SUMMARY
+          echo "- 装到 iPhone 需自签（万能签 + 自有证书 / Sideloadly）或 TrollStore" >> $GITHUB_STEP_SUMMARY
