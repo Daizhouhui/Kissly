@@ -12,11 +12,16 @@ import { GestureResponderEvent, View } from 'react-native';
 
 import { FeedRow } from '../core/feed/feedSelectors';
 import { DiscoverLayout, VideoItem } from '../core/types';
+import { LayoutSettleView } from './feed/LayoutSettleView';
 import { VideoCard, VideoCardVariant } from './VideoCard';
 
 export type FeedRowViewProps = {
   row: FeedRow;
   layout: DiscoverLayout;
+  /** 这一行在列表里的位置，布局切换时用来算落位错峰。 */
+  rowIndex: number;
+  /** 最近一次切换布局的时间戳；0 表示还没切过。 */
+  settleAt: number;
   /** 点击整行。悬停/点击判定都在页面侧，这里只转发。 */
   onOpen: (item: VideoItem) => void;
   onLongPress: (item: VideoItem, event: GestureResponderEvent) => void;
@@ -28,13 +33,24 @@ function variantOf(layout: DiscoverLayout): VideoCardVariant {
   return 'list';
 }
 
-function FeedRowViewBase({ row, layout, onOpen, onLongPress }: FeedRowViewProps) {
+function FeedRowViewBase({
+  row,
+  layout,
+  rowIndex,
+  settleAt,
+  onOpen,
+  onLongPress,
+}: FeedRowViewProps) {
   const isGrid = layout === 'grid';
   const variant = variantOf(layout);
   const single = row.items.length === 1;
 
   return (
-    <View style={isGrid ? { flexDirection: 'row', gap: 12 } : undefined}>
+    <LayoutSettleView
+      settleAt={settleAt}
+      rowIndex={rowIndex}
+      style={isGrid ? { flexDirection: 'row', gap: 12 } : undefined}
+    >
       {row.items.map((item) => (
         <View
           key={item.videoId}
@@ -54,7 +70,7 @@ function FeedRowViewBase({ row, layout, onOpen, onLongPress }: FeedRowViewProps)
           />
         </View>
       ))}
-    </View>
+    </LayoutSettleView>
   );
 }
 

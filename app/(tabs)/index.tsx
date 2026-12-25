@@ -47,6 +47,7 @@ import {
   VideoMenuAnchor,
 } from '../../src/ui/VideoActionMenu';
 import { FeedRowView } from '../../src/ui/FeedRowView';
+import { LAYOUT_SETTLE } from '../../src/ui/feed/layoutSettle';
 import { VideoListSkeleton } from '../../src/ui/ContentSkeletons';
 import { NetworkErrorState } from '../../src/ui/NetworkErrorState';
 import { tr } from '../../src/core/i18n';
@@ -78,22 +79,31 @@ export default function HomeScreen() {
   const layout = useAppStore((state) => state.settings.discoverLayout);
   const patchSettings = useAppStore((state) => state.patchSettings);
   /**
-   * 布局切换过渡。刻意**不用**包裹整个列表做 opacity 动画，也不给每个 cell 挂
+   * 布局切换过渡（列表 / 网格 / 大图）。
+   *
+   * 刻意**不用**包裹整个列表做 opacity 动画，也不给每个 cell 挂
    * layout / entering 动画：那等于让滚动容器每帧都参与一次动画计算，越用越卡。
-   * 这里只在列表之上盖一层纯色遮罩（单层 View，成本恒定）：
-   * 80ms 压暗 → 在暗处完成重排 → 220ms 亮回。视觉上"内容在暗处换好位置"，
-   * 列表本身结构完全不动，滚动不受影响。
+   * 这里分成两层，成本都是常数：
+   * 1. 遮罩：一帧压暗，盖住行数据整体换掉时的那次重排；
+   * 2. 落位：可见行挂载后各自做一次 transform + opacity 动画（LayoutSettleView），
+   *    前几行错峰，卡片像从上一版的形态收进新位置，而不是闪一下。
+   * 顶部标题、搜索栏、频道条属于 ListHeader，切换时保持不动。
    */
   const switchScrim = useSharedValue(0);
   const switchScrimStyle = useAnimatedStyle(() => ({ opacity: switchScrim.value }));
+  const [settleAt, setSettleAt] = useState(0);
   const applyLayout = useCallback(
     (next: DiscoverLayout) => {
       if (next === layout) return;
-      switchScrim.value = withTiming(0.55, { duration: 90 });
+      switchScrim.value = withTiming(LAYOUT_SETTLE.scrim.peak, {
+        duration: LAYOUT_SETTLE.scrim.fadeIn,
+      });
       setTimeout(() => {
+        // 时间戳先落地，行组件挂载时用它判断自己属于本次切换。
+        setSettleAt(Date.now());
         patchSettings({ discoverLayout: next });
-        switchScrim.value = withTiming(0, { duration: 240 });
-      }, 90);
+        switchScrim.value = withTiming(0, { duration: LAYOUT_SETTLE.scrim.fadeOut });
+      }, LAYOUT_SETTLE.scrim.fadeIn);
     },
     [layout, patchSettings, switchScrim]
   );
@@ -595,10 +605,15 @@ export default function HomeScreen() {
         ListHeaderComponent={listHeader}
         onScroll={handleFeedScroll}
         scrollEventThrottle={16}
-        renderItem={({ item: row }: { item: FeedRow }) => (
+        renderItem={({ item: row, index }: { item: FeedRow; index: number }) => (
           <FeedRowView
+            // 行 key 里带上布局：列表和大图的视频顺序相同，只按 videoId 做 key
+            // 时这两种布局之间切换不会重建行，落位动画就没有机会播。
+            key={`${layout}:${row.key}`}
             row={row}
             layout={layout}
+            rowIndex={index}
+            settleAt={settleAt}
             onOpen={handleOpenRowItem}
             onLongPress={handleRowLongPress}
           />
@@ -713,7 +728,8 @@ export default function HomeScreen() {
       />
 
       {/*
-        布局切换用的纯色遮罩：只有这一层参与动画，列表结构不动。
+        布局切换用的纯色遮罩：单层 View，只在切换的那一帧压暗，
+        盖住行数据整体换掉时的重排；随后卡片各自落位（LayoutSettleView）。
         盖在列表之上、顶部标题/搜索栏之下，所以切换时只有内容区变暗。
       */}
       <Reanimated.View
