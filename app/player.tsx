@@ -531,11 +531,32 @@ export default function PlayerScreen() {
   };
   const pendingSeekRef = useRef<number | null>(null);
   const pendingSeekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 松手 seek 之后的"正在定位"提示：延迟 200ms 才亮，避免短距离跳转闪一下。
+  const [seekPending, setSeekPending] = useState(false);
+  const seekPendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const armSeekPending = () => {
+    if (seekPendingTimerRef.current) clearTimeout(seekPendingTimerRef.current);
+    seekPendingTimerRef.current = setTimeout(() => {
+      seekPendingTimerRef.current = null;
+      setSeekPending(true);
+    }, 200);
+  };
+  const clearSeekPending = () => {
+    if (seekPendingTimerRef.current) {
+      clearTimeout(seekPendingTimerRef.current);
+      seekPendingTimerRef.current = null;
+    }
+    setSeekPending(false);
+  };
   useEffect(
     () => () => {
       if (pendingSeekTimerRef.current) {
         clearTimeout(pendingSeekTimerRef.current);
         pendingSeekTimerRef.current = null;
+      }
+      if (seekPendingTimerRef.current) {
+        clearTimeout(seekPendingTimerRef.current);
+        seekPendingTimerRef.current = null;
       }
     },
     []
@@ -2463,6 +2484,7 @@ export default function PlayerScreen() {
       pendingSeekTimerRef.current = null;
     }
     pendingSeekRef.current = null;
+    clearSeekPending();
   };
 
   // 松手后的提交与防滑回弹护栏保留在父层（pendingSeekRef 由 WebView 桥确认消息清理）；
@@ -2478,8 +2500,12 @@ export default function PlayerScreen() {
       if (pendingSeekRef.current === target) {
         pendingSeekRef.current = null;
         seekRailControlRef.current?.clearPreview();
+        clearSeekPending();
       }
     }, SEEK_CONFIRM_TIMEOUT_MS);
+    // 远距离跳转要等 YouTube 重新拉分段（实测 1.3–1.5s），这段时间画面停在旧帧，
+    // 给一条"正在缓冲"的提示，用户才知道松手后确实在执行。
+    armSeekPending();
     seekTo(target);
   };
   const seekRailBridgeRef = useRef({
@@ -2853,6 +2879,7 @@ export default function PlayerScreen() {
             clearTimeout(pendingSeekTimerRef.current);
             pendingSeekTimerRef.current = null;
           }
+          clearSeekPending();
           seekRailControlRef.current?.clearPreview();
         }
       }
@@ -3970,6 +3997,7 @@ export default function PlayerScreen() {
       blindMode={blindMode}
       adShowing={adShowing}
       videoLoadIssue={videoLoadIssue}
+      seekPending={seekPending}
     />
   );
 

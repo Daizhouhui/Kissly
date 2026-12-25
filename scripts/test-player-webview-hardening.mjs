@@ -160,7 +160,15 @@ check('日常播放加载轻量手机版 YouTube 网页（m.youtube.com），拖
 check('单一加载转圈：首次加载复用缓冲白色转圈，去掉主题小圈与缓冲防抖', () => {
   const stage = readFileSync(new URL('../src/ui/VideoStage.tsx', import.meta.url), 'utf8');
   const bufferingHook = readFileSync(new URL('../src/ui/usePlayerBuffering.ts', import.meta.url), 'utf8');
-  assert.equal((stage.match(/<ActivityIndicator/g) || []).length, 1, 'VideoStage 只能渲染一个转圈');
+  assert.equal(
+    (stage.match(/<ActivityIndicator/g) || []).length,
+    2,
+    'VideoStage 只允许两处转圈：中心大转圈 + 松手 seek 的定位胶囊'
+  );
+  assert.ok(
+    /seekPending[\s\S]{0,260}!showCenterSpinner/.test(stage),
+    '定位胶囊必须与中心大转圈互斥，同一时刻只能看见一个转圈'
+  );
   assert.ok(!stage.includes('theme.colors.primary'), '首次加载层不再渲染主题色小圈');
   assert.ok(stage.includes('showCenterSpinner'), '首次加载与缓冲共用同一个显示条件');
   assert.ok(!bufferingHook.includes('setTimeout'), '缓冲状态立即同步，不再延时显示/隐藏');

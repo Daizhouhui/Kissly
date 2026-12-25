@@ -132,6 +132,26 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#050309',
   },
+  // 松手 seek 到新位置出帧之前的小提示：压在视频底部，不挡播放按钮和手势层。
+  seekPendingPill: {
+    position: 'absolute',
+    bottom: 12,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    zIndex: 4,
+  },
+  seekPendingText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+  },
   videoLoadingPoster: {
     position: 'absolute',
     top: 0,

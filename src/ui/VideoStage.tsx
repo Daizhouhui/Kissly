@@ -57,6 +57,8 @@ type VideoStageProps = {
   blindMode: boolean;
   adShowing: boolean;
   videoLoadIssue: unknown;
+  /** 拖动进度条松手后到新位置真正出帧之前为 true。 */
+  seekPending: boolean;
 };
 
 export function VideoStage({
@@ -99,6 +101,7 @@ export function VideoStage({
   blindMode,
   adShowing,
   videoLoadIssue,
+  seekPending,
 }: VideoStageProps) {
   const fallbackStageW = Math.max(0, screenSize.width - 40);
   const stageW = stageRect.width > 0 ? stageRect.width : fallbackStageW;
@@ -225,6 +228,28 @@ export function VideoStage({
       ) : null}
       {!hideVideo && !posterVisible && videoLoading && nativeVideo && !adShowing && !videoProblem && !videoLoadIssue ? (
         <View style={styles.videoLoading} pointerEvents="none" />
+      ) : null}
+
+      {/**
+       * 拖进度条松手后，YouTube 要重新拉分段（实测 1.3–1.5s）。这段时间画面停在
+       * 旧帧、底部控件还开着，大转圈又被控件挡住，看起来就像"松手后没反应"。
+       * 这里在视频底部补一条明确的定位提示，把这段等待变成"正在进行"。
+       */}
+      {seekPending &&
+      !fullscreen &&
+      !hideVideo &&
+      nativeVideo &&
+      !adShowing &&
+      !videoProblem &&
+      !videoLoadIssue &&
+      // 与中心大转圈互斥：同一时刻只允许一个转圈，避免两层提示叠在一起。
+      !showCenterSpinner ? (
+        <View style={styles.seekPendingPill} pointerEvents="none">
+          <ActivityIndicator size="small" color="#FFFFFF" />
+          <Text style={styles.seekPendingText} allowFontScaling={false}>
+            {tr("正在缓冲")}
+          </Text>
+        </View>
       ) : null}
 
       {!fullscreen ? (
