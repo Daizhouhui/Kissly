@@ -27,7 +27,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedStyle,
   useDerivedValue,
@@ -38,7 +37,8 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, Mask, Path, Rect } from 'react-native-svg';
-import { scheduleOnRN } from 'react-native-worklets';
+
+import { AppPressable } from './app-pressable';
 
 import {
   LIQUID_TAB_BAR,
@@ -121,7 +121,9 @@ function glyphForRoute(routeName: string): GlyphName {
 }
 
 function selectionHaptic() {
-  if (Platform.OS === 'web') return;
+  // 触感只在 Android 保留：iOS 26 上 expo-haptics 的点按调用是「点 Tab 即崩」的
+  // 嫌疑点之一，本轮先整体关闭 iOS 触感，等底栏稳定后再评估是否恢复。
+  if (Platform.OS !== 'android') return;
   if (Platform.OS === 'android') {
     Haptics.performAndroidHapticsAsync(
       Haptics.AndroidHaptics.Clock_Tick
@@ -135,7 +137,7 @@ function selectionHaptic() {
 
 /** 拖动擦选跨入新槽位时的轻触反馈（类似 iOS 原生 Picker 刻度） */
 function crossingHaptic() {
-  if (Platform.OS === 'web') return;
+  if (Platform.OS !== 'android') return;
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
@@ -367,6 +369,9 @@ function LiquidTabItem({
   primaryColor,
   liveProgress,
   hoveredIndex,
+  onPress,
+  onPressIn,
+  onPressOut,
   onAccessibilityActivate,
 }: {
   index: number;
@@ -377,6 +382,9 @@ function LiquidTabItem({
   primaryColor: string;
   liveProgress: SharedValue<number>;
   hoveredIndex: SharedValue<number>;
+  onPress: () => void;
+  onPressIn: () => void;
+  onPressOut: () => void;
   onAccessibilityActivate: () => void;
 }) {
   // 深色态对照 Trancy 截图：选中图标与文字为白色、未选中图标为灰白；
@@ -437,12 +445,15 @@ function LiquidTabItem({
   }));
 
   return (
-    <View
+    <AppPressable
       accessible
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       accessibilityLabel={label}
       onAccessibilityTap={onAccessibilityActivate}
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       style={styles.item}
     >
       <View style={styles.iconBox}>
@@ -504,7 +515,7 @@ function LiquidTabItem({
           {label}
         </Animated.Text>
       </View>
-    </View>
+    </AppPressable>
   );
 }
 
@@ -675,121 +686,36 @@ export function LiquidGlassTabBar({
     ]
   );
 
-  const gesture = useMemo(() => {
-    // 拖动擦选：横向移动超过阈值才激活，避免像 minDistance(0) 那样直接吃掉点击。
-    const pan = Gesture.Pan()
-      .activeOffsetX([
-        -LIQUID_TAB_BAR.panActivateDistance,
-        LIQUID_TAB_BAR.panActivateDistance,
-      ])
-      .failOffsetY([
-        -LIQUID_TAB_BAR.panFailYDistance,
-        LIQUID_TAB_BAR.panFailYDistance,
-      ])
-      .maxPointers(1)
-      .shouldCancelWhenOutside(false)
-      .onBegin((event) => {
-        const hovered = tabIndexFromX(event.x, barWidth, routeCount);
-        hoveredIndex.value = hovered;
-        lastHapticIndex.value = hovered;
-        overflowX.value = pillOverflowFromX(event.x, barWidth, routeCount);
-        velocityX.value = 0;
-        pressed.value = withTiming(1, PRESS_IN_TIMING);
-        // 按下时磨砂胶囊慢慢变通透，露出更明显的玻璃折射；松手再慢慢恢复磨砂。
-        frostFade.value = withTiming(1, {
-          duration: LIQUID_TAB_ITEM.frostPressFadeMs,
-        });
-        // 玻璃外壳脉动：先快速微缩，再弹性放大；横向幅度小于纵向。
-        barScaleX.value = withSequence(
-          withTiming(0.98, { duration: 70 }),
-          withSpring(LIQUID_TAB_BAR.pressBarScaleX, BAR_GRAB_SPRING)
-        );
-        barScaleY.value = withSequence(
-          withTiming(0.972, { duration: 70 }),
-          withSpring(LIQUID_TAB_BAR.pressBarScale, BAR_GRAB_SPRING)
-        );
-        // 指示器以 Spring 跟到手指（钳制在首尾槽位中心之间）。
-        pillCenter.value = withSpring(
-          pillCenterFromX(event.x, barWidth, routeCount),
-          PILL_SPRING
-        );
-      })
-      .onStart(() => {
-        // 进入横向拖动擦选：保持玻璃胶囊的按压缩放态，不单独回落。
-        dragging.value = 1;
-      })
-      .onUpdate((event) => {
-        // 拖动擦选：指示器 1:1 跟手，不经过弹簧（必须像黏在手指上）。
-        pillCenter.value = pillCenterFromX(event.x, barWidth, routeCount);
-        overflowX.value = pillOverflowFromX(event.x, barWidth, routeCount);
-        velocityX.value = event.velocityX;
-        const hovered = tabIndexFromX(event.x, barWidth, routeCount);
-        if (hovered !== hoveredIndex.value) {
-          hoveredIndex.value = hovered;
-          if (hovered !== lastHapticIndex.value) {
-            lastHapticIndex.value = hovered;
-            scheduleOnRN(crossingHaptic);
-          }
-        }
-      })
-      .onFinalize((_event, success) => {
-        const wasDragging = dragging.value === 1;
-        dragging.value = 0;
-        pressed.value = withTiming(0, PRESS_OUT_TIMING);
-        barScaleX.value = withSpring(1, BAR_RELEASE_SPRING);
-        barScaleY.value = withSpring(1, BAR_RELEASE_SPRING);
-        frostFade.value = withTiming(0, {
-          duration: LIQUID_TAB_ITEM.frostReleaseMs,
-        });
-        overflowX.value = withSpring(0, OVERFLOW_SPRING);
-        velocityX.value = withTiming(0, VELOCITY_RELEASE_TIMING);
-        if (!wasDragging) {
-          // 点击由 Tap 手势处理；这里只收尾按压视觉。
-          hoveredIndex.value = -1;
-          return;
-        }
-        const target = hoveredIndex.value;
-        hoveredIndex.value = -1;
-        if (!success) {
-          // 手势被系统中断（来电、返回手势等）：退回当前选中的 Tab。
-          pillCenter.value = withSpring(
-            pillCenterForIndex(activeIndexSv.value, barWidth, routeCount),
-            PILL_SPRING
-          );
-          return;
-        }
-        const safeTarget = target >= 0 ? target : activeIndexSv.value;
-        scheduleOnRN(selectTab, safeTarget);
+  // 按压反馈与切换动作全部走 JS 线程的 Pressable：
+  // 不再使用 react-native-gesture-handler 的原生识别器，也不在手势回调里通过
+  // scheduleOnRN 跨线程调用导航 —— iOS 26 上这两条都是崩溃嫌疑点。
+  const handleTabPressIn = useCallback(
+    (index: number) => {
+      hoveredIndex.value = index;
+      overflowX.value = 0;
+      velocityX.value = 0;
+      pressed.value = withTiming(1, PRESS_IN_TIMING);
+      frostFade.value = withTiming(1, {
+        duration: LIQUID_TAB_ITEM.frostPressFadeMs,
       });
+      barScaleX.value = withSequence(
+        withTiming(0.98, { duration: 70 }),
+        withSpring(LIQUID_TAB_BAR.pressBarScaleX, BAR_GRAB_SPRING)
+      );
+      barScaleY.value = withSequence(
+        withTiming(0.972, { duration: 70 }),
+        withSpring(LIQUID_TAB_BAR.pressBarScale, BAR_GRAB_SPRING)
+      );
+    },
+    [barScaleX, barScaleY, frostFade, hoveredIndex, overflowX, pressed, velocityX]
+  );
 
-    // 点击切换：与 Pan 竞速，轻触/长按松开都能选中对应 Tab；
-    // 一旦横向拖动超过阈值则由 Pan 接管擦选。
-    const tap = Gesture.Tap()
-      .maxDistance(LIQUID_TAB_BAR.tapMaxDistance)
-      .maxDuration(LIQUID_TAB_BAR.tapMaxDurationMs)
-      .onEnd((event, success) => {
-        if (!success) return;
-        const target = tabIndexFromX(event.x, barWidth, routeCount);
-        scheduleOnRN(selectTab, target);
-      });
-
-    return Gesture.Race(pan, tap);
-  }, [
-    activeIndexSv,
-    barScaleX,
-    barScaleY,
-    barWidth,
-    dragging,
-    frostFade,
-    hoveredIndex,
-    lastHapticIndex,
-    overflowX,
-    pillCenter,
-    pressed,
-    routeCount,
-    selectTab,
-    velocityX,
-  ]);
+  const handleTabPressOut = useCallback(() => {
+    hoveredIndex.value = -1;
+    pressed.value = withTiming(0, { duration: 140 });
+    barScaleX.value = withSpring(1, BAR_GRAB_SPRING);
+    barScaleY.value = withSpring(1, BAR_GRAB_SPRING);
+  }, [barScaleX, barScaleY, hoveredIndex, pressed]);
 
   const dockPulseStyle = useAnimatedStyle(() => ({
     transform: [{ scaleX: barScaleX.value }, { scaleY: barScaleY.value }],
@@ -989,8 +915,7 @@ export function LiquidGlassTabBar({
             ]}
           />
         </Animated.View>
-        <GestureDetector gesture={gesture}>
-          <View style={styles.row}>
+        <View style={styles.row}>
             {state.routes.map((route, index) => {
               const options = descriptors[route.key]?.options ?? {};
               const label =
@@ -1008,12 +933,14 @@ export function LiquidGlassTabBar({
                   primaryColor={theme.colors.primary}
                   liveProgress={liveProgress}
                   hoveredIndex={hoveredIndex}
+                  onPress={() => selectTab(index)}
+                  onPressIn={() => handleTabPressIn(index)}
+                  onPressOut={handleTabPressOut}
                   onAccessibilityActivate={() => selectTab(index)}
                 />
               );
             })}
           </View>
-        </GestureDetector>
       </View>
     </View>
   );
