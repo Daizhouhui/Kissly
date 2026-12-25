@@ -48,3 +48,6 @@ scripts/seg-*
 scripts/ui*.xml
 scripts/*.png
 scripts/*.db
+
+# 构建产物归档：APK/IPA、构建日志、git bundle、临时截图，一律不入库
+/.artifacts/

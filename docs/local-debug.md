@@ -1,6 +1,6 @@
-# 本地真机调试指南（Android）
+# 本地真机调试指南（Android + iOS）
 
-本文记录 Kissly 在本地 Android 真机上的构建、热更新、adb 和 WebView CDP 调试流程。AI 协作入口见根目录 [`AGENTS.md`](../AGENTS.md)，开发规范见 [`development.md`](development.md)。
+本文记录 Kissly 在本地 Android / iOS 真机上的构建、热更新、adb、WebView CDP 调试流程，以及构建产物的归档约定。AI 协作入口见根目录 [`AGENTS.md`](../AGENTS.md)，开发规范见 [`development.md`](development.md)。
 
 配套脚本在 [`scripts/dev/`](../scripts/dev/)：
 
@@ -206,3 +206,64 @@ node scripts/dev/cdp.mjs console 10      # 监听 10 秒 console/异常
 - debug 包开启了 WebView 调试，不要发布 debug 包。
 - adb 权限等同于设备控制权，只在可信电脑上使用。
 - 不要把 keystore、`.env`、cookie 导出文件提交到仓库。
+
+## 9. 构建与调试产物归档（硬规则）
+
+**所有**构建/调试产物一律落在仓库根的 `.artifacts/`，已写进 `.gitignore`（`/.artifacts/`），永远不会入库。
+
+| 类别 | 去哪 | 说明 |
+|---|---|---|
+| APK / IPA | `.artifacts/<日期>/` 或 `.artifacts/ios-debug/<run>-<sha>/` | 需要留给用户下载、重签的产物 |
+| 构建日志 | `.artifacts/<日期>/` | 含 gradle / xcodebuild 输出 |
+| 截图、录屏 | `.artifacts/<日期>/` | 真机验证截图、对比图 |
+| 解包目录、导出中间件 | `$env:TEMP` | 会话内用完即弃，任务结束删除 |
+| git bundle / 发布备份 | `.artifacts/<日期>/` | 不当成仓库备份，只做短期回溯 |
+
+禁止落在：桌面、`C:\Users\KNNY\Downloads`、用户主目录、仓库根目录（除 `.artifacts/` 内）。收尾前自查：
+
+```powershell
+Get-ChildItem $env:USERPROFILE\Desktop, $env:USERPROFILE\Downloads -File |
+  Where-Object { $_.Name -like 'Kissly-*' -or $_.Extension -in '.ipa','.apk' }
+Get-ChildItem "$env:TEMP" -Directory | Where-Object { $_.Name -match '^(kissly|tabframes)' }
+```
+
+任何一条有输出，就说明还有遗留，先归档或删除再结束任务。
+
+## 10. iOS Debug 包（无 Mac 的云端构建 + 热重载）
+
+Windows 上没有 Xcode，iOS 开发版包走 GitHub Actions 构建，链路是：**云端出未签名 Debug IPA → 下载到本地 → 万能签 + 自有证书重签安装 → 手机通过 WiFi 连本机 Metro 热重载**。
+
+- 工作流：`.github/workflows/ios-debug.yml`（手动触发，或本文件自身变更触发；不参与发版）。
+- 下载脚本：`scripts/dev/ios-debug-fetch.ps1`，产物落 `.artifacts/ios-debug/<run>-<sha>/`。
+
+```powershell
+# 等最近一次运行并下载
+.\scripts\dev\ios-debug-fetch.ps1
+
+# 换网络后重新触发，并指定本机新的内网 IP
+.\scripts\dev\ios-debug-fetch.ps1 -Trigger -MetroHost 192.168.0.2
+```
+
+**最关键的一条：包内 `ip.txt` 必须是开发机的内网 IP。**
+
+Debug 包的 `bundleURL()` 走 `RCTBundleURLProvider`，它启动时**优先读 app 包内的 `ip.txt`** 当 Metro 地址；只有在 `ip.txt` 不存在时才退回 `localhost`。而 RN 的构建脚本会把**构建机自己的局域网 IP** 自动写进这个文件——云端 runner 的 IP（例如 `192.168.64.5`）在你家里不可达，探测 6 秒失败后不会退回 localhost，而是回退去找内嵌 `main.jsbundle`（Debug 包里没有），于是启动即红屏：
+
+```
+No script URL provided. Make sure the packager is running or you have embedded a JS bundle...
+unsanitizedScriptURLString = (null)
+```
+
+这个现象很容易被误判成网络问题或 Dev Menu 配置问题，实际根因在包内一个 13 字节的文件里。所以 `ios-debug.yml` 在打包 IPA 前会用 `metro_host` 输入覆盖它：
+
+```yaml
+printf '%s' "$METRO_HOST" > Payload/Kissly.app/ip.txt
+```
+
+排查手法（确认包里的地址）：解包 IPA 后直接读 `Payload/Kissly.app/ip.txt`。
+
+其他注意：
+
+- 真机上的 host 也可在 Dev Menu 手动覆盖，但**只对当前这次安装有效**，重签/重装可能被清空，不要依赖它。
+- Release 包不受影响：Release 走 `#else` 分支读内嵌 `main.jsbundle`，完全不碰 Metro 和 `ip.txt`。
+- 改原生代码/依赖才需要重出 iOS 包（云端约 20 分钟，Pods 无缓存）；只改 JS 直接热重载。
+- 底栏用的是 `expo-router/native-tabs`（iOS 26 原生 Liquid Glass），图标为 27pt 模板图，资产在 `assets/images/tab-native/`，由 `scripts/gen-ios-tab-icons.mjs` 生成。

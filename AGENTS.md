@@ -60,6 +60,14 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 - 只改 JS 时使用 Metro 热更新；改原生代码、`app.json` 或插件后，才在当前工作树执行 `npx expo run:android --device <实际序列号> --no-bundler` 重新安装。只改 JS 且原生配置未变时，新设备可直接安装本机已有的 `app-debug.apk`，无需重复构建；安装后按当前工作树执行 `device.sh reverse` 和 `device.sh reload`。
 - 真机调试结束恢复竖屏、退出全屏、关闭弹层，不留下测试脏数据。
 
+## 构建与调试产物（硬规则）
+
+- 所有构建/调试产物（APK、IPA、构建日志、截图、git bundle、性能报告）**只放仓库根的 `.artifacts/`**，该目录已在 `.gitignore`（`/.artifacts/`），永远不入库。详细分类见 `docs/local-debug.md` 第 9 节。
+- 禁止散落到桌面、`C:\Users\KNNY\Downloads`、用户主目录、仓库根目录；`downloads` 里下载的临时包用完即删或移入 `.artifacts/`。
+- `%TEMP%` 只允许放会话内即用即弃的中间文件（解包目录、临时导出），任务结束前删除，不要留下 `kissly-*` 目录。
+- 结束任务前必须自查一遍桌面、`Downloads` 和 `%TEMP%`，确认没有本次产生的遗留文件；有输出就先归档或删除。
+- iOS Debug 包（`ios-debug.yml`）打包时必须用开发机内网 IP 覆盖包内 `ip.txt`，否则真机启动即红屏 `No script URL provided`，机制见 `docs/local-debug.md` 第 10 节。
+
 ## 同步、提交与验证
 
 - 在 `dev`、`dev-b` 或 `dev-c` 开工前，工作区干净时先同步远程：

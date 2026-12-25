@@ -3,14 +3,15 @@
 # 用法：
 #   .\scripts\dev\ios-debug-fetch.ps1              # 等最近一次运行结束后下载
 #   .\scripts\dev\ios-debug-fetch.ps1 -Trigger      # 先手动触发一次，再等它
+#   .\scripts\dev\ios-debug-fetch.ps1 -Trigger -MetroHost 192.168.0.3
 #   .\scripts\dev\ios-debug-fetch.ps1 -WaitMinutes 90
 #
 # 认证：优先环境变量 GH_TOKEN / GITHUB_TOKEN，否则用 git 凭据管理器里已登录的
 # GitHub 凭据（git credential fill），不需要额外装 gh CLI。
 #
-# 产物目录：%USERPROFILE%\Kissly-artifacts\ios-debug\<run>-<sha>\
-# 注意：产物是**未签名** IPA，iOS 不能直接安装，需要自签（Sideloadly / AltStore）
-# 或 TrollStore。
+# 产物目录：<仓库>\.artifacts\ios-debug\<run>-<sha>\（已在 .gitignore 里忽略，不入库）
+# 注意：产物是**未签名** IPA，iOS 不能直接安装，需要用万能签 + 自有证书重签后再装。
+# 包内 ip.txt 已由 workflow 写成 -MetroHost 指定的地址，装好打开即可连 Metro。
 
 [CmdletBinding()]
 param(
@@ -18,7 +19,8 @@ param(
   [int]$WaitMinutes = 90,
   [string]$Repo = 'Daizhouhui/Kissly',
   [string]$Ref = 'dev',
-  [string]$WorkflowFile = 'ios-debug.yml'
+  [string]$WorkflowFile = 'ios-debug.yml',
+  [string]$MetroHost = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,9 +50,11 @@ $startedAt = (Get-Date).ToUniversalTime()
 
 if ($Trigger) {
   Write-Host '触发 iOS Debug 构建…'
-  $body = @{ ref = $Ref } | ConvertTo-Json
+  $payload = @{ ref = $Ref }
+  if ($MetroHost) { $payload.inputs = @{ metro_host = $MetroHost } }
+  $body = $payload | ConvertTo-Json -Depth 5
   Invoke-RestMethod -Method Post -Uri "$api/actions/workflows/$WorkflowFile/dispatches" -Headers $headers -Body $body -ContentType 'application/json' | Out-Null
-  Write-Host "已触发，等待 workflow 出现…"
+  Write-Host "已触发（metro_host=$($MetroHost ? $MetroHost : 'workflow 默认值')），等待 workflow 出现…"
   Start-Sleep -Seconds 8
 }
 
@@ -92,7 +96,8 @@ $artifact = $artifacts.artifacts | Where-Object { $_.name -eq 'kissly-ios-debug'
 if (-not $artifact) { throw "这次运行没有 kissly-ios-debug 产物：$runUrl" }
 
 $sha = if ($run.head_sha) { $run.head_sha.Substring(0, 7) } else { 'unknown' }
-$outDir = Join-Path $env:USERPROFILE ("Kissly-artifacts\ios-debug\{0}-{1}" -f $run.run_number, $sha)
+$repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$outDir = Join-Path $repoRoot (".artifacts\ios-debug\{0}-{1}" -f $run.run_number, $sha)
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 $zipPath = Join-Path $outDir 'kissly-ios-debug.zip'
 
@@ -109,6 +114,7 @@ Write-Host "大小: $([math]::Round($ipa.Length / 1MB, 1)) MB"
 Write-Host "运行页: $runUrl"
 Write-Host ''
 Write-Host '下一步：未签名 IPA 不能直接安装，用你现有的签名方式（万能签 + 自有证书）重签后再装。'
-Write-Host '装好后首次启动摇一摇进 Dev Menu，把 Metro 地址设成开发机内网 IP（如 192.168.0.3:8081）。'
+Write-Host '包内 ip.txt 已指向开发机 Metro 地址，装好打开就会自动拉 bundle，不用再手动填。'
+Write-Host '换网络后重新跑本脚本并带 -MetroHost <新IP>，用新包重签。'
 Write-Host ''
 Write-Host ($ipa.FullName)
