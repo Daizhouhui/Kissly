@@ -171,7 +171,7 @@ export const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(pro
             subtitle={
               karaokeHasTokens
                 ? tr("按词级时间轴着色当前词")
-                : tr("无词级时间时整句高亮")
+                : tr("这个视频没有词级时间轴，逐词着色用不了")
             }
             keepSubtitle
             right={

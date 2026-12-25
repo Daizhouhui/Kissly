@@ -378,7 +378,7 @@ export const SOURCE_EN: Record<string, string> = {
   "显示翻译": "Show translation",
   "逐词高亮": "Word-by-word highlight",
   "按词级时间轴着色当前词": "Color the current word using word-level timing",
-  "无词级时间时整句高亮": "Highlight the whole sentence without word timing",
+  "这个视频没有词级时间轴，逐词着色用不了": "This video has no word-level timing, so word coloring is unavailable",
   "生词高亮": "Vocabulary highlight",
   "字幕里标注已收藏的单词": "Mark saved words in captions",
   "播放手势": "Player gestures",

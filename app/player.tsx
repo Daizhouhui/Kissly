@@ -1088,6 +1088,13 @@ export default function PlayerScreen() {
     if (!activeCue || !settings.vocabularyHighlight) return false;
     return cueHasVocabularyWord(activeCue, vocabularyWordSet);
   }, [activeCue, settings.vocabularyHighlight, vocabularyWordSet]);
+  // 「逐词高亮」能不能用，取决于这条字幕有没有词级时间轴，而不是当前这句有没有 tokens：
+  // 之前把 `activeCue.tokens.length` 当判据，逐句稿往下翻一句、提示就跟着变一次；
+  // 而且「有 tokens」不等于「有 start/end」，hasWordTiming 才是真正的判据。
+  const videoHasWordTiming = useMemo(
+    () => cues.some((cue) => hasWordTiming(cueWordTokens(cue))),
+    [cues]
+  );
   // 逐词高亮与生词高亮相互独立（K3）：任一命中都要走 token 渲染。
   const overlayUsesRichTokens = shouldRenderRichOverlay({
     karaokeHighlight: settings.karaokeHighlight,
@@ -4444,7 +4451,7 @@ export default function PlayerScreen() {
                 showTranslation={showTranslation}
                 hideVideo={hideVideo}
                 hideTitle={hideTitle}
-                karaokeHasTokens={Boolean(activeCue?.tokens?.length)}
+                karaokeHasTokens={videoHasWordTiming}
                 cueCount={cues.length}
                 sleepLabel={
                   sleepPreset == null
