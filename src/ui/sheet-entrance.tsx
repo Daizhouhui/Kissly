@@ -25,9 +25,14 @@ import { useAppTheme } from './theme';
  * 用的是 motion-design 方法论的编排规则（迪士尼法则的 UI 版）：
  * - 缓入缓出：入场一律走 `MOTION.easing.entrance`（快出慢收），禁止 linear；
  * - 跟随与重叠：后一批在上一批还没落稳时就开始（错峰 40ms < 单段 220ms）；
- * - 主次分明：位移只给 12px，重点是"落位感"，不做夸张回弹（Corporate 人格，0% overshoot）；
+ * - 主次分明：位移只给 12px，重点是"落位感"，不做夸张回弹（Corporate 人格，0% overshoot）;
  * - 时间控制：最慢一组 4×40+220=380ms，压在"一次入场 500ms"预算内；
  * - 次要动作：未挂载的批次用骨架占位（呼吸式明暗），避免卡片出现空洞。
+ *
+ * 入场只做位移、不做整块透明度：卡片是不透明的，整块 alpha 从 0 拉起等于
+ * 让这块区域在入场期间"没有内容"，露出的卡片底色在深色主题下接近纯黑，
+ * 用户读到的就是这一块在闪黑。位移不改变任何一帧的像素亮度，天然没有这个
+ * 问题。
  *
  * 与 `settings-entrance.tsx` 的区别：设置页会被空闲预热、整屏只播一次，
  * 按"第一次真正激活"触发；弹层每次打开都重新挂载，按挂载触发即可。
@@ -94,7 +99,10 @@ export function SheetEntranceItem({ children }: { children: ReactNode }) {
   return (
     <Animated.View
       style={{
-        opacity: progress,
+        // 只动位置，不做整块淡入：分批挂载时这一批刚上屏的那几帧，如果整块
+        // opacity 从 0 起，露出的是卡片底色（深色主题接近纯黑），观感就是
+        // "这一块先黑一下再亮起来"。位置入场 + 上一轮的骨架占位已经足够
+        // 说明"正在装载"，不必再拿亮度当信号。
         transform: [
           {
             translateY: progress.interpolate({

@@ -22,6 +22,14 @@ import { MOTION } from './motionSystem';
  * 共用的分组组件，把编排挂在它们身上，13 个设置页一次性获得同样的节奏，
  * 不需要逐个文件改，也不会漏。
  *
+ * 为什么只做位移、不做整块淡入（重要）：
+ * 卡片本身是不透明的，一旦把整块 `opacity` 从 0 拉起，入场这几百毫秒里
+ * 卡片区域其实是"没有卡片"的，露出来的是页面底色。深色主题下页面底色接近
+ * 纯黑，观感就是**这一块先黑一下、再亮起来**——用户在设置页看到的"黑底闪烁"
+ * 就是它，不是丢帧。录屏逐帧亮度也能对上：卡片区域 YAVG 39 → 34.8 → 45，
+ * 中间那一段马鞍形的下陷就是 alpha 造成的。改成只位移后，任何一帧的像素
+ * 亮度都和终态一致，只有位置在动，谈不上闪。
+ *
  * 与预热的配合（关键）：
  * 冷启动空闲时这些页面会被预挂载，但那一刻它并不在屏幕上。所以入场动画
  * 不能按"挂载"触发，必须按"这一层第一次真正被激活"触发——由
@@ -39,7 +47,12 @@ type EntranceContextValue = {
 const SettingsEntranceContext = createContext<EntranceContextValue | null>(null);
 
 /** 分区入场时长：比容器那一层（130ms 交叉淡入）长一点，读起来是"内容跟着来"。 */
-const SECTION_ENTRANCE_MS = 240;
+const SECTION_ENTRANCE_MS = 220;
+/**
+ * 位移距离：18px 是"能被读出来"的下限（8px / 130ms 那种量级肉眼当没动）。
+ * 只位移不改透明度，所以位移是这段动画唯一的表达手段，必须给足。
+ */
+const SECTION_RISE = 18;
 
 export function SettingsEntranceProvider({
   active,
@@ -78,7 +91,7 @@ export function SettingsEntranceItem({ children }: { children: ReactNode }) {
     played.current = true;
     const index = context.claim();
     // 设置页的分区数量不多（一般 3~6 个），所以用标准档 48ms 错峰：
-    // 24ms 的微错峰肉眼分辨不出来，等于没做。最深一档 6*48 + 240 ≈ 528ms，
+    // 24ms 的微错峰肉眼分辨不出来，等于没做。最深一档 6*48 + 220 ≈ 508ms，
     // 仍压在"一次入场不超过半秒"的预算内。
     const delay = Math.min(index, 6) * MOTION.stagger.standard;
     progress.setValue(0);
@@ -97,12 +110,12 @@ export function SettingsEntranceItem({ children }: { children: ReactNode }) {
   return (
     <Animated.View
       style={{
-        opacity: progress,
+        // 只动位置：整块透明度从 0 拉起会在深色主题下把这一块压成背景黑。
         transform: [
           {
             translateY: progress.interpolate({
               inputRange: [0, 1],
-              outputRange: [MOTION.distance.sectionRise, 0],
+              outputRange: [SECTION_RISE, 0],
             }),
           },
         ],

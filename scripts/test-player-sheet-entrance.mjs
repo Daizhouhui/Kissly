@@ -64,6 +64,54 @@ check('入场动效：220ms ease-out + 40ms 错峰 + 12px 上浮 + native driver
   assert.ok(/const RISE = MOTION\.distance\.sectionRise;/.test(entrance), '位移复用 12px 分区手感');
 });
 
+check('入场不得整块调透明度（真机"黑底闪烁"的根因）', () => {
+  // 卡片是不透明的：整块 opacity 从 0 拉起时，这块区域在入场期间等于没有内容，
+  // 露出的是卡片底色/页面底色，深色主题下读起来就是"先黑一下再亮起来"。
+  assert.ok(
+    !/opacity: progress,/.test(entrance),
+    'SheetEntranceItem 不得再整块淡入，只能位移'
+  );
+  const settingsEntrance = readFileSync(
+    new URL('../src/ui/settings-entrance.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.ok(
+    !/opacity: progress,/.test(settingsEntrance),
+    '设置页分区同样只能位移入场'
+  );
+  assert.ok(
+    /const SECTION_RISE = 18;/.test(settingsEntrance),
+    '设置页分区位移要够 18px，纯位移才读得出来'
+  );
+  const shell = readFileSync(new URL('../src/ui/settings-shell.tsx', import.meta.url), 'utf8');
+  // 每一层自带不透明底色：容器从 0 淡入时不能是自己铺一层底色盖住旧页面。
+  assert.ok(
+    /<ShellLayer key=\{key\} role=\{role\} background=\{base\}>/.test(shell),
+    '每一层设置页必须自带不透明底色'
+  );
+  assert.ok(
+    /backgroundColor: background,/.test(shell),
+    '层内的 View 必须把底色画出来'
+  );
+  assert.ok(
+    !/styles\.host,\s*\{ backgroundColor: base,/.test(shell),
+    '最外层容器不能铺底色：它会盖住旧页面，淡入时整屏沉黑'
+  );
+  // 只有一层动 alpha：前进时新页淡入、旧页保持不透明；返回时旧页淡出、目标页直接满。
+  assert.ok(
+    /if \(index === activeIndex\) role = push \? 'enter' : 'snap';/.test(shell),
+    '当前页在 push 时淡入、在 pop 时直接整页不透明'
+  );
+  assert.ok(
+    /else if \(index > activeIndex\) role = 'exit';/.test(shell),
+    '要退出的上层页才允许淡出'
+  );
+  assert.ok(
+    !/display: shown \? 'flex' : 'none', opacity: progress/.test(shell),
+    '不能再用 display 翻显隐：翻的那一帧整棵子树还没绘制，会先画一层黑'
+  );
+});
+
 check('骨架占位：卡片常亮 + 内部呼吸（回归防护）', () => {
   assert.ok(
     /<View\s+pointerEvents="none"\s+style=\{\[styles\.sheetGroup, \{ backgroundColor: theme\.colors\.surfaceAlt \}\]\}/.test(
