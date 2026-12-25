@@ -1,4 +1,5 @@
 import { Tabs, router } from 'expo-router';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, {
@@ -24,8 +25,14 @@ import { usePressRippleGate } from '../../src/ui/usePressRippleGate';
  * 只要用 `tabBar={...}` 整条替换掉 tabBar，点非首页 Tab 就会杀进程；
  * 玻璃逐帧动画、GlassContainer、fade 转场、原生 GlassView、RNGH 手势、
  * scheduleOnRN 跨线程导航、iOS 触感都已被单独排除。
- * 因此现在完全不替换 tabBar，也不做外观定制：iOS 直接用系统底栏，
- * 高度、材质、点击高亮都交给系统（用户确认闪退已消失）。
+ *
+ * 外观口径（用户 2026-12-25 确认）：要 iOS 26 自带的液态玻璃底栏。
+ * JS 版 Tabs（React Navigation bottom-tabs）是 JS 自绘的条，系统永远不会
+ * 给它套 Liquid Glass，只能自己模拟玻璃（此前已因观感被否）。
+ * 所以 iOS 改用 expo-router 的 NativeTabs：底栏是原生 UITabBar，
+ * iOS 26 上由系统绘制玻璃背景（expo-router 文档明确 backgroundColor /
+ * blurEffect 在 iOS 26 无效，因为系统接管），iOS 26 以下自动退化为传统原生条。
+ * Android 保持原样：JS Tabs + 主题底色 + 自定义胶囊按钮与水波纹。
  */
 
 type TabAnimValues = {
@@ -196,7 +203,7 @@ function TabGlyph({
 }
 
 /**
- * 底栏图标：iOS 走系统底栏，只画图标不做胶囊底；Android 保留选中态高亮胶囊。
+ * 底栏图标（仅 Android 走这里）：选中态在图标背后加主题胶囊。
  */
 function TabIcon({
   name,
@@ -220,7 +227,7 @@ function TabIcon({
     <View
       style={[
         styles.iconWrap,
-        focused && Platform.OS !== 'ios' && { backgroundColor: focusedBackdrop },
+        focused && { backgroundColor: focusedBackdrop },
       ]}
     >
       <Reanimated.View style={glyphStyle}>
@@ -427,11 +434,47 @@ export default function TabLayout() {
   };
 
   /**
-   * iOS 用系统原生底栏：不设 tabBarStyle / tabBarBackground / 自定义按钮，
-   * 高度、材质、点击高亮全部交给系统，外观就是 iOS 自带应用的样子。
-   * Android 继续用上面这条带主题底色的普通底栏。
+   * iOS：走原生 UITabBar（NativeTabs）。iOS 26 上系统给这条 bar 套 Liquid Glass，
+   * 悬浮、分组、按压高亮都由系统画；iOS 26 以下自动是传统原生条。
+   * 这里只提供四个路由、SF Symbols 图标与文案，不碰背景/材质/高度。
    */
-  const isIOS = Platform.OS === 'ios';
+  if (Platform.OS === 'ios') {
+    return (
+      <NativeTabs
+        tintColor={theme.colors.primary}
+        iconColor={{
+          default: theme.colors.textSecondary,
+          selected: theme.colors.primary,
+        }}
+      >
+        <NativeTabs.Trigger name="index">
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'play.rectangle', selected: 'play.rectangle.fill' }}
+          />
+          <NativeTabs.Trigger.Label>{t('tab.videos')}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="podcast">
+          <NativeTabs.Trigger.Icon
+            sf={{
+              default: 'dot.radiowaves.left.and.right',
+              selected: 'dot.radiowaves.left.and.right',
+            }}
+          />
+          <NativeTabs.Trigger.Label>{t('tab.podcast')}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="learning">
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'graduationcap', selected: 'graduationcap.fill' }}
+          />
+          <NativeTabs.Trigger.Label>{t('tab.learning')}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="me">
+          <NativeTabs.Trigger.Icon sf={{ default: 'person', selected: 'person.fill' }} />
+          <NativeTabs.Trigger.Label>{t('tab.me')}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    );
+  }
 
   return (
     <Tabs
@@ -443,18 +486,16 @@ export default function TabLayout() {
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textSecondary,
-        tabBarStyle: isIOS ? undefined : regularTabBarStyle,
-        tabBarItemStyle: isIOS ? undefined : { height: 60 },
-        tabBarLabelStyle: isIOS
-          ? undefined
-          : {
-              fontSize: 12,
-              fontWeight: '600',
-              letterSpacing: 0.1,
-              marginTop: 6,
-            },
-        tabBarIconStyle: isIOS ? undefined : { marginTop: 0 },
-        tabBarButton: isIOS ? undefined : (props) => <TabBarButton {...props} />,
+        tabBarStyle: regularTabBarStyle,
+        tabBarItemStyle: { height: 60 },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '600',
+          letterSpacing: 0.1,
+          marginTop: 6,
+        },
+        tabBarIconStyle: { marginTop: 0 },
+        tabBarButton: (props) => <TabBarButton {...props} />,
       }}
     >
       <Tabs.Screen

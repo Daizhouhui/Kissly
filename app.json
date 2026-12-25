@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.kissly.app",
-      "buildNumber": "43",
+      "buildNumber": "44",
       "infoPlist": {
         "UIViewControllerBasedStatusBarAppearance": true,
         "NSAppTransportSecurity": {
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.kissly.app",
-      "versionCode": 43,
+      "versionCode": 44,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ],
