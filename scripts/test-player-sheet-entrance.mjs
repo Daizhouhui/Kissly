@@ -84,30 +84,36 @@ check('入场不得整块调透明度（真机"黑底闪烁"的根因）', () =>
     '设置页分区位移要够 18px，纯位移才读得出来'
   );
   const shell = readFileSync(new URL('../src/ui/settings-shell.tsx', import.meta.url), 'utf8');
-  // 每一层自带不透明底色：容器从 0 淡入时不能是自己铺一层底色盖住旧页面。
-  assert.ok(
-    /<ShellLayer key=\{key\} role=\{role\} background=\{base\}>/.test(shell),
-    '每一层设置页必须自带不透明底色'
-  );
-  assert.ok(
-    /backgroundColor: background,/.test(shell),
-    '层内的 View 必须把底色画出来'
-  );
+  // 每一层自带不透明底色，且层与层之间只靠堆叠顺序 + 位移，透明度不参与切换。
+  assert.ok(/background=\{base\}/.test(shell), '每一层设置页必须自带不透明底色');
+  assert.ok(/backgroundColor: background,/.test(shell), '层内的 View 必须把底色画出来');
   assert.ok(
     !/styles\.host,\s*\{ backgroundColor: base,/.test(shell),
     '最外层容器不能铺底色：它会盖住旧页面，淡入时整屏沉黑'
   );
-  // 只有一层动 alpha：前进时新页淡入、旧页保持不透明；返回时旧页淡出、目标页直接满。
   assert.ok(
-    /if \(index === activeIndex\) role = push \? 'enter' : 'snap';/.test(shell),
-    '当前页在 push 时淡入、在 pop 时直接整页不透明'
+    /transform: \[\{ translateX: x \}\]/.test(shell),
+    '页面切换只能靠横向位移'
   );
   assert.ok(
-    /else if \(index > activeIndex\) role = 'exit';/.test(shell),
-    '要退出的上层页才允许淡出'
+    !/opacity:\s*(progress|shown \? progress)/.test(shell) && !/progress\.interpolate/.test(shell),
+    '页面层不得再动透明度：半透明那几帧会把两张页面叠在一起，读起来是一层黑阴影'
   );
   assert.ok(
-    !/display: shown \? 'flex' : 'none', opacity: progress/.test(shell),
+    /if \(depth >= 0 && depth === stack\.length - 1\) mode = 'active';/.test(shell),
+    '栈顶页才是 active，横向推到位'
+  );
+  assert.ok(
+    /else if \(exiting\.includes\(key\)\) mode = 'exit';/.test(shell),
+    '要退出的页才允许推出右侧'
+  );
+  assert.ok(
+    /else mode = 'parked';/.test(shell),
+    '预热挂载过但没打开的页必须停在屏幕右侧外，不能留在原位漏出来'
+  );
+  assert.ok(/zIndex/.test(shell), '层的前后关系要显式给 zIndex，不能靠挂载顺序');
+  assert.ok(
+    !/display: shown \? 'flex' : 'none'/.test(shell),
     '不能再用 display 翻显隐：翻的那一帧整棵子树还没绘制，会先画一层黑'
   );
 });

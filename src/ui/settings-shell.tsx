@@ -3,11 +3,18 @@ import {
   type ComponentType,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { Animated, BackHandler, StyleSheet, View } from 'react-native';
+import {
+  Animated,
+  BackHandler,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import AboutScreen from '../../app/settings/about';
 import AppearanceScreen from '../../app/settings/appearance';
@@ -41,12 +48,18 @@ import { useAppTheme } from './theme';
  * 挂在 `app/_layout.tsx` 的 Stack 之上，整个 App 只有这一份。子页首次打开时
  * 挂载，之后只切显隐，所以"设置 → 播放 → 返回 → 字幕"这种来回不再重建任何页面。
  *
- * 动效取舍：
- * - 不做路由过渡（那是几百毫秒 + 一次挂载），但也不是"硬切"——切换时
- *   新页 190ms 淡入 + 20px 上浮，旧页保持不透明当背景板；
- * - 130ms/190ms 低于"能被感知为等待"的门槛，只会被读成"顺"，不会被读成"慢"；
- * - 整个设置区进出不再额外叠一层淡入：容器淡入 + 页面淡入会让 alpha 相乘，
- *   切换中途整屏被拉暗（真机录屏 65 → 49 → 57），黑一下就是这么来的。
+ * 动效取舍（重要，别改回叠化 / 别给页面调透明度）：
+ * - 每一层都是**一整张不透明页面**，进出和子页之间只用横向位移：
+ *   新页从右侧推上来（250ms），被压在下面的那页向左让出 22% 做视差，返回时反向。
+ * - 为什么不能动 alpha：页面底色（深色主题 #0C0B11）比卡片（#141318）更暗，
+ *   任何一帧只要不是 100% 不透明，这一块就会被中性化成"底色 + 半透明内容"，
+ *   平均亮度整体下沉；真机逐帧录屏里能直接看到两张页面的文字互相透出来的重影，
+ *   读起来就是"一层黑色阴影扫过去"。纯位移时屏幕每一帧都被完整不透明页面铺满。
+ * - 非当前栈里的页面（冷启动预热挂载过、但用户没打开过的）必须停在屏幕右侧外，
+ *   不能留在 x=0：它们是不透明的整页，一旦留在原位就会在切换的那 250ms 里
+ *   从新页边缘漏出来（真机录到过"点播放设置先闪一下更多设置"）。
+ * - 层与层的前后关系用 zIndex 显式指定（跟着栈顺序走），不依赖挂载先后：
+ *   预热挂载的顺序和栈顺序无关，靠挂载顺序叠出来会把旧页盖在新页上面。
  */
 const SCREENS: Record<SettingsScreenKey, ComponentType<any>> = {
   language: memo(LanguageScreen) as ComponentType<any>,
@@ -64,129 +77,85 @@ const SCREENS: Record<SettingsScreenKey, ComponentType<any>> = {
   'study-plan': memo(StudyPlanScreen) as ComponentType<any>,
 };
 
-/** 子页之间切换的动效参数。 */
+/** 子页之间切换的动效参数（全部是位移，没有透明度）。 */
 const LAYER_MOTION = {
-  inMs: 190,
-  outMs: 130,
-  /** 上浮距离（px）。8px 太快太轻，肉眼读成"瞬间出现"；20px 才有"面板推上来"的实体感。 */
-  rise: 20,
+  inMs: 250,
+  outMs: 200,
+  /** 下一层向左让出的比例，给新页一点纵深，不做压暗。 */
+  parallax: 0.22,
 } as const;
 
-/**
- * 一个已挂载的设置子页。
- * 组件本身始终保留在树里（这正是不再重建的关键），`role` 决定这一层这一帧干什么。
- *
- * `background` 必须给：每一层自己是不透明的一页。之前只有最外层容器铺底色、
- * 容器本身还要从 0 淡入——那几帧里容器底色（深色主题下接近纯黑）盖住了旧
- * 页面，而新页面的内容还没起来，整屏就往下沉成黑色。
- *
- * `role` 为什么需要方向：
- * - 前进（push）：新页在最上面，从 0 淡入，底下那页保持完全不透明当背景板。
- *   两页同时淡（新旧都动 alpha）时中间会漏出容器/标签页，占比 1/3 那一下
- *   就是"切换时黑一下"；
- * - 返回（pop）：要退出的那页在上面，它淡出，目标页一上来就整页不透明。
- * 两种情况都保证"任何一帧，屏幕上都至少有一张完整不透明的页面"。
- */
-type LayerRole = 'enter' | 'snap' | 'exit' | 'hold';
+/** 一层在某一帧里的位置语义。 */
+type LayerMode =
+  /** 当前栈顶，正显示的那一页。 */
+  | 'active'
+  /** 直接压在 active 下面：向左让出视差，被完整盖住。 */
+  | 'below'
+  /** 正在退出（被 pop 掉）：整页推出右侧。 */
+  | 'exit'
+  /** 挂载过但不在当前栈里：停在屏幕右侧外，不参与任何动画。 */
+  | 'parked';
 
 function ShellLayer({
-  role,
+  mode,
   background,
+  width,
+  zIndex,
+  interactive,
   children,
 }: {
-  role: LayerRole;
+  mode: LayerMode;
   background: string;
+  width: number;
+  zIndex: number;
+  interactive: boolean;
   children: ReactNode;
 }) {
-  const progress = useRef(new Animated.Value(0)).current;
-  const [shown, setShown] = useState(false);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const target = (m: LayerMode) => {
+    if (m === 'active') return 0;
+    if (m === 'below') return -width * LAYER_MOTION.parallax;
+    return width;
+  };
 
-  useEffect(() => {
-    if (hideTimer.current) {
-      clearTimeout(hideTimer.current);
-      hideTimer.current = null;
-    }
-    const active = role === 'enter' || role === 'snap';
-    if (active) setShown(true);
+  const x = useRef(
+    // 首次挂载就是 active（第一次打开这一屏、且没被预热过）时从右侧推入，
+    // 其余情况直接坐在自己的目标位置上，避免挂载瞬间从 0 滑一下。
+    new Animated.Value(mode === 'active' ? width : target(mode))
+  ).current;
 
-    if (role === 'enter') {
-      // 首次也走一次淡入：按 active 初始化成 1 会让第一次点设置项变成硬切。
-      progress.setValue(0);
-      Animated.timing(progress, {
-        toValue: 1,
-        duration: LAYER_MOTION.inMs,
-        easing: MOTION.easing.entrance,
-        useNativeDriver: true,
-      }).start();
+  useLayoutEffect(() => {
+    if (mode === 'parked') {
+      x.stopAnimation();
+      x.setValue(width);
       return;
     }
-    if (role === 'snap') {
-      // 返回时目标页在下面：它必须一开始就是不透明的，否则叠化中途会漏底。
-      progress.setValue(1);
-      return;
-    }
-    if (role === 'exit') {
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: LAYER_MOTION.outMs,
-        easing: MOTION.easing.exit,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) setShown(false);
-      });
-      return;
-    }
-    // hold：这一页被压在下面当背景板，等新页淡入完成后再撤掉，中间不参与 alpha。
-    hideTimer.current = setTimeout(() => {
-      progress.setValue(0);
-      setShown(false);
-    }, LAYER_MOTION.inMs + 60);
-  }, [role, progress]);
-
-  useEffect(
-    () => () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-    },
-    []
-  );
+    const anim = Animated.timing(x, {
+      toValue: target(mode),
+      duration: mode === 'exit' ? LAYER_MOTION.outMs : LAYER_MOTION.inMs,
+      easing: mode === 'exit' ? MOTION.easing.exit : MOTION.easing.entrance,
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+    // target() 只依赖 mode 与 width，下面一并列出。
+  }, [mode, width, x]);
 
   return (
     <Animated.View
       style={[
         styles.layer,
-        {
-          backgroundColor: background,
-          // 用 alpha 而不是 display 收起来：display 从 none 翻回 flex 的那一帧，
-          // 整棵子树的绘制结果还没上屏，iOS/安卓都可能先画一层黑的出来。
-          // 层本来就常驻在内存里，留着 alpha=0 不额外重建任何东西。
-          opacity: shown ? progress : 0,
-        },
-        shown
-          ? {
-              transform: [
-                {
-                  translateY: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [LAYER_MOTION.rise, 0],
-                  }),
-                },
-              ],
-            }
-          : { transform: [{ translateY: LAYER_MOTION.rise }] },
+        { backgroundColor: background, zIndex, transform: [{ translateX: x }] },
       ]}
-      pointerEvents={role === 'enter' || role === 'snap' ? 'auto' : 'none'}
+      pointerEvents={interactive ? 'auto' : 'none'}
     >
-      <SettingsEntranceProvider active={role === 'enter' || role === 'snap'}>
-        {children}
-      </SettingsEntranceProvider>
+      <SettingsEntranceProvider active={interactive}>{children}</SettingsEntranceProvider>
     </Animated.View>
   );
 }
 
 /**
  * 冷启动空闲时预热设置区：
- * 1. 把最常用的三屏错峰预挂载——第一次点进去时页面已经在树里，只剩一层淡入；
+ * 1. 把最常用的三屏错峰预挂载——第一次点进去时页面已经在树里，只剩一层推入；
  * 2. 把翻译引擎所需的密钥读进进程内快照，避免那次"先灰后亮"的跳变。
  *
  * 只预热三屏、间隔 600ms、并且等首批交互结束后才开始：
@@ -204,12 +173,32 @@ export function warmSettingsArea() {
 
 export function SettingsShellHost() {
   const theme = useAppTheme();
+  const { width } = useWindowDimensions();
   const bgStyle = useAppStore((state) => state.settings.bgStyle);
   const stack = useSettingsShellStore((state) => state.stack);
   const mounted = useSettingsShellStore((state) => state.mounted);
   const visible = stack.length > 0;
-  const active = stack[stack.length - 1];
   const [shown, setShown] = useState(false);
+
+  /**
+   * 刚被 pop 掉的页要留在屏幕上推出去，所以单独记一份"正在退出"的名单：
+   * `stack` 是立刻变的（导航语义），视觉上的退出要再走 200ms。
+   *
+   * 这里必须在**渲染期**就把它记下来：如果等 useEffect 再记，pop 那一帧
+   * 这一页就已经被判成 parked 直接跳到屏幕外，退出动画等于没有，观感是硬切。
+   */
+  const [exiting, setExiting] = useState<SettingsScreenKey[]>([]);
+  const prevStackRef = useRef<SettingsScreenKey[]>(stack);
+  if (prevStackRef.current !== stack) {
+    const gone = prevStackRef.current.filter((key) => !stack.includes(key));
+    prevStackRef.current = stack;
+    if (gone.length > 0) setExiting((prev) => [...prev, ...gone]);
+  }
+  useEffect(() => {
+    if (exiting.length === 0) return;
+    const timer = setTimeout(() => setExiting([]), LAYER_MOTION.outMs + 80);
+    return () => clearTimeout(timer);
+  }, [exiting]);
 
   // 设置区是一层覆盖视图，没有路由历史，实体返回键在这里自己处理。
   useEffect(() => {
@@ -222,21 +211,20 @@ export function SettingsShellHost() {
   }, [visible]);
 
   /**
-   * 容器自己不做淡入淡出。
+   * 容器自己不做淡入淡出，只切显隐。
    *
-   * 之前容器 190ms 淡入、里面的页面同时 190ms 淡入，两段 alpha 是相乘的：
+   * 之前容器 190ms 淡入、里面的页面同时 190ms 淡入，两段 alpha 相乘：
    * 中点那一刻页面只贡献了约 0.4×0.4 的像素，其余全是背后的标签页/窗口底色，
    * 整屏被拉暗一截再亮回来——录屏逐帧能看到 65 → 49 → 57 这种马鞍形。
-   * 现在容器只切显隐，alpha 只由页面层自己走一次，任何时刻屏幕上都是
-   * 一张完整不透明的页面在叠化。
+   * 现在容器只负责"在不在屏幕上"，alpha 完全不参与页面切换。
    */
   useEffect(() => {
     if (visible) {
       setShown(true);
       return;
     }
-    // 关闭时先等最上层页面淡完，再把容器撤掉。
-    const timer = setTimeout(() => setShown(false), LAYER_MOTION.outMs + 60);
+    // 关闭时先等最上层页面推出去，再把容器撤掉。
+    const timer = setTimeout(() => setShown(false), LAYER_MOTION.outMs + 80);
     return () => clearTimeout(timer);
   }, [visible]);
 
@@ -245,30 +233,35 @@ export function SettingsShellHost() {
     [theme.mode, theme.accent, bgStyle]
   );
 
-  const activeIndex = mounted.indexOf(active);
-  // 方向只在"当前页真的换了"那一刻重算：每次重渲染都算会把 pop 之后的
-  // 静止画面重新判成 push，导致这一页又播一遍入场。
-  const prevActiveRef = useRef<SettingsScreenKey | null>(null);
-  const push = useMemo(() => {
-    const prevKey = prevActiveRef.current;
-    const prevIndex = prevKey ? mounted.indexOf(prevKey) : -1;
-    prevActiveRef.current = active ?? null;
-    return activeIndex >= prevIndex;
-  }, [active, activeIndex, mounted]);
-
   // 一屏都没挂过时（冷启动、还没进过设置）什么都不渲染。
   if (mounted.length === 0) return null;
 
   return (
-    <View style={[styles.host, { opacity: shown ? 1 : 0 }]} pointerEvents={visible ? 'auto' : 'none'}>
-      {mounted.map((key, index) => {
+    <View
+      style={[styles.host, { opacity: shown ? 1 : 0 }]}
+      pointerEvents={visible ? 'auto' : 'none'}
+    >
+      {mounted.map((key) => {
         const Screen = SCREENS[key];
-        let role: LayerRole;
-        if (index === activeIndex) role = push ? 'enter' : 'snap';
-        else if (index > activeIndex) role = 'exit';
-        else role = 'hold';
+        const depth = stack.indexOf(key);
+        let mode: LayerMode;
+        if (depth >= 0 && depth === stack.length - 1) mode = 'active';
+        else if (exiting.includes(key)) mode = 'exit';
+        else if (depth >= 0) mode = 'below';
+        else mode = 'parked';
+
+        // 显式层级：栈内按深度叠，退出的那页在最上面，没打开的压在底下。
+        const zIndex = mode === 'exit' ? 900 : depth >= 0 ? 800 + depth : 700;
+
         return (
-          <ShellLayer key={key} role={role} background={base}>
+          <ShellLayer
+            key={key}
+            mode={mode}
+            background={base}
+            width={width}
+            zIndex={zIndex}
+            interactive={mode === 'active'}
+          >
             <Screen />
           </ShellLayer>
         );
@@ -278,6 +271,15 @@ export function SettingsShellHost() {
 }
 
 const styles = StyleSheet.create({
-  host: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 900 },
+  // overflow: hidden——横向推拉时把移出屏幕的页面裁掉，不让它画到屏幕外。
+  host: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 900,
+    overflow: 'hidden',
+  },
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
 });
