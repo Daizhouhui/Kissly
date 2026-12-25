@@ -20,27 +20,19 @@ check('迁移基线已升到 2，默认值同步', () => {
   assert.equal(settings().themeAccent, 'blue');
   assert.equal(settings().discoverLayout, 'list');
   assert.equal(settings().subtitle.originalWeight, 'medium');
-  assert.equal(settings().tabBarLiquidGlass, true);
+  // 液态玻璃 / 悬浮胶囊底栏已在 1.4.4 预览版之后移除，设置里不再有这个字段。
+  assert.equal('tabBarLiquidGlass' in settings(), false);
 });
 
-check('v2 只把被迫关闭的玻璃底栏恢复一次，其他选择原样保留', () => {
+check('v2 迁移只写 designVersion，不动用户的其它选择', () => {
   const input = settings({
-    tabBarLiquidGlass: false,
     discoverLayout: 'grid',
     themeAccent: 'violet',
   });
   const migrated = migrateSettingsForDesign(1, input);
-  assert.equal(migrated.tabBarLiquidGlass, true);
   assert.equal(migrated.discoverLayout, 'grid');
   assert.equal(migrated.themeAccent, 'violet');
   assert.equal(migrated.designVersion, DESIGN_VERSION);
-
-  // 已经是 v2 的安装，用户自己关掉就不再被覆盖
-  const userChoice = settings({ tabBarLiquidGlass: false, designVersion: 2 });
-  assert.equal(
-    migrateSettingsForDesign(2, userChoice).tabBarLiquidGlass,
-    false
-  );
 });
 
 check('基线迁移只写入 designVersion，不覆盖任何现有选择', () => {

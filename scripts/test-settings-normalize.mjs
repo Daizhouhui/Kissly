@@ -56,7 +56,6 @@ const dirty = {
   requestTimeoutMs: -1,
   wordAiDetailConfirmed: 'yes',
   updateUsePreview: 'yes',
-  tabBarLiquidGlass: 'yes',
   deepseekModel: '',
   deepseekThinking: 'yes',
   customSubtitleTemplates: [
@@ -108,11 +107,6 @@ assert.equal(fixed.speechAccent, DEFAULT_SETTINGS.speechAccent);
 assert.equal(fixed.requestTimeoutMs, 5000);
 assert.equal(fixed.wordAiDetailConfirmed, false);
 assert.equal(fixed.updateUsePreview, false);
-assert.equal(fixed.tabBarLiquidGlass, true);
-assert.equal(
-  normalizeSettings({ ...DEFAULT_SETTINGS, tabBarLiquidGlass: false }).tabBarLiquidGlass,
-  false
-);
 assert.equal(
   normalizeSettings({ ...DEFAULT_SETTINGS, updateUsePreview: true }).updateUsePreview,
   true

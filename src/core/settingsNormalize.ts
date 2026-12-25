@@ -130,7 +130,6 @@ export function normalizeSettings(settings: Settings): Settings {
     showExplainerCopy: settings.showExplainerCopy === true,
     showChannelNickname: settings.showChannelNickname === true,
     showTranslationBadge: settings.showTranslationBadge === true,
-    tabBarLiquidGlass: settings.tabBarLiquidGlass !== false,
     interfaceLang: normalizeInterfaceLang(settings.interfaceLang),
     karaokeHighlight: settings.karaokeHighlight !== false,
     vocabularyHighlight: settings.vocabularyHighlight !== false,

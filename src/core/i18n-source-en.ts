@@ -489,8 +489,6 @@ export const SOURCE_EN: Record<string, string> = {
   "视频首页订阅头像下方显示频道名": "Show channel name under subscription avatars on Home",
   "显示播放页翻译说明": "Show translation source on player",
   "播放页顶部显示“译 · 微软翻译”等来源": "Show the translation source at the top of the player, e.g. \"Trans · Microsoft\"",
-  "液态玻璃底栏": "Liquid Glass tab bar",
-  "iOS 26 悬浮胶囊底栏（原生渲染，点击切换），关闭后使用普通底栏": "Floating capsule tab bar on iOS 26 (native rendering, tap to switch); turn off to use the standard tab bar",
   "导出 Kissly 数据": "Export Kissly data",
   "导出为 CSV / JSON，再通过系统分享保存": "Export as CSV / JSON and save via system share",
   "视频、频道、进度与时间": "Videos, channels, progress and time",

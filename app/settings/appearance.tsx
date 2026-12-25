@@ -1,10 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAppStore } from '../../src/core/store';
-import { canUseLiquidGlassTabBar } from '../../src/core/tabBarGlass';
 import { BackgroundStyle, ThemePreference } from '../../src/core/types';
 import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
@@ -17,15 +15,6 @@ import { useI18n } from '../../src/ui/use-i18n';
 
 
 const Pressable = AppPressable;
-
-const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
-  Platform.OS,
-  isLiquidGlassAvailable(),
-  isGlassEffectAPIAvailable()
-);
-
-/** 玻璃底栏可用时展示开关（切 Tab 闪退已由禁用 fade 转场解决） */
-const SHOW_LIQUID_GLASS_TOGGLE = LIQUID_GLASS_TAB_BAR_AVAILABLE;
 
 const MODES: Array<{ id: ThemePreference; label: string; icon: any }> = [
   { id: 'system', label: '跟随系统', icon: 'phone-portrait-outline' },
@@ -252,17 +241,8 @@ export default function AppearanceSettingsScreen() {
             desc={tr("播放页顶部显示“译 · 微软翻译”等来源")}
             value={settings.showTranslationBadge === true}
             onChange={(value) => patchSettings({ showTranslationBadge: value })}
-            last={!SHOW_LIQUID_GLASS_TOGGLE}
+            last
           />
-          {SHOW_LIQUID_GLASS_TOGGLE ? (
-            <ToggleRow
-              title={tr("液态玻璃底栏")}
-              desc={tr("iOS 26 悬浮胶囊底栏（原生渲染，点击切换），关闭后使用普通底栏")}
-              value={settings.tabBarLiquidGlass !== false}
-              onChange={(value) => patchSettings({ tabBarLiquidGlass: value })}
-              last
-            />
-          ) : null}
         </Card>
       </ScrollView>
     </View>

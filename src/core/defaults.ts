@@ -28,7 +28,6 @@ export const DEFAULT_SETTINGS: Settings = {
   showExplainerCopy: false,
   showChannelNickname: false,
   showTranslationBadge: false,
-  tabBarLiquidGlass: true,
   karaokeHighlight: true,
   vocabularyHighlight: true,
   playerGestures: true,

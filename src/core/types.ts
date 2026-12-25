@@ -162,8 +162,6 @@ export type Settings = {
   showChannelNickname: boolean;
   /** 显示播放页顶部的翻译引擎说明（如“译 · 微软翻译”，默认关闭）。 */
   showTranslationBadge: boolean;
-  /** iOS 26+ 底部 Tab 使用悬浮胶囊底栏（原生 tabBar 外观定制，默认开启；其他系统自动回退默认底栏）。 */
-  tabBarLiquidGlass: boolean;
   /** F-07：逐词高亮（有词级时间轴时按词染色，无词级时间整句高亮）。 */
   karaokeHighlight: boolean;
   /** F-22：字幕中高亮生词本里的单词。 */
