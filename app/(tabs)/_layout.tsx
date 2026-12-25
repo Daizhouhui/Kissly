@@ -477,6 +477,16 @@ export default function TabLayout() {
           default: theme.colors.textSecondary,
           selected: theme.colors.primary,
         }}
+        /**
+         * 原生 Tab 容器默认刷 UIKit 的 systemBackground（深色=纯黑、浅色=纯白），
+         * 这块不透明底会把 App 的根背景整个盖住：首页注册的顶部氛围光（靛蓝渐变）
+         * 在首屏看不见，只剩一片死黑/死白；往上滑时是首页自己用 ambient.top 画的
+         * 吸顶遮罩，于是才会「滑到搜索栏固定才出现蓝色」。
+         * 置透明与 Android 侧 sceneStyle: transparent 对齐，氛围光重新透出来。
+         */
+        unstable_nativeProps={{
+          nativeContainerStyle: { backgroundColor: 'transparent' },
+        }}
       >
         <NativeTabs.Trigger name="index">
           <NativeTabs.Trigger.Icon src={IOS_TAB_ICONS.index} renderingMode="template" />
