@@ -900,6 +900,31 @@ export const styles = StyleSheet.create({
   sheetRowTitle: { color: '#EFE9FA', fontSize: 14.5, fontWeight: '600' },
   sheetRowSubtitle: { color: '#817791', fontSize: 11, marginTop: 2 },
   sheetRowValue: { color: '#A99FBA', fontSize: 12 },
+  // 分批挂载的占位骨架：尺寸对齐真实行（54 高、30 图标、12 内边距），
+  // 换进真实内容时不会推动布局。
+  sheetGhostRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 54,
+    gap: 10,
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+  },
+  sheetGhostIcon: { width: 30, height: 30, ...radiusStyle(RADIUS.control) },
+  sheetGhostBar: { flex: 1, height: 12, maxWidth: 132, ...radiusStyle(RADIUS.pill) },
+  // 面板切换时垫在卡片背后的「收拢影」：卡片变矮后，让出来的那块先保持
+  // 卡片底色再 160ms 化掉。没有它，浅色主题下那一块是一帧从 #FFF 翻成
+  // 半透明深色遮罩（整帧亮度 -81 级），就是用户说的"闪一下黑底"。
+  sheetCollapseShade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: RADIUS.modal,
+    borderTopRightRadius: RADIUS.modal,
+    ...CONTINUOUS_CORNER,
+  },
   switchPill: { width: 46, height: 27, ...radiusStyle(RADIUS.pill), backgroundColor: '#332A44', padding: 3 },
   switchPillOn: { backgroundColor: '#446B5B' },
   switchKnob: { width: 21, height: 21, ...radiusStyle(RADIUS.pill), backgroundColor: '#FFFFFF' },

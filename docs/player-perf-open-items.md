@@ -41,11 +41,20 @@
 | **L3 翻译设置页输入被打断** | 根因找到：`app/settings/translation.tsx` 里有一个**无条件**的 1s `setInterval`，页面开着就每秒整页重渲染（`listProviderHealth` 八个引擎 + 全部行）。已改为只有存在冷却引擎时才挂 1s 定时器（`anyCooling`），日常输入 Key 时不再定时重渲染 |
 | **L11 `VideoStage` memo 化** | **已证伪，代码已回退**，见第 4 节 |
 
-### 1.1 仍未做
+### 1.1 本轮（2026-12-26 第四轮）已完成：S2 分批挂载 + 入场编排 + 防闪
 
-| 项 | 现状（已核实） | 做法 |
-|---|---|---|
-| **S2 面板分批挂载** | 未做 | 「更多设置」面板内字体/断句/翻译三段用 `InteractionManager` 或延迟两帧分批挂载。**副作用**：内容会分两批出现，需用户点头 |
+| 项 | 结果 |
+|---|---|
+| **S2 面板分批挂载** | 「更多设置」按分组拆批挂载：竖屏 7 批（0/0/0/32/32/96/96ms，行数 2/3/4/5/3/5/1，合计 23 行）、横屏 4 批（0/0/32/32，行数 1/3/1/2）。新增 `src/ui/sheet-entrance.tsx`（`SheetEntranceProvider` / `SheetBatch` / `SheetEntranceItem` / `SheetGroupGhost`），`PlayerMainSettingsPanel` 改为逐批包 `SheetBatch`，设置项渲染结果逐字未改 |
+| **入场动效（迪士尼法则 UI 版）** | 每批 40ms 错峰、单段 220ms、上浮 12px、`MOTION.easing.entrance`（快出慢收，禁 linear）、native driver。最慢一组 4×40+220=380ms，压在 500ms 入场预算内；零 overshoot（Corporate 人格） |
+| **加载占位（骨架）** | 未到点的批次用同形状骨架（54 高行 + 30 图标 + 12px 短条）占位，卡片底色常亮、只有图标和短条在 0.35↔0.9 呼吸。第一版把整块 opacity 压到 0.55，浅色主题下和白色卡片糊成一片（录屏里就是一片空白），已改 |
+| **卡片高度不再随入场长高** | 主面板 `minHeight: '92%'`：分批挂载时卡片不会一边往上滑一边边长，顶边不蹦 |
+| **面板切换的"闪一下"** | 根因实测：92%→三成的那一帧，整帧亮度 209→121（-88 级），卡片让出来的区域一帧翻成遮罩。已在卡片背后垫卡片色「收拢影」并 160ms 化掉。**关键点**：影子必须在渲染期摆好（渲染期 setState 合并进同一次 commit），放 `useLayoutEffect` 会晚 5~6 帧上屏，变成"先闪黑再糊白" |
+| **安卓弹层防黑底** | 弹层 `Animated.ScrollView` 显式 `backgroundColor: theme.colors.card`。安卓对被动画改透明度的无背景滚动容器会走离屏图层，首帧可能漏出窗口底色（深色主题下就是一下黑） |
+
+**验证（真机 红米K50）**：`npx tsc --noEmit` 通过、`npm test` 109/109。逐帧亮度实测（`.artifacts/20261226/stats-l4.txt` 浅色、`stats-d2.txt` 深色）：打开弹层全程无亮度骤降帧（>12 级）；面板切换由一次 -88 级硬切变成 222→121 的 150ms 渐变；深色主题下切换只有 42.7→36.6→36.0 两级、无黑帧。分批生效见 `seqP/062.png`（前 3 组已实体、第 4 组半透明入场、下方为骨架）。
+
+**验证限制**：深色主题是临时把 `src/ui/theme.ts` 的 mode 写死成 `dark` 测的（已还原）；外观页「显示模式」那一行点不动（`input tap` 无效，主题色一行正常），疑似该行存在触控热区问题，**与本轮改动无关**，未修。
 
 ### 1.2 本轮（2026-12-26 第三轮）已完成：松手 seek 的等待反馈
 
@@ -168,13 +177,16 @@
 2. ~~再测场景 2（拖进度条端到端延迟）~~ **已测**：等待主要来自 YouTube 分段拉流（1.3–1.5s），RN 侧松手 1s 内已更新轨道/时间/逐句稿。
 3. ~~L11 + L12~~ **L12 完成、L11 证伪回退**。
 4. ~~若还想动场景 2，只做观感层（等待期间的加载反馈）~~ **已做**：松手 seek 到出帧之间显示「正在缓冲」胶囊（见 1.2）。
-5. S2 分批挂载、弹层独立层级可以并行尝试，但都要先跟用户确认视觉副作用。
+5. ~~S2 分批挂载~~ **已做**（见 1.1），入场编排与收拢影一起落地。
+6. 还剩下的：S3（`app/player.tsx` 单组件拆分，单次 render 约 80ms）、把卡片高度改成受控动画（切换时逐帧收拢，替代现在的"硬切 + 160ms 溶解"）、弹层独立层级。三项都属架构级，需要单独排期。
 
 ---
 
 ## 6. 相关文件
 
 - 播放页：`app/player.tsx`（5277 行，S3 根源）
+- 弹层入场编排：`src/ui/sheet-entrance.tsx`（`SheetBatch` / `SheetEntranceItem` / `SheetGroupGhost`，靠 `scripts/test-player-sheet-entrance.mjs` 守）
+- 设置面板：`src/ui/player/PlayerMainSettingsPanel.tsx`（竖屏 7 批 / 横屏 4 批）
 - 视频区：`src/ui/VideoStage.tsx`（**memo 已证伪，勿再加**）
 - 登录探针：`src/ui/youtube-login-probe.tsx`（已删重复注入，靠 `scripts/test-perf-hygiene.mjs` 守）
 - 翻译设置页：`app/settings/translation.tsx`（冷却倒计时才挂 1s 定时器）
@@ -186,5 +198,5 @@
 
 ```powershell
 npx tsc --noEmit
-npm test        # 当前 107/107
+npm test        # 当前 109/109
 ```

@@ -14,6 +14,7 @@ import {
   BackHandler,
   FlatList,
   Image,
+  type LayoutChangeEvent,
   PanResponder,
   Platform,
   ScrollView,
@@ -211,6 +212,7 @@ import {
 } from '@/src/ui/playerRuntime';
 import { usePopoverTransition } from '@/src/ui/use-popover-transition';
 import { SHEET_TRANSITIONS, useSheetTransition, useSwitchKnob } from '@/src/ui/motion';
+import { MOTION } from '@/src/ui/motionSystem';
 import { PopIcon } from '@/src/ui/PopIcon';
 import {
   PlayerHeaderMetaSkeleton,
@@ -492,6 +494,68 @@ export default function PlayerScreen() {
   });
   const { sheetPanelOffset, sheetPanelOpacity, sheetPanelAnimRef, sheetPanelDirectionRef } =
     useSheetPanelTransition(sheet, sheetPanel, sheetMounted);
+
+  // 面板切换时卡片高度会一帧跳变（「更多设置」92% →「字幕滚动」三成），
+  // 让出来的那块同时从卡片色翻成遮罩（浅色主题实测整帧亮度 -88 级），看起来就是"闪一下"。
+  // 这里在卡片背后垫一层卡片色的「收拢影」，覆盖的正好是卡片让出来的那块，
+  // 160ms 内化掉，把硬切变成一次收拢溶解。
+  // 关键：必须在「渲染期」就把影子摆好——放 useLayoutEffect 里实测比卡片变矮晚 5~6 帧
+  // 上屏，会先闪一下黑再糊一片白，比不做还难看。渲染期 setState 会被合并进同一次 commit。
+  const sheetCardHeightRef = useRef(0);
+  const sheetShadeHeightRef = useRef(0);
+  const [sheetShadeHeight, setSheetShadeHeight] = useState(0);
+  const [sheetShadePanel, setSheetShadePanel] = useState(sheetPanel);
+  const sheetShadeOpacity = useRef(new Animated.Value(0)).current;
+  if (sheetShadePanel !== sheetPanel) {
+    setSheetShadePanel(sheetPanel);
+    const prevHeight = sheet ? sheetCardHeightRef.current : 0;
+    setSheetShadeHeight(prevHeight);
+    sheetShadeHeightRef.current = prevHeight;
+    sheetShadeOpacity.setValue(prevHeight > 0 ? 1 : 0);
+  }
+  const fadeSheetShade = useCallback(() => {
+    Animated.timing(sheetShadeOpacity, {
+      toValue: 0,
+      duration: MOTION.duration.exit,
+      easing: MOTION.easing.exit,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (!finished) return;
+      sheetShadeHeightRef.current = 0;
+      setSheetShadeHeight(0);
+    });
+  }, [sheetShadeOpacity]);
+  const handleSheetCardLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      handleSheetLayout(event);
+      const nextHeight = event.nativeEvent.layout.height;
+      if (nextHeight <= 0) return;
+      sheetCardHeightRef.current = nextHeight;
+      if (sheetShadeHeightRef.current <= 0) return;
+      // 切换后的第一次布局：变矮才需要收拢影，变高时它本来就被卡片挡住。
+      if (nextHeight >= sheetShadeHeightRef.current - 1) {
+        sheetShadeHeightRef.current = 0;
+        sheetShadeOpacity.setValue(0);
+        setSheetShadeHeight(0);
+        return;
+      }
+      fadeSheetShade();
+    },
+    [fadeSheetShade, handleSheetLayout, sheetShadeOpacity]
+  );
+  useEffect(() => {
+    // 关闭时清干净，避免下次打开还挂着上一次的收拢影。
+    if (sheet) return;
+    sheetShadeHeightRef.current = 0;
+    sheetShadeOpacity.setValue(0);
+    setSheetShadeHeight(0);
+  }, [sheet, sheetShadeOpacity]);
+  useEffect(() => {
+    if (sheetShadeHeight <= 0) return;
+    // 兜底：万一新面板高度没变、onLayout 不再回调，也不能让影子挂在屏幕上。
+    const timer = setTimeout(fadeSheetShade, MOTION.duration.slow + 80);
+    return () => clearTimeout(timer);
+  }, [fadeSheetShade, sheetShadeHeight]);
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
   const sourceVideoIdRef = useRef('');
   const [translatedCues, setTranslatedCues] = useState<Cue[] | null>(null);
@@ -4290,8 +4354,21 @@ export default function PlayerScreen() {
           style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: sheetOpacity }]}
         />
         <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setSheet(false)} />
+        {!centeredSheet && sheetShadeHeight > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.sheetCollapseShade,
+              {
+                height: sheetShadeHeight,
+                backgroundColor: theme.colors.card,
+                opacity: sheetShadeOpacity,
+              },
+            ]}
+          />
+        ) : null}
         <Animated.View
-          onLayout={handleSheetLayout}
+          onLayout={handleSheetCardLayout}
           style={[
             styles.sheetCard,
             { backgroundColor: theme.colors.card },
@@ -4307,6 +4384,9 @@ export default function PlayerScreen() {
                 }
               : {
                   maxHeight: listeningSheet ? '80%' : '92%',
+                  // 「更多设置」主面板内容恒超过 92%，把最小高度也钉住：
+                  // 分批挂载时卡片不会一边往上滑一边边长，顶边也不会往上蹦。
+                  minHeight: rootPanel && sheetPanel === 'main' ? '92%' : undefined,
                   paddingBottom: Math.max(24, viewInsets.bottom),
                   transform: [{ translateY: sheetTranslateY }],
                 },
@@ -4345,6 +4425,9 @@ export default function PlayerScreen() {
               flexShrink: 1,
               transform: [{ translateX: sheetPanelOffset }],
               opacity: sheetPanelOpacity,
+              // 显式给卡片底色：安卓上 ScrollView 首帧若还没画出子视图，
+              // 透明背景会漏出窗口底色（深色主题下就是一下黑底）。
+              backgroundColor: theme.colors.card,
             }}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 8 }}
