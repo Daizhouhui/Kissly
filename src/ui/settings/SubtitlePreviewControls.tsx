@@ -10,8 +10,6 @@ import type {
 } from '../../core/types';
 import { RADIUS } from '../../tokens';
 import { AppPressable } from '../app-pressable';
-import { SettingSwitch } from '../components';
-import { useShowExplainerCopy } from '../explainer-copy';
 import type { SubtitleFontOption } from '../subtitleOptions';
 import type { SubtitleTextMetrics } from '../subtitleTypography';
 import { useAppTheme } from '../theme';
@@ -331,43 +329,6 @@ export function SizeRow({
       >
         <Ionicons name="add" size={20} color={theme.colors.text} />
       </Pressable>
-    </View>
-  );
-}
-
-export function SettingRow({
-  title,
-  desc,
-  value,
-  onChange,
-  last,
-}: {
-  title: string;
-  desc: string;
-  value: boolean;
-  onChange: (value: boolean) => void;
-  last?: boolean;
-}) {
-  const theme = useAppTheme();
-  const showExplainer = useShowExplainerCopy();
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 13,
-        gap: 12,
-        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-        borderBottomColor: theme.colors.border,
-      }}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>{title}</Text>
-        {showExplainer ? (
-          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>{desc}</Text>
-        ) : null}
-      </View>
-      <SettingSwitch value={value} onValueChange={onChange} />
     </View>
   );
 }

@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -17,6 +16,11 @@ import {
   resolveRequestTimeoutMs,
 } from '../../src/core/requestTimeout';
 import { getSecret, openaiProfileSecretName, setSecret } from '../../src/core/secrets';
+import {
+  cacheTranslationSecrets,
+  peekTranslationSecrets,
+  readTranslationSecrets,
+} from '../../src/core/translate/settingsSecrets';
 import { useAppStore } from '../../src/core/store';
 import {
   OpenAiProfile,
@@ -30,7 +34,6 @@ import {
   normalizeOpenAiProfiles,
   openaiBaseUrlError,
 } from '../../src/core/translate/openaiProfiles';
-import { getOpenAiProfileKey } from '../../src/core/translate/credentials';
 import { listProviderHealth } from '../../src/core/translate/requestGate';
 import { UnsupportedSystemLanguageError } from '../../src/core/translate/language';
 import {
@@ -41,7 +44,9 @@ import { CONTINUOUS_CORNER, RADIUS } from '../../src/tokens';
 import { appAlert as Alert } from '../../src/ui/app-alert';
 import { toast } from '../../src/ui/app-toast';
 import { AppPressable } from '../../src/ui/app-pressable';
-import { Card, NavHeader, SectionTitle, SettingSwitch } from '../../src/ui/components';
+import { Card, NavHeader, SectionTitle } from '../../src/ui/components';
+import { FormField } from '../../src/ui/settings/FormField';
+import { SettingSwitchRow } from '../../src/ui/settings/SettingSwitchRow';
 import { useShowExplainerCopy } from '../../src/ui/explainer-copy';
 import {
   ENGINE_HANDLE_WIDTH,
@@ -55,55 +60,6 @@ import { useI18n } from '../../src/ui/use-i18n';
 
 
 const Pressable = AppPressable;
-
-/**
- * 密钥走系统安全存储，一次读取要 100~300ms。页面挂载后才读，就会出现
- * "先整页 45% 灰、过一会儿全部同时变亮"的跳变，看起来就像内容硬塞进来。
- *
- * 这里做进程内快照：冷启动空闲时预热一次（见 settings-shell 的
- * warmSettingsArea），之后打开本页直接用缓存渲染，不再有灰→亮的抖动。
- */
-type TranslationSecrets = {
-  deepseek: string;
-  siliconflow: string;
-  openrouter: string;
-  openai: Record<string, string>;
-};
-
-let secretsSnapshot: TranslationSecrets | null = null;
-let secretsPending: Promise<TranslationSecrets> | null = null;
-
-function readTranslationSecrets(): Promise<TranslationSecrets> {
-  if (secretsSnapshot) return Promise.resolve(secretsSnapshot);
-  if (secretsPending) return secretsPending;
-  const profiles = useAppStore.getState().settings.openaiProfiles;
-  secretsPending = Promise.all([
-    getSecret('deepseek'),
-    getSecret('siliconflow'),
-    getSecret('openrouter'),
-    Promise.all(
-      profiles.map(
-        async (profile) => [profile.id, await getOpenAiProfileKey(profile.id)] as const
-      )
-    ),
-  ]).then(([deepseek, siliconflow, openrouter, profileEntries]) => {
-    secretsSnapshot = {
-      deepseek,
-      siliconflow,
-      openrouter,
-      openai: Object.fromEntries(profileEntries),
-    };
-    secretsPending = null;
-    return secretsSnapshot;
-  });
-  return secretsPending;
-}
-
-/** 冷启动空闲时预热，避免第一次打开"翻译引擎"时的灰→亮跳变。 */
-export function warmTranslationSecrets() {
-  void readTranslationSecrets().catch(() => {});
-}
-
 
 type Engine = {
   id: ProviderId;
@@ -190,18 +146,19 @@ export default function TranslationSettingsScreen() {
   const settings = useAppStore((state) => state.settings);
   const showExplainer = useShowExplainerCopy();
   const patchSettings = useAppStore((state) => state.patchSettings);
+  const cachedSecrets = peekTranslationSecrets();
   const [provider, setProvider] = useState<ProviderId>(settings.provider);
-  const [deepseekKey, setDeepseekKey] = useState(secretsSnapshot?.deepseek ?? '');
-  const [siliconflowKey, setSiliconflowKey] = useState(secretsSnapshot?.siliconflow ?? '');
-  const [openrouterKey, setOpenrouterKey] = useState(secretsSnapshot?.openrouter ?? '');
+  const [deepseekKey, setDeepseekKey] = useState(cachedSecrets?.deepseek ?? '');
+  const [siliconflowKey, setSiliconflowKey] = useState(cachedSecrets?.siliconflow ?? '');
+  const [openrouterKey, setOpenrouterKey] = useState(cachedSecrets?.openrouter ?? '');
   const [openaiKeys, setOpenaiKeys] = useState<Record<string, string>>(
-    secretsSnapshot?.openai ?? {}
+    cachedSecrets?.openai ?? {}
   );
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [systemAvailable, setSystemAvailable] = useState(false);
-  const [secretsLoaded, setSecretsLoaded] = useState(Boolean(secretsSnapshot));
+  const [secretsLoaded, setSecretsLoaded] = useState(Boolean(cachedSecrets));
   const [gateTick, setGateTick] = useState(0);
   const [dragging, setDragging] = useState(false);
   const activeProfile = activeOpenAiProfile(settings);
@@ -414,7 +371,7 @@ export default function TranslationSettingsScreen() {
       ]);
       patchSettings({ provider });
       // 保存后同步刷新进程内快照，重新进入本页不会读到旧密钥。
-      secretsSnapshot = {
+      cacheTranslationSecrets({
         deepseek: deepseekKey.trim(),
         siliconflow: siliconflowKey.trim(),
         openrouter: openrouterKey.trim(),
@@ -424,7 +381,7 @@ export default function TranslationSettingsScreen() {
             (openaiKeys[profile.id] ?? '').trim(),
           ])
         ),
-      };
+      });
       return true;
     } catch (error) {
       toast.error(
@@ -763,21 +720,21 @@ export default function TranslationSettingsScreen() {
             <Card style={{ gap: 14 }}>
               {provider === 'openai' ? (
                 <>
-                  <Field
+                  <FormField
                     label={tr("名称")}
                     value={activeProfile.name}
                     onChangeText={(value) => updateActiveProfile({ name: value })}
                     placeholder={tr("例如：公司代理")}
                     autoCapitalize="none"
                   />
-                  <Field
+                  <FormField
                     label="Base URL"
                     value={activeProfile.baseUrl}
                     onChangeText={(value) => updateActiveProfile({ baseUrl: value })}
                     placeholder="https://api.openai.com/v1"
                     autoCapitalize="none"
                   />
-                  <Field
+                  <FormField
                     label={tr("模型")}
                     value={activeProfile.model}
                     onChangeText={(value) => updateActiveProfile({ model: value })}
@@ -788,14 +745,14 @@ export default function TranslationSettingsScreen() {
               ) : null}
               {provider === 'deepseek' ? (
                 <>
-                  <Field
+                  <FormField
                     label={tr("模型")}
                     value={settings.deepseekModel}
                     onChangeText={(value) => patchSettings({ deepseekModel: value })}
                     placeholder="deepseek-flash"
                     autoCapitalize="none"
                   />
-                  <SettingRow
+                  <SettingSwitchRow
                     title={tr("思考模式（深度思考）")}
                     desc={tr("默认关闭。开启后先推理再翻译：速度更慢、费用更高，长句和俚语可能更准")}
                     value={settings.deepseekThinking}
@@ -804,7 +761,7 @@ export default function TranslationSettingsScreen() {
                 </>
               ) : null}
               {provider === 'siliconflow' ? (
-                <Field
+                <FormField
                   label={tr("模型")}
                   value={settings.siliconflowModel}
                   onChangeText={(value) => patchSettings({ siliconflowModel: value })}
@@ -813,7 +770,7 @@ export default function TranslationSettingsScreen() {
                 />
               ) : null}
               {provider === 'openrouter' ? (
-                <Field
+                <FormField
                   label={tr("模型")}
                   value={settings.openrouterModel}
                   onChangeText={(value) => patchSettings({ openrouterModel: value })}
@@ -821,7 +778,7 @@ export default function TranslationSettingsScreen() {
                   autoCapitalize="none"
                 />
               ) : null}
-              <Field
+              <FormField
                 label="API Key"
                 value={
                   provider === 'deepseek'
@@ -930,7 +887,7 @@ export default function TranslationSettingsScreen() {
 
         <SectionTitle title={tr("翻译策略")} />
         <Card style={{ paddingVertical: 4 }}>
-          <SettingRow
+          <SettingSwitchRow
             title={tr("免费失败自动用付费引擎")}
             desc={tr("按上面的付费顺序尝试；未填写 Key 的引擎会跳过")}
             value={settings.autoFallbackDeepSeek}
@@ -989,48 +946,6 @@ export default function TranslationSettingsScreen() {
           </View>
         </Card>
       </ScrollView>
-    </View>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  secureTextEntry,
-  autoCapitalize,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (value: string) => void;
-  placeholder?: string;
-  secureTextEntry?: boolean;
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
-}) {
-  const theme = useAppTheme();
-  return (
-    <View>
-      <Text style={{ color: theme.colors.textSecondary, fontSize: 11.5, fontWeight: '600', marginBottom: 6 }}>
-        {label}
-      </Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={theme.colors.textTertiary}
-        secureTextEntry={secureTextEntry}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={false}
-        style={{
-          height: 44,
-          borderRadius: RADIUS.control,
-          backgroundColor: theme.colors.surfaceAlt,
-          paddingHorizontal: 12,
-          color: theme.colors.text,
-          fontSize: 13,
-        }}
-      />
     </View>
   );
 }
@@ -1138,43 +1053,6 @@ function OpenAiProfileRow({
           color={theme.colors.textTertiary}
         />
       </Pressable>
-    </View>
-  );
-}
-
-function SettingRow({
-  title,
-  desc,
-  value,
-  onChange,
-  last,
-}: {
-  title: string;
-  desc: string;
-  value: boolean;
-  onChange: (value: boolean) => void;
-  last?: boolean;
-}) {
-  const theme = useAppTheme();
-  const showExplainer = useShowExplainerCopy();
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 13,
-        gap: 12,
-        borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-        borderBottomColor: theme.colors.border,
-      }}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>{title}</Text>
-        {showExplainer ? (
-          <Text style={{ color: theme.colors.textTertiary, fontSize: 11.5, marginTop: 3 }}>{desc}</Text>
-        ) : null}
-      </View>
-      <SettingSwitch value={value} onValueChange={onChange} />
     </View>
   );
 }
