@@ -164,24 +164,29 @@ export default function TranslationSettingsScreen() {
   const activeProfile = activeOpenAiProfile(settings);
   const requestTimeoutMs = resolveRequestTimeoutMs(settings);
 
+  const healthList = listProviderHealth([
+    'google',
+    'google2',
+    'microsoft',
+    'deepseek',
+    'siliconflow',
+    'openrouter',
+    'openai',
+    'system',
+  ]);
+  const anyCooling = healthList.some((item) => item.cooling);
+
   useEffect(() => {
+    // 每秒的重渲染只为刷新「冷却中 Ns」倒计时。没有引擎在冷却时（日常输入 Key 的场景）
+    // 不再挂 1s 定时器，避免整页每秒重渲染把输入框打断。
+    if (!anyCooling) return;
     const timer = setInterval(() => setGateTick((value) => value + 1), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [anyCooling]);
 
   const healthByProvider = (() => {
     void gateTick;
-    const list = listProviderHealth([
-      'google',
-      'google2',
-      'microsoft',
-      'deepseek',
-      'siliconflow',
-      'openrouter',
-      'openai',
-      'system',
-    ]);
-    return new Map(list.map((item) => [item.provider, item]));
+    return new Map(healthList.map((item) => [item.provider, item]));
   })();
 
   const hasKeyForEngine = (id: string): boolean => {
