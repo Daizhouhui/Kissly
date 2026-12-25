@@ -35,6 +35,36 @@ import { usePressRippleGate } from '../../src/ui/usePressRippleGate';
  * Android 保持原样：JS Tabs + 主题底色 + 自定义胶囊按钮与水波纹。
  */
 
+/**
+ * iOS 原生底栏图标（模板图，由 scripts/gen-ios-tab-icons.mjs 生成）。
+ *
+ * 为什么要自备位图：UITabBar 的图标尺寸由 UIKit 固定，expo-router 只对 Android
+ * 暴露了 tabBarItemIconSize，iOS 没有任何尺寸参数。用户要"四个图标稍微缩小"，
+ * 只能用 24pt（@3x=72px）的模板图替代系统符号：苹果系统图标约 25~27pt，
+ * 24pt 画布扣掉留边后视觉小一档，同时 renderingMode="template" 仍由系统按
+ * 选中态着色，玻璃条本身的材质不受影响。
+ *
+ * 造型与 Android 的 TabGlyph 同一套路径，双端观感一致。
+ */
+const IOS_TAB_ICONS = {
+  index: {
+    default: require('../../assets/images/tab-native/videos.png'),
+    selected: require('../../assets/images/tab-native/videos-active.png'),
+  },
+  podcast: {
+    default: require('../../assets/images/tab-native/podcast.png'),
+    selected: require('../../assets/images/tab-native/podcast.png'),
+  },
+  learning: {
+    default: require('../../assets/images/tab-native/learning.png'),
+    selected: require('../../assets/images/tab-native/learning-active.png'),
+  },
+  me: {
+    default: require('../../assets/images/tab-native/me.png'),
+    selected: require('../../assets/images/tab-native/me-active.png'),
+  },
+} as const;
+
 type TabAnimValues = {
   pressScale: SharedValue<number>;
   selectScale: SharedValue<number>;
@@ -436,7 +466,8 @@ export default function TabLayout() {
   /**
    * iOS：走原生 UITabBar（NativeTabs）。iOS 26 上系统给这条 bar 套 Liquid Glass，
    * 悬浮、分组、按压高亮都由系统画；iOS 26 以下自动是传统原生条。
-   * 这里只提供四个路由、SF Symbols 图标与文案，不碰背景/材质/高度。
+   * 这里只提供四个路由、图标与文案，不碰背景/材质/高度。
+   * 图标用 24pt 模板图（见 IOS_TAB_ICONS），比系统默认符号小一档。
    */
   if (Platform.OS === 'ios') {
     return (
@@ -448,28 +479,19 @@ export default function TabLayout() {
         }}
       >
         <NativeTabs.Trigger name="index">
-          <NativeTabs.Trigger.Icon
-            sf={{ default: 'play.rectangle', selected: 'play.rectangle.fill' }}
-          />
+          <NativeTabs.Trigger.Icon src={IOS_TAB_ICONS.index} renderingMode="template" />
           <NativeTabs.Trigger.Label>{t('tab.videos')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="podcast">
-          <NativeTabs.Trigger.Icon
-            sf={{
-              default: 'dot.radiowaves.left.and.right',
-              selected: 'dot.radiowaves.left.and.right',
-            }}
-          />
+          <NativeTabs.Trigger.Icon src={IOS_TAB_ICONS.podcast} renderingMode="template" />
           <NativeTabs.Trigger.Label>{t('tab.podcast')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="learning">
-          <NativeTabs.Trigger.Icon
-            sf={{ default: 'graduationcap', selected: 'graduationcap.fill' }}
-          />
+          <NativeTabs.Trigger.Icon src={IOS_TAB_ICONS.learning} renderingMode="template" />
           <NativeTabs.Trigger.Label>{t('tab.learning')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="me">
-          <NativeTabs.Trigger.Icon sf={{ default: 'person', selected: 'person.fill' }} />
+          <NativeTabs.Trigger.Icon src={IOS_TAB_ICONS.me} renderingMode="template" />
           <NativeTabs.Trigger.Label>{t('tab.me')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
