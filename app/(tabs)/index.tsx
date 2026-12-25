@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   FlatList,
   GestureResponderEvent,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -587,7 +588,10 @@ export default function HomeScreen() {
         contentContainerStyle={{
           paddingTop: listTopPadding,
           paddingHorizontal: 20,
-          paddingBottom: 96,
+          // iOS 关掉原生自动内边距后（见 _layout 的 disableAutomaticContentInsets），
+          // 悬浮玻璃底栏不再替列表预留底部空间，这里把底部安全区补回来，
+          // 保证最后一条视频能整体滚出底栏而不是被压住。
+          paddingBottom: Platform.OS === 'ios' ? 96 + insets.bottom : 96,
           flexGrow: 1,
         }}
         ListHeaderComponent={listHeader}

@@ -488,7 +488,14 @@ export default function TabLayout() {
           nativeContainerStyle: { backgroundColor: 'transparent' },
         }}
       >
-        <NativeTabs.Trigger name="index">
+        {/*
+          首页的标题/搜索栏/列表头竖向位置全部由 JS 算好（listTopPadding 里已含 insets.top），
+          但 native tabs 会强制把第一个滚动视图的 contentInsetAdjustmentBehavior 改成 automatic
+          （react-native-screens/ios/helpers/scroll-view/RNSScrollViewHelper.mm），
+          iOS 于是在列表顶部又叠了一层安全区内边距，搜索栏和头像之间凭空多出一段空白。
+          关掉自动内边距，竖向口径交回 JS，和 Android 保持一致。
+        */}
+        <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
           <NativeTabs.Trigger.Icon src={IOS_TAB_ICONS.index} renderingMode="template" />
           <NativeTabs.Trigger.Label>{t('tab.videos')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>

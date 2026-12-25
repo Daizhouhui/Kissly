@@ -3,7 +3,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Appearance, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -35,6 +35,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const theme = useAppTheme();
+  const themePreference = useAppStore((state) => state.settings.theme);
   const hydrated = useAppStore((state) => state.hydrated);
   const bootstrapped = useRef(false);
   const navigationTheme = useMemo(
@@ -57,6 +58,16 @@ export default function RootLayout() {
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
     }
   }, []);
+
+  useEffect(() => {
+    // iOS 原生控件（液态玻璃底栏、系统弹层、上下文菜单）只认 UIKit 的界面风格，
+    // 而 App 的主题是 JS 侧独立设置（可以深色 App 跑在浅色系统上）。
+    // 两者不同步时底栏会停在系统那套配色：浅色毛玻璃压着深色内容，
+    // 玻璃发白、标签发暗，叠在缩略图上基本看不清。
+    // 这里把原生界面风格锁到 App 当前主题，跟随系统时交还系统。
+    if (Platform.OS !== 'ios') return;
+    Appearance.setColorScheme(themePreference === 'system' ? 'auto' : themePreference);
+  }, [themePreference]);
 
   useEffect(() => {
     // Update APKs are kept through the installer handoff and then swept on the
