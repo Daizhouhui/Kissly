@@ -15,7 +15,6 @@ import Reanimated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -47,7 +46,6 @@ import {
   VideoMenuAnchor,
 } from '../../src/ui/VideoActionMenu';
 import { FeedRowView } from '../../src/ui/FeedRowView';
-import { LAYOUT_SETTLE } from '../../src/ui/feed/layoutSettle';
 import { VideoListSkeleton } from '../../src/ui/ContentSkeletons';
 import { NetworkErrorState } from '../../src/ui/NetworkErrorState';
 import { tr } from '../../src/core/i18n';
@@ -79,33 +77,21 @@ export default function HomeScreen() {
   const layout = useAppStore((state) => state.settings.discoverLayout);
   const patchSettings = useAppStore((state) => state.patchSettings);
   /**
-   * 布局切换过渡（列表 / 网格 / 大图）。
+   * 布局切换（列表 / 网格 / 大图）。
    *
-   * 刻意**不用**包裹整个列表做 opacity 动画，也不给每个 cell 挂
-   * layout / entering 动画：那等于让滚动容器每帧都参与一次动画计算，越用越卡。
-   * 这里分成两层，成本都是常数：
-   * 1. 遮罩：一帧压暗，盖住行数据整体换掉时的那次重排；
-   * 2. 落位：可见行挂载后各自做一次 transform + opacity 动画（LayoutSettleView），
-   *    前几行错峰，卡片像从上一版的形态收进新位置，而不是闪一下。
-   * 顶部标题、搜索栏、频道条属于 ListHeader，切换时保持不动。
+   * 不做遮罩、也不从透明渐显：浅色主题下压暗就是整屏泛白，渐显会让人觉得
+   * "点了一下，内容要过一会儿才出来"。这里立即改设置，卡片各自做一次很短、
+   * 全程可见的缩放收位（LayoutSettleView），切换本身是即时的。
    */
-  const switchScrim = useSharedValue(0);
-  const switchScrimStyle = useAnimatedStyle(() => ({ opacity: switchScrim.value }));
   const [settleAt, setSettleAt] = useState(0);
   const applyLayout = useCallback(
     (next: DiscoverLayout) => {
       if (next === layout) return;
-      switchScrim.value = withTiming(LAYOUT_SETTLE.scrim.peak, {
-        duration: LAYOUT_SETTLE.scrim.fadeIn,
-      });
-      setTimeout(() => {
-        // 时间戳先落地，行组件挂载时用它判断自己属于本次切换。
-        setSettleAt(Date.now());
-        patchSettings({ discoverLayout: next });
-        switchScrim.value = withTiming(0, { duration: LAYOUT_SETTLE.scrim.fadeOut });
-      }, LAYOUT_SETTLE.scrim.fadeIn);
+      // 时间戳先落地，行组件挂载/重渲染时用它判断自己属于本次切换。
+      setSettleAt(Date.now());
+      patchSettings({ discoverLayout: next });
     },
-    [layout, patchSettings, switchScrim]
+    [layout, patchSettings]
   );
   const bgStyle = useAppStore((state) => state.settings.bgStyle);
   const showChannelNickname = useAppStore(
@@ -152,7 +138,9 @@ export default function HomeScreen() {
     actionTargetVideoId
       ? state.favorites.some((fav) => fav.videoId === actionTargetVideoId)
       : false
-  );  const collapseShiftStyle = useAnimatedStyle(() => ({
+  );
+
+  const collapseShiftStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.min(scrollY.value, collapseDistance) }],
   }));
   // 搜索栏吸顶时多上移 TOP_GAP，直接贴住状态栏下方，不留细缝。
@@ -607,9 +595,6 @@ export default function HomeScreen() {
         scrollEventThrottle={16}
         renderItem={({ item: row, index }: { item: FeedRow; index: number }) => (
           <FeedRowView
-            // 行 key 里带上布局：列表和大图的视频顺序相同，只按 videoId 做 key
-            // 时这两种布局之间切换不会重建行，落位动画就没有机会播。
-            key={`${layout}:${row.key}`}
             row={row}
             layout={layout}
             rowIndex={index}
@@ -727,19 +712,7 @@ export default function HomeScreen() {
         keyboardShouldPersistTaps="handled"
       />
 
-      {/*
-        布局切换用的纯色遮罩：单层 View，只在切换的那一帧压暗，
-        盖住行数据整体换掉时的重排；随后卡片各自落位（LayoutSettleView）。
-        盖在列表之上、顶部标题/搜索栏之下，所以切换时只有内容区变暗。
-      */}
-      <Reanimated.View
-        pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: theme.colors.bg },
-          switchScrimStyle,
-        ]}
-      />
+      {/* 布局切换是即时的：没有遮罩层，卡片只做一次全程可见的缩放收位。 */}
 
       {/* 顶部可折叠标题 + 吸顶搜索栏：覆盖在视频流上方，随列表滚动平移。 */}
       <View

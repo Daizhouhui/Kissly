@@ -1,14 +1,16 @@
 /**
- * 布局切换时给一行做的"落位"动画。
+ * 布局切换时给一行做的"收位"动画。
  *
- * 刻意只动 transform + opacity：
- * - 布局属性（width/height/flex）一概不碰，滚动的测量与复用不受影响；
- * - 只在行挂载时播一次，滚动中新挂载的行只要过了切换时间窗就直接显示；
- * - 没有用 Reanimated 的 entering，因为它对每个新挂载的 cell 都会触发，
- *   滚动时会和列表复用互相拖累。
+ * 关键取舍：
+ * - 只动 transform，不动 opacity、不动布局属性：内容全程可见，不会出现
+ *   "整屏泛白 → 内容慢慢浮出来"的观感，滚动时的测量与复用也不受影响；
+ * - 行可能是重建的（切网格），也可能只是重渲染（列表 ↔ 大图），所以既要处理
+ *   挂载时开跑，也要处理已挂载行的 settleAt 变化；
+ * - 不用 Reanimated 的 entering：它对每个新挂载的 cell 都会触发，滚动时会和
+ *   列表复用互相拖累。
  */
 
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 import Animated, {
   Easing,
@@ -40,13 +42,15 @@ const SCALE_RANGE = 1 - LAYOUT_SETTLE.card.scaleFrom;
 const SETTLE_EASING = Easing.bezier(0.2, 0, 0.1, 1);
 
 function LayoutSettleViewBase({ settleAt, rowIndex, style, children }: LayoutSettleViewProps) {
-  // 挂载的那一刻就决定要不要落位：符合条件才从 0 起跑，否则直接停在终态，
-  // 避免滚动中新挂载的行先闪一帧空白。
-  const settles = useMemo(() => shouldSettleOnMount(settleAt, Date.now()), [settleAt]);
-  const progress = useSharedValue(settles ? 0 : 1);
+  // 挂载时就决定起点：属于本次切换就从略小的位置起跑，否则直接停在终态。
+  const progress = useSharedValue(shouldSettleOnMount(settleAt, Date.now()) ? 0 : 1);
+  const handledSettleAt = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!settles) return;
+    if (handledSettleAt.current === settleAt) return;
+    handledSettleAt.current = settleAt;
+    if (!shouldSettleOnMount(settleAt, Date.now())) return;
+    progress.value = 0;
     progress.value = withDelay(
       settleDelayForRow(rowIndex),
       withTiming(1, {
@@ -54,12 +58,11 @@ function LayoutSettleViewBase({ settleAt, rowIndex, style, children }: LayoutSet
         easing: SETTLE_EASING,
       })
     );
-  }, [progress, rowIndex, settles]);
+  }, [progress, rowIndex, settleAt]);
 
   const animatedStyle = useAnimatedStyle(() => {
     const value = progress.value;
     return {
-      opacity: value,
       transform: [
         { translateY: (1 - value) * LAYOUT_SETTLE.card.rise },
         { scale: LAYOUT_SETTLE.card.scaleFrom + SCALE_RANGE * value },

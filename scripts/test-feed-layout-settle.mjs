@@ -31,27 +31,29 @@ const { LAYOUT_SETTLE, settleDelayForRow, shouldSettleOnMount, layoutSettleTotal
   resolve(scriptDir, '../src/ui/feed/layoutSettle.ts')
 );
 
-// 档位必须落在动效身份的预算内：主体动效 200ms，总时长低于 500ms。
-assert.equal(LAYOUT_SETTLE.card.duration, 200);
-assert.equal(LAYOUT_SETTLE.card.stagger, 24);
-assert.equal(LAYOUT_SETTLE.card.rise, 12);
-assert.ok(LAYOUT_SETTLE.card.scaleFrom > 0.9 && LAYOUT_SETTLE.card.scaleFrom < 1);
-assert.ok(layoutSettleTotalDuration() < 500);
+// 切换必须"点完就到"：总时长控制在 200ms 内，且没有任何遮罩层。
+// 浅色主题下遮罩会整屏泛白，所以这条是硬约束，不是偏好。
+assert.equal(LAYOUT_SETTLE.scrim, undefined);
+assert.ok(layoutSettleTotalDuration() <= 200);
 
-// 错峰：前 4 行依次 +24ms，之后封顶，避免行数多时尾巴拖长。
+// 卡片收位：短、幅度小、不改变可见度（opacity 不在参数里）。
+assert.equal(LAYOUT_SETTLE.card.duration, 140);
+assert.equal(LAYOUT_SETTLE.card.stagger, 12);
+assert.equal(LAYOUT_SETTLE.card.rise, 6);
+assert.ok(LAYOUT_SETTLE.card.scaleFrom > 0.94 && LAYOUT_SETTLE.card.scaleFrom < 1);
+
+// 错峰：前 2 行依次 +12ms，之后封顶，避免行数多时尾巴拖长。
 assert.equal(settleDelayForRow(0), 0);
-assert.equal(settleDelayForRow(1), 24);
-assert.equal(settleDelayForRow(2), 48);
-assert.equal(settleDelayForRow(3), 72);
-assert.equal(settleDelayForRow(4), 96);
-assert.equal(settleDelayForRow(9), 96);
-assert.equal(settleDelayForRow(200), 96);
+assert.equal(settleDelayForRow(1), 12);
+assert.equal(settleDelayForRow(2), 24);
+assert.equal(settleDelayForRow(4), 24);
+assert.equal(settleDelayForRow(9), 24);
 assert.equal(settleDelayForRow(-3), 0);
 assert.equal(settleDelayForRow(Number.NaN), 0);
-assert.equal(settleDelayForRow(2.7), 48);
+assert.equal(settleDelayForRow(1.7), 12);
 
-// 时间窗：没切过布局、切换太久以前、时钟倒退都不播落位；
-// 切换后 window 内挂载的行才播。
+// 时间窗：没切过布局、切换太久以前、时钟倒退都不播收位；
+// 切换后 window 内挂载或重渲染的行才播。
 assert.equal(shouldSettleOnMount(0, 1_000), false);
 assert.equal(shouldSettleOnMount(Number.NaN, 1_000), false);
 assert.equal(shouldSettleOnMount(-1, 1_000), false);
@@ -59,10 +61,5 @@ assert.equal(shouldSettleOnMount(1_000, 1_000), true);
 assert.equal(shouldSettleOnMount(1_000, 1_000 + LAYOUT_SETTLE.window), true);
 assert.equal(shouldSettleOnMount(1_000, 1_000 + LAYOUT_SETTLE.window + 1), false);
 assert.equal(shouldSettleOnMount(1_000, 999), false);
-
-// 压暗只负责盖住重排的那一帧：进快出稍慢，最暗不超过半透明。
-assert.ok(LAYOUT_SETTLE.scrim.fadeIn <= 80);
-assert.ok(LAYOUT_SETTLE.scrim.fadeOut > LAYOUT_SETTLE.scrim.fadeIn);
-assert.ok(LAYOUT_SETTLE.scrim.peak > 0 && LAYOUT_SETTLE.scrim.peak <= 0.55);
 
 console.log('test-feed-layout-settle: ok');
