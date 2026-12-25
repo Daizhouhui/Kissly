@@ -18,8 +18,8 @@ export function migrateSettingsForDesign(
 
   if (previousDesign < 2) {
     // v2：1.4.3/1.4.4 期间 iOS 液态玻璃底栏切 Tab 必闪退，用户为规避而关掉
-    // 「液态玻璃底栏」属于被迫操作，不是真实偏好。修复（禁用 fade 转场）后
-    // 统一恢复一次；恢复之后用户仍可在外观页自行关闭，不会再次被覆盖。
+    // 「液态玻璃底栏」属于被迫操作，不是真实偏好。底栏改回原生实现后统一恢复一次；
+    // 恢复之后用户仍可在外观页自行关闭，不会再次被覆盖。
     next.tabBarLiquidGlass = true;
   }
 

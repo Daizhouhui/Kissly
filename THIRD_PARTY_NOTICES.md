@@ -1,7 +1,8 @@
 # Third-Party Notices
 
-Kissly 的 iOS 26+ 液态玻璃底栏（`src/ui/liquid-tab-bar.tsx` 与 `src/core/tabBarGlass.ts`）
-在交互模型、材质组合与弹性动效上复刻并改编了以下 MIT 许可的开源项目，特此保留其版权与许可声明：
+Kissly 历史版本（v1.4.4 预览版及之前）的 iOS 26+ 液态玻璃底栏（已移除的 `src/ui/liquid-tab-bar.tsx` 与历史版 `src/core/tabBarGlass.ts`）
+在交互模型、材质组合与弹性动效上复刻并改编了以下 MIT 许可的开源项目。该实现因 iOS 26 点 Tab 闪退已改为原生底栏，
+下列版权与许可声明按其许可要求保留，供历史版本与后续参考：
 
 ## OmarShayya/Liquid-Glass-Navbar-React-Native-Expo
 

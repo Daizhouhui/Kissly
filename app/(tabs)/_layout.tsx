@@ -1,6 +1,6 @@
 import { Tabs, router } from 'expo-router';
-import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, {
@@ -15,13 +15,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import {
+  FLOATING_TAB_BAR,
   canUseLiquidGlassTabBar,
+  floatingTabBarFrame,
+  floatingTabBarPalette,
   isLiquidGlassTabBarEnabled,
 } from '../../src/core/tabBarGlass';
 import { useAppStore } from '../../src/core/store';
 import { RADIUS, RIPPLE } from '../../src/tokens';
 import { AppPressable } from '../../src/ui/app-pressable';
-import { LiquidGlassTabBar } from '../../src/ui/liquid-tab-bar';
 import { useAppTheme } from '../../src/ui/theme';
 import { useI18n } from '../../src/ui/use-i18n';
 import { usePressRippleGate } from '../../src/ui/usePressRippleGate';
@@ -33,10 +35,12 @@ const LIQUID_GLASS_TAB_BAR_AVAILABLE = canUseLiquidGlassTabBar(
 );
 
 /**
- * iOS 26 切 Tab 闪退的根因是 6a17384 给 Tabs 加的 `animation: 'fade'`：
- * react-native-screens 的淡入转场和原生玻璃底栏在同一 window 层合成时，
- * 切到非初始 Tab 会直接杀进程；首页不触发转场，所以停在首页看起来一切正常。
- * 因此玻璃底栏启用时把转场退回 'none'，关闭玻璃时仍保留淡入。
+ * iOS 26 切 Tab 闪退的最终结论（2026-12-25，五轮真机二分）：
+ * 只要用 `tabBar={...}` 整条替换掉 tabBar，点非首页 Tab 就会杀进程；
+ * 玻璃逐帧动画、GlassContainer、fade 转场、原生 GlassView、RNGH 手势、
+ * scheduleOnRN 跨线程导航、iOS 触感都已被单独排除。
+ * 因此改为「不替换 tabBar」，只用原生底栏的 tabBarStyle / tabBarBackground /
+ * tabBarButton 做外观定制：悬浮胶囊由原生底栏自身绘制，稳定性等同原生。
  */
 
 type TabAnimValues = {
@@ -243,8 +247,34 @@ function TabIcon({
   );
 }
 
-function renderLiquidGlassTabBar(props: BottomTabBarProps) {
-  return <LiquidGlassTabBar {...props} />;
+/**
+ * 悬浮底栏背景层：半透明底色 + 纵向光泽渐变，替代原生玻璃材质。
+ * 只作为原生底栏的背景渲染，不参与手势与转场，避免再踩「替换 tabBar」的坑。
+ */
+function FloatingTabBarBackground() {
+  const theme = useAppTheme();
+  const palette = floatingTabBarPalette(theme.dark);
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.floatingBarBackground,
+        { borderRadius: FLOATING_TAB_BAR.radius },
+      ]}
+    >
+      <LinearGradient
+        pointerEvents="none"
+        colors={palette.sheen}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
+  );
+}
+
+function renderFloatingTabBarBackground() {
+  return <FloatingTabBarBackground />;
 }
 
 function TabBarButton(props: any) {
@@ -411,7 +441,7 @@ export default function TabLayout() {
   const liquidGlassPreference = useAppStore(
     (state) => state.settings.tabBarLiquidGlass
   );
-  const liquidGlassTabBar = isLiquidGlassTabBarEnabled(
+  const floatingTabBar = isLiquidGlassTabBarEnabled(
     LIQUID_GLASS_TAB_BAR_AVAILABLE,
     liquidGlassPreference
   );
@@ -445,19 +475,46 @@ export default function TabLayout() {
     shadowOpacity: 0,
   };
 
+  // 悬浮胶囊：仍是原生底栏，只把外框做成悬浮圆角，材质交给 tabBarBackground。
+  // 内容区高度与非悬浮态一致（都按绝对定位叠在页面上），不会压缩页面布局。
+  const floatingPalette = floatingTabBarPalette(theme.dark);
+  const floatingFrame = floatingTabBarFrame(insets);
+  const floatingTabBarStyle: ViewStyle = {
+    position: 'absolute',
+    left: floatingFrame.left,
+    right: floatingFrame.right,
+    bottom: floatingFrame.bottom,
+    height: floatingFrame.height,
+    borderRadius: floatingFrame.borderRadius,
+    // 原生底栏默认只有一条顶部发丝线，悬浮形态改成整圈描边
+    borderWidth: 1,
+    borderTopWidth: 1,
+    borderColor: floatingPalette.border,
+    backgroundColor: floatingPalette.backdrop,
+    paddingTop: 0,
+    paddingBottom: 0,
+    paddingHorizontal: 0,
+    elevation: 0,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 18,
+    shadowOpacity: floatingPalette.shadowOpacity,
+  };
+
   return (
     <Tabs
-      tabBar={liquidGlassTabBar ? renderLiquidGlassTabBar : undefined}
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: 'transparent' },
-        // 玻璃底栏与 fade 转场同层合成会让 iOS 切 Tab 崩溃，启用玻璃时退回无转场
-        animation: liquidGlassTabBar ? 'none' : 'fade',
+        animation: 'fade',
         tabBarShowLabel: true,
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textSecondary,
-        tabBarStyle: liquidGlassTabBar ? undefined : regularTabBarStyle,
+        tabBarStyle: floatingTabBar ? floatingTabBarStyle : regularTabBarStyle,
+        tabBarBackground: floatingTabBar
+          ? renderFloatingTabBarBackground
+          : undefined,
         tabBarItemStyle: {
           height: 60,
         },
@@ -519,6 +576,14 @@ const TAB_CAPSULE_TOP = 7.5;
 const TAB_RIPPLE_SIZE = 72;
 
 const styles = StyleSheet.create({
+  floatingBarBackground: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    overflow: 'hidden',
+  },
   tabButton: {
     flex: 1,
     flexBasis: 0,

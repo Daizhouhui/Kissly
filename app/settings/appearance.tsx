@@ -257,7 +257,7 @@ export default function AppearanceSettingsScreen() {
           {SHOW_LIQUID_GLASS_TOGGLE ? (
             <ToggleRow
               title={tr("液态玻璃底栏")}
-              desc={tr("iOS 26 悬浮胶囊，支持横向拖动切换；当前为磨砂材质（系统玻璃会在切页时崩溃），关闭后使用普通底栏")}
+              desc={tr("iOS 26 悬浮胶囊底栏（原生渲染，点击切换），关闭后使用普通底栏")}
               value={settings.tabBarLiquidGlass !== false}
               onChange={(value) => patchSettings({ tabBarLiquidGlass: value })}
               last
