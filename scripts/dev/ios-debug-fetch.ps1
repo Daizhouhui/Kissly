@@ -108,7 +108,7 @@ Write-Host "IPA: $($ipa.FullName)"
 Write-Host "大小: $([math]::Round($ipa.Length / 1MB, 1)) MB"
 Write-Host "运行页: $runUrl"
 Write-Host ''
-Write-Host '下一步：未签名 IPA 不能直接双击安装。用你现有的自签方式（Sideloadly / AltStore）'
-Write-Host '或 TrollStore 安装；装好后首次启动进 Dev Menu 把 Metro 地址设成开发机内网 IP。'
+Write-Host '下一步：未签名 IPA 不能直接安装，用你现有的签名方式（万能签 + 自有证书）重签后再装。'
+Write-Host '装好后首次启动摇一摇进 Dev Menu，把 Metro 地址设成开发机内网 IP（如 192.168.0.3:8081）。'
 Write-Host ''
 Write-Host ($ipa.FullName)
