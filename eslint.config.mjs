@@ -42,8 +42,13 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['app/**/*.{ts,tsx}', 'src/ui/**/*.{ts,tsx}', 'src/app/**/*.{ts,tsx}'],
-    ignores: ['**/i18n*.ts', '**/*dictionary*.ts'],
+    files: [
+      'app/**/*.{ts,tsx}',
+      'src/ui/**/*.{ts,tsx}',
+      'src/app/**/*.{ts,tsx}',
+      'src/player/**/*.{ts,tsx}',
+    ],
+    ignores: ['**/i18n*.ts', '**/*dictionary*.ts', '**/__tests__/**'],
     rules: {
       'no-restricted-syntax': [
         'error',

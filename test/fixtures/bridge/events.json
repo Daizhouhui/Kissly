@@ -1,0 +1,76 @@
+{
+  "valid": [
+    { "v": 1, "kind": "ready", "videoId": "dQw4w9WgXcQ" },
+    { "v": 1, "kind": "ready" },
+    {
+      "v": 1,
+      "kind": "tick",
+      "timeSec": 12.5,
+      "durationSec": 213,
+      "bufferedStart": 0,
+      "bufferedEnd": 30,
+      "playing": true,
+      "ended": false,
+      "ready": true,
+      "buffering": false,
+      "rate": 1,
+      "adPlaying": false,
+      "quality": "hd720",
+      "qualityPref": "auto",
+      "qualitySwitching": false
+    },
+    { "v": 1, "kind": "qualities", "available": ["hd1080", "hd720", "medium"] },
+    {
+      "v": 1,
+      "kind": "audio-tracks",
+      "tracks": [
+        { "id": "en.4", "name": "English", "lang": "en" },
+        { "id": "zh.1", "name": "中文" }
+      ],
+      "currentId": "en.4"
+    },
+    { "v": 1, "kind": "audio-track-result", "ok": true, "id": "en.4", "name": "English" },
+    { "v": 1, "kind": "audio-track-result", "ok": false, "id": "zh.1", "reason": "unavailable" },
+    { "v": 1, "kind": "seek-stalled", "targetSec": 120, "paused": false },
+    { "v": 1, "kind": "cue-ended", "timeSec": 14.2, "cueEndSec": 14.2 },
+    { "v": 1, "kind": "gesture-seek", "side": "right", "targetSec": 22.5 },
+    {
+      "v": 1,
+      "kind": "caption-payload",
+      "videoId": "dQw4w9WgXcQ",
+      "source": "timedtext",
+      "url": "https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ",
+      "lang": "en",
+      "cues": [
+        { "start": 0.5, "end": 2.5, "text": "Hello world", "timingPrecision": "word", "tokens": [{ "text": "Hello", "start": 0.5, "end": 1.2 }] }
+      ]
+    },
+    { "v": 1, "kind": "caption-payload", "videoId": "dQw4w9WgXcQ", "source": "transcript", "text": "WEBVTT\n\n00:00.000 --> 00:02.000\nHi\n", "lang": "en" },
+    { "v": 1, "kind": "caption-error", "videoId": "dQw4w9WgXcQ", "reason": "timeout" },
+    { "v": 1, "kind": "problem", "reason": "unavailable-text", "state": 150, "code": 150, "text": "Video unavailable" },
+    { "v": 1, "kind": "blocked", "host": "googlesyndication.com" },
+    { "v": 1, "kind": "error", "code": "seek-watch-failed", "detail": "stalled", "where": "seek" }
+  ],
+  "invalid": [
+    "not json",
+    "[]",
+    "null",
+    { "kind": "ready" },
+    { "v": 2, "kind": "ready" },
+    { "v": 1, "kind": "unknown-kind" },
+    { "v": 1, "kind": "tick", "timeSec": "12" },
+    { "v": 1, "kind": "tick", "timeSec": 1, "durationSec": 2, "bufferedStart": 0, "bufferedEnd": 1, "playing": true, "ended": false, "ready": true, "buffering": false, "rate": 1, "adPlaying": false, "quality": "hd720", "qualityPref": "ultra", "qualitySwitching": false },
+    { "v": 1, "kind": "qualities", "available": [1, 2] },
+    { "v": 1, "kind": "audio-tracks", "tracks": [{ "id": 1, "name": "x" }] },
+    { "v": 1, "kind": "audio-track-result", "ok": "yes", "id": "a" },
+    { "v": 1, "kind": "seek-stalled", "targetSec": 1 },
+    { "v": 1, "kind": "cue-ended", "timeSec": 1 },
+    { "v": 1, "kind": "gesture-seek", "side": "center", "targetSec": 1 },
+    { "v": 1, "kind": "caption-payload", "videoId": "x", "source": "s", "cues": [{ "start": 2, "end": 1, "text": "bad" }] },
+    { "v": 1, "kind": "caption-payload", "videoId": "x", "source": "s", "cues": [{ "start": 0, "end": 1, "text": "ok", "timingPrecision": "line" }] },
+    { "v": 1, "kind": "caption-error", "reason": 42 },
+    { "v": 1, "kind": "problem", "reason": "mystery" },
+    { "v": 1, "kind": "blocked", "host": 5 },
+    { "v": 1, "kind": "error", "code": "nope" }
+  ]
+}

@@ -1,0 +1,274 @@
+import { Platform, type TextStyle } from 'react-native';
+
+import type { BackgroundStyle, ThemeAccent } from '../../core/types';
+import { FONT_SIZE, RADIUS, SPACING, TOUCH_TARGET, Z_INDEX } from '../../core/foundation/tokens';
+import type { SubtitleColorId, SubtitleFont, SubtitleWeight } from '../../core/settings';
+import {
+  THEME_ACCENTS,
+  getThemeColors,
+  type ThemeColors as AppThemeColors,
+  type ThemeMode,
+} from '../../themePalette';
+
+export type PlayerColors = AppThemeColors & {
+  background: string;
+  textMuted: string;
+  elevated: string;
+  hairline: string;
+  glass: string;
+  glassStrong: string;
+  accentSoft: string;
+  amberSoft: string;
+  dangerSoft: string;
+  successSoft: string;
+  scrim: string;
+  scrimStrong: string;
+  controlBg: string;
+  chipBg: string;
+  transparent: string;
+};
+
+export type PlayerOnVideoColors = {
+  text: string;
+  textSecondary: string;
+  textMuted: string;
+  primary: string;
+  onPrimary: string;
+  danger: string;
+  success: string;
+  warning: string;
+  accentSoft: string;
+  glass: string;
+  glassStrong: string;
+  controlBg: string;
+  chipBg: string;
+  hairline: string;
+  scrim: string;
+  scrimStrong: string;
+};
+
+export type PlayerShadow = {
+  knob: string;
+  play: string;
+  sheet: string;
+  toast: string;
+  card: string;
+};
+
+export type PlayerTheme = {
+  mode: ThemeMode;
+  dark: boolean;
+  accent: ThemeAccent;
+  colors: PlayerColors;
+  onVideo: PlayerOnVideoColors;
+  shadow: PlayerShadow;
+};
+
+function withAlpha(hex: string, alpha: number): string {
+  const value = hex.replace('#', '');
+  if (value.length !== 6) return hex;
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+const themeCache = new Map<string, PlayerTheme>();
+
+/**
+ * Player design tokens built on the app's own palette (cyan-blue primary,
+ * light/dark neutrals, 8 accent presets). The player adds semantic tokens for
+ * glass chrome, surfaces, shadows and the always-dark on-video layer.
+ * Documented in docs/architecture/player.md.
+ */
+export function createPlayerTheme(
+  mode: ThemeMode,
+  accent: ThemeAccent = 'blue',
+  bgStyle: BackgroundStyle = 'soft',
+): PlayerTheme {
+  const key = `${mode}:${accent}:${bgStyle}`;
+  const cached = themeCache.get(key);
+  if (cached) return cached;
+  const base = getThemeColors(mode, accent, bgStyle);
+  const dark = mode === 'dark';
+  const preset = THEME_ACCENTS.find((item) => item.id === accent) ?? THEME_ACCENTS[0];
+  const onVideoPrimary = preset.dark;
+  const colors: PlayerColors = {
+    ...base,
+    background: base.playerBg,
+    surface: base.playerSurface,
+    card: base.card,
+    border: base.border,
+    text: base.text,
+    textSecondary: base.textSecondary,
+    textMuted: base.textTertiary,
+    primary: base.primary,
+    primaryDeep: base.primaryDeep,
+    onPrimary: base.onPrimary,
+    danger: base.danger,
+    success: base.success,
+    warning: base.warning,
+    overlay: base.overlay,
+    elevated: base.bgElevated,
+    hairline: base.glassBorder,
+    glass: base.glassTint,
+    glassStrong: dark ? 'rgba(12,11,17,0.90)' : 'rgba(255,255,255,0.92)',
+    accentSoft: base.primarySoft,
+    amberSoft: base.warningSoft,
+    dangerSoft: base.dangerSoft,
+    successSoft: base.successSoft,
+    scrim: base.scrim,
+    scrimStrong: dark ? 'rgba(0,0,0,0.78)' : 'rgba(0,0,0,0.62)',
+    controlBg: dark ? 'rgba(20,19,24,0.72)' : 'rgba(255,255,255,0.78)',
+    chipBg: dark ? 'rgba(20,19,24,0.86)' : 'rgba(255,255,255,0.90)',
+    transparent: 'transparent',
+  };
+  const onVideo: PlayerOnVideoColors = {
+    text: '#FFFFFF',
+    textSecondary: 'rgba(255,255,255,0.84)',
+    textMuted: 'rgba(255,255,255,0.64)',
+    primary: onVideoPrimary,
+    onPrimary: '#0B0F14',
+    danger: '#F97066',
+    success: '#32D583',
+    warning: '#FDB022',
+    accentSoft: withAlpha(onVideoPrimary, 0.22),
+    glass: 'rgba(11,15,20,0.72)',
+    glassStrong: 'rgba(11,15,20,0.88)',
+    controlBg: 'rgba(17,22,29,0.72)',
+    chipBg: 'rgba(17,22,29,0.86)',
+    hairline: 'rgba(255,255,255,0.16)',
+    scrim: 'rgba(0,0,0,0.55)',
+    scrimStrong: 'rgba(0,0,0,0.78)',
+  };
+  const shadow: PlayerShadow = {
+    knob: dark ? '0 1px 4px rgba(0,0,0,0.45)' : '0 1px 3px rgba(15,23,42,0.18)',
+    play: `0 6px 18px ${withAlpha(colors.primary, dark ? 0.28 : 0.22)}`,
+    sheet: dark ? '0 -12px 32px rgba(0,0,0,0.45)' : '0 -10px 28px rgba(15,23,42,0.14)',
+    toast: dark ? '0 8px 24px rgba(0,0,0,0.4)' : '0 8px 24px rgba(15,23,42,0.16)',
+    card: dark ? '0 8px 24px rgba(0,0,0,0.35)' : '0 8px 24px rgba(15,23,42,0.12)',
+  };
+  const theme: PlayerTheme = { mode, dark, accent, colors, onVideo, shadow };
+  themeCache.set(key, theme);
+  return theme;
+}
+
+export const DEFAULT_PLAYER_THEME = createPlayerTheme('dark', 'blue');
+
+/** Theme used for chrome rendered on top of the video stage (always dark). */
+export function createOnVideoTheme(theme: PlayerTheme): PlayerTheme {
+  const v = theme.onVideo;
+  return {
+    ...theme,
+    dark: true,
+    colors: {
+      ...theme.colors,
+      background: '#000000',
+      surface: v.glassStrong,
+      card: v.glassStrong,
+      border: v.hairline,
+      text: v.text,
+      textSecondary: v.textSecondary,
+      textMuted: v.textMuted,
+      primary: v.primary,
+      primaryDeep: v.primary,
+      onPrimary: v.onPrimary,
+      danger: v.danger,
+      success: v.success,
+      warning: v.warning,
+      elevated: v.controlBg,
+      hairline: v.hairline,
+      glass: v.glass,
+      glassStrong: v.glassStrong,
+      accentSoft: v.accentSoft,
+      amberSoft: 'rgba(253,176,34,0.18)',
+      dangerSoft: 'rgba(249,112,102,0.18)',
+      successSoft: 'rgba(50,213,131,0.18)',
+      scrim: v.scrim,
+      scrimStrong: v.scrimStrong,
+      controlBg: v.controlBg,
+      chipBg: v.chipBg,
+      transparent: 'transparent',
+    },
+    shadow: {
+      ...theme.shadow,
+      play: `0 6px 18px ${withAlpha(v.primary, 0.32)}`,
+    },
+  };
+}
+
+export const MOTION = {
+  press: 140,
+  fade: 180,
+  sheet: 280,
+} as const;
+
+export const TYPE = {
+  title: { fontSize: FONT_SIZE.title, fontWeight: '700' as const, letterSpacing: -0.2 },
+  body: { fontSize: FONT_SIZE.callout, fontWeight: '500' as const },
+  label: { fontSize: FONT_SIZE.small, fontWeight: '600' as const },
+  caption: { fontSize: FONT_SIZE.caption, fontWeight: '500' as const },
+  section: {
+    fontSize: FONT_SIZE.caption,
+    fontWeight: '700' as const,
+    letterSpacing: 0.6,
+  },
+} as const;
+
+export const PLAYER_RADIUS = RADIUS;
+export const PLAYER_SPACING = SPACING;
+export const PLAYER_FONT_SIZE = FONT_SIZE;
+export const PLAYER_TOUCH_TARGET = TOUCH_TARGET;
+export const PLAYER_Z_INDEX = Z_INDEX;
+
+/** Subtitle colors rendered over the video: always bright on the dark stage. */
+export const SUBTITLE_COLORS: Record<SubtitleColorId, string> = {
+  auto: '#FFFFFF',
+  white: '#FFFFFF',
+  yellow: '#FDB022',
+  mint: '#32D583',
+  cyan: '#38BDF8',
+  pink: '#F97066',
+};
+
+/** Subtitle colors rendered in the transcript: mapped to theme-aware tokens. */
+export function subtitleColorInTranscript(id: SubtitleColorId, colors: PlayerColors): string {
+  switch (id) {
+    case 'yellow':
+      return colors.warning;
+    case 'mint':
+      return colors.success;
+    case 'cyan':
+      return colors.primary;
+    case 'pink':
+      return colors.danger;
+    case 'white':
+    case 'auto':
+    default:
+      return colors.text;
+  }
+}
+
+const SERIF_FAMILY = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
+const KAI_FAMILY = Platform.select({ ios: 'Kaiti SC', android: 'serif', default: 'serif' });
+
+export const SUBTITLE_FONT_FAMILY: Record<SubtitleFont, string | undefined> = {
+  default: undefined,
+  rounded: undefined,
+  serif: SERIF_FAMILY,
+  geometric: undefined,
+  kai: KAI_FAMILY,
+};
+
+export const SUBTITLE_FONT_WEIGHT: Record<SubtitleWeight, TextStyle['fontWeight']> = {
+  regular: '400',
+  normal: '400',
+  medium: '500',
+  bold: '700',
+  heavy: '800',
+};
+
+export const CONTROL_SIZE = 44;
+export const RAIL_HEIGHT = 32;
+export const SHEET_MAX_HEIGHT_RATIO = 0.86;
+export const MAX_FONT_SCALE = 1.5;

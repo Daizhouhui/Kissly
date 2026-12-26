@@ -40,6 +40,16 @@
       "pathPrefix": "src/core/translate/",
       "minCoverage": 85,
       "ratchet": 85
+    },
+    "player-bridge": {
+      "pathPrefix": "src/player/bridge/",
+      "minCoverage": 85,
+      "ratchet": 85
+    },
+    "player-state": {
+      "pathPrefix": "src/player/state/",
+      "minCoverage": 80,
+      "ratchet": 80
     }
   }
 }

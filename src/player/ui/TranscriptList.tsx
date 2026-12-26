@@ -1,0 +1,515 @@
+import { Ionicons } from '@expo/vector-icons';
+import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
+
+import { playerT } from '../i18n';
+import type { PlayerController } from '../state/controller';
+import {
+  segmentCues,
+  segmentIndexForCue,
+  segmentSeparator,
+  type SentenceSegment,
+} from '../state/segmentation';
+import { selectActiveCueIndex, selectShowTranslation } from '../state/selectors';
+import { CueTokens } from './CueTokens';
+import { formatTime } from './format';
+import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
+import { TextButton } from './primitives';
+import {
+  PLAYER_FONT_SIZE,
+  PLAYER_RADIUS,
+  PLAYER_SPACING,
+  SUBTITLE_FONT_FAMILY,
+  SUBTITLE_FONT_WEIGHT,
+  TYPE,
+  subtitleColorInTranscript,
+  type PlayerTheme,
+} from './theme';
+import { usePlayerStyles } from './themeContext';
+
+type RowStyle = {
+  fontSize: number;
+  color: string;
+  fontFamily?: string;
+  fontWeight: TextStyle['fontWeight'];
+};
+
+function ActiveSentenceText(props: {
+  controller: PlayerController;
+  segment: SentenceSegment;
+  playing: boolean;
+  karaokeHighlight: boolean;
+  vocabularyHighlight: boolean;
+  vocabularyWords: ReadonlySet<string>;
+  style: RowStyle;
+}) {
+  const { styles } = usePlayerStyles(createStyles);
+  const liveTime = useKaraokeClock(props.controller, props.karaokeHighlight, props.playing);
+  const { segment, style } = props;
+  return (
+    <Text
+      maxFontSizeMultiplier={1.6}
+      style={[
+        styles.original,
+        {
+          fontSize: style.fontSize,
+          color: style.color,
+          fontFamily: style.fontFamily,
+          fontWeight: style.fontWeight,
+        },
+      ]}
+    >
+      {segment.cues.map((item, index) => {
+        const previous = index > 0 ? segment.cues[index - 1].cue.text : '';
+        const separator = index > 0 ? segmentSeparator(previous, item.cue.text) : '';
+        return (
+          <Text key={item.index}>
+            {separator ? <Text>{separator}</Text> : null}
+            <CueTokens
+              cue={item.cue}
+              currentTime={liveTime}
+              karaokeHighlight={props.karaokeHighlight}
+              vocabularyHighlight={props.vocabularyHighlight}
+              vocabularyWords={props.vocabularyWords}
+              fontSize={style.fontSize}
+              color={style.color}
+              fontFamily={style.fontFamily}
+              fontWeight={style.fontWeight}
+            />
+          </Text>
+        );
+      })}
+    </Text>
+  );
+}
+
+const TranscriptRow = memo(function TranscriptRow(props: {
+  controller: PlayerController;
+  segment: SentenceSegment;
+  active: boolean;
+  playing: boolean;
+  showTranslation: boolean;
+  karaokeHighlight: boolean;
+  vocabularyHighlight: boolean;
+  vocabularyWords: ReadonlySet<string>;
+  originalStyle: RowStyle;
+  translationStyle: RowStyle;
+  onPress: (segment: SentenceSegment) => void;
+}) {
+  const { styles } = usePlayerStyles(createStyles);
+  const { segment, active } = props;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${formatTime(segment.start)} ${segment.text}`}
+      accessibilityState={{ selected: active }}
+      onPress={() => props.onPress(segment)}
+      style={({ pressed }) => [
+        styles.row,
+        active && styles.rowActive,
+        pressed && styles.rowPressed,
+      ]}
+      testID={`transcript-row-${segment.startIndex}`}
+    >
+      <View style={[styles.accent, active && styles.accentActive]} />
+      <Text style={[styles.time, active && styles.timeActive]} maxFontSizeMultiplier={1.4}>
+        {formatTime(segment.start)}
+      </Text>
+      <View style={styles.rowText}>
+        {active ? (
+          <ActiveSentenceText
+            controller={props.controller}
+            segment={segment}
+            playing={props.playing}
+            karaokeHighlight={props.karaokeHighlight}
+            vocabularyHighlight={props.vocabularyHighlight}
+            vocabularyWords={props.vocabularyWords}
+            style={props.originalStyle}
+          />
+        ) : (
+          <Text
+            maxFontSizeMultiplier={1.6}
+            style={[
+              styles.original,
+              {
+                fontSize: props.originalStyle.fontSize,
+                color: props.originalStyle.color,
+                fontFamily: props.originalStyle.fontFamily,
+                fontWeight: props.originalStyle.fontWeight,
+              },
+            ]}
+          >
+            {segment.text}
+          </Text>
+        )}
+        {props.showTranslation && segment.translation ? (
+          <Text
+            maxFontSizeMultiplier={1.6}
+            style={[
+              styles.translation,
+              {
+                fontSize: props.translationStyle.fontSize,
+                color: props.translationStyle.color,
+                fontFamily: props.translationStyle.fontFamily,
+                fontWeight: props.translationStyle.fontWeight,
+              },
+            ]}
+          >
+            {segment.translation}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+});
+
+export function TranscriptList(props: { controller: PlayerController }) {
+  const { controller } = props;
+  const { theme, styles } = usePlayerStyles(createStyles);
+  usePlayerT();
+  const windowVersion = usePlayerSelector(controller, (state) => state.captionWindowVersion);
+  const activeIndex = usePlayerSelector(controller, selectActiveCueIndex);
+  const following = usePlayerSelector(controller, (state) => state.followingTranscript);
+  const pinnedCueIndex = usePlayerSelector(controller, (state) => state.pinnedCueIndex);
+  const showTranslation = usePlayerSelector(controller, selectShowTranslation);
+  const cueCount = usePlayerSelector(controller, (state) => state.cueCount);
+  const captionsPhase = usePlayerSelector(controller, (state) => state.captions.phase);
+  const captionIssue = usePlayerSelector(controller, (state) => state.captionIssue);
+  const subtitle = usePlayerSelector(controller, (state) => state.settings.subtitle);
+  const karaokeHighlight = usePlayerSelector(
+    controller,
+    (state) => state.settings.karaokeHighlight,
+  );
+  const vocabularyHighlight = usePlayerSelector(
+    controller,
+    (state) => state.settings.vocabularyHighlight,
+  );
+  const playing = usePlayerSelector(controller, (state) => state.playing);
+  const vocabulary = controller.getVocabulary();
+  const vocabularyWords = useSyncExternalStore(
+    vocabulary.subscribe,
+    vocabulary.get,
+    vocabulary.get,
+  );
+  const listRef = useRef<FlatList<SentenceSegment>>(null);
+  const userTouchingRef = useRef(false);
+  const visibleRangeRef = useRef({ first: 0, last: 0 });
+  const pendingScrollRef = useRef<{ index: number; viewPosition: number } | null>(null);
+  const scrollRetryRef = useRef(0);
+  const window = controller.readWindow();
+  const segments = useMemo(
+    () => (window ? segmentCues(window, subtitle.sentenceMode) : []),
+    [window, subtitle.sentenceMode],
+  );
+  const activeRow = segmentIndexForCue(segments, activeIndex);
+  const pinnedRow = pinnedCueIndex != null ? segmentIndexForCue(segments, pinnedCueIndex) : -1;
+
+  const scrollToRow = useCallback((index: number, viewPosition: number) => {
+    pendingScrollRef.current = { index, viewPosition };
+    scrollRetryRef.current = 0;
+    listRef.current?.scrollToIndex({ index, animated: true, viewPosition });
+  }, []);
+
+  useEffect(() => {
+    if (!following || activeRow < 0 || activeRow >= segments.length) return;
+    if (subtitle.scrollMode === 'page') {
+      const { first, last } = visibleRangeRef.current;
+      if (activeRow >= first && activeRow <= last) return;
+      scrollToRow(activeRow, 0.35);
+      return;
+    }
+    scrollToRow(activeRow, 0);
+  }, [activeRow, following, segments.length, windowVersion, subtitle.scrollMode, scrollToRow]);
+
+  useEffect(() => {
+    if (pinnedRow < 0 || pinnedRow >= segments.length) return;
+    scrollToRow(pinnedRow, 0.35);
+  }, [pinnedRow, segments.length, windowVersion, scrollToRow]);
+
+  const handleScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => {
+      if (scrollRetryRef.current >= 3) return;
+      scrollRetryRef.current += 1;
+      const viewPosition = pendingScrollRef.current?.viewPosition ?? 0;
+      const estimate = info.averageItemLength > 0 ? info.averageItemLength : 110;
+      listRef.current?.scrollToOffset({
+        offset: Math.max(0, estimate * info.index),
+        animated: false,
+      });
+      setTimeout(() => {
+        listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition });
+      }, 120 * scrollRetryRef.current);
+    },
+    [],
+  );
+
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
+      const indices = viewableItems
+        .map((item) => item.index)
+        .filter((index): index is number => typeof index === 'number' && index >= 0);
+      if (!indices.length) return;
+      visibleRangeRef.current = { first: Math.min(...indices), last: Math.max(...indices) };
+    },
+  ).current;
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 10 }).current;
+
+  const handlePress = useCallback(
+    (segment: SentenceSegment) => {
+      controller.act({ kind: 'tapCue', index: segment.startIndex, startSec: segment.start });
+    },
+    [controller],
+  );
+
+  const originalStyle: RowStyle = useMemo(
+    () => ({
+      fontSize: subtitle.fontSize,
+      color:
+        subtitle.originalColor === 'auto'
+          ? theme.colors.text
+          : subtitleColorInTranscript(subtitle.originalColor, theme.colors),
+      fontFamily: SUBTITLE_FONT_FAMILY[subtitle.originalFont],
+      fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.originalWeight],
+    }),
+    [
+      subtitle.fontSize,
+      subtitle.originalColor,
+      subtitle.originalFont,
+      subtitle.originalWeight,
+      theme.colors,
+    ],
+  );
+  const translationStyle: RowStyle = useMemo(
+    () => ({
+      fontSize: Math.max(12, subtitle.fontSize - 4),
+      color:
+        subtitle.translationColor === 'auto'
+          ? theme.colors.textMuted
+          : subtitleColorInTranscript(subtitle.translationColor, theme.colors),
+      fontFamily: SUBTITLE_FONT_FAMILY[subtitle.translationFont],
+      fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.translationWeight],
+    }),
+    [
+      subtitle.fontSize,
+      subtitle.translationColor,
+      subtitle.translationFont,
+      subtitle.translationWeight,
+      theme.colors,
+    ],
+  );
+
+  if (captionsPhase === 'loading' || captionsPhase === 'idle') {
+    return (
+      <View style={styles.empty} testID="transcript-loading">
+        <Ionicons name="document-text-outline" size={24} color={theme.colors.textMuted} />
+        <Text style={styles.emptyText}>{playerT('transcript.loading')}</Text>
+      </View>
+    );
+  }
+  if (captionsPhase === 'error' && !segments.length) {
+    return (
+      <View style={styles.empty} testID="transcript-error">
+        <View style={styles.emptyIcon}>
+          <Ionicons name="alert-circle-outline" size={24} color={theme.colors.warning} />
+        </View>
+        <Text style={styles.emptyText}>
+          {playerT(captionIssue ? 'transcript.error' : 'captions.noCaption')}
+        </Text>
+        <TextButton
+          label={playerT('transcript.retry')}
+          onPress={() => controller.act({ kind: 'retryCaptions' })}
+          testID="transcript-retry"
+        />
+      </View>
+    );
+  }
+  if (!segments.length) {
+    return (
+      <View style={styles.empty} testID="transcript-empty">
+        <Ionicons name="document-text-outline" size={24} color={theme.colors.textMuted} />
+        <Text style={styles.emptyText}>
+          {playerT(cueCount > 0 ? 'transcript.empty' : 'captions.noCaption')}
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container} testID="transcript-list">
+      <View style={styles.header}>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={1.4}>
+          {playerT('transcript.title')}
+        </Text>
+        {following ? (
+          <View style={styles.followingChip}>
+            <View style={styles.followingDot} />
+            <Text style={styles.following} maxFontSizeMultiplier={1.4}>
+              {playerT('transcript.following')}
+            </Text>
+          </View>
+        ) : (
+          <TextButton
+            label={playerT('transcript.backToCurrent')}
+            onPress={() => controller.act({ kind: 'followTranscript' })}
+            testID="transcript-follow"
+          />
+        )}
+      </View>
+      <FlatList
+        ref={listRef}
+        data={segments}
+        keyExtractor={(segment) => `${segment.startIndex}-${segment.endIndex}`}
+        renderItem={({ item, index }) => (
+          <TranscriptRow
+            controller={controller}
+            segment={item}
+            active={index === activeRow}
+            playing={playing}
+            showTranslation={showTranslation}
+            karaokeHighlight={karaokeHighlight}
+            vocabularyHighlight={vocabularyHighlight}
+            vocabularyWords={vocabularyWords}
+            originalStyle={originalStyle}
+            translationStyle={translationStyle}
+            onPress={handlePress}
+          />
+        )}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        onTouchStart={() => {
+          userTouchingRef.current = true;
+        }}
+        onTouchEnd={() => {
+          userTouchingRef.current = false;
+        }}
+        onTouchCancel={() => {
+          userTouchingRef.current = false;
+        }}
+        onScrollBeginDrag={() => {
+          if (!following || !userTouchingRef.current) return;
+          controller.act({ kind: 'manualScroll' });
+        }}
+        onScrollToIndexFailed={handleScrollToIndexFailed}
+        initialNumToRender={16}
+        maxToRenderPerBatch={16}
+        windowSize={7}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      />
+    </View>
+  );
+}
+
+const createStyles = (theme: PlayerTheme) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      width: '100%',
+      maxWidth: 720,
+      alignSelf: 'center',
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: PLAYER_SPACING.lg,
+      paddingTop: PLAYER_SPACING.sm,
+      paddingBottom: PLAYER_SPACING.xs,
+    },
+    headerTitle: {
+      ...TYPE.section,
+      color: theme.colors.textMuted,
+    },
+    followingChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: PLAYER_SPACING.xs,
+      paddingVertical: 3,
+      borderRadius: 999,
+      backgroundColor: theme.colors.accentSoft,
+    },
+    followingDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: theme.colors.primary,
+    },
+    following: {
+      color: theme.colors.primary,
+      fontSize: PLAYER_FONT_SIZE.caption,
+      fontWeight: '700',
+    },
+    content: {
+      paddingHorizontal: PLAYER_SPACING.md,
+      paddingBottom: PLAYER_SPACING.xxl,
+      gap: 2,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: PLAYER_SPACING.sm,
+      paddingVertical: PLAYER_SPACING.sm,
+      paddingRight: PLAYER_SPACING.sm,
+      paddingLeft: PLAYER_SPACING.xs,
+      borderRadius: PLAYER_RADIUS.control,
+    },
+    rowActive: {
+      backgroundColor: theme.colors.elevated,
+    },
+    rowPressed: {
+      opacity: 0.82,
+    },
+    accent: {
+      width: 3,
+      alignSelf: 'stretch',
+      borderRadius: 2,
+      backgroundColor: theme.colors.transparent,
+    },
+    accentActive: {
+      backgroundColor: theme.colors.primary,
+    },
+    time: {
+      ...TYPE.caption,
+      color: theme.colors.textMuted,
+      fontVariant: ['tabular-nums'],
+      marginTop: 3,
+      width: 48,
+    },
+    timeActive: {
+      color: theme.colors.primary,
+    },
+    rowText: {
+      flex: 1,
+      gap: 3,
+    },
+    original: {
+      color: theme.colors.textSecondary,
+      lineHeight: 26,
+    },
+    translation: {
+      color: theme.colors.textMuted,
+      lineHeight: 20,
+    },
+    empty: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: PLAYER_SPACING.sm,
+      padding: PLAYER_SPACING.xl,
+    },
+    emptyIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.amberSoft,
+    },
+    emptyText: {
+      color: theme.colors.textMuted,
+      fontSize: PLAYER_FONT_SIZE.body,
+      lineHeight: 20,
+      textAlign: 'center',
+    },
+  });

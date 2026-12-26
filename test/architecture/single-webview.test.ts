@@ -20,13 +20,15 @@ function walk(dir: string): string[] {
 // Technical debt carried by legacy code until player (T5) and app-shell (T6)
 // rebuild these screens. No new file may import react-native-webview.
 const LEGACY_WEBVIEW_FILES = [
-  'app/player.tsx',
   'app/youtube-account.tsx',
   'src/hooks/useYoutubeLoginFlow.ts',
   'src/ui/VideoStage.tsx',
   'src/ui/playerRuntime.tsx',
   'src/ui/youtube-login-probe.tsx',
 ];
+
+// The rebuilt player owns the single watch WebView import point.
+const PLAYER_WEBVIEW_FILE = 'src/player/bridge/webview.tsx';
 
 describe('architecture: single WebView instance', () => {
   it('no new file imports react-native-webview outside the legacy baseline', () => {
@@ -35,17 +37,29 @@ describe('architecture: single WebView instance', () => {
       .filter((file) => readFileSync(file, 'utf8').includes('react-native-webview'))
       .map((file) => relative(root, file).replaceAll('\\', '/'));
     for (const importer of importers) {
-      expect(LEGACY_WEBVIEW_FILES).toContain(importer);
+      expect([...LEGACY_WEBVIEW_FILES, PLAYER_WEBVIEW_FILE]).toContain(importer);
     }
-    expect(importers.length).toBeLessThanOrEqual(LEGACY_WEBVIEW_FILES.length);
+    expect(importers.length).toBeLessThanOrEqual(LEGACY_WEBVIEW_FILES.length + 1);
+  });
+
+  it('the player module imports react-native-webview in exactly one file', () => {
+    const playerFiles = walk(resolve(root, 'src/player'));
+    const importers = playerFiles
+      .filter((file) => readFileSync(file, 'utf8').includes('react-native-webview'))
+      .map((file) => relative(root, file).replaceAll('\\', '/'));
+    expect(importers).toEqual([PLAYER_WEBVIEW_FILE]);
   });
 
   it('the watch WebView stays restricted to a host allowlist', () => {
-    const source = ['app/player.tsx', 'src/ui/VideoStage.tsx', 'src/ui/playerRuntime.tsx']
+    const source = [
+      'src/player/bridge/constants.ts',
+      'src/player/bridge/navigation.ts',
+      'src/player/bridge/webview.tsx',
+    ]
       .map((file) => readFileSync(resolve(root, file), 'utf8'))
       .join('\n');
     expect(source).not.toMatch(/originWhitelist=\{\[\s*['"]\*['"]\s*\]\}/);
-    expect(source).toContain('const WATCH_ALLOWED_HOSTS');
+    expect(source).toContain('WATCH_ALLOWED_HOSTS');
     expect(source).toContain('allowedWatchHost');
     expect(source).toContain('injectedJavaScriptForMainFrameOnly');
   });
