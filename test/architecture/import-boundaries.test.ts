@@ -72,6 +72,26 @@ describe('architecture: import boundaries', () => {
     expect(violations).toEqual([]);
   });
 
+  it('learning only depends on foundation, settings and itself', () => {
+    const dir = resolve(root, 'src/core/learning');
+    const violations: string[] = [];
+    for (const file of walk(dir)) {
+      for (const specifier of importsOf(file)) {
+        if (!specifier.startsWith('.')) {
+          violations.push(`${relative(root, file)} -> ${specifier}`);
+          continue;
+        }
+        const target = resolve(file, '..', specifier);
+        const allowed =
+          target.startsWith(resolve(root, 'src/core/learning')) ||
+          target.startsWith(resolve(root, 'src/core/foundation')) ||
+          target.startsWith(resolve(root, 'src/core/settings'));
+        if (!allowed) violations.push(`${relative(root, file)} -> ${specifier}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   it('foundation never depends on settings or any domain module', () => {
     const dir = resolve(root, 'src/core/foundation');
     const violations: string[] = [];
