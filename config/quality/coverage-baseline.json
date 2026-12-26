@@ -20,6 +20,11 @@
       "pathPrefix": "src/core/sync/",
       "minCoverage": 80,
       "ratchet": 80
+    },
+    "library": {
+      "pathPrefix": "src/core/library/",
+      "minCoverage": 80,
+      "ratchet": 80
     }
   }
 }

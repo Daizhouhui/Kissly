@@ -129,6 +129,40 @@ describe('architecture: import boundaries', () => {
     expect(violations).toEqual([]);
   });
 
+  it('library only depends on foundation, settings, learning and itself', () => {
+    const dir = resolve(root, 'src/core/library');
+    const violations: string[] = [];
+    for (const file of walk(dir)) {
+      for (const specifier of importsOf(file)) {
+        if (!specifier.startsWith('.')) {
+          violations.push(`${relative(root, file)} -> ${specifier}`);
+          continue;
+        }
+        const target = resolve(file, '..', specifier);
+        const allowed =
+          target.startsWith(resolve(root, 'src/core/library')) ||
+          target.startsWith(resolve(root, 'src/core/foundation')) ||
+          target.startsWith(resolve(root, 'src/core/settings')) ||
+          target.startsWith(resolve(root, 'src/core/learning'));
+        if (!allowed) violations.push(`${relative(root, file)} -> ${specifier}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('library never imports platform runtime modules', () => {
+    const dir = resolve(root, 'src/core/library');
+    const violations: string[] = [];
+    for (const file of walk(dir)) {
+      for (const specifier of importsOf(file)) {
+        if (FORBIDDEN_RUNTIME.test(specifier)) {
+          violations.push(`${relative(root, file)} -> ${specifier}`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   it('foundation never depends on settings or any domain module', () => {
     const dir = resolve(root, 'src/core/foundation');
     const violations: string[] = [];
