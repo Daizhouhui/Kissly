@@ -278,13 +278,13 @@ perf_budget() {
 }
 
 perf_summary() {
-  local csv="$1" column="$2" budget="${3:-}" mode="${4:-max}" label="${5:-perf}" where="${6:-}"
+  local csv="$1" column="$2" budget="${3:-}" mode="${4:-max}" label="${5:-perf}" result_column="${6:-}"
   local args=("$PERF_SCRIPT_DIR/perf-summary.mjs" "$csv" --column "$column" --label "$label")
   if [ -n "$budget" ]; then
     args+=(--budget "$budget" --mode "$mode")
   fi
-  if [ -n "$where" ]; then
-    args+=(--where "$where")
+  if [ -n "$result_column" ]; then
+    args+=(--result-column "$result_column")
   fi
   if command -v node >/dev/null 2>&1; then
     node "${args[@]}" || true

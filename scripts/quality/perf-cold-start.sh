@@ -81,6 +81,6 @@ for run in $(seq 1 "$RUNS"); do
 done
 
 budget="$(perf_budget cold-start)"
-perf_summary "$CSV" marker_ms "$budget" max "cold-start(${PERF_DEVICE_NAME})" "result=pass"
-perf_summary "$CSV" am_total_time_ms "" max "cold-start-am-total(${PERF_DEVICE_NAME})" "result=pass"
+perf_summary "$CSV" marker_ms "$budget" max "cold-start(${PERF_DEVICE_NAME})" "result"
+perf_summary "$CSV" am_total_time_ms "" max "cold-start-am-total(${PERF_DEVICE_NAME})" "result"
 echo "[perf] 产物：$PERF_OUT_DIR"

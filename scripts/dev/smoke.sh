@@ -665,9 +665,9 @@ smoke_device() {
   echo "[smoke] === $name（$model / $serial）==="
   reverse_port "$serial" > "$dir/reverse.txt"
 
-  "$ADB_BIN" -s "$serial" logcat -c >/dev/null 2>&1 || true
   "$ADB_BIN" -s "$serial" shell am force-stop "$PKG" >/dev/null 2>&1 || true
   sleep 1
+  "$ADB_BIN" -s "$serial" logcat -c >/dev/null 2>&1 || true
 
   local start_out
   start_out="$("$ADB_BIN" -s "$serial" shell am start -W -n "$ACTIVITY" 2>&1 | tr -d '\r' || true)"

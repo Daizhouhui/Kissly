@@ -110,6 +110,7 @@ for run in $(seq 1 "$RUNS"); do
     note="frame marker timeout"
   fi
   if [ -z "$subtitle_ms" ]; then
+    subtitle_ms="$TIMEOUT_MS"
     result="fail"
     note="${note:+$note; }subtitle marker timeout"
   fi
@@ -124,5 +125,5 @@ for run in $(seq 1 "$RUNS"); do
 done
 
 budget="$(perf_budget player-first-subtitle)"
-perf_summary "$CSV" first_subtitle_ms "$budget" max "player-enter(${PERF_DEVICE_NAME})" "result=pass"
+perf_summary "$CSV" first_subtitle_ms "$budget" max "player-enter(${PERF_DEVICE_NAME})" "result"
 echo "[perf] 产物：$PERF_OUT_DIR"
