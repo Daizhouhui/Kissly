@@ -35,6 +35,11 @@
       "pathPrefix": "src/core/library/",
       "minCoverage": 80,
       "ratchet": 80
+    },
+    "translation": {
+      "pathPrefix": "src/core/translate/",
+      "minCoverage": 85,
+      "ratchet": 85
     }
   }
 }
