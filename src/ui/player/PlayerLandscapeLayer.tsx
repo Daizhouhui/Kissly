@@ -22,7 +22,7 @@ type GestureProps = {
   height: number;
   /** 广告或错误页期间关掉手势层，避免吃掉 WebView 里的跳过广告点击。 */
   tappable: boolean;
-  gestureEnabled: boolean;
+  gestureAllowed: boolean;
   playing: boolean;
   onTap: (event: any, width: number, height: number) => void;
   onSeek: (side: 'left' | 'right') => void;
@@ -108,7 +108,7 @@ export function PlayerLandscapeLayer({
         // YouTube's ad UI (including Skip Ad) lives in the WebView. Keep the
         // gesture layer out of the way while an ad is playing.
         tappable={gesture.tappable}
-        gestureEnabled={gesture.gestureEnabled}
+        gestureAllowed={gesture.gestureAllowed}
         playing={gesture.playing}
         onTap={gesture.onTap}
         onSeek={gesture.onSeek}

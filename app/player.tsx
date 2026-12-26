@@ -174,6 +174,7 @@ import { useCueSearch } from '@/src/ui/useCueSearch';
 import { hasWordTiming } from '@/src/ui/useKaraokeClock';
 import { usePlayerSettings } from '@/src/ui/player/usePlayerSettings';
 import { OverlayCueTokens } from '@/src/ui/player/OverlayCueTokens';
+import { PlayerGestureBridge } from '@/src/ui/player/PlayerGestureBridge';
 import { useWordLookup } from '@/src/ui/useWordLookup';
 import { usePlayerSleepTimer } from '@/src/ui/usePlayerSleepTimer';
 import { useCaptionNetworkDiagnostics } from '@/src/hooks/useCaptionNetworkDiagnostics';
@@ -321,13 +322,10 @@ export default function PlayerScreen() {
   const recordHistory = useAppStore((state) => state.recordHistory);
   const webRef = useRef<any>(null);
 
-  useEffect(() => {
-    try {
-      webRef.current?.injectJavaScript(
-        `window.__kissGesturesEnabled=${settings.playerGestures !== false ? 'true' : 'false'};true;`
-      );
-    } catch {}
-  }, [settings.playerGestures]);
+  // 「播放手势」开关由 <PlayerGestureBridge> 自己订阅并注入 WebView，
+  // 页面体不再读这个字段（S3 收窄订阅）；需要当前值的注入点用 getState() 现取。
+  const playerGesturesOn = () =>
+    useAppStore.getState().settings.playerGestures !== false;
   const scrollRef = useRef<any>(null);
   const transcriptBounceClampRef = useRef(false);
   const activeCueRef = useRef<any>(null);
@@ -3436,7 +3434,7 @@ export default function PlayerScreen() {
       playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        settings.playerGestures !== false,
+        playerGesturesOn(),
         webRecovery?.paused === true,
         webBridgeStartPreset
       )
@@ -3708,7 +3706,7 @@ export default function PlayerScreen() {
         width: viewSize.width,
         height: viewSize.height,
         tappable: !adShowing && !videoLoadIssue,
-        gestureEnabled: videoTappable && settings.playerGestures !== false,
+        gestureAllowed: videoTappable,
         playing,
         onTap: handleVideoStageTap,
         onSeek: handleGestureSeek,
@@ -3945,7 +3943,7 @@ export default function PlayerScreen() {
       injectedJavaScript={playerBridgeScript(
         startAtRef.current,
         qualityPrefRef.current,
-        settings.playerGestures !== false,
+        playerGesturesOn(),
         webRecovery?.paused === true,
         webBridgeStartPreset
       )}
@@ -3956,7 +3954,6 @@ export default function PlayerScreen() {
       onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
       videoTappable={videoTappable}
       handleVideoStageTap={handleVideoStageTap}
-      gestureEnabled={settings.playerGestures !== false}
       onGestureSeek={handleGestureSeek}
       onGestureRateHoldStart={handleGestureRateHoldStart}
       onGestureRateHoldEnd={handleGestureRateHoldEnd}
@@ -4055,6 +4052,7 @@ export default function PlayerScreen() {
       ]}
     >
       <StatusBar hidden={immersive} style={immersive || theme.dark ? 'light' : 'dark'} />
+      <PlayerGestureBridge webRef={webRef} />
 
       <View
         style={[

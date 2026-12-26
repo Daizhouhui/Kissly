@@ -4,11 +4,16 @@ import { useAppStore } from '@/src/core/store';
 import type { Settings } from '@/src/core/types';
 
 /**
- * 播放页专用：只有这两个开关会被「页面体以外」的子树消费
- * （逐词/生词着色在 `OverlayCueTokens` 与 `TranscriptList` 各自订阅）。
+ * 播放页专用：这些开关只由「页面体以外的子树」消费：
+ * - 逐词/生词着色 → `OverlayCueTokens` 与 `TranscriptList` 各自订阅；
+ * - 播放手势 → `PlayerGestureLayer` 与 `PlayerGestureBridge` 各自订阅。
  * 页面体不再读它们，所以它们变化时页面体不必要地整棵重提交。
  */
-const SINKED_KEYS = ['karaokeHighlight', 'vocabularyHighlight'] as const;
+const SINKED_KEYS = [
+  'karaokeHighlight',
+  'vocabularyHighlight',
+  'playerGestures',
+] as const;
 
 function equalExceptSinked(prev: Settings, next: Settings): boolean {
   if (prev === next) return true;

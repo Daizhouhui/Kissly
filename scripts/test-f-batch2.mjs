@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+const fs = { readFileSync };
 import { register } from 'node:module';
 
 register('./ts-resolve.mjs', import.meta.url);
@@ -125,10 +126,18 @@ check('F-21: 通知封装与提醒 UI/启动接线', () => {
 });
 
 check('F-11: 手势开关透传、运行期切换与横屏手势层', () => {
+  // S3：注入与订阅都下沉到 PlayerGestureBridge / PlayerGestureLayer，
+  // 页面体只用 getState() 现取当前值给 bridge 脚本。
+  const bridgeSrc = fs.readFileSync(
+    new URL('../src/ui/player/PlayerGestureBridge.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.match(bridgeSrc, /__kissGesturesEnabled/);
+  assert.match(bridgeSrc, /state\.settings\.playerGestures !== false/);
   assert.match(playerSrc, /window\.__kissGesturesEnabled =/);
   assert.match(playerSrc, /window\.__kissGesturesEnabled === false\) return;/);
-  assert.match(playerSrc, /settings\.playerGestures !== false/);
-  assert.match(playerSrc, /__kissGesturesEnabled=.*playerGestures/);
+  assert.match(playerSrc, /useAppStore\.getState\(\)\.settings\.playerGestures !== false/);
+  assert.match(playerSrc, /<PlayerGestureBridge /);
   // 手势层已随横屏叠层搬到 PlayerLandscapeLayer，页面侧改为传 onSeek 回调。
   assert.match(playerSrc, /onSeek: handleGestureSeek/);
   assert.match(playerSrc, /<PlayerGestureLayer[\s\S]{0,700}onSeek=\{gesture\.onSeek\}/);

@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useAppStore } from '@/src/core/store';
 import { decidePlayerTap } from './playerTapDecision';
 
 type PlayerGestureLayerProps = {
   width: number;
   height: number;
   tappable: boolean;
-  gestureEnabled: boolean;
+  /**
+   * 「手势层自身的其它前提」（是否可点、是否广告中等），**不含**设置里的
+   * 「播放手势」开关——那个由本组件自己订阅（S3：页面体不再为它重渲染）。
+   */
+  gestureAllowed?: boolean;
   playing: boolean;
   onTap: (event: any, width: number, height: number) => void;
   onSeek: (side: 'left' | 'right') => void;
@@ -23,7 +28,7 @@ export function PlayerGestureLayer({
   width,
   height,
   tappable,
-  gestureEnabled,
+  gestureAllowed = true,
   playing,
   onTap,
   onSeek,
@@ -31,6 +36,11 @@ export function PlayerGestureLayer({
   onRateHoldEnd,
   style,
 }: PlayerGestureLayerProps) {
+  // 「播放手势」开关：下沉到手势层自己订阅，页面体不必为它整棵重提交。
+  const gesturesOn = useAppStore(
+    (state) => state.settings.playerGestures !== false
+  );
+  const gestureEnabled = gestureAllowed && gesturesOn;
   const longTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longActiveRef = useRef(false);

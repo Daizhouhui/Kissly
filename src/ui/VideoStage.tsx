@@ -35,7 +35,6 @@ type VideoStageProps = {
   onShouldStartLoadWithRequest: (request: any) => boolean;
   videoTappable: boolean;
   handleVideoStageTap: (event: any, width: number, height: number) => void;
-  gestureEnabled: boolean;
   onGestureSeek: (side: 'left' | 'right') => void;
   onGestureRateHoldStart: () => void;
   onGestureRateHoldEnd: () => void;
@@ -79,7 +78,6 @@ export function VideoStage({
   onShouldStartLoadWithRequest,
   videoTappable,
   handleVideoStageTap,
-  gestureEnabled,
   onGestureSeek,
   onGestureRateHoldStart,
   onGestureRateHoldEnd,
@@ -258,7 +256,6 @@ export function VideoStage({
             width={stageW}
             height={stageH}
             tappable={videoTappable}
-            gestureEnabled={gestureEnabled}
             playing={playing}
             onTap={handleVideoStageTap}
             onSeek={onGestureSeek}

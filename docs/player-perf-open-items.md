@@ -129,7 +129,18 @@
 
 顺带拿到的第二个收益：横屏播放时那 10Hz 的 `setState` 现在只重渲染字幕这一层，不再每 100ms 让整个播放页重渲染。
 
-**还没做的**：`playerGestures` 仍由页面订阅（它在页面里要传给手势层与 WebView 注入，下沉要动 `VideoStage`/横屏叠层的 props，留到下一轮）；`显示翻译`、`隐藏视频` 这类真的改变页面输出的字段仍然整页提交，属于不可避免。
+**进度（2026-12-26 第九轮）：`playerGestures` 也下沉完成，S3 的三个可下沉开关全部收窄。**
+
+- `src/ui/PlayerGestureLayer.tsx`：自己订阅 `playerGestures`；prop `gestureEnabled` 改名 `gestureAllowed`，语义变成「手势层自身的其它前提（广告/错误页/可点区）」，不再包含设置里的开关。
+- `src/ui/VideoStage.tsx`：删掉 `gestureEnabled` 的类型项、解构与透传（手势层自己订阅）。
+- `src/ui/player/PlayerLandscapeLayer.tsx`：`GestureProps.gestureEnabled` → `gestureAllowed`，转发给手势层。
+- `src/ui/player/PlayerGestureBridge.tsx`（新增）：渲染 `null`，自己订阅 `playerGestures` 并往 WebView 注入 `window.__kissGesturesEnabled`。注入必须留在子组件——挂到页面体就又变成整页重渲染。
+- `app/player.tsx`：删掉原来的注入 effect；bridge 脚本的实参改成 `playerGesturesOn()`（内部 `useAppStore.getState()` 现取，不产生订阅）；`usePlayerSettings` 的 `SINKED_KEYS` 增加 `playerGestures`。
+- 守卫：`scripts/test-player-settings-subscription.mjs` 增 3 条（页面不得读 `settings.playerGestures`、手势层自订阅、bridge 存在且被渲染），`scripts/test-f-batch2.mjs` 的 F-11 改读新文件。
+
+真机（红米K50）：关掉「播放手势」后双击视频右侧 → 时间停在 0:14 不动；打开后同样双击 → 0:14 → 0:36（+10 秒 two taps + 恢复播放）。横屏手势层本轮未真机复核（只过了类型检查与守卫测试）。
+
+**还没做的**：`显示翻译`、`隐藏视频` 这类真的改变页面输出的字段仍然整页提交，属于不可避免。
 
 ### 逐帧成本拆解（2026-12-26 第七轮，`gfxinfo framestats`）
 
@@ -243,7 +254,7 @@
 3. ~~L11 + L12~~ **L12 完成、L11 证伪回退**。
 4. ~~若还想动场景 2，只做观感层（等待期间的加载反馈）~~ **已做**：松手 seek 到出帧之间显示「正在缓冲」胶囊（见 1.2）。
 5. ~~S2 分批挂载~~ **已做**（见 1.1），入场编排与收拢影一起落地。
-6. 还剩下的：~~逐词/生词高亮下沉~~ **已做**（见第八轮，点击那帧布局 11ms → 0.3ms）；接着把 `playerGestures` 同样下沉（要动 `VideoStage`/横屏叠层的 props）、把卡片高度改成受控动画（切换时逐帧收拢，替代现在的"硬切 + 160ms 溶解"）、弹层独立层级。后两项属架构级，需要单独排期。
+6. 还剩下的：~~逐词/生词高亮下沉~~ **已做**（第八轮，点击那帧布局 11ms → 0.3ms）；~~`playerGestures` 下沉~~ **已做**（第九轮，页面体不再为它重提交，手势层与注入桥各自订阅）；接着把卡片高度改成受控动画（切换时逐帧收拢，替代现在的"硬切 + 160ms 溶解"）、弹层独立层级。后两项属架构级，需要单独排期。
 
 ---
 

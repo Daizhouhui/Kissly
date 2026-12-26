@@ -34,8 +34,37 @@ check('player page takes settings from the narrowed hook', () => {
   assert.doesNotMatch(player, /useAppStore\(\(state\) => state\.settings\)/);
 });
 
-check('the narrowed hook lists both sunken keys', () => {
-  assert.match(hook, /SINKED_KEYS = \['karaokeHighlight', 'vocabularyHighlight'\]/);
+check('the narrowed hook lists every sunken key', () => {
+  assert.match(hook, /'karaokeHighlight'/);
+  assert.match(hook, /'vocabularyHighlight'/);
+  assert.match(hook, /'playerGestures'/);
+});
+
+// 「播放手势」同样下沉：页面体不得再读，手势层与注入桥各自订阅。
+check('player page no longer reads the gesture switch', () => {
+  assert.doesNotMatch(player, /(?<!getState\(\)\.)settings\.playerGestures/);
+  assert.match(player, /useAppStore\.getState\(\)\.settings\.playerGestures/);
+});
+
+check('gesture layer subscribes the switch by itself', () => {
+  const gestureLayer = fs.readFileSync(
+    new URL('../src/ui/PlayerGestureLayer.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.match(gestureLayer, /state\.settings\.playerGestures/);
+  assert.doesNotMatch(gestureLayer, /gestureEnabled: boolean/);
+  assert.match(gestureLayer, /gestureAllowed/);
+});
+
+check('a null bridge injects the gesture flag into the webview', () => {
+  const bridge = fs.readFileSync(
+    new URL('../src/ui/player/PlayerGestureBridge.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.match(bridge, /state\.settings\.playerGestures/);
+  assert.match(bridge, /__kissGesturesEnabled/);
+  assert.match(bridge, /return null;/);
+  assert.match(player, /<PlayerGestureBridge /);
 });
 
 check('the transcript subscribes the two highlight switches itself', () => {
