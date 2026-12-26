@@ -96,6 +96,7 @@ jobs:
       - name: Run Jest with coverage and JSON report
         id: jest
         run: |
+          mkdir -p .artifacts
           set +e
           npx jest --ci --coverage --json --outputFile .artifacts/jest-results.json
           code=$?
