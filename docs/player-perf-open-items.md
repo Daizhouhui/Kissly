@@ -63,6 +63,14 @@
 | **场景 2 观感层（等待期加载反馈）** | 拖进度条松手到新位置真正出帧之间，视频底部出现「正在缓冲」小胶囊（spinner + 文案，200ms 才亮，短距离跳转不闪）。由 `commitSeekValue` 的 `pendingSeekRef` 生命周期驱动，确认消息 / 超时 / 页面卸载都会收起。改动：`app/player.tsx`、`src/ui/VideoStage.tsx`、`src/ui/playerStyles.ts` |
 
 **验证限制（重要）**：`adb input swipe` / `motionevent` 驱动不了这条进度条——合成触摸的 `locationX` 等于 `pageX`，进度条按相对量换算后拖动幅度被压缩（873px 的实际拖动只前进 18s），所以「真实手指拖动 → 等待 → 提示出现」这条链路没法用 adb 复现。胶囊本身的样式与位置已用临时置真的开关截图确认（`.artifacts/20261226/seekpill-visible.png`）。真机手感仍需用户手指确认一次。
+### 1.3 本轮（2026-12-26 第十轮）已完成：面板切矮改受控收拢
+
+| 项 | 结果 |
+|---|---|
+| **卡片高度不再「硬切 + 溶解」** | 面板从高切矮时，一块卡片色影块按**旧高度**铺在卡片原位置，再随卡片新高度用**原生驱动 `translateY`**（旧高−新高）平移，`MOTION.duration.standard` + `MOTION.easing.inOut` 收拢；变高直接清影块。改动：`app/player.tsx`（`sheetShadeShift` / `collapseSheetShade` / `clearSheetShade`）、`src/ui/player/PlayerMoreSettingsSheet.tsx` |
+| **实测帧序列**（红米K50，点「字体大小」那行） | 卡片顶边 192 → 736 → 1286 → 1426 → 1498 → 1517 → 1530，约 200ms / 5–6 帧收完，接触表中段是干净卡片色，无黑带 |
+
+**两个坑**：① `Animated.timing` 动 View `height`（`useNativeDriver:false`）在 Fabric 下不生效，逐帧看是一帧跳到新高度，要动高度只能「固定高度 + transform 位移」；② 本地 Metro 曾连续数小时供旧 bundle，改代码在设备上毫无反应，真机验证前必须先验 bundle（见 §4）。
 
 ---
 
@@ -242,6 +250,8 @@
 - **测设置弹层/开关前先把视频暂停**：视频在播时 App 每秒都在出帧，这些帧几乎全部越 8.33ms 线，Janky% 会恒定贴在 80–100%，把真正的开关成本淹掉（本轮一开始就被这条骗了，误以为「手势开关 100% janky」）。暂停后再测，单次点击只会出 6–8 帧，信号才干净。
 - **`gfxinfo reset` 之后要停 0.9s 再点，点完停 1.4s 再读**：reset 与采样撞在一起会读出 `Total frames rendered: 0` + `50th percentile: 4950ms` 的假数据。
 - **开关坐标按截图换算要乘 1.2**（截图预览 900×2000、设备 1080×2400）：更多设置面板里「显示翻译 / 逐词高亮 / 生词高亮 / 播放手势」的开关中心 y 分别约 **422 / 756 / 931 / 1082**；「隐藏视频 / 隐藏标题 / 常亮」在滚动后的下半段，别沿用上排 y，否则点空或点到隔壁行。
+- **真机验证前先验 bundle 是不是旧的**：`curl -s -o out.js "http://127.0.0.1:8081/.expo/.virtual-metro-entry.bundle?platform=android&dev=true&minify=false&transform.routerRoot=app"`，再 grep 一个「本轮新增符号」。全是 0 就是 Metro 在供旧 bundle（本例连跑数小时，`OverlayCueTokens`/`PlayerGestureBridge`/`sheetShadeShift` 全为 0），要把旧进程 `Stop-Process` 掉、`cd` 到主工作树后 `npx expo start --port 8081 --clear`。注意 `/index.bundle` 会报 `UnableToResolveError`，只能走 expo 虚拟入口。
+- **`adb shell input tap` 在这台机器上有 2–5 秒延迟**：固定 `sleep` 时序录屏经常「录的时候还没发生」，会把没跑过的动画判成「没渲染」。做法是先 `screencap` 确认当前状态，再把点击放在录屏 1.5s 处、等满 `--time-limit` 再 pull。
 
 ---
 
@@ -254,7 +264,7 @@
 3. ~~L11 + L12~~ **L12 完成、L11 证伪回退**。
 4. ~~若还想动场景 2，只做观感层（等待期间的加载反馈）~~ **已做**：松手 seek 到出帧之间显示「正在缓冲」胶囊（见 1.2）。
 5. ~~S2 分批挂载~~ **已做**（见 1.1），入场编排与收拢影一起落地。
-6. 还剩下的：~~逐词/生词高亮下沉~~ **已做**（第八轮，点击那帧布局 11ms → 0.3ms）；~~`playerGestures` 下沉~~ **已做**（第九轮，页面体不再为它重提交，手势层与注入桥各自订阅）；接着把卡片高度改成受控动画（切换时逐帧收拢，替代现在的"硬切 + 160ms 溶解"）、弹层独立层级。后两项属架构级，需要单独排期。
+6. 还剩下的：~~逐词/生词高亮下沉~~ **已做**（第八轮，点击那帧布局 11ms → 0.3ms）；~~`playerGestures` 下沉~~ **已做**（第九轮，页面体不再为它重提交，手势层与注入桥各自订阅）；~~卡片高度改成受控动画~~ **已做**（第十轮，影块按旧高铺满 + 原生 `translateY` 收拢，替掉「硬切 + 160ms 溶解」）；最后只剩弹层独立层级（架构级，需单独排期）。
 
 ---
 
