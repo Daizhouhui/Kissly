@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "updatedAt": 250,
+  "stamps": { "sourceLang": 150, "targetLang": 250, "learningLang": 150 },
+  "settings": {
+    "sourceLang": "auto",
+    "targetLang": "ja",
+    "learningLang": "en"
+  }
+}

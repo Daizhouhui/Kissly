@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "updatedAt": 150,
+  "settings": {
+    "sourceLang": "auto",
+    "targetLang": "ja",
+    "learningLang": "en",
+    "theme": "light",
+    "webdav": { "password": "remote-secret" }
+  }
+}

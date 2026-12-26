@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "updatedAt": 9999,
+  "items": [
+    {
+      "videoId": "v4",
+      "title": "Remote title 4",
+      "author": "Author 4",
+      "resumeAt": 400,
+      "duration": 1000,
+      "progress": 0.4,
+      "lastWatchedAt": 2500
+    },
+    {
+      "videoId": "v2",
+      "title": "Local title 2",
+      "author": "Author 2",
+      "resumeAt": 0,
+      "duration": 1000,
+      "progress": 0.2,
+      "lastWatchedAt": 2000
+    },
+    {
+      "videoId": "v1",
+      "title": "Remote title 1",
+      "author": "Remote author",
+      "thumbnail": "https://img/v1.jpg",
+      "resumeAt": 100,
+      "duration": 1000,
+      "progress": 0.9,
+      "lastWatchedAt": 1500
+    }
+  ],
+  "deleted": { "v3": 1500, "v5": 1600 }
+}

@@ -92,6 +92,43 @@ describe('architecture: import boundaries', () => {
     expect(violations).toEqual([]);
   });
 
+  it('sync only depends on foundation, settings and itself at runtime', () => {
+    const dir = resolve(root, 'src/core/sync');
+    const legacy = new Set([
+      'collection.ts',
+      'favorites.ts',
+      'index.ts',
+      'progress.ts',
+      'sentences.ts',
+      'subscriptions.ts',
+      'vocabulary.ts',
+      'webdav.ts',
+    ]);
+    const violations: string[] = [];
+    for (const file of walk(dir)) {
+      const name = relative(dir, file);
+      if (legacy.has(name)) continue;
+      const source = readFileSync(file, 'utf8');
+      for (const specifier of importsOf(file)) {
+        if (!specifier.startsWith('.')) {
+          violations.push(`${relative(root, file)} -> ${specifier}`);
+          continue;
+        }
+        const target = resolve(file, '..', specifier);
+        const allowed =
+          target.startsWith(resolve(root, 'src/core/sync')) ||
+          target.startsWith(resolve(root, 'src/core/foundation')) ||
+          target.startsWith(resolve(root, 'src/core/settings')) ||
+          target.startsWith(resolve(root, 'src/core/learning'));
+        if (!allowed) violations.push(`${relative(root, file)} -> ${specifier}`);
+      }
+      if (/import\s+(?!type\b)[^;]*from\s+['"]\.\.\/learning['"]/.test(source)) {
+        violations.push(`${relative(root, file)} -> runtime import from learning`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   it('foundation never depends on settings or any domain module', () => {
     const dir = resolve(root, 'src/core/foundation');
     const violations: string[] = [];
