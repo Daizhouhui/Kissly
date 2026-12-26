@@ -15,6 +15,11 @@
       "pathPrefix": "src/core/learning/",
       "minCoverage": 80,
       "ratchet": 80
+    },
+    "sync": {
+      "pathPrefix": "src/core/sync/",
+      "minCoverage": 80,
+      "ratchet": 80
     }
   }
 }

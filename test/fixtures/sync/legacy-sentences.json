@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "updatedAt": 150,
+  "items": [
+    {
+      "id": "s1",
+      "videoId": "vid1",
+      "videoTitle": "Video 1",
+      "videoAuthor": "Channel 1",
+      "start": 1,
+      "end": 2,
+      "text": "Remote sentence 1",
+      "translation": "远端译文 1",
+      "savedAt": 100
+    },
+    {
+      "id": "s3",
+      "videoId": "vid3",
+      "videoTitle": "Video 3",
+      "videoAuthor": "Channel 3",
+      "start": 3,
+      "end": 4,
+      "text": "Remote sentence 3",
+      "savedAt": 300
+    }
+  ],
+  "deleted": { "s4": 250 }
+}

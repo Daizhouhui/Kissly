@@ -10,7 +10,14 @@ src/app/
 src/core/*.ts
 src/core/feed/
 src/core/subscriptions/
-src/core/sync/
+src/core/sync/collection.ts
+src/core/sync/favorites.ts
+src/core/sync/index.ts
+src/core/sync/progress.ts
+src/core/sync/sentences.ts
+src/core/sync/subscriptions.ts
+src/core/sync/vocabulary.ts
+src/core/sync/webdav.ts
 src/core/translate/
 src/core/youtube/
 modules/

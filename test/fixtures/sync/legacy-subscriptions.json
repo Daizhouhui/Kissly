@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "updatedAt": 100,
+  "orderUpdatedAt": 10,
+  "items": [
+    { "channelId": "A", "title": "Channel A", "handle": "@A", "addedAt": 100, "order": 0 },
+    { "channelId": "B", "title": "Channel B", "handle": "@B", "addedAt": 50, "order": 1 }
+  ],
+  "deleted": { "D": 80 }
+}

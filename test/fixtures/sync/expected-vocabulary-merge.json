@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "updatedAt": 9999,
+  "items": [
+    {
+      "id": "w:apple",
+      "word": "apple",
+      "lemma": "apple",
+      "meaning": "苹果（本地）",
+      "sentence": "An apple.",
+      "videoId": "vid1",
+      "createdAt": 100,
+      "mastery": "learning",
+      "reviewCount": 2,
+      "dueAt": 500,
+      "updatedAt": 400
+    },
+    {
+      "id": "w:date",
+      "word": "date",
+      "meaning": "枣",
+      "sentence": "Date.",
+      "videoId": "vid4",
+      "createdAt": 400,
+      "mastery": "known",
+      "reviewCount": 3,
+      "dueAt": 900,
+      "updatedAt": 400
+    },
+    {
+      "id": "w:banana",
+      "word": "banana",
+      "meaning": "香蕉",
+      "sentence": "",
+      "videoId": "vid2",
+      "createdAt": 200,
+      "mastery": "new",
+      "reviewCount": 0,
+      "dueAt": 200,
+      "updatedAt": 200
+    }
+  ],
+  "deleted": { "w:cherry": 350, "w:elder": 380 }
+}
