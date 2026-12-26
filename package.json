@@ -50,8 +50,21 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
-    "typescript": "~6.0.3"
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-native": "^5.0.0",
+    "globals": "^16.5.0",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.18",
+    "prettier": "^3.10.3",
+    "react-test-renderer": "^19.3.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
   },
   "scripts": {
     "start": "expo start",
@@ -60,11 +73,16 @@
     "web": "expo start --web",
     "dev-proxy": "node dev-proxy.js",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit",
-    "test": "node scripts/run-tests.mjs",
+    "lint": "eslint . && prettier --check .",
+    "test": "jest",
     "release:preview": "node scripts/release-preview.mjs",
     "prebuild:android": "expo prebuild --platform android --no-install",
-    "prebuild:ios": "expo prebuild --platform ios --no-install"
+    "prebuild:ios": "expo prebuild --platform ios --no-install",
+    "lint:fix": "eslint . --fix && prettier --write .",
+    "test:coverage": "jest --coverage && node scripts/quality/check-coverage.mjs",
+    "test:legacy": "node scripts/run-tests.mjs",
+    "check:arch": "jest --selectProjects core test/architecture",
+    "check:coverage": "node scripts/quality/check-coverage.mjs"
   },
   "private": true
 }

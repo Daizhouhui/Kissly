@@ -1,0 +1,20 @@
+{
+  "description": "Coverage gates with ratchet. Thresholds may only move up; raising or lowering requires an explicit edit recorded in the PR. foundation/settings start at 80% line coverage per spec section 8.",
+  "modules": {
+    "foundation": {
+      "pathPrefix": "src/core/foundation/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "settings": {
+      "pathPrefix": "src/core/settings/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "youtube": {
+      "pathPrefix": "src/core/youtube/",
+      "minCoverage": 80,
+      "ratchet": 80
+    }
+  }
+}

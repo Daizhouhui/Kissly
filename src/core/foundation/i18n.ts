@@ -1,0 +1,310 @@
+export type InterfaceLang = 'zh-CN' | 'zh-TW' | 'en-US';
+
+export const INTERFACE_LANGUAGES: ReadonlyArray<{
+  code: InterfaceLang;
+  label: string;
+  native: string;
+}> = [
+  { code: 'zh-CN', label: '简体中文', native: '中文（中国）' },
+  { code: 'zh-TW', label: '繁體中文', native: '中文（台灣）' },
+  { code: 'en-US', label: 'English', native: 'English (US)' },
+];
+
+export function normalizeInterfaceLang(value: unknown): InterfaceLang {
+  return INTERFACE_LANGUAGES.some((item) => item.code === value)
+    ? (value as InterfaceLang)
+    : 'zh-CN';
+}
+
+const ZH_CN = {
+  'common.cancel': '取消',
+  'common.confirm': '确认',
+  'common.save': '保存',
+  'common.retry': '重试',
+  'common.reset': '恢复默认',
+  'common.loading': '加载中…',
+  'common.empty': '暂无内容',
+  'common.search': '搜索设置',
+  'common.error': '出错了',
+  'errors.network': '网络请求失败，请检查网络后重试',
+  'errors.parse': '数据解析失败',
+  'errors.storage': '存储操作失败',
+  'errors.auth': '认证失败，请检查凭据',
+  'errors.cancelled': '操作已取消',
+  'errors.unknown': '发生未知错误',
+  'settings.section.general': '通用',
+  'settings.section.languages': '语言',
+  'settings.section.translation': '翻译',
+  'settings.section.subtitle': '字幕样式',
+  'settings.section.appearance': '外观',
+  'settings.section.playback': '播放',
+  'settings.section.learning': '学习',
+  'settings.section.sync': '同步',
+  'settings.section.advanced': '高级',
+  'settings.section.internal': '内部',
+  'settings.sourceLang.label': '原文语言',
+  'settings.targetLang.label': '翻译语言',
+  'settings.learningLang.label': '学习语言',
+  'settings.interfaceLang.label': '界面语言',
+  'settings.provider.label': '翻译引擎',
+  'settings.autoFallbackDeepSeek.label': '付费引擎兜底',
+  'settings.autoFreeOrder.label': '免费引擎顺序',
+  'settings.autoPaidOrder.label': '付费引擎顺序',
+  'settings.translateTitles.label': '翻译视频标题',
+  'settings.titleTranslationMode.label': '标题翻译模式',
+  'settings.defaultTab.label': '默认标签页',
+  'settings.discoverLayout.label': '首页布局',
+  'settings.theme.label': '主题',
+  'settings.themeAccent.label': '主题强调色',
+  'settings.bgStyle.label': '背景风格',
+  'settings.keepAwake.label': '播放时保持常亮',
+  'settings.speechRate.label': '朗读语速',
+  'settings.speechPitch.label': '朗读音调',
+  'settings.speechAccent.label': '朗读口音',
+  'settings.designVersion.label': '设置数据版本',
+  'settings.updateUsePreview.label': '检查预发布更新',
+  'settings.showExplainerCopy.label': '显示说明文案',
+  'settings.showChannelNickname.label': '显示频道昵称',
+  'settings.showTranslationBadge.label': '显示翻译引擎标识',
+  'settings.karaokeHighlight.label': '逐词高亮',
+  'settings.vocabularyHighlight.label': '高亮生词',
+  'settings.playerGestures.label': '播放器手势',
+  'settings.dailyWordGoal.label': '每日生词目标',
+  'settings.dailySentenceGoal.label': '每日句子目标',
+  'settings.dailyReminderEnabled.label': '每日学习提醒',
+  'settings.dailyReminderTime.label': '提醒时间',
+  'settings.subtitle.label': '字幕偏好',
+  'settings.customSubtitleTemplates.label': '自定义字幕模板',
+  'settings.webdav.label': 'WebDAV 同步',
+  'settings.deepseekModel.label': 'DeepSeek 模型',
+  'settings.deepseekThinking.label': 'DeepSeek 思考模式',
+  'settings.siliconflowModel.label': 'SiliconFlow 模型',
+  'settings.openrouterModel.label': 'OpenRouter 模型',
+  'settings.openaiProfiles.label': 'OpenAI 兼容端点',
+  'settings.openaiProfileId.label': '当前 OpenAI 端点',
+  'settings.requestTimeoutMs.label': '请求超时',
+  'settings.wordAiDetailConfirmed.label': 'AI 详解付费确认',
+  'settings.paidFallbackConfirmed.label': '付费兜底确认',
+} as const;
+
+export type TranslationKey = keyof typeof ZH_CN;
+
+const ZH_TW: Record<TranslationKey, string> = {
+  'common.cancel': '取消',
+  'common.confirm': '確認',
+  'common.save': '儲存',
+  'common.retry': '重試',
+  'common.reset': '恢復預設',
+  'common.loading': '載入中…',
+  'common.empty': '暫無內容',
+  'common.search': '搜尋設定',
+  'common.error': '發生錯誤',
+  'errors.network': '網路請求失敗，請檢查網路後重試',
+  'errors.parse': '資料解析失敗',
+  'errors.storage': '儲存操作失敗',
+  'errors.auth': '驗證失敗，請檢查憑證',
+  'errors.cancelled': '操作已取消',
+  'errors.unknown': '發生未知錯誤',
+  'settings.section.general': '一般',
+  'settings.section.languages': '語言',
+  'settings.section.translation': '翻譯',
+  'settings.section.subtitle': '字幕樣式',
+  'settings.section.appearance': '外觀',
+  'settings.section.playback': '播放',
+  'settings.section.learning': '學習',
+  'settings.section.sync': '同步',
+  'settings.section.advanced': '進階',
+  'settings.section.internal': '內部',
+  'settings.sourceLang.label': '原文語言',
+  'settings.targetLang.label': '翻譯語言',
+  'settings.learningLang.label': '學習語言',
+  'settings.interfaceLang.label': '介面語言',
+  'settings.provider.label': '翻譯引擎',
+  'settings.autoFallbackDeepSeek.label': '付費引擎備援',
+  'settings.autoFreeOrder.label': '免費引擎順序',
+  'settings.autoPaidOrder.label': '付費引擎順序',
+  'settings.translateTitles.label': '翻譯影片標題',
+  'settings.titleTranslationMode.label': '標題翻譯模式',
+  'settings.defaultTab.label': '預設分頁',
+  'settings.discoverLayout.label': '首頁版面',
+  'settings.theme.label': '主題',
+  'settings.themeAccent.label': '主題強調色',
+  'settings.bgStyle.label': '背景風格',
+  'settings.keepAwake.label': '播放時保持常亮',
+  'settings.speechRate.label': '朗讀語速',
+  'settings.speechPitch.label': '朗讀音調',
+  'settings.speechAccent.label': '朗讀口音',
+  'settings.designVersion.label': '設定資料版本',
+  'settings.updateUsePreview.label': '檢查預發布更新',
+  'settings.showExplainerCopy.label': '顯示說明文字',
+  'settings.showChannelNickname.label': '顯示頻道暱稱',
+  'settings.showTranslationBadge.label': '顯示翻譯引擎標識',
+  'settings.karaokeHighlight.label': '逐詞高亮',
+  'settings.vocabularyHighlight.label': '高亮生詞',
+  'settings.playerGestures.label': '播放器手勢',
+  'settings.dailyWordGoal.label': '每日生詞目標',
+  'settings.dailySentenceGoal.label': '每日句子目標',
+  'settings.dailyReminderEnabled.label': '每日學習提醒',
+  'settings.dailyReminderTime.label': '提醒時間',
+  'settings.subtitle.label': '字幕偏好',
+  'settings.customSubtitleTemplates.label': '自訂字幕模板',
+  'settings.webdav.label': 'WebDAV 同步',
+  'settings.deepseekModel.label': 'DeepSeek 模型',
+  'settings.deepseekThinking.label': 'DeepSeek 思考模式',
+  'settings.siliconflowModel.label': 'SiliconFlow 模型',
+  'settings.openrouterModel.label': 'OpenRouter 模型',
+  'settings.openaiProfiles.label': 'OpenAI 相容端點',
+  'settings.openaiProfileId.label': '目前 OpenAI 端點',
+  'settings.requestTimeoutMs.label': '請求逾時',
+  'settings.wordAiDetailConfirmed.label': 'AI 詳解付費確認',
+  'settings.paidFallbackConfirmed.label': '付費備援確認',
+};
+
+const EN_US: Record<TranslationKey, string> = {
+  'common.cancel': 'Cancel',
+  'common.confirm': 'Confirm',
+  'common.save': 'Save',
+  'common.retry': 'Retry',
+  'common.reset': 'Reset to defaults',
+  'common.loading': 'Loading…',
+  'common.empty': 'Nothing here',
+  'common.search': 'Search settings',
+  'common.error': 'Something went wrong',
+  'errors.network': 'Network request failed. Check your connection and retry.',
+  'errors.parse': 'Failed to parse data',
+  'errors.storage': 'Storage operation failed',
+  'errors.auth': 'Authentication failed. Check your credentials.',
+  'errors.cancelled': 'Operation cancelled',
+  'errors.unknown': 'Unexpected error',
+  'settings.section.general': 'General',
+  'settings.section.languages': 'Languages',
+  'settings.section.translation': 'Translation',
+  'settings.section.subtitle': 'Subtitles',
+  'settings.section.appearance': 'Appearance',
+  'settings.section.playback': 'Playback',
+  'settings.section.learning': 'Learning',
+  'settings.section.sync': 'Sync',
+  'settings.section.advanced': 'Advanced',
+  'settings.section.internal': 'Internal',
+  'settings.sourceLang.label': 'Original language',
+  'settings.targetLang.label': 'Translation language',
+  'settings.learningLang.label': 'Learning language',
+  'settings.interfaceLang.label': 'Interface language',
+  'settings.provider.label': 'Translation engine',
+  'settings.autoFallbackDeepSeek.label': 'Paid engine fallback',
+  'settings.autoFreeOrder.label': 'Free engine order',
+  'settings.autoPaidOrder.label': 'Paid engine order',
+  'settings.translateTitles.label': 'Translate video titles',
+  'settings.titleTranslationMode.label': 'Title translation mode',
+  'settings.defaultTab.label': 'Default tab',
+  'settings.discoverLayout.label': 'Home layout',
+  'settings.theme.label': 'Theme',
+  'settings.themeAccent.label': 'Accent color',
+  'settings.bgStyle.label': 'Background style',
+  'settings.keepAwake.label': 'Keep screen awake',
+  'settings.speechRate.label': 'Speech rate',
+  'settings.speechPitch.label': 'Speech pitch',
+  'settings.speechAccent.label': 'Speech accent',
+  'settings.designVersion.label': 'Settings data version',
+  'settings.updateUsePreview.label': 'Preview updates',
+  'settings.showExplainerCopy.label': 'Show explainer copy',
+  'settings.showChannelNickname.label': 'Show channel nickname',
+  'settings.showTranslationBadge.label': 'Show translation badge',
+  'settings.karaokeHighlight.label': 'Word highlighting',
+  'settings.vocabularyHighlight.label': 'Highlight vocabulary',
+  'settings.playerGestures.label': 'Player gestures',
+  'settings.dailyWordGoal.label': 'Daily word goal',
+  'settings.dailySentenceGoal.label': 'Daily sentence goal',
+  'settings.dailyReminderEnabled.label': 'Daily reminder',
+  'settings.dailyReminderTime.label': 'Reminder time',
+  'settings.subtitle.label': 'Subtitle preferences',
+  'settings.customSubtitleTemplates.label': 'Custom subtitle templates',
+  'settings.webdav.label': 'WebDAV sync',
+  'settings.deepseekModel.label': 'DeepSeek model',
+  'settings.deepseekThinking.label': 'DeepSeek thinking mode',
+  'settings.siliconflowModel.label': 'SiliconFlow model',
+  'settings.openrouterModel.label': 'OpenRouter model',
+  'settings.openaiProfiles.label': 'OpenAI-compatible endpoints',
+  'settings.openaiProfileId.label': 'Active OpenAI endpoint',
+  'settings.requestTimeoutMs.label': 'Request timeout',
+  'settings.wordAiDetailConfirmed.label': 'AI detail paid confirmation',
+  'settings.paidFallbackConfirmed.label': 'Paid fallback confirmation',
+};
+
+export type MessageCatalog = Record<InterfaceLang, Record<TranslationKey, string>>;
+
+export const CORE_MESSAGES: MessageCatalog = {
+  'zh-CN': ZH_CN,
+  'zh-TW': ZH_TW,
+  'en-US': EN_US,
+};
+
+export type InterpolationVars = Record<string, string | number>;
+
+export function interpolate(template: string, vars?: InterpolationVars): string {
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    vars[name] === undefined ? match : String(vars[name]),
+  );
+}
+
+export type I18n = {
+  readonly language: InterfaceLang;
+  setLanguage(value: unknown): InterfaceLang;
+  t(key: TranslationKey, vars?: InterpolationVars): string;
+  scope(prefix: string): {
+    t(key: TranslationKey, vars?: InterpolationVars): string;
+  };
+  subscribe(listener: (language: InterfaceLang) => void): () => void;
+};
+
+export function translate(
+  catalog: MessageCatalog,
+  lang: InterfaceLang,
+  key: TranslationKey,
+  vars?: InterpolationVars,
+): string {
+  const value = catalog[lang][key] ?? CORE_MESSAGES['zh-CN'][key] ?? String(key);
+  return interpolate(value, vars);
+}
+
+export function createI18n(
+  initialLanguage: InterfaceLang = 'zh-CN',
+  catalog: MessageCatalog = CORE_MESSAGES,
+): I18n {
+  let current = normalizeInterfaceLang(initialLanguage);
+  const listeners = new Set<(language: InterfaceLang) => void>();
+
+  const api: I18n = {
+    get language() {
+      return current;
+    },
+    setLanguage(value) {
+      const next = normalizeInterfaceLang(value);
+      if (next !== current) {
+        current = next;
+        for (const listener of listeners) listener(current);
+      }
+      return current;
+    },
+    t(key, vars) {
+      return translate(catalog, current, key, vars);
+    },
+    scope(prefix) {
+      return {
+        t(key, vars) {
+          const scoped = `${prefix}.${String(key)}` as TranslationKey;
+          const resolved = scoped in catalog[current] ? scoped : key;
+          return translate(catalog, current, resolved, vars);
+        },
+      };
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return api;
+}
+
+export const i18n = createI18n();
