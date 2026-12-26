@@ -23,6 +23,12 @@ const playerSrc =
   // 主设置面板已抽成独立组件，面板内的行断言跟着组件走。
   readFileSync(new URL('../src/ui/player/PlayerMainSettingsPanel.tsx', import.meta.url), 'utf8') +
   '\n' +
+  // 更多设置弹层（跟读录音等）2026-12 也搬出了页面，一并读进来。
+  readFileSync(
+    new URL('../src/ui/player/PlayerMoreSettingsSheet.tsx', import.meta.url),
+    'utf8'
+  ) +
+  '\n' +
   // 横屏叠层（手势层/顶栏/字幕层）已抽成独立组件，手势层断言跟着组件走。
   readFileSync(new URL('../src/ui/player/PlayerLandscapeLayer.tsx', import.meta.url), 'utf8');
 const layoutSrc = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');

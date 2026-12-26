@@ -16,6 +16,9 @@ import {
 
 type TranscriptListProps = Record<string, any>;
 
+/** 稳定引用：FlatList 的 style 每次新建对象会让 PureComponent 白等一次 diff。 */
+const LIST_STYLE = { flex: 1 };
+
 /**
  * 逐句稿列表壳（perf: transcript-row-memo）。
  *
@@ -163,18 +166,78 @@ export function TranscriptList(props: TranscriptListProps) {
     [TRANSCRIPT_CONTENT_PADDING_TOP, cues.length]
   );
 
+  // FlatList 内部是 PureComponent：只有 props 引用全都不变，它才会整块跳过。
+  // 下面这几个内联对象/箭头必须钉成稳定引用，否则设置项一改（哪怕跟逐句稿无关），
+  // 列表都会把每个 cell 重新 diff 一遍——实测占掉连点卡顿的一半。
+  const keyExtractor = useCallback(
+    (cue: Cue, index: number) => `${cue.start}-${index}`,
+    []
+  );
+  const handleScroll = useCallback((event: any) => {
+    const p = rowCtxRef.current;
+    const contentOffset = event.nativeEvent.contentOffset.y;
+    p.transcriptOffsetRef.current = Math.max(0, contentOffset);
+    if (contentOffset < -0.5 && !p.transcriptBounceClampRef.current) {
+      p.transcriptBounceClampRef.current = true;
+      p.scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
+      setTimeout(() => {
+        p.transcriptBounceClampRef.current = false;
+      }, 120);
+    }
+  }, []);
+  const handleScrollBeginDrag = useCallback(() => {
+    const p = rowCtxRef.current;
+    p.pendingScrollRef.current = null;
+    p.followingTranscriptRef.current = false;
+    p.setFollowingTranscript(false);
+  }, []);
+  const handleMomentumScrollEnd = useCallback(() => {
+    rowCtxRef.current.maybeResumeTranscriptFollow();
+  }, []);
+  const handleContentSizeChange = useCallback((_: number, height: number) => {
+    const p = rowCtxRef.current;
+    p.transcriptContentHeightRef.current = height;
+    if (!p.followingTranscriptRef.current || p.transcriptInitializedRef.current) return;
+    requestAnimationFrame(() => p.scrollTranscriptToActive(false));
+  }, []);
+  const handleListLayout = useCallback((event: any) => {
+    const p = rowCtxRef.current;
+    p.transcriptViewportRef.current = event.nativeEvent.layout.height;
+    if (!p.followingTranscriptRef.current) return;
+    requestAnimationFrame(() => p.scrollTranscriptToActive(false));
+  }, []);
+  const listEmptyComponent = useMemo(
+    () =>
+      captionLoading && !captionIssue ? (
+        <TranscriptSkeleton
+          originalHeight={transcriptOriginalStyle.fontSize}
+          translationHeight={transcriptTranslationStyle.fontSize}
+          color={skeletonColor}
+        />
+      ) : undefined,
+    [
+      captionLoading,
+      captionIssue,
+      transcriptOriginalStyle.fontSize,
+      transcriptTranslationStyle.fontSize,
+      skeletonColor,
+    ]
+  );
+
   return (
     <View style={styles.transcriptWrap}>
       <FlatList
         ref={scrollRef}
-        style={{ flex: 1 }}
+        style={LIST_STYLE}
         data={cues}
-        keyExtractor={(cue, index) => `${cue.start}-${index}`}
+        keyExtractor={keyExtractor}
         renderItem={renderItem}
         // Keep the viewable range out of extraData: it is derived from this
         // list itself, so feeding it back made VirtualizedList reset its
         // viewability cache on every callback and loop during font changes.
-        extraData={`${activeIndex}|${playing}|${fontSize}|${subtitleMode}|${settings.subtitle.originalWeight}|${settings.subtitle.translationWeight}|${settings.subtitle.originalColor}|${settings.subtitle.translationColor}|${settings.targetLang}`}
+        // 逐词/生词高亮必须在这里，否则 props 全都相等时列表会跳过重渲染，
+        // 打开这两个开关要等下一次其它变化才生效。
+        extraData={`${activeIndex}|${playing}|${fontSize}|${subtitleMode}|${settings.subtitle.originalWeight}|${settings.subtitle.translationWeight}|${settings.subtitle.originalColor}|${settings.subtitle.translationColor}|${settings.targetLang}|${settings.karaokeHighlight}|${settings.vocabularyHighlight}`}
         getItemLayout={getTranscriptItemLayout}
         initialNumToRender={12}
         maxToRenderPerBatch={10}
@@ -186,47 +249,15 @@ export function TranscriptList(props: TranscriptListProps) {
         alwaysBounceVertical={false}
         bounces={false}
         overScrollMode="never"
-        onScroll={(event) => {
-          const contentOffset = event.nativeEvent.contentOffset.y;
-          transcriptOffsetRef.current = Math.max(0, contentOffset);
-          if (contentOffset < -0.5 && !transcriptBounceClampRef.current) {
-            transcriptBounceClampRef.current = true;
-            scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
-            setTimeout(() => {
-              transcriptBounceClampRef.current = false;
-            }, 120);
-          }
-        }}
+        onScroll={handleScroll}
         scrollEventThrottle={16}
-        onScrollBeginDrag={() => {
-          pendingScrollRef.current = null;
-          followingTranscriptRef.current = false;
-          setFollowingTranscript(false);
-        }}
-        onMomentumScrollEnd={() => {
-          maybeResumeTranscriptFollow();
-        }}
-        onContentSizeChange={(_, height) => {
-          transcriptContentHeightRef.current = height;
-          if (!followingTranscriptRef.current || transcriptInitializedRef.current) return;
-          requestAnimationFrame(() => scrollTranscriptToActive(false));
-        }}
-        onLayout={(event) => {
-          transcriptViewportRef.current = event.nativeEvent.layout.height;
-          if (!followingTranscriptRef.current) return;
-          requestAnimationFrame(() => scrollTranscriptToActive(false));
-        }}
+        onScrollBeginDrag={handleScrollBeginDrag}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        onContentSizeChange={handleContentSizeChange}
+        onLayout={handleListLayout}
         onViewableItemsChanged={onTranscriptViewableItemsChanged}
         viewabilityConfig={transcriptViewabilityConfig}
-        ListEmptyComponent={
-          captionLoading && !captionIssue ? (
-            <TranscriptSkeleton
-              originalHeight={transcriptOriginalStyle.fontSize}
-              translationHeight={transcriptTranslationStyle.fontSize}
-              color={skeletonColor}
-            />
-          ) : undefined
-        }
+        ListEmptyComponent={listEmptyComponent}
       />
       {captionIssue ? (
         <View style={styles.captionIssueOverlay} pointerEvents="box-none">
