@@ -1,0 +1,84 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from '@/src/ui/theme/useTheme';
+
+export type SegmentOption<T extends string> = {
+  value: T;
+  label: string;
+};
+
+export type SegmentedControlProps<T extends string> = {
+  options: ReadonlyArray<SegmentOption<T>>;
+  value: T;
+  onChange: (value: T) => void;
+  accessibilityLabel?: string;
+};
+
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  accessibilityLabel,
+}: SegmentedControlProps<T>) {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityRole="tablist"
+      accessibilityLabel={accessibilityLabel}
+      style={[
+        styles.wrap,
+        { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+      ]}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="tab"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected }}
+            style={({ pressed }) => [
+              styles.item,
+              {
+                backgroundColor: selected ? theme.colors.primary : 'transparent',
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.label,
+                { color: selected ? theme.colors.onPrimary : theme.colors.textSecondary },
+              ]}
+              numberOfLines={1}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    flexDirection: 'row',
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 4,
+    gap: 4,
+  },
+  item: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  label: { fontSize: 13, fontWeight: '700' },
+});

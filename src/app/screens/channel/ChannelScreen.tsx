@@ -1,0 +1,579 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { err, ok, type Result } from '@/src/core/foundation';
+import type { VideoItem } from '@/src/core/library';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { feed, learning, subscriptions } from '@/src/app/runtime/services';
+import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import { displayTitle, useTranslatedTitles } from '@/src/app/hooks/useTranslatedTitles';
+import { asHref, parseChannelParams, playerHref } from '@/src/app/nav/routes';
+import { presentError } from '@/src/app/errors/presentError';
+import {
+  fetchChannelPlaylistsPage,
+  fetchPlaylistVideosPage,
+  type ChannelPlaylist,
+} from '@/src/app/facades/youtubeFacade';
+import { toast } from '@/src/ui/toast/toast';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import {
+  AppButton,
+  EmptyState,
+  ErrorState,
+  InlineError,
+  NavHeader,
+  SegmentedControl,
+  SkeletonList,
+} from '@/src/ui/components/index';
+import { ChannelAvatar } from '@/src/app/screens/shared/ChannelAvatar';
+import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+
+type ChannelTab = 'latest' | 'popular' | 'playlists';
+
+type ChannelFeedState = {
+  items: VideoItem[];
+  exhausted: boolean;
+};
+
+export default function ChannelScreen() {
+  const router = useRouter();
+  const { t } = useI18n();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const rawParams = useLocalSearchParams();
+  const params = useMemo(
+    () => parseChannelParams(rawParams as Record<string, unknown>),
+    [rawParams],
+  );
+  const channelId = params?.channelId ?? '';
+  const [tab, setTab] = useState<ChannelTab>('latest');
+  const [channelFeed, setChannelFeed] = useState<ChannelFeedState>({ items: [], exhausted: false });
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<unknown>(null);
+  const [subscribed, setSubscribed] = useState(false);
+  const [subBusy, setSubBusy] = useState(false);
+  const [playlists, setPlaylists] = useState<ChannelPlaylist[]>([]);
+  const [playlistContinuation, setPlaylistContinuation] = useState<string | undefined>(undefined);
+  const [playlistLoaded, setPlaylistLoaded] = useState(false);
+  const [playlistLoading, setPlaylistLoading] = useState(false);
+  const [playlistError, setPlaylistError] = useState<unknown>(null);
+  const [playlistMore, setPlaylistMore] = useState(false);
+  const [openPlaylist, setOpenPlaylist] = useState<ChannelPlaylist | null>(null);
+  const [playlistVideos, setPlaylistVideos] = useState<VideoItem[]>([]);
+  const [playlistVideoContinuation, setPlaylistVideoContinuation] = useState<string | undefined>(
+    undefined,
+  );
+  const [playlistVideoLoading, setPlaylistVideoLoading] = useState(false);
+  const [playlistVideoError, setPlaylistVideoError] = useState<unknown>(null);
+  const [playlistVideoMore, setPlaylistVideoMore] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const loadingMoreRef = useRef(false);
+
+  const channelResource = useAsyncResource(async (): Promise<Result<ChannelFeedState>> => {
+    if (!channelId) return ok({ items: [], exhausted: true });
+    const result = await feed.loadChannelFeed(channelId, { force: refreshNonce > 0 });
+    if (!result.ok) return err(result.error);
+    return ok({ items: result.value.items, exhausted: result.value.exhausted });
+  }, [channelId, refreshNonce]);
+
+  useEffect(() => {
+    if (channelResource.state.status === 'data') setChannelFeed(channelResource.state.value);
+  }, [channelResource.state]);
+
+  const historyResource = useAsyncResource(() => learning.history.list(), []);
+  const historyById = useMemo(() => {
+    const items = historyResource.state.status === 'data' ? historyResource.state.value : [];
+    return new Map(items.map((item) => [item.videoId, item]));
+  }, [historyResource.state]);
+
+  useEffect(() => {
+    if (!channelId) return;
+    let active = true;
+    void subscriptions.get(channelId).then((result) => {
+      if (active && result.ok) setSubscribed(Boolean(result.value));
+    });
+    return () => {
+      active = false;
+    };
+  }, [channelId]);
+
+  const loadPlaylists = useCallback(
+    async (more: boolean) => {
+      if (!channelId) return;
+      if (more) setPlaylistMore(true);
+      else setPlaylistLoading(true);
+      setPlaylistError(null);
+      try {
+        const page = await fetchChannelPlaylistsPage(channelId, {
+          continuation: more ? playlistContinuation : undefined,
+          force: !more,
+        });
+        setPlaylists((prev) => (more ? [...prev, ...page.items] : page.items));
+        setPlaylistContinuation(page.continuation);
+        setPlaylistLoaded(true);
+      } catch (error) {
+        setPlaylistError(error);
+      } finally {
+        setPlaylistLoading(false);
+        setPlaylistMore(false);
+      }
+    },
+    [channelId, playlistContinuation],
+  );
+
+  useEffect(() => {
+    if (tab === 'playlists' && !playlistLoaded && !playlistLoading && channelId) {
+      void loadPlaylists(false);
+    }
+  }, [tab, playlistLoaded, playlistLoading, channelId, loadPlaylists]);
+
+  const loadPlaylistVideos = useCallback(
+    async (playlist: ChannelPlaylist, more: boolean, continuation?: string) => {
+      if (more) setPlaylistVideoMore(true);
+      else setPlaylistVideoLoading(true);
+      setPlaylistVideoError(null);
+      try {
+        const page = await fetchPlaylistVideosPage(playlist.playlistId, {
+          continuation: more ? continuation : undefined,
+          channelId,
+          channelTitle: params?.title,
+          channelAvatar: params?.avatar,
+        });
+        const mapped: VideoItem[] = page.items.map((item) => ({
+          videoId: item.videoId,
+          title: item.title,
+          channelId: item.channelId || channelId,
+          channelTitle: item.channelTitle || params?.title || '',
+          channelAvatar: item.channelAvatar || params?.avatar,
+          published: item.published,
+          thumbnail: item.thumbnail,
+          duration: item.duration,
+          viewCount: item.viewCount,
+          isShort: item.isShort,
+        }));
+        setPlaylistVideos((prev) => (more ? [...prev, ...mapped] : mapped));
+        setPlaylistVideoContinuation(page.continuation);
+      } catch (error) {
+        setPlaylistVideoError(error);
+      } finally {
+        setPlaylistVideoLoading(false);
+        setPlaylistVideoMore(false);
+      }
+    },
+    [channelId, params?.title, params?.avatar],
+  );
+
+  const latestItems = useMemo(
+    () => [...channelFeed.items].sort((a, b) => b.published - a.published),
+    [channelFeed.items],
+  );
+  const popularItems = useMemo(
+    () =>
+      [...channelFeed.items].sort(
+        (a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0) || b.published - a.published,
+      ),
+    [channelFeed.items],
+  );
+  const visibleVideos = tab === 'popular' ? popularItems : latestItems;
+  const translated = useTranslatedTitles(visibleVideos.map((item) => item.title));
+
+  const openVideo = (item: VideoItem) => {
+    const saved = historyById.get(item.videoId);
+    router.push(
+      asHref(
+        playerHref({
+          videoId: item.videoId,
+          title: item.title,
+          author: item.channelTitle || params?.title,
+          poster: item.thumbnail,
+          startAt:
+            saved?.resumeAt && saved.resumeAt > 0 ? String(Math.floor(saved.resumeAt)) : undefined,
+        }),
+      ),
+    );
+  };
+
+  const toggleSubscription = async () => {
+    if (!channelId || !params) return;
+    setSubBusy(true);
+    const title = params.title ?? t('channel.handleFallback');
+    if (subscribed) {
+      const result = await subscriptions.remove(channelId);
+      setSubBusy(false);
+      if (result.ok) {
+        setSubscribed(false);
+        toast.success(t('channel.unsubscribeSuccess', { title }));
+      } else {
+        toast.error(
+          t('channel.subscribeFailed', { message: presentError(result.error, t).message }),
+        );
+      }
+      return;
+    }
+    const result = await subscriptions.add({
+      channelId,
+      title,
+      handle: params.handle,
+      avatar: params.avatar,
+      subscriberCount: params.subscribers,
+      videoCount: params.videos,
+      addedAt: Date.now(),
+    });
+    setSubBusy(false);
+    if (result.ok) {
+      setSubscribed(true);
+      toast.success(t('channel.subscribeSuccess', { title }));
+    } else {
+      toast.error(t('channel.subscribeFailed', { message: presentError(result.error, t).message }));
+    }
+  };
+
+  const loadMoreVideos = async () => {
+    if (!channelId || loadingMoreRef.current || channelFeed.exhausted) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setMoreError(null);
+    const result = await feed.loadMoreChannel(channelId);
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    if (!result.ok) {
+      setMoreError(result.error);
+      return;
+    }
+    if (result.value.items.length > 0) {
+      setChannelFeed((prev) => ({
+        items: [...prev.items, ...result.value.items],
+        exhausted: result.value.exhausted,
+      }));
+    } else {
+      setChannelFeed((prev) => ({ ...prev, exhausted: true }));
+    }
+  };
+
+  if (!params) {
+    return (
+      <View
+        style={[styles.root, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}
+      >
+        <NavHeader title={t('channel.title')} onBack={() => router.back()} />
+        <EmptyState
+          icon="alert-circle-outline"
+          title={t('channel.missingId')}
+          body={t('channel.missingIdBody')}
+          actionLabel={t('common.back')}
+          onAction={() => router.back()}
+        />
+      </View>
+    );
+  }
+
+  const title = params.title ?? t('channel.handleFallback');
+  const subtitleParts = [
+    params.handle,
+    params.subscribers ? `${t('channel.subscribers')} ${params.subscribers}` : '',
+    params.videos ? `${t('channel.videos')} ${params.videos}` : '',
+  ].filter(Boolean);
+
+  const header = (
+    <View>
+      <View style={styles.profile}>
+        <ChannelAvatar uri={params.avatar} name={title} size={92} />
+        <Text
+          accessibilityRole="header"
+          style={[styles.channelTitle, { color: theme.colors.text }]}
+        >
+          {title}
+        </Text>
+        {subtitleParts.length > 0 ? (
+          <Text style={[styles.channelMeta, { color: theme.colors.textSecondary }]}>
+            {subtitleParts.join(' · ')}
+          </Text>
+        ) : null}
+        <AppButton
+          label={subscribed ? t('channel.subscribed') : t('channel.subscribe')}
+          tone={subscribed ? 'secondary' : 'primary'}
+          busy={subBusy}
+          onPress={() => void toggleSubscription()}
+          accessibilityLabel={
+            subscribed
+              ? t('a11y.unsubscribeButton', { title })
+              : t('a11y.subscribeButton', { title })
+          }
+          style={styles.subscribeButton}
+        />
+      </View>
+      <SegmentedControl
+        options={[
+          { value: 'latest', label: t('channel.sortLatest') },
+          { value: 'popular', label: t('channel.sortPopular') },
+          { value: 'playlists', label: t('channel.playlists') },
+        ]}
+        value={tab}
+        onChange={setTab}
+        accessibilityLabel={t('channel.title')}
+      />
+    </View>
+  );
+
+  const renderVideos = () => {
+    if (channelResource.state.status === 'loading') return <SkeletonList count={5} />;
+    if (channelResource.state.status === 'error') {
+      return (
+        <ErrorState
+          error={channelResource.state.error}
+          title={t('channel.errorTitle')}
+          onRetry={() => setRefreshNonce((value) => value + 1)}
+        />
+      );
+    }
+    if (visibleVideos.length === 0) {
+      return (
+        <EmptyState
+          icon="videocam-off-outline"
+          title={t('channel.emptyTitle')}
+          body={t('channel.emptyBody')}
+          actionLabel={t('common.retry')}
+          onAction={() => setRefreshNonce((value) => value + 1)}
+        />
+      );
+    }
+    return (
+      <FlatList
+        data={visibleVideos}
+        keyExtractor={(item) => item.videoId}
+        ListHeaderComponent={header}
+        renderItem={({ item }) => {
+          const display = displayTitle(item.title, translated);
+          return (
+            <VideoCard
+              video={{
+                videoId: item.videoId,
+                title: display.primary,
+                secondaryTitle: display.secondary,
+                channelTitle: item.channelTitle,
+                thumbnail: item.thumbnail,
+                duration: item.duration,
+                progress: historyById.get(item.videoId)?.progress,
+                published: item.published,
+              }}
+              onPress={() => openVideo(item)}
+            />
+          );
+        }}
+        onEndReached={() => void loadMoreVideos()}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={
+          <View style={styles.footer}>
+            {loadingMore ? <ActivityIndicator color={theme.colors.primary} /> : null}
+            {moreError ? (
+              <InlineError error={moreError} onRetry={() => void loadMoreVideos()} />
+            ) : null}
+            {!loadingMore && !moreError ? (
+              <Text style={[styles.footerText, { color: theme.colors.textTertiary }]}>
+                {channelFeed.exhausted
+                  ? t('channel.exhausted', { count: channelFeed.items.length })
+                  : t('channel.loadMore')}
+              </Text>
+            ) : null}
+          </View>
+        }
+        contentContainerStyle={[styles.listContent, { paddingBottom: 40 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
+      />
+    );
+  };
+
+  const renderPlaylists = () => {
+    if (playlistLoading) return <SkeletonList count={4} />;
+    if (playlistError) {
+      return (
+        <ErrorState
+          error={playlistError}
+          title={t('channel.playlistFailed')}
+          onRetry={() => void loadPlaylists(false)}
+        />
+      );
+    }
+    if (playlists.length === 0) {
+      return <EmptyState icon="albums-outline" title={t('channel.playlistNone')} />;
+    }
+    return (
+      <FlatList
+        data={playlists}
+        keyExtractor={(item) => item.playlistId}
+        ListHeaderComponent={header}
+        renderItem={({ item }) => (
+          <Pressable
+            onPress={() => {
+              setOpenPlaylist(item);
+              setPlaylistVideos([]);
+              setPlaylistVideoContinuation(undefined);
+              void loadPlaylistVideos(item, false);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t('a11y.playlistButton', { title: item.title })}
+            style={({ pressed }) => [
+              styles.playlistRow,
+              {
+                backgroundColor: theme.colors.card,
+                borderColor: theme.colors.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <View style={styles.flex}>
+              <Text numberOfLines={2} style={[styles.playlistTitle, { color: theme.colors.text }]}>
+                {item.title}
+              </Text>
+              {item.videoCount ? (
+                <Text style={[styles.playlistMeta, { color: theme.colors.textTertiary }]}>
+                  {t('channel.playlistVideos', { count: item.videoCount })}
+                </Text>
+              ) : null}
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={theme.colors.textTertiary} />
+          </Pressable>
+        )}
+        onEndReached={() => {
+          if (playlistContinuation && !playlistMore) void loadPlaylists(true);
+        }}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={
+          <View style={styles.footer}>
+            {playlistMore ? <ActivityIndicator color={theme.colors.primary} /> : null}
+            <Text style={[styles.footerText, { color: theme.colors.textTertiary }]}>
+              {t('channel.playlistCount', { count: playlists.length })}
+            </Text>
+          </View>
+        }
+        contentContainerStyle={[styles.listContent, { paddingBottom: 40 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
+      />
+    );
+  };
+
+  return (
+    <View
+      style={[styles.root, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}
+    >
+      <NavHeader title={title} onBack={() => router.back()} />
+      <View style={styles.flex}>{tab === 'playlists' ? renderPlaylists() : renderVideos()}</View>
+
+      <Modal
+        visible={Boolean(openPlaylist)}
+        animationType="slide"
+        onRequestClose={() => setOpenPlaylist(null)}
+      >
+        <View
+          style={[
+            styles.modalRoot,
+            { backgroundColor: theme.colors.background, paddingTop: insets.top },
+          ]}
+        >
+          <NavHeader
+            title={openPlaylist?.title ?? t('channel.playlist')}
+            onBack={() => setOpenPlaylist(null)}
+          />
+          {playlistVideoLoading ? (
+            <SkeletonList count={4} />
+          ) : playlistVideoError ? (
+            <ErrorState
+              error={playlistVideoError}
+              title={t('channel.playlistFailed')}
+              onRetry={() => openPlaylist && void loadPlaylistVideos(openPlaylist, false)}
+            />
+          ) : playlistVideos.length === 0 ? (
+            <EmptyState icon="videocam-off-outline" title={t('channel.playlistEmpty')} />
+          ) : (
+            <FlatList
+              data={playlistVideos}
+              keyExtractor={(item) => item.videoId}
+              renderItem={({ item }) => (
+                <VideoCard
+                  video={{
+                    videoId: item.videoId,
+                    title: item.title,
+                    channelTitle: item.channelTitle,
+                    thumbnail: item.thumbnail,
+                    duration: item.duration,
+                    progress: historyById.get(item.videoId)?.progress,
+                    published: item.published,
+                  }}
+                  onPress={() => {
+                    setOpenPlaylist(null);
+                    openVideo(item);
+                  }}
+                />
+              )}
+              onEndReached={() => {
+                if (openPlaylist && playlistVideoContinuation && !playlistVideoMore) {
+                  void loadPlaylistVideos(openPlaylist, true, playlistVideoContinuation);
+                }
+              }}
+              onEndReachedThreshold={0.4}
+              ListFooterComponent={
+                playlistVideoMore ? <ActivityIndicator color={theme.colors.primary} /> : undefined
+              }
+              contentContainerStyle={[styles.listContent, { paddingBottom: 40 + insets.bottom }]}
+              showsVerticalScrollIndicator={false}
+              initialNumToRender={6}
+              maxToRenderPerBatch={8}
+              windowSize={7}
+              removeClippedSubviews
+            />
+          )}
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  profile: { alignItems: 'center', paddingTop: 8, paddingBottom: 18, gap: 6 },
+  channelTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginTop: 8,
+    letterSpacing: -0.3,
+  },
+  channelMeta: { fontSize: 13, textAlign: 'center' },
+  subscribeButton: { marginTop: 10, minWidth: 150 },
+  footer: { alignItems: 'center', paddingVertical: 18, gap: 8 },
+  footerText: { fontSize: 12.5 },
+  playlistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 14,
+    marginBottom: 10,
+    minHeight: 64,
+  },
+  playlistTitle: { fontSize: 14.5, fontWeight: '700', lineHeight: 20 },
+  playlistMeta: { fontSize: 12, marginTop: 3 },
+  modalRoot: { flex: 1 },
+});

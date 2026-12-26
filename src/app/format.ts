@@ -1,0 +1,55 @@
+import type { AppKey } from '@/src/app/i18n/i18nFacade';
+
+export type Translate = (key: AppKey, vars?: Record<string, string | number>) => string;
+
+export function relativeTime(timestamp: number, t: Translate, now = Date.now()): string {
+  if (!timestamp || timestamp <= 0) return '';
+  const diff = Math.max(0, now - timestamp);
+  const minute = 60 * 1000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  if (diff < minute) return t('common.justNow');
+  if (diff < hour) return t('common.minutesAgo', { count: Math.floor(diff / minute) });
+  if (diff < day) return t('common.hoursAgo', { count: Math.floor(diff / hour) });
+  if (diff < 30 * day) return t('common.daysAgo', { count: Math.floor(diff / day) });
+  if (diff < 365 * day) return t('common.monthsAgo', { count: Math.floor(diff / (30 * day)) });
+  return t('common.yearsAgo', { count: Math.floor(diff / (365 * day)) });
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+export function formatDuration(seconds?: number): string {
+  if (!seconds || seconds <= 0) return '';
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return hours > 0 ? `${hours}:${pad2(minutes)}:${pad2(secs)}` : `${minutes}:${pad2(secs)}`;
+}
+
+export function formatBytes(bytes: number): string {
+  const value = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function formatDateTime(timestamp: number, lang: string): string {
+  try {
+    return new Date(timestamp).toLocaleString(lang, {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return new Date(timestamp).toISOString();
+  }
+}
+
+export function formatPercent(fraction: number): number {
+  if (!Number.isFinite(fraction)) return 0;
+  return Math.max(0, Math.min(100, Math.round(fraction * 100)));
+}

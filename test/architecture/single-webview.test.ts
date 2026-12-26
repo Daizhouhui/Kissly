@@ -21,7 +21,7 @@ function walk(dir: string): string[] {
 // rebuild these screens. No new file may import react-native-webview.
 const LEGACY_WEBVIEW_FILES = [
   'app/player.tsx',
-  'app/youtube-account.tsx',
+  'src/app/screens/settings/YoutubeAccountScreen.tsx',
   'src/hooks/useYoutubeLoginFlow.ts',
   'src/ui/VideoStage.tsx',
   'src/ui/playerRuntime.tsx',
