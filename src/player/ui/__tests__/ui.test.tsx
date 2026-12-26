@@ -1,0 +1,575 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+
+import { MemorySubtitleFileSystem } from '../../../core/captions';
+import { createManualClock, createMemoryKeyValueStore } from '../../../core/foundation';
+import { DEFAULT_SETTINGS } from '../../../core/settings';
+import type { TranslationService } from '../../../core/translate/translation';
+import type { TranslationSession } from '../../../core/translate/session/index';
+import type { RawCue } from '../../../core/youtube';
+import type { BridgeEvent } from '../../bridge/types';
+import { createPlayerController, type PlayerController } from '../../state/controller';
+import type { PlayerPlatform } from '../../state/platform';
+import { BottomActions } from '../BottomActions';
+import { CaptionSearch } from '../CaptionSearch';
+import { CueTokens } from '../CueTokens';
+import { formatRate, formatTime } from '../format';
+import { FullscreenChrome } from '../FullscreenChrome';
+import { GestureLayer } from '../GestureLayer';
+import { ModeMenu } from '../ModeMenu';
+import { MorePanel } from '../MorePanel';
+import { OverlaySubtitle } from '../OverlaySubtitle';
+import { PlayerHeader } from '../PlayerHeader';
+import { PrecisionCard } from '../PrecisionCard';
+import {
+  Chip,
+  IconButton,
+  NoticeToast,
+  OptionRow,
+  Sheet,
+  StepperRow,
+  TextButton,
+  ToggleRow,
+} from '../primitives';
+import { ProgressRail } from '../ProgressRail';
+import { QualitySheet } from '../QualitySheet';
+import { RateSheet } from '../RateSheet';
+import { TranscriptList } from '../TranscriptList';
+import { VideoStage } from '../VideoStage';
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('expo-audio', () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  requestRecordingPermissionsAsync: jest.fn(async () => ({ granted: false })),
+  setAudioModeAsync: jest.fn(async () => {}),
+  useAudioPlayer: () => ({ pause: jest.fn(), replace: jest.fn(), play: jest.fn() }),
+  useAudioPlayerStatus: () => ({ playing: false }),
+  useAudioRecorder: () => ({
+    isRecording: false,
+    prepareToRecordAsync: jest.fn(async () => {}),
+    record: jest.fn(),
+    stop: jest.fn(async () => {}),
+    uri: null,
+  }),
+}));
+
+jest.mock('../../bridge/webview', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const MockWebView = React.forwardRef(function MockWebView(
+    props: {
+      uri: string;
+      onMessage?: (event: { nativeEvent: { data: string; url: string } }) => void;
+    },
+    ref: React.Ref<{ injectJavaScript: (script: string) => void; reload: () => void }>,
+  ) {
+    React.useImperativeHandle(ref, () => ({
+      injectJavaScript: () => undefined,
+      reload: () => undefined,
+    }));
+    return React.createElement(View, { testID: 'mock-webview', accessibilityLabel: props.uri });
+  });
+  return { PlayerWebView: MockWebView };
+});
+
+const WATCH_URL = 'https://www.youtube.com/watch?v=vid';
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const CUES: RawCue[] = [
+  { start: 0, end: 2, text: 'Hello world' },
+  { start: 2.5, end: 4, text: 'Second line' },
+];
+
+function tickEvent(overrides: Partial<Extract<BridgeEvent, { kind: 'tick' }>> = {}) {
+  return {
+    v: 1 as const,
+    kind: 'tick' as const,
+    timeSec: 0.5,
+    durationSec: 100,
+    bufferedStart: 0,
+    bufferedEnd: 30,
+    playing: false,
+    ended: false,
+    ready: true,
+    buffering: false,
+    rate: 1,
+    adPlaying: false,
+    quality: 'hd720',
+    qualityPref: 'auto' as const,
+    qualitySwitching: false,
+    ...overrides,
+  };
+}
+
+function makePlatform(): PlayerPlatform {
+  return {
+    lockOrientation: jest.fn(async () => true),
+    setSystemBarsHidden: jest.fn(async () => {}),
+    setKeepAwake: jest.fn(async () => {}),
+    probeNetwork: jest.fn(async () => 'offline' as const),
+    shareVideo: jest.fn(async () => true),
+    shareTextFile: jest.fn(async () => true),
+    openExternal: jest.fn(async () => {}),
+    openExternalSettings: jest.fn(async () => {}),
+    exportPdf: jest.fn(async () => true),
+    confirmPaidFallback: jest.fn(async () => true),
+    loadResumeAt: jest.fn(async () => 0),
+    isFavorite: jest.fn(async () => false),
+    toggleFavorite: jest.fn(async () => true),
+    isCueFavorite: jest.fn(async () => false),
+    toggleCueFavorite: jest.fn(async () => 'added' as const),
+    record: jest.fn(async () => {}),
+    loadVocabularyWords: jest.fn(async () => []),
+  };
+}
+
+function makeTranslation(): TranslationService {
+  const session: TranslationSession = {
+    start: jest.fn(),
+    setAnchor: jest.fn(),
+    setPlaybackState: jest.fn(),
+    stop: jest.fn(async () => {}),
+    translateAll: jest.fn(async () => {}),
+    getProgress: jest.fn() as never,
+  };
+  return {
+    translateCues: jest.fn(() => session),
+    consumeFallbackNotice: jest.fn(() => null),
+    providerDisplayName: jest.fn((provider: string) => provider),
+  } as unknown as TranslationService;
+}
+
+async function makeController() {
+  const clock = createManualClock(1_000_000);
+  const controller = createPlayerController({
+    videoId: 'vid',
+    title: 'Title',
+    author: 'Author',
+    startAt: 0,
+    window: { width: 400, height: 800 },
+    qualityPref: 'auto',
+    kv: createMemoryKeyValueStore(),
+    files: new MemorySubtitleFileSystem(),
+    translation: makeTranslation(),
+    platform: makePlatform(),
+    loadRemote: async () => ({ ok: true, cues: CUES, trackKey: 'k', origin: 'provider' }),
+    clock,
+    logger: {
+      debug: jest.fn(),
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      log: jest.fn(),
+    } as never,
+    initialSettings: DEFAULT_SETTINGS,
+  });
+  await controller.start();
+  await flush();
+  await flush();
+  return { controller, clock };
+}
+
+function send(controller: PlayerController, event: BridgeEvent) {
+  controller.handleBridgeMessage(JSON.stringify(event), WATCH_URL);
+}
+
+function Wrapper(props: { children: ReactNode }) {
+  return <>{props.children}</>;
+}
+
+describe('player format helpers', () => {
+  it('formats times and rates', async () => {
+    expect(formatTime(0)).toBe('00:00');
+    expect(formatTime(65)).toBe('01:05');
+    expect(formatTime(3661)).toBe('1:01:01');
+    expect(formatTime(Number.NaN)).toBe('00:00');
+    expect(formatTime(-5)).toBe('00:00');
+    expect(formatRate(1)).toBe('1.0x');
+    expect(formatRate(1.25)).toBe('1.25x');
+    expect(formatRate(1.5)).toBe('1.5x');
+    expect(formatRate(Number.NaN)).toBe('1.0x');
+  });
+});
+
+describe('player primitives', () => {
+  it('renders and presses buttons, chips and rows', async () => {
+    const onPress = jest.fn();
+    await render(
+      <Wrapper>
+        <IconButton icon="play" label="Play" onPress={onPress} testID="icon" active />
+        <TextButton label="Retry" onPress={onPress} testID="text" />
+        <Chip label="1.5x" onPress={onPress} testID="chip" active />
+        <OptionRow label="Option" description="Desc" selected onPress={onPress} testID="option" />
+        <ToggleRow label="Toggle" value onToggle={onPress} testID="toggle" />
+        <StepperRow
+          label="Size"
+          valueLabel="20px"
+          decreaseLabel="Decrease"
+          increaseLabel="Increase"
+          onDecrease={onPress}
+          onIncrease={onPress}
+          testID="stepper"
+        />
+        <NoticeToast tone="success" messageKey="notices.favorited" onDismiss={onPress} />
+      </Wrapper>,
+    );
+    await fireEvent.press(screen.getByTestId('icon'));
+    await fireEvent.press(screen.getByTestId('text'));
+    await fireEvent.press(screen.getByTestId('chip'));
+    await fireEvent.press(screen.getByTestId('option'));
+    await fireEvent.press(screen.getByTestId('toggle'));
+    await fireEvent.press(screen.getByLabelText('Decrease'));
+    await fireEvent.press(screen.getByLabelText('Increase'));
+    await fireEvent.press(screen.getByRole('alert'));
+    expect(onPress).toHaveBeenCalledTimes(8);
+    expect(screen.getByText('Option')).toBeTruthy();
+    expect(screen.getByText('Desc')).toBeTruthy();
+    expect(screen.getByText('20px')).toBeTruthy();
+  });
+
+  it('renders a sheet with title and close action', async () => {
+    const onClose = jest.fn();
+    await render(
+      <Sheet visible title="Sheet title" onClose={onClose} testID="sheet">
+        <OptionRow label="Row" onPress={() => undefined} />
+      </Sheet>,
+    );
+    expect(screen.getByText('Sheet title')).toBeTruthy();
+    expect(screen.getByText('Row')).toBeTruthy();
+    const closeButtons = screen.getAllByLabelText('关闭');
+    await fireEvent.press(closeButtons[0]);
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('player header and chrome', () => {
+  it('renders title, author and actions', async () => {
+    const onBack = jest.fn();
+    const onShare = jest.fn();
+    const onToggleFavorite = jest.fn();
+    const onOpenMore = jest.fn();
+    await render(
+      <PlayerHeader
+        title="Video title"
+        author="Author"
+        favorite={false}
+        hideTitle={false}
+        onBack={onBack}
+        onShare={onShare}
+        onToggleFavorite={onToggleFavorite}
+        onOpenMore={onOpenMore}
+      />,
+    );
+    expect(screen.getByText('Video title')).toBeTruthy();
+    expect(screen.getByText('Author')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('player-back'));
+    await fireEvent.press(screen.getByTestId('player-share'));
+    await fireEvent.press(screen.getByTestId('player-favorite'));
+    await fireEvent.press(screen.getByTestId('player-more'));
+    expect(onBack).toHaveBeenCalled();
+    expect(onShare).toHaveBeenCalled();
+    expect(onToggleFavorite).toHaveBeenCalled();
+    expect(onOpenMore).toHaveBeenCalled();
+  });
+
+  it('hides the title block when requested', async () => {
+    await render(
+      <PlayerHeader
+        title="Hidden"
+        author="Author"
+        favorite
+        hideTitle
+        onBack={() => undefined}
+        onShare={() => undefined}
+        onToggleFavorite={() => undefined}
+        onOpenMore={() => undefined}
+      />,
+    );
+    expect(screen.queryByText('Hidden')).toBeNull();
+  });
+});
+
+describe('player stage components', () => {
+  it('renders the video stage with loading and error overlays', async () => {
+    const { controller } = await makeController();
+    await render(<VideoStage controller={controller} fullscreen={false} />);
+    expect(screen.getByTestId('video-stage')).toBeTruthy();
+    expect(screen.getByTestId('mock-webview')).toBeTruthy();
+    expect(screen.getByTestId('stage-loading')).toBeTruthy();
+    await act(async () => {
+      send(controller, { v: 1, kind: 'ready' });
+    });
+    expect(screen.queryByTestId('stage-loading')).toBeNull();
+    await act(async () => {
+      send(controller, { v: 1, kind: 'problem', reason: 'video-error' });
+    });
+    expect(screen.getByTestId('stage-error')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('stage-retry'));
+    expect(controller.getState().lifecycle).toEqual({ phase: 'loading' });
+  });
+
+  it('renders gesture layer and fullscreen chrome', async () => {
+    const { controller } = await makeController();
+    const onBack = jest.fn();
+    await render(
+      <Wrapper>
+        <GestureLayer controller={controller} enabled />
+        <FullscreenChrome
+          controller={controller}
+          onBack={onBack}
+          positionAdjusting={false}
+          onTogglePositionAdjusting={() => undefined}
+        />
+      </Wrapper>,
+    );
+    expect(screen.getByTestId('gesture-layer')).toBeTruthy();
+    expect(screen.getByTestId('fullscreen-chrome')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('fullscreen-back'));
+    expect(onBack).toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('fullscreen-position'));
+    await fireEvent.press(screen.getByTestId('fullscreen-favorite'));
+    await fireEvent.press(screen.getByTestId('fullscreen-more'));
+    expect(controller.getState().sheets.main).toBe(true);
+  });
+
+  it('renders the progress rail with time and sleep chip', async () => {
+    const { controller } = await makeController();
+    await render(<ProgressRail controller={controller} />);
+    expect(screen.getByTestId('progress-rail')).toBeTruthy();
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 65, durationSec: 100 }));
+    });
+    expect(screen.getByText('01:05')).toBeTruthy();
+    expect(screen.getByText('01:40')).toBeTruthy();
+    await act(async () => {
+      controller.act({ kind: 'startSleep', preset: 5 });
+    });
+    expect(screen.getByTestId('sleep-remaining')).toBeTruthy();
+  });
+
+  it('renders bottom actions and dispatches playback commands', async () => {
+    const { controller } = await makeController();
+    await render(<BottomActions controller={controller} />);
+    expect(screen.getByTestId('bottom-actions')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('action-play'));
+    expect(controller.getState().playing).toBe(true);
+    await fireEvent.press(screen.getByTestId('action-rate'));
+    expect(controller.getState().sheets.rate).toBe(true);
+    await fireEvent.press(screen.getByTestId('action-quality'));
+    expect(controller.getState().sheets.quality).toBe(true);
+    await fireEvent.press(screen.getByTestId('action-mode'));
+    expect(controller.getState().sheets.modeMenu).toBe(true);
+    await fireEvent.press(screen.getByTestId('action-translation'));
+    await fireEvent.press(screen.getByTestId('action-loop'));
+    await fireEvent.press(screen.getByTestId('action-fullscreen'));
+    expect(controller.getState().fullscreen).toBe('landscape');
+  });
+});
+
+describe('player captions UI', () => {
+  it('renders transcript rows and jumps on press', async () => {
+    const { controller } = await makeController();
+    await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+    expect(screen.getByTestId('transcript-row-0')).toBeTruthy();
+    expect(screen.getByLabelText('00:00 Hello world Second line')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('transcript-row-0'));
+    expect(controller.getState().pinnedCueIndex).toBe(0);
+    expect(controller.getState().followingTranscript).toBe(false);
+    await fireEvent.press(screen.getByTestId('transcript-follow'));
+    expect(controller.getState().followingTranscript).toBe(true);
+  });
+
+  it('keeps one row per cue when sentence mode is whole', async () => {
+    const { controller } = await makeController();
+    await act(async () => {
+      controller.act({
+        kind: 'patchSettings',
+        patch: {
+          subtitle: { ...controller.getState().settings.subtitle, sentenceMode: 'whole' },
+        },
+      });
+    });
+    await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+    expect(screen.getByTestId('transcript-row-0')).toBeTruthy();
+    expect(screen.getByTestId('transcript-row-1')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('transcript-row-1'));
+    expect(controller.getState().pinnedCueIndex).toBe(1);
+  });
+
+  it('renders transcript empty and error states', async () => {
+    const { controller } = await makeController();
+    const { rerender } = await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      controller.dispatch({ type: 'captions', event: { type: 'loadStart', source: 'remote' } });
+    });
+    await rerender(<TranscriptList controller={controller} />);
+    expect(screen.getByTestId('transcript-loading')).toBeTruthy();
+    await act(async () => {
+      controller.dispatch({ type: 'captions', event: { type: 'error', reason: 'offline' } });
+    });
+    await rerender(<TranscriptList controller={controller} />);
+    expect(screen.getByTestId('transcript-error')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('transcript-retry'));
+  });
+
+  it('renders overlay subtitles and precision card', async () => {
+    const { controller } = await makeController();
+    await render(
+      <Wrapper>
+        <OverlaySubtitle controller={controller} />
+        <PrecisionCard controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('overlay-subtitle')).toBeTruthy());
+    expect(screen.getByText('Hello world')).toBeTruthy();
+    await act(async () => {
+      controller.act({ kind: 'precisionEnter', cueIndex: 0, range: { start: 0, end: 2 } });
+    });
+    expect(screen.getByTestId('precision-card')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('precision-reveal'));
+    expect(controller.getState().precision?.revealed).toBe(true);
+    await fireEvent.press(screen.getByTestId('precision-toggle-translation'));
+    await fireEvent.press(screen.getByTestId('precision-settings'));
+    expect(controller.getState().sheets.more).toBe('listening');
+    await fireEvent.press(screen.getByTestId('precision-exit'));
+    expect(controller.getState().precision).toBeNull();
+  });
+
+  it('renders cue tokens with karaoke and vocabulary highlights', async () => {
+    await render(
+      <CueTokens
+        cue={{
+          start: 0,
+          end: 2,
+          text: 'Hello world',
+          tokens: [
+            { text: 'Hello', start: 0, end: 1 },
+            { text: ' world', start: 1, end: 2 },
+          ],
+        }}
+        currentTime={0.5}
+        karaokeHighlight
+        vocabularyHighlight
+        vocabularyWords={new Set(['hello'])}
+        fontSize={20}
+        color="#fff"
+        fontWeight="500"
+      />,
+    );
+    expect(screen.getByTestId('cue-tokens')).toBeTruthy();
+    expect(screen.getByText('Hello')).toBeTruthy();
+  });
+
+  it('searches captions and jumps to a match', async () => {
+    const { controller } = await makeController();
+    const onJump = jest.fn();
+    await render(<CaptionSearch controller={controller} onJump={onJump} />);
+    await fireEvent.changeText(screen.getByTestId('caption-search-input'), 'second');
+    await waitFor(() => expect(screen.getByTestId('search-match-1')).toBeTruthy(), {
+      timeout: 2000,
+    });
+    await fireEvent.press(screen.getByTestId('search-match-1'));
+    expect(onJump).toHaveBeenCalled();
+    expect(controller.getState().pinnedCueIndex).toBe(1);
+  });
+});
+
+describe('player sheets and panels', () => {
+  it('renders quality, rate and mode sheets', async () => {
+    const { controller } = await makeController();
+    await render(
+      <Wrapper>
+        <QualitySheet controller={controller} />
+        <RateSheet controller={controller} />
+        <ModeMenu controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'quality' });
+    });
+    expect(screen.getByTestId('quality-sheet')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('quality-option-auto'));
+    expect(controller.getState().quality.manualPref).toBeNull();
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'rate' });
+    });
+    expect(screen.getByTestId('rate-sheet')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('rate-option-1.5'));
+    expect(controller.getState().rate).toBe(1.5);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'modeMenu' });
+    });
+    expect(screen.getByTestId('mode-menu')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('mode-option-original'));
+    expect(controller.getState().settings.subtitle.mode).toBe('original');
+  });
+
+  it('navigates the more panel and its subpanels', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'more' });
+    });
+    expect(screen.getByTestId('more-panel-main')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('more-entry-style'));
+    expect(screen.getByTestId('more-panel-style')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('more-back'));
+    expect(screen.getByTestId('more-panel-main')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('more-entry-listening'));
+    expect(screen.getByTestId('more-panel-listening')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('more-back'));
+    await fireEvent.press(screen.getByTestId('more-entry-scroll'));
+    expect(screen.getByTestId('more-panel-scroll')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('more-back'));
+    await fireEvent.press(screen.getByTestId('more-entry-export'));
+    expect(screen.getByTestId('more-panel-export')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('more-back'));
+    await fireEvent.press(screen.getByTestId('more-entry-sleep'));
+    expect(screen.getByTestId('more-panel-sleep')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sleep-preset-5'));
+    expect(controller.getState().sleepTimer.preset).toBe(5);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'more' });
+    });
+    await fireEvent.press(screen.getByTestId('more-entry-search'));
+    expect(screen.getByTestId('more-panel-search')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('more-back'));
+    await fireEvent.press(screen.getByTestId('more-entry-record'));
+    expect(screen.getByTestId('more-panel-record')).toBeTruthy();
+  });
+
+  it('toggles settings from the more panel', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'more' });
+    });
+    await fireEvent.press(screen.getByTestId('more-toggle-translation'));
+    expect(controller.getState().showTranslation).toBe(false);
+    await fireEvent.press(screen.getByTestId('more-toggle-karaoke'));
+    await fireEvent.press(screen.getByTestId('more-toggle-vocabulary'));
+    await fireEvent.press(screen.getByTestId('more-toggle-gestures'));
+    await fireEvent.press(screen.getByTestId('more-toggle-keep-awake'));
+    await fireEvent.press(screen.getByTestId('more-toggle-hide-video'));
+    await fireEvent.press(screen.getByTestId('more-toggle-hide-title'));
+    await fireEvent.press(screen.getByTestId('more-retranslate'));
+    await fireEvent.press(screen.getByTestId('more-share'));
+    await fireEvent.press(screen.getByTestId('more-export-pdf'));
+    await fireEvent.press(screen.getByTestId('more-favorite'));
+    expect(controller.getState().sheets.main).toBe(true);
+  });
+});

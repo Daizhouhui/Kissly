@@ -1,0 +1,41 @@
+{
+  "valid": [
+    { "v": 1, "cmd": "play" },
+    { "v": 1, "cmd": "pause" },
+    { "v": 1, "cmd": "toggle" },
+    { "v": 1, "cmd": "seek", "toSec": 42.5 },
+    { "v": 1, "cmd": "pauseAt", "endSec": 14.2 },
+    { "v": 1, "cmd": "pauseAt", "endSec": -1 },
+    { "v": 1, "cmd": "rate", "rate": 1.25 },
+    { "v": 1, "cmd": "quality", "pref": "hd1080" },
+    { "v": 1, "cmd": "qualitySettings", "pref": "auto" },
+    { "v": 1, "cmd": "qualities" },
+    { "v": 1, "cmd": "audioTracks" },
+    { "v": 1, "cmd": "audioTrack", "id": "en.4" },
+    {
+      "v": 1,
+      "cmd": "captions",
+      "lang": "en",
+      "tracks": [{ "baseUrl": "https://www.youtube.com/api/timedtext?v=x", "languageCode": "en", "name": "English" }],
+      "videoId": "dQw4w9WgXcQ"
+    },
+    { "v": 1, "cmd": "mute", "muted": true },
+    { "v": 1, "cmd": "gestures", "enabled": false }
+  ],
+  "invalid": [
+    "not json",
+    "[]",
+    { "cmd": "play" },
+    { "v": 2, "cmd": "play" },
+    { "v": 1, "cmd": "explode" },
+    { "v": 1, "cmd": "seek", "toSec": -5 },
+    { "v": 1, "cmd": "seek", "toSec": "10" },
+    { "v": 1, "cmd": "pauseAt", "endSec": "end" },
+    { "v": 1, "cmd": "rate", "rate": 0 },
+    { "v": 1, "cmd": "quality", "pref": "8k" },
+    { "v": 1, "cmd": "audioTrack", "id": "" },
+    { "v": 1, "cmd": "captions", "lang": "en", "tracks": [{ "baseUrl": "" }], "videoId": "x" },
+    { "v": 1, "cmd": "mute", "muted": "yes" },
+    { "v": 1, "cmd": "gestures" }
+  ]
+}

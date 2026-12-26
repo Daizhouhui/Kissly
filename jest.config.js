@@ -108,6 +108,20 @@ module.exports = {
     },
     {
       ...shared,
+      displayName: 'player',
+      testMatch: ['**/src/player/**/*.test.ts', '**/src/player/**/*.test.tsx'],
+      collectCoverageFrom: [
+        'src/player/bridge/**/*.ts',
+        'src/player/state/**/*.ts',
+        '!src/player/bridge/webview.tsx',
+        '!src/player/state/platform.ts',
+        '!src/player/**/__tests__/**',
+        '!src/player/**/*.test.ts',
+        '!src/player/**/*.test.tsx',
+      ],
+    },
+    {
+      ...shared,
       displayName: 'components',
       testMatch: ['**/test/component/**/*.test.tsx'],
     },

@@ -1,0 +1,284 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { WATCH_UA_ANDROID, WATCH_UA_IOS } from '../bridge/constants';
+import { classifyWatchUrl } from '../bridge/navigation';
+import { encodeCommand } from '../bridge/protocol';
+import { buildBridgeScript } from '../bridge/script';
+import { PlayerWebView, type PlayerWebViewHandle } from '../bridge/webview';
+import { playerT } from '../i18n';
+import type { PlayerController } from '../state/controller';
+import {
+  selectCaptionIssueKey,
+  selectErrorKind,
+  selectProblemMessageKey,
+  selectProblemTitleKey,
+  selectShowBufferingSpinner,
+  selectShowCaptionIssue,
+} from '../state/selectors';
+import { GestureLayer } from './GestureLayer';
+import { usePlayerSelector, usePlayerT } from './hooks';
+import { OverlaySubtitle } from './OverlaySubtitle';
+import { TextButton } from './primitives';
+import {
+  PLAYER_FONT_SIZE,
+  PLAYER_RADIUS,
+  PLAYER_SPACING,
+  TYPE,
+  createOnVideoTheme,
+  type PlayerTheme,
+} from './theme';
+import { PlayerThemeScope, usePlayerTheme } from './themeContext';
+
+export function VideoStage(props: {
+  controller: PlayerController;
+  fullscreen: boolean;
+  reloadTick?: number;
+}) {
+  const { controller, fullscreen } = props;
+  const reloadTick = props.reloadTick ?? 0;
+  const baseTheme = usePlayerTheme();
+  const theme = useMemo(() => createOnVideoTheme(baseTheme), [baseTheme]);
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  usePlayerT();
+  const webRef = useRef<PlayerWebViewHandle>(null);
+  const lifecycle = usePlayerSelector(controller, (state) => state.lifecycle.phase);
+  const errorKind = usePlayerSelector(controller, selectErrorKind);
+  const adPlaying = usePlayerSelector(controller, (state) => state.adPlaying);
+  const ended = usePlayerSelector(controller, (state) => state.lifecycle.phase === 'ended');
+  const buffering = usePlayerSelector(controller, selectShowBufferingSpinner);
+  const hideVideo = usePlayerSelector(controller, (state) => state.settings.subtitle.hideVideo);
+  const gesturesEnabled = usePlayerSelector(controller, (state) => state.settings.playerGestures);
+  const captionIssue = usePlayerSelector(controller, (state) => state.captionIssue);
+  const showCaptionIssue = usePlayerSelector(controller, selectShowCaptionIssue);
+  const uri = controller.getReloadUri();
+  const injectedJavaScript = buildBridgeScript(controller.getBridgeInit());
+  const userAgent = Platform.OS === 'ios' ? WATCH_UA_IOS : WATCH_UA_ANDROID;
+
+  useEffect(() => {
+    controller.setBridge({
+      send(command) {
+        webRef.current?.injectJavaScript(encodeCommand(command));
+      },
+      reload() {
+        webRef.current?.reload();
+      },
+    });
+    return () => controller.setBridge(null);
+  }, [controller]);
+
+  const handleShouldStart = useCallback(
+    (request: { url: string }) => {
+      const kind = classifyWatchUrl(request.url);
+      if (kind === 'youtube' || kind === 'google-signin') return true;
+      if (kind === 'external') controller.act({ kind: 'openExternal', url: request.url });
+      return false;
+    },
+    [controller],
+  );
+
+  return (
+    <PlayerThemeScope theme={theme}>
+      <View style={[styles.stage, fullscreen && styles.stageFullscreen]} testID="video-stage">
+        <View style={[styles.webviewWrap, (hideVideo || errorKind !== null) && styles.hidden]}>
+          <PlayerWebView
+            key={`${uri}:${reloadTick}`}
+            ref={webRef}
+            uri={uri}
+            userAgent={userAgent}
+            injectedJavaScript={injectedJavaScript}
+            onMessage={(event) => {
+              controller.handleBridgeMessage(event.nativeEvent.data, event.nativeEvent.url);
+            }}
+            onLoadStart={() => controller.handleLoadStart()}
+            onLoadEnd={() => controller.handleLoadEnd()}
+            onError={(description) => controller.handleWebViewError(description)}
+            onShouldStartLoadWithRequest={handleShouldStart}
+          />
+        </View>
+        <GestureLayer controller={controller} enabled={gesturesEnabled} />
+        {fullscreen && !adPlaying ? <OverlaySubtitle controller={controller} /> : null}
+        {lifecycle === 'loading' ? (
+          <View style={styles.centerOverlay} testID="stage-loading">
+            <View style={styles.statusCard}>
+              <ActivityIndicator color={theme.colors.primary} size="large" />
+              <Text style={styles.overlayText}>{playerT('video.loading')}</Text>
+            </View>
+          </View>
+        ) : null}
+        {errorKind ? (
+          <View style={styles.centerOverlay} testID="stage-error">
+            <View style={styles.statusCard}>
+              <View style={styles.statusIcon}>
+                <Ionicons name="cloud-offline-outline" size={26} color={theme.colors.warning} />
+              </View>
+              <Text style={styles.errorTitle}>{playerT(selectProblemTitleKey(errorKind))}</Text>
+              <Text style={styles.overlayText}>{playerT(selectProblemMessageKey(errorKind))}</Text>
+              <TextButton
+                label={playerT('video.retry')}
+                onPress={() => controller.act({ kind: 'retry' })}
+                active
+                testID="stage-retry"
+              />
+            </View>
+          </View>
+        ) : null}
+        {adPlaying ? (
+          <View
+            style={[styles.adBadge, fullscreen && styles.adBadgeFullscreen]}
+            pointerEvents="none"
+            testID="stage-ad"
+          >
+            <Ionicons name="megaphone-outline" size={12} color={theme.colors.warning} />
+            <Text style={styles.adText}>{playerT('video.ad')}</Text>
+          </View>
+        ) : null}
+        {buffering && !errorKind && lifecycle !== 'loading' ? (
+          <View style={styles.bufferOverlay} pointerEvents="none" testID="stage-buffering">
+            <ActivityIndicator color={theme.colors.text} />
+          </View>
+        ) : null}
+        {ended && !adPlaying ? (
+          <View style={styles.centerOverlay} pointerEvents="none" testID="stage-ended">
+            <View style={styles.statusCard}>
+              <Ionicons name="checkmark-circle-outline" size={28} color={theme.colors.success} />
+              <Text style={styles.overlayText}>{playerT('video.ended')}</Text>
+            </View>
+          </View>
+        ) : null}
+        {showCaptionIssue && captionIssue && !fullscreen ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={playerT('captions.retry')}
+            onPress={() => controller.act({ kind: 'retryCaptions' })}
+            style={styles.captionIssue}
+            testID="stage-caption-issue"
+          >
+            <Ionicons name="alert-circle-outline" size={14} color={theme.colors.warning} />
+            <Text style={styles.captionIssueText}>
+              {playerT(selectCaptionIssueKey(captionIssue))}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </PlayerThemeScope>
+  );
+}
+
+const createStyles = (theme: PlayerTheme) =>
+  StyleSheet.create({
+    stage: {
+      width: '100%',
+      aspectRatio: 16 / 9,
+      backgroundColor: theme.colors.background,
+      overflow: 'hidden',
+    },
+    stageFullscreen: {
+      flex: 1,
+      aspectRatio: undefined,
+    },
+    webviewWrap: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    hidden: {
+      opacity: 0,
+    },
+    centerOverlay: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: PLAYER_SPACING.lg,
+      backgroundColor: theme.colors.scrim,
+      zIndex: 7,
+    },
+    statusCard: {
+      alignItems: 'center',
+      gap: PLAYER_SPACING.sm,
+      paddingHorizontal: PLAYER_SPACING.xl,
+      paddingVertical: PLAYER_SPACING.lg,
+      borderRadius: PLAYER_RADIUS.card,
+      backgroundColor: theme.colors.glassStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.hairline,
+      boxShadow: theme.shadow.card,
+      maxWidth: 320,
+    },
+    statusIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.amberSoft,
+    },
+    overlayText: {
+      color: theme.colors.textSecondary,
+      fontSize: PLAYER_FONT_SIZE.body,
+      lineHeight: 20,
+      textAlign: 'center',
+    },
+    errorTitle: {
+      ...TYPE.title,
+      color: theme.colors.text,
+      textAlign: 'center',
+    },
+    adBadge: {
+      position: 'absolute',
+      top: PLAYER_SPACING.sm,
+      left: PLAYER_SPACING.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: PLAYER_SPACING.sm,
+      paddingVertical: PLAYER_SPACING.xxs,
+      borderRadius: PLAYER_RADIUS.pill,
+      backgroundColor: theme.colors.glassStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.hairline,
+      zIndex: 7,
+    },
+    adBadgeFullscreen: {
+      top: 56,
+    },
+    adText: {
+      color: theme.colors.warning,
+      fontSize: PLAYER_FONT_SIZE.caption,
+      fontWeight: '700',
+    },
+    bufferOverlay: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 6,
+    },
+    captionIssue: {
+      position: 'absolute',
+      left: PLAYER_SPACING.sm,
+      bottom: PLAYER_SPACING.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: PLAYER_SPACING.sm,
+      paddingVertical: PLAYER_SPACING.xxs,
+      borderRadius: PLAYER_RADIUS.pill,
+      backgroundColor: theme.colors.glassStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.hairline,
+      zIndex: 7,
+    },
+    captionIssueText: {
+      color: theme.colors.warning,
+      fontSize: PLAYER_FONT_SIZE.caption,
+      fontWeight: '600',
+    },
+  });
