@@ -56,7 +56,7 @@
 | `src/app/facades/` | 对 foundation 未导出接口的薄门面：`syncFacade`（WebDAV transport/profile/import）、`youtubeFacade`（登录探测脚本、搜索、频道/播放列表分页）、`youtubeProbe`（URL 白名单/头像规范化）、`qualityFacade`（画质偏好 kv 键 `playerQualityPref`） |
 | `src/app/root/` | `RootLayout`、`RootProviders`（GestureHandler + SafeArea + ErrorBoundary + Toast/Alert Host + 启动任务）、`RootErrorFallback`、`ScreenErrorBoundary`、`StartupTasks`（旧设置迁移、通知安装、更新检查）、`UpdateCheckService`、`selfCheck` |
 | `src/app/nav/` | `routes.ts`（typed href 构造/参数解析）、`tabConfig.ts`、`defaultTab.ts`、`tabScrollToTop.ts`、`TabsLayout.tsx` |
-| `src/app/i18n/` | `dictionaries/{zh-CN,zh-TW,en-US}.dictionary.ts`（880 键，三语键集与占位符一致）、`i18nFacade.ts`（`t`/`tIn`/`setActiveLanguage`，合并 foundation `CORE_MESSAGES` 兜底）、`useI18n.ts` |
+| `src/app/i18n/` | `dictionaries/{zh-CN,zh-TW,en-US}.dictionary.ts`（885 键，三语键集与占位符一致）、`i18nFacade.ts`（`t`/`tIn`/`setActiveLanguage`，合并 foundation `CORE_MESSAGES` 兜底）、`useI18n.ts` |
 | `src/app/screens/` | 页面组合；`settings/` 下含 `SettingsScaffold`、`settingsRoutes.ts`、`useSettingsSearch.ts`、`formatSettingValue.ts`、`subtitlePresets.ts`、`subtitleChoices.ts`、`translation/useTranslationSettings.ts`、`useYoutubeLoginFlow.ts` |
 | `src/app/notifications/` | `dailyReminderCore.ts`（纯逻辑）、`dailyReminder.ts`、`notificationScheduler.ts`、`installNotificationHandler.ts` |
 | `src/app/files/` | `fileTransfer.ts`（expo-file-system/legacy + expo-sharing）、`csvExport.ts`、`openExternal.ts`（expo-web-browser，失败回落 Linking） |
@@ -124,7 +124,7 @@
 9. **旧 player 依赖**：`app/player.tsx` 仍依赖旧 store（本分支未 hydrate），本分支播放页可能不可用；走查跳过 `/player`，由 T5 负责。
 10. **主题 accent**：foundation `createThemeBase` 当前忽略 `accent` 参数（返回基础色板）；`useTheme` 已透传 `themeAccent`，待 foundation 实现 accent 色板后自动生效。
 11. **播客页时长**：T2 `VideoSummary` 无 `duration` 字段，播客列表可能不显示时长；已记录为上游缺口。
-12. **字典文件行数**：三份字典按规格各为单文件（880 键，约 900 行），属数据文件，不受 600 行代码预算约束。
+12. **字典文件行数**：三份字典按规格各为单文件（885 键，约 900 行），属数据文件，不受 600 行代码预算约束。
 13. **注册表分组与页面归属不一致（报 Captain，未改 registry）**：`speechRate`/`speechPitch`/`speechAccent` 在 registry 归 `playback` 区，但 UI 与旧版一致放在「发音与朗读」页；`showTranslationBadge` 归 `playback` 区，UI 放在「外观」页；`showExplainerCopy`/`showChannelNickname` 归 `general` 区，UI 放在「外观」页；`karaokeHighlight`/`vocabularyHighlight` 归 `subtitle` 区，UI 已放回「字幕样式」页。`settingsRoutes.ts` 的搜索跳转按语义页面映射，未改 `src/core/settings/registry.ts` 分组。
 
 ## 质量门与测试
