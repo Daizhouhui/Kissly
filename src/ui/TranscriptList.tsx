@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { FlatList, Text, View } from 'react-native';
 
 import type { Cue } from '@/src/core/types';
+import { useAppStore } from '@/src/core/store';
 import { tr } from '@/src/core/i18n';
 import { LoadTimeoutNotice } from '@/src/ui/LoadTimeoutNotice';
 import { TranscriptSkeleton } from '@/src/ui/playerChrome';
@@ -95,6 +96,16 @@ export function TranscriptList(props: TranscriptListProps) {
   rowCtxRef.current = props;
   const actionsRef = rowActionsRef as { current: TranscriptRowActions };
 
+  // 「逐词高亮 / 生词高亮」由逐句稿自己订阅：这两个开关只影响行内着色，
+  // 让播放页页面体为它们整棵重提交没有意义（S3 后半段）。
+  // 值放进 ref 供稳定的 renderItem 读取，extraData 负责通知 cell 刷新。
+  const karaokeHighlight = useAppStore((state) => state.settings.karaokeHighlight);
+  const vocabularyHighlight = useAppStore(
+    (state) => state.settings.vocabularyHighlight
+  );
+  const highlightRef = useRef({ karaokeHighlight, vocabularyHighlight });
+  highlightRef.current = { karaokeHighlight, vocabularyHighlight };
+
   const renderItem = useCallback(({ item, index }: { item: Cue; index: number }) => {
     const p = rowCtxRef.current;
     const active = index === p.activeIndex;
@@ -122,8 +133,8 @@ export function TranscriptList(props: TranscriptListProps) {
         showOriginal={p.showOriginal}
         showTranslation={p.showTranslation}
         translationPlaceholder={Boolean(p.translationPlaceholder)}
-        karaokeHighlight={Boolean(p.settings.karaokeHighlight)}
-        vocabularyHighlight={Boolean(p.settings.vocabularyHighlight)}
+        karaokeHighlight={Boolean(highlightRef.current.karaokeHighlight)}
+        vocabularyHighlight={Boolean(highlightRef.current.vocabularyHighlight)}
         vocabularyWordSet={p.vocabularyWordSet}
         chineseTarget={chineseTarget}
         originalFont={p.originalFont}
@@ -237,7 +248,7 @@ export function TranscriptList(props: TranscriptListProps) {
         // viewability cache on every callback and loop during font changes.
         // 逐词/生词高亮必须在这里，否则 props 全都相等时列表会跳过重渲染，
         // 打开这两个开关要等下一次其它变化才生效。
-        extraData={`${activeIndex}|${playing}|${fontSize}|${subtitleMode}|${settings.subtitle.originalWeight}|${settings.subtitle.translationWeight}|${settings.subtitle.originalColor}|${settings.subtitle.translationColor}|${settings.targetLang}|${settings.karaokeHighlight}|${settings.vocabularyHighlight}`}
+        extraData={`${activeIndex}|${playing}|${fontSize}|${subtitleMode}|${settings.subtitle.originalWeight}|${settings.subtitle.translationWeight}|${settings.subtitle.originalColor}|${settings.subtitle.translationColor}|${settings.targetLang}|${karaokeHighlight}|${vocabularyHighlight}`}
         getItemLayout={getTranscriptItemLayout}
         initialNumToRender={12}
         maxToRenderPerBatch={10}

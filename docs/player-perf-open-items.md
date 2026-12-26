@@ -113,6 +113,24 @@
 
 **进度（2026-12-26 第六轮）**：第一步已落地——`sheetOverlay()` 整体搬到 `src/ui/player/PlayerMoreSettingsSheet.tsx`（约 1030 行，提交 `969cba6`），`settings` / `patchSettings` / `theme` 改由该组件自己订阅，页面只传弹层位置、动画值和各子面板用到的局部状态；`player.tsx` 从 5395 行降到 4410 行。注意：**这一步本身不掉帧改善**（实测连点 8 次仍 76% janky，旧基线 58–75% 波动，口径不同不可直接比），它是"页面体收窄订阅"的前置条件；横屏字幕浮层（`LandscapeSubtitleOverlay` 已在 `src/ui/player/` 但设置仍由页面读）尚未处理。
 
+**进度（2026-12-26 第八轮）：逐词高亮 / 生词高亮两个开关已下沉，S3 的「收窄订阅」第一次量到收益。**
+
+- `src/ui/player/OverlayCueTokens.tsx`（新增）：横屏字幕的逐词着色、生词下划线、10Hz 卡拉OK 时钟整块搬进这个组件，它自己订阅 `karaokeHighlight` / `vocabularyHighlight` / `vocabulary`。页面体不再跑时钟，也不再读这两个开关。
+- `src/ui/player/usePlayerSettings.ts`（新增）：页面体的设置订阅改成「只在这两个字段之外发生变化时才算新对象」，这两个字段变化时返回旧引用，页面体直接跳过渲染。`subtitle` 等子树引用由 store 的 `stabilizeSettings` 复用，所以只需比较顶层键。
+- `src/ui/TranscriptList.tsx`：改由列表自己订阅这两个开关（值放 ref 给稳定的 `renderItem` 读，`extraData` 负责通知 cell），不再从页面透传。
+- 守卫：`scripts/test-player-settings-subscription.mjs` 断言 `app/player.tsx` 里不再出现 `settings.karaokeHighlight` / `settings.vocabularyHighlight`、页面用 `usePlayerSettings()`、字幕层与逐句稿各自订阅、页面不再跑 `useKaraokeClock`。这条守卫很重要——一旦有人把这两个字段读回页面体，拿到的会是旧值（开关"点了不生效"）。
+
+实测（红米K50 / 120Hz / 同一个 `逐词高亮` 开关单点，`framestats`）：
+
+| 指标 | 下沉前 | 下沉后 |
+|---|---|---|
+| 点击那一帧的布局 | **10–12ms**（framestats3/4/5 三轮都是 9.9–11.6ms） | **0.3ms 常态，最差 6.5ms** |
+| 该帧合计 | 31–46ms | 8.8–22ms |
+
+顺带拿到的第二个收益：横屏播放时那 10Hz 的 `setState` 现在只重渲染字幕这一层，不再每 100ms 让整个播放页重渲染。
+
+**还没做的**：`playerGestures` 仍由页面订阅（它在页面里要传给手势层与 WebView 注入，下沉要动 `VideoStage`/横屏叠层的 props，留到下一轮）；`显示翻译`、`隐藏视频` 这类真的改变页面输出的字段仍然整页提交，属于不可避免。
+
 ### 逐帧成本拆解（2026-12-26 第七轮，`gfxinfo framestats`）
 
 把 `dumpsys gfxinfo com.kissly.app framestats` 的单帧时间戳拆成「布局/录制/GPU」三段后，S3 的真实构成和之前「整棵树重提交」的判断能对上，但**瓶颈位置和原来想的不一样**：
@@ -225,7 +243,7 @@
 3. ~~L11 + L12~~ **L12 完成、L11 证伪回退**。
 4. ~~若还想动场景 2，只做观感层（等待期间的加载反馈）~~ **已做**：松手 seek 到出帧之间显示「正在缓冲」胶囊（见 1.2）。
 5. ~~S2 分批挂载~~ **已做**（见 1.1），入场编排与收拢影一起落地。
-6. 还剩下的：S3 后半段（把逐词高亮/生词高亮下沉到逐句稿订阅、播放手势改 `getState()` 读，让「按下去那一帧」的 10ms 布局消失）、把卡片高度改成受控动画（切换时逐帧收拢，替代现在的"硬切 + 160ms 溶解"）、弹层独立层级。三项都属架构级，需要单独排期。
+6. 还剩下的：~~逐词/生词高亮下沉~~ **已做**（见第八轮，点击那帧布局 11ms → 0.3ms）；接着把 `playerGestures` 同样下沉（要动 `VideoStage`/横屏叠层的 props）、把卡片高度改成受控动画（切换时逐帧收拢，替代现在的"硬切 + 160ms 溶解"）、弹层独立层级。后两项属架构级，需要单独排期。
 
 ---
 

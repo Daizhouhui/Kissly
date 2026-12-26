@@ -68,13 +68,10 @@ import { getActiveOpenAiKey } from '@/src/core/translate/credentials';
 import { providerDisplayName } from '@/src/core/translate';
 import { confirmPaidFallback } from '@/src/ui/paid-fallback';
 import { consumeProviderFallbackNotice } from '@/src/core/translate/engineHealth';
-import { normalizeWord, vocabularyKey } from '@/src/core/vocabulary';
+import { vocabularyKey } from '@/src/core/vocabulary';
 import {
   buildVocabularyWordSet,
-  cueHasVocabularyWord,
   cueWordTokens,
-  shouldRenderRichOverlay,
-  tokenKaraokeState,
 } from '@/src/core/srs';
 import type {
   SubtitleExportFormat,
@@ -174,7 +171,9 @@ import { usePlayerBuffering } from '@/src/ui/usePlayerBuffering';
 import { PlayerGestureLayer } from '@/src/ui/PlayerGestureLayer';
 import { usePlayerControls } from '@/src/ui/usePlayerControls';
 import { useCueSearch } from '@/src/ui/useCueSearch';
-import { hasWordTiming, useKaraokeClock } from '@/src/ui/useKaraokeClock';
+import { hasWordTiming } from '@/src/ui/useKaraokeClock';
+import { usePlayerSettings } from '@/src/ui/player/usePlayerSettings';
+import { OverlayCueTokens } from '@/src/ui/player/OverlayCueTokens';
 import { useWordLookup } from '@/src/ui/useWordLookup';
 import { usePlayerSleepTimer } from '@/src/ui/usePlayerSleepTimer';
 import { useCaptionNetworkDiagnostics } from '@/src/hooks/useCaptionNetworkDiagnostics';
@@ -310,7 +309,7 @@ export default function PlayerScreen() {
       height: Math.round((width * 9) / 16),
     };
   });
-  const settings = useAppStore((state) => state.settings);
+  const settings = usePlayerSettings();
   const showExplainerCopy = settings.showExplainerCopy === true;
   const patchSettings = useAppStore((state) => state.patchSettings);
   const favorites = useAppStore((state) => state.favorites);
@@ -1035,43 +1034,8 @@ export default function PlayerScreen() {
       }
     },
   });
-  const activeCueTokens = useMemo(
-    () => (activeCue ? cueWordTokens(activeCue) : []),
-    [activeCue]
-  );
-  // 逐词高亮时钟只在「横屏全屏 + 逐词高亮 + 当前句真的有词级时间戳」时才需要。
-  // 之前没有词级时间戳的视频在横屏下也会每 100ms setState 一次，
-  // 每秒 10 次整页重渲染纯属空转，这里按 token 能力直接关掉。
-  const karaokeTokensReady = useMemo(
-    () => hasWordTiming(activeCueTokens),
-    [activeCueTokens]
-  );
-  const liveTime = useKaraokeClock({
-    enabled: immersive && settings.karaokeHighlight && karaokeTokensReady,
-    playing,
-    current: currentTimeRef.current,
-    progressRef,
-    rateRef,
-    lastReportAtRef: lastTimeReportAtRef,
-  });
-  const activeKaraokeStates = useMemo(() => {
-    if (!immersive || !settings.karaokeHighlight || !activeCue) return [];
-    if (!hasWordTiming(activeCueTokens)) return [];
-    if (liveTime < activeCue.start - 0.2 || liveTime > activeCue.end + 0.6) {
-      return [];
-    }
-    return tokenKaraokeState(activeCueTokens, liveTime, false);
-  }, [
-    immersive,
-    settings.karaokeHighlight,
-    activeCue,
-    activeCueTokens,
-    liveTime,
-  ]);
-  const overlayHasVocabularyHit = useMemo(() => {
-    if (!activeCue || !settings.vocabularyHighlight) return false;
-    return cueHasVocabularyWord(activeCue, vocabularyWordSet);
-  }, [activeCue, settings.vocabularyHighlight, vocabularyWordSet]);
+  // 逐词高亮时钟与逐词/生词着色已下沉到 `OverlayCueTokens`：横屏播放时
+  // 那 10Hz 的 setState 只重渲染字幕层，不再整页重渲染；点这两个开关也不会让页面体提交。
   // 「逐词高亮」能不能用，取决于这条字幕有没有词级时间轴，而不是当前这句有没有 tokens：
   // 之前把 `activeCue.tokens.length` 当判据，逐句稿往下翻一句、提示就跟着变一次；
   // 而且「有 tokens」不等于「有 start/end」，hasWordTiming 才是真正的判据。
@@ -1079,13 +1043,6 @@ export default function PlayerScreen() {
     () => cues.some((cue) => hasWordTiming(cueWordTokens(cue))),
     [cues]
   );
-  // 逐词高亮与生词高亮相互独立（K3）：任一命中都要走 token 渲染。
-  const overlayUsesRichTokens = shouldRenderRichOverlay({
-    karaokeHighlight: settings.karaokeHighlight,
-    hasKaraokeStates: activeKaraokeStates.length > 0,
-    vocabularyHighlight: settings.vocabularyHighlight,
-    hasVocabularyHit: overlayHasVocabularyHit,
-  });
 
   useEffect(() => {
     rateRef.current = rate;
@@ -3797,9 +3754,17 @@ export default function PlayerScreen() {
         translationColor: overlayTranslationColor,
         originalFont,
         translationFont,
-        renderOriginal: overlayUsesRichTokens
-          ? () => renderOverlayOriginalTokens(activeCue as Cue)
-          : undefined,
+        renderOriginal: () => (
+          <OverlayCueTokens
+            cue={activeCue as Cue}
+            color={overlayOriginalColor}
+            playing={playing}
+            progressRef={progressRef}
+            rateRef={rateRef}
+            lastReportAtRef={lastTimeReportAtRef}
+            current={currentTimeRef.current}
+          />
+        ),
         onMeasure: (nextHeight) => {
           landSub.setBoxHeight((current) =>
             Math.abs(current - nextHeight) > 1 ? nextHeight : current
@@ -3827,45 +3792,6 @@ export default function PlayerScreen() {
       }}
     />
   ) : null;
-
-  function renderOverlayOriginalTokens(cue: Cue) {
-    const tokens = cueWordTokens(cue);
-    const states =
-      settings.karaokeHighlight && activeKaraokeStates.length === tokens.length
-        ? activeKaraokeStates
-        : [];
-    const hasTimed = states.length > 0;
-    return tokens.map((token, index) => {
-      const normalized = token.isWord ? normalizeWord(token.text) : '';
-      const inVocabulary =
-        token.isWord &&
-        settings.vocabularyHighlight &&
-        Boolean(normalized) &&
-        vocabularyWordSet.has(vocabularyKey(normalized));
-      const state = hasTimed ? states[index] : undefined;
-      return (
-        <Text
-          key={`overlay-token-${index}`}
-          style={{
-            color: overlayOriginalColor,
-            ...(state === 'current'
-              ? {
-                  backgroundColor: 'rgba(255,255,255,0.24)',
-                  borderRadius: 5,
-                  paddingHorizontal: 2,
-                  overflow: 'hidden' as const,
-                }
-              : null),
-            ...(inVocabulary
-              ? { textDecorationLine: 'underline' as const }
-              : null),
-          }}
-        >
-          {token.text}
-        </Text>
-      );
-    });
-  }
 
   const transcript = (
     <TranscriptList

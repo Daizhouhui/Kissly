@@ -97,9 +97,12 @@ const playerSource =
   readFileSync(resolve(mobileRoot, 'app/player.tsx'), 'utf8') +
   '\n' +
   // 主设置面板已抽成独立组件，面板内的字体标签断言跟着组件走。
-  readFileSync(resolve(mobileRoot, 'src/ui/player/PlayerMainSettingsPanel.tsx'), 'utf8');
+  readFileSync(resolve(mobileRoot, 'src/ui/player/PlayerMainSettingsPanel.tsx'), 'utf8') +
+  '\n' +
+  // 逐词/生词着色 2026-12 下沉到横屏字幕层，K3 的判定跟着组件走。
+  readFileSync(resolve(mobileRoot, 'src/ui/player/OverlayCueTokens.tsx'), 'utf8');
 assert.ok(playerSource.includes('Speech.speak(word, resolveSpeechOptions(settings))'));
-assert.ok(playerSource.includes('overlayUsesRichTokens'));
+assert.ok(playerSource.includes('shouldRenderRichOverlay('));
 assert.ok(!playerSource.includes('settings.karaokeHighlight && activeKaraokeStates.length > 0'));
 assert.ok(playerSource.includes('subtitleFontLabel(ORIGINAL_FONT_OPTIONS, settings.subtitle.originalFont)'));
 const voiceSource = readFileSync(resolve(mobileRoot, 'app/settings/voice.tsx'), 'utf8');
