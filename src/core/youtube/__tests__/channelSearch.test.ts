@@ -163,8 +163,9 @@ describe('youtube-data channel search client', () => {
     expect(result.value).toHaveLength(1);
     expect(result.value[0].channelId).toBe('UCbbbbbbbbbbbbbbbbbbbbbb');
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain('/youtubei/v1/search?key=');
-    expect(calls[0].url).toContain('prettyPrint=false');
+    expect(calls[0].url).toBe(
+      'https://www.youtube.com/youtubei/v1/search?key=web-key&prettyPrint=false',
+    );
     expect(calls[0].init.method).toBe('POST');
     expect(calls[0].init.headers).toMatchObject({
       'Content-Type': 'application/json',
@@ -195,6 +196,30 @@ describe('youtube-data channel search client', () => {
       value: { channels: [], continuation: undefined },
     });
     expect(calls).toHaveLength(0);
+  });
+
+  it('uses the client WEB config key or an injected key and rejects a missing key', async () => {
+    const injected = createFakeHttp(() => response(200, JSON.stringify(payload)));
+    const injectedClient = new InnertubeClient({ http: injected.http, clients: [webClient] });
+    await createChannelSearch({ client: injectedClient, searchKey: 'injected-key' }).searchChannels(
+      'alpha',
+    );
+    expect(injected.calls[0].url).toBe(
+      'https://www.youtube.com/youtubei/v1/search?key=injected-key&prettyPrint=false',
+    );
+
+    const missing = createFakeHttp(() => response(200, JSON.stringify(payload)));
+    const missingClient = new InnertubeClient({ http: missing.http, clients: [webClient] });
+    const result = await createChannelSearch({
+      client: missingClient,
+      searchKey: '',
+    }).searchChannels('alpha');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.kind).toBe('auth');
+      expect(result.error.code).toBe('MISSING_SEARCH_KEY');
+    }
+    expect(missing.calls).toHaveLength(0);
   });
 
   it('requests continuation pages with the previous token', async () => {

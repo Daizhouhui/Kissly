@@ -71,7 +71,8 @@
 
 - 接入点：`createTranslationService` 暴露 `service.segmentation`（`AiSegmentationService`），与 `translateCues` 会话并列；也可独立 `createAiSegmentationService({ ...engineDeps, kv, cache? })`。调用方在 `sentenceMode === 'ai'` 时调用 `getPlan(videoId, trackKey, cues, contextTitle?)`，失败/无 provider 时回退本地智能断句。
 - 触发条件：只在用户明确选择付费 AI 引擎（`resolveSegmentationProvider(settings)` 非空）且该引擎有 Key 时运行；`auto` / 免费引擎 / 缺 Key 返回 `ok(null)`，由本地智能断句兜底，不后台遍历其它付费引擎。
-- 调度复用：批切分用 `splitByBudget`（10 句 / 1400 字符），错误分类用 `shouldSplitAiError`（auth / 取消 / `MISSING_API_KEY` / `NO_AI_PROVIDER` / `INVALID_BASE_URL` 不拆批），缓存用 `createTranslationCache`，AI 调用用 `createAiCompletion` + `aiRawCompletion`；不复制会话窗口、自动补全或重试调度。
+- 调度复用：批切分用 `splitByBudget`（10 句 / 1400 字符），缓存用 `createTranslationCache`，AI 调用用 `createAiCompletion` + `aiRawCompletion`；不复制会话窗口、自动补全或重试调度。
+- 拆批错误分类（断句专用）：超时、解析/格式/条数错误、HTTP 408 / 413 / 5xx 可拆批；无状态码的传输错误（断网/DNS）、auth/取消、`MISSING_API_KEY` / `NO_AI_PROVIDER` / `INVALID_BASE_URL`、429 及其它 4xx 不拆批，避免断网时把一批放大成整棵二分请求树。
 - 解析与校验：`parseSegmentationResponse` 返回 `Result`；外层条数不匹配/非法 JSON 为 `AI_SEGMENTATION_INVALID_FORMAT` / `AI_SEGMENTATION_COUNT_MISMATCH`；单句非法（空、>4 卡、卡 <2 字符、拼接与原句不一致）记为 `null`，保留其它句。
 - 拆批：可拆错误且批内 >1 句时二分递归；单句失败记 `null`；不可拆错误直接返回 `err` 并 `logger.warn`。
 - 缓存：键 `ai-seg:v1:<videoId>:<trackKey>:<hash>`（`hashString` 对归一化 cue 文本按 `\n` 连接），载荷 `{ at, value }`，TTL 30 天；缓存数组长度必须等于 cue 数；失败结果不写缓存。

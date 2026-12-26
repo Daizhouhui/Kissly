@@ -9,8 +9,9 @@ import {
 import { createAiCompletion, type AiCompletion } from './aiCompletion';
 import { resolveSegmentationProvider } from './autoOrder';
 import { createTranslationCache, type TranslationCache } from './cache';
-import { shouldSplitAiError, stripFence } from './engines/ai';
+import { stripFence } from './engines/ai';
 import { splitByBudget, type EngineDeps } from './engines/shared';
+import { errorStatus, isTimeoutError } from './errors';
 import { hashString } from './hash';
 import type { AiProviderId, RawCue } from './types';
 
@@ -135,7 +136,15 @@ function shouldSplitSegmentationError(error: AppError): boolean {
   ) {
     return false;
   }
-  return shouldSplitAiError(error);
+  if (isTimeoutError(error)) return true;
+  if (error.kind === 'parse') return true;
+  const status = errorStatus(error);
+  if (typeof status === 'number') {
+    return status === 408 || status === 413 || status >= 500;
+  }
+  // Transport failures without an HTTP status (offline, DNS) are not
+  // request-specific: splitting would fan out into a burst of doomed calls.
+  return false;
 }
 
 async function splitOrFail(

@@ -1,9 +1,7 @@
 import { AppError, err, ok, type Result } from '../foundation/result';
-import { BROWSER_HEADERS, type InnertubeClient } from './client';
+import { BROWSER_HEADERS, DEFAULT_INNERTUBE_CLIENTS, type InnertubeClient } from './client';
 import { firstString, isRecord } from './guards';
 
-const SEARCH_KEY = '[redacted]';
-const SEARCH_URL = `https://www.youtube.com/youtubei/v1/search?key=${SEARCH_KEY}&prettyPrint=false`;
 const CHANNEL_FILTER = 'EgIQAg%3D%3D';
 
 export const CHANNEL_SEARCH_LIMIT = 24;
@@ -35,6 +33,8 @@ export type ChannelSearchOptions = {
 export type ChannelSearchDeps = {
   client: InnertubeClient;
   limit?: number;
+  /** Optional override; defaults to the client's WEB config key. */
+  searchKey?: string;
 };
 
 export type ChannelSearch = {
@@ -299,6 +299,13 @@ function searchContext(hl = 'en', gl = 'US'): Record<string, unknown> {
   };
 }
 
+function resolveSearchKey(deps: ChannelSearchDeps): string {
+  if (deps.searchKey !== undefined) return deps.searchKey;
+  const fromClient = deps.client.clientConfig('WEB')?.key;
+  if (fromClient) return fromClient;
+  return DEFAULT_INNERTUBE_CLIENTS.find((client) => client.name === 'WEB')?.key ?? '';
+}
+
 export function createChannelSearch(deps: ChannelSearchDeps): ChannelSearch {
   const limit = deps.limit ?? CHANNEL_SEARCH_LIMIT;
 
@@ -309,11 +316,18 @@ export function createChannelSearch(deps: ChannelSearchDeps): ChannelSearch {
   ): Promise<Result<ChannelSearchPage, AppError>> => {
     const trimmed = query?.trim() ?? '';
     if (!trimmed && !continuation) return ok({ channels: [] });
+    const searchKey = resolveSearchKey(deps);
+    if (!searchKey) {
+      return err(
+        AppError.auth('YouTube search API key is missing', { code: 'MISSING_SEARCH_KEY' }),
+      );
+    }
+    const searchUrl = `https://www.youtube.com/youtubei/v1/search?key=${searchKey}&prettyPrint=false`;
     const context = searchContext(options?.hl, options?.gl);
     const body = continuation
       ? { context, continuation }
       : { context, query: trimmed, params: CHANNEL_FILTER };
-    const response = await deps.client.fetchText(SEARCH_URL, {
+    const response = await deps.client.fetchText(searchUrl, {
       method: 'POST',
       timeoutMs: options?.timeoutMs ?? CHANNEL_SEARCH_TIMEOUT_MS,
       headers: {

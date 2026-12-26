@@ -240,6 +240,39 @@ describe('translation AI segmentation service', () => {
     expect(http.calls).toHaveLength(1);
   });
 
+  it('does not split transport errors without an HTTP status', async () => {
+    const { clock, http, service, secrets } = setup(() => {
+      throw AppError.network('Network request failed');
+    });
+    await secrets.setSecret('deepseek', 'fake-key');
+    const cues = cuesOf(Array.from({ length: 10 }, (_, index) => `line ${index}`));
+    const result = await runWithClock(clock, service.createPlan(cues));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe('network');
+    expect(http.calls).toHaveLength(1);
+  });
+
+  it('splits HTTP 413 by halving the batch', async () => {
+    const { clock, http, service, secrets } = setup((_url, init) => {
+      const body = init.body as { messages: Array<{ content: string }> };
+      const originals = JSON.parse(body.messages[1].content) as string[];
+      if (originals.length > 1) return jsonResponse('payload too large', 413);
+      return chatResponse(JSON.stringify(originals.map((text) => text.split(' '))));
+    });
+    await secrets.setSecret('deepseek', 'fake-key');
+    const result = await runWithClock(
+      clock,
+      service.createPlan(cuesOf(['Hello world.', 'Second sentence.'])),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value).toEqual([
+      ['Hello', 'world.'],
+      ['Second', 'sentence.'],
+    ]);
+    expect(http.calls).toHaveLength(3);
+  });
+
   it('splits large cue lists into budgeted batches', async () => {
     const { clock, http, service, secrets } = setup((_url, init) => {
       const body = init.body as { messages: Array<{ content: string }> };

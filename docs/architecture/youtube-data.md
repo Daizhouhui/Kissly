@@ -16,7 +16,7 @@
 | 字幕提供者 | `captionProvider.ts` | 轨道挑选（手动优先、同语言去重、≤3 条）、`fetchCues` 七种格式变体打分（完整度评分）、`CaptionProvider` 接口 | 把抓取细节泄漏到调用方 |
 | 数据源 | `sources.ts` | `createVideoSource` / `createChannelSource`；RSS 请求 + 内存/KV 双层 TTL 缓存（10 分钟）、短片过滤（`/shorts/` 与 `#shorts`）、多频道聚合去重按发布时间倒序 | 直接创建 SDK 或全局状态 |
 | RSS | `rssParse.ts` | Atom feed 解析（fast-xml-parser）→ `Result<ParsedChannelRss>` | 把解析失败吞成空列表 |
-| 频道搜索（G1） | `channelSearch.ts` | `createChannelSearch({ client, limit? })` → `ChannelSearch`（`searchChannels` / `searchChannelsPage`）；纯函数 `parseSubscriberCount`、`sortChannelsBySubscribers`、`parseChannelSearchPage`；请求经 `InnertubeClient.fetchText` 预算与大小检查 | 信任未校验的搜索 payload；绕过预算直发请求 |
+| 频道搜索（G1） | `channelSearch.ts` | `createChannelSearch({ client, limit?, searchKey? })` → `ChannelSearch`（`searchChannels` / `searchChannelsPage`）；纯函数 `parseSubscriberCount`、`sortChannelsBySubscribers`、`parseChannelSearchPage`；搜索 key 取 `client.clientConfig('WEB')?.key`（可注入 `searchKey` 覆盖，缺失返回 `MISSING_SEARCH_KEY`）；请求经 `InnertubeClient.fetchText` 预算与大小检查 | 信任未校验的搜索 payload；硬编码占位 key；绕过预算直发请求 |
 | 视频信息缓存（G4） | `videoMetaCache.ts` | `createVideoInfoCache({ kv, clock?, logger?, ttlMs? })`（`load` / `save` / `remove`）；纯函数 `videoInfoFromMeta`、`normalizeVideoInfo`；键 `video-meta:<videoId>`、载荷 `{ at, value }`、TTL 7 天，与老缓存逐字节兼容 | 缓存签名 caption URL；吞掉存储错误 |
 | 登录探测（G3） | `loginProbe.ts` | 纯字符串资源 `ANDROID_UA` / `IOS_UA` / `LOGIN_URL` / `LOGIN_EARLY` / `CHANNEL_BRIDGE`；URL 白名单 `isAllowedYoutubeProbeUrl` / `ALLOWED_YOUTUBE_PROBE_HOSTS`；路径门控 `shouldProbeYoutubeLogin` | 允许任意 host 或明文 http 进入共享 cookie 的探测 WebView |
 
