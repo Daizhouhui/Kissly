@@ -1,6 +1,6 @@
 # Player 模块架构（波次 2 · T5）
 
-> 状态：已实现（`refactor/player`，基于 `origin/refactor/main@8a6df3b`）
+> 状态：已实现（`refactor/player`，基于 `origin/refactor/main@d096ccc`，已 rebase 解决与 app-shell 的冲突）
 > 决策人：用户（整库重写方向、不换原生播放器、不新增用户可见功能、零新依赖）+ Captain（2026-12-26 16:38Z 设计质量补充、17:37Z 性能/断句/逐词高亮方向、18:18Z 布局重设计与 KISA-15 音轨/画质偏好缺口）
 > 实施：T5 播放器线程，2026-12-26
 
@@ -337,7 +337,7 @@ UI 全程遵循 4 个技能：`expo-native-ui`、`frontend-design`、`emil-desig
 |---|---|---|
 | 类型 | `npx tsc --noEmit` | 0 错（strict） |
 | Lint / 格式 | `npm run lint` | 0 违规 |
-| 单测 | `npm test` | 64 suites / 904 tests 全绿（player 13 suites / 301 tests） |
+| 单测 | `npm test` | 84 passed + 1 skipped suites / 1006 passed + 11 skipped tests（player 13 suites / 301 tests） |
 | 覆盖率 | `npx jest --coverage && node scripts/quality/check-coverage.mjs` | `player-bridge` 100%（门 85%）、`player-state` 95.94%（门 80%），全模块 PASS |
 | 架构 | `test/architecture/*` + `src/player/__tests__/architecture.test.ts` | 全绿 |
 | 依赖 | `git diff origin/refactor/main -- package.json package-lock.json` | 无变更（零新依赖） |
