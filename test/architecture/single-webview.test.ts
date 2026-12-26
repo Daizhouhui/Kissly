@@ -1,0 +1,77 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+
+const root = resolve(__dirname, '../..');
+
+function walk(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      if (entry === 'node_modules' || entry === '.artifacts') continue;
+      out.push(...walk(full));
+    } else if (/\.(ts|tsx)$/.test(entry)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+// Technical debt carried by legacy code until player (T5) and app-shell (T6)
+// rebuild these screens. No new file may import react-native-webview.
+const LEGACY_WEBVIEW_FILES = [
+  'app/player.tsx',
+  'app/youtube-account.tsx',
+  'src/hooks/useYoutubeLoginFlow.ts',
+  'src/ui/VideoStage.tsx',
+  'src/ui/playerRuntime.tsx',
+  'src/ui/youtube-login-probe.tsx',
+];
+
+describe('architecture: single WebView instance', () => {
+  it('no new file imports react-native-webview outside the legacy baseline', () => {
+    const files = [...walk(resolve(root, 'app')), ...walk(resolve(root, 'src'))];
+    const importers = files
+      .filter((file) => readFileSync(file, 'utf8').includes('react-native-webview'))
+      .map((file) => relative(root, file).replaceAll('\\', '/'));
+    for (const importer of importers) {
+      expect(LEGACY_WEBVIEW_FILES).toContain(importer);
+    }
+    expect(importers.length).toBeLessThanOrEqual(LEGACY_WEBVIEW_FILES.length);
+  });
+
+  it('the watch WebView stays restricted to a host allowlist', () => {
+    const source = ['app/player.tsx', 'src/ui/VideoStage.tsx', 'src/ui/playerRuntime.tsx']
+      .map((file) => readFileSync(resolve(root, file), 'utf8'))
+      .join('\n');
+    expect(source).not.toMatch(/originWhitelist=\{\[\s*['"]\*['"]\s*\]\}/);
+    expect(source).toContain('const WATCH_ALLOWED_HOSTS');
+    expect(source).toContain('allowedWatchHost');
+    expect(source).toContain('injectedJavaScriptForMainFrameOnly');
+  });
+});
+
+describe('architecture: bridge script safety invariants', () => {
+  const script = readFileSync(resolve(root, 'src/core/playerWebScript.ts'), 'utf8');
+
+  it('installs exactly one bridge with a re-injection guard', () => {
+    expect(script).toContain('window.__kissBridge');
+    expect(script).toContain('var previous = window.__kissBridge;');
+    expect(script).toContain('previous.alive = false;');
+  });
+
+  it('keeps ad-playback awareness in the bridge protocol', () => {
+    expect(script).toContain('function isAdShowing');
+    expect(script).toContain('ad: isAdShowing()');
+  });
+
+  it('contains defensive error handling and no eval', () => {
+    expect(script).toContain('try {');
+    expect(script).not.toMatch(/\beval\s*\(/);
+  });
+
+  it('hides YouTube chrome with CSS rather than injecting HTML', () => {
+    expect(script).toContain('.ytp-ad-overlay-container');
+    expect(script).not.toContain('innerHTML =');
+  });
+});

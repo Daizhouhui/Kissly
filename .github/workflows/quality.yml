@@ -1,0 +1,152 @@
+name: Quality gate
+
+on:
+  pull_request:
+    branches: ['refactor/*', 'main']
+  push:
+    branches: ['refactor/*']
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+
+jobs:
+  changes:
+    name: Detect changed scope
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**/*.ts'
+              - '**/*.tsx'
+              - '**/*.js'
+              - '**/*.mjs'
+              - '**/*.json'
+              - '!docs/**'
+              - '!**/*.md'
+
+  guard:
+    name: Direct-push guard
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block direct pushes to refactor branches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/quality/check-direct-push.mjs
+
+  typecheck:
+    name: Typecheck (tsc strict)
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+
+  lint:
+    name: Lint (ESLint + Prettier)
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint
+
+  test:
+    name: Jest + coverage gate
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Run Jest with coverage and JSON report
+        id: jest
+        run: |
+          set +e
+          npx jest --ci --coverage --json --outputFile .artifacts/jest-results.json
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            node scripts/quality/summarize-jest.mjs .artifacts/jest-results.json || true
+            echo "jest_failed=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$code"
+      - name: Coverage ratchet gate
+        if: always() && steps.jest.outcome == 'success'
+        run: node scripts/quality/check-coverage.mjs
+      - name: Publish failure summary to step summary
+        if: failure() && steps.jest.outcome == 'failure'
+        run: |
+          cat .artifacts/failure-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Comment failure summary on PR
+        if: failure() && github.event_name == 'pull_request' && steps.jest.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- kissly-jest-failure-summary -->';
+            const body = `${marker}\n${fs.readFileSync('.artifacts/failure-summary.md', 'utf8')}`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-and-jest
+          path: |
+            coverage/
+            .artifacts/jest-results.json
+          if-no-files-found: ignore
