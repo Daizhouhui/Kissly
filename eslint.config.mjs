@@ -34,7 +34,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['jest.config.js', 'babel.config.js'],
+    files: ['jest.config.js', 'babel.config.js', 'test/setup/async-storage.js'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    // React Native loads bundled image assets through require().
+    files: ['src/app/nav/TabsLayout.tsx', 'src/app/screens/settings/AboutSettingsScreen.tsx'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {

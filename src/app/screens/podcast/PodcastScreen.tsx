@@ -1,0 +1,363 @@
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ok } from '@/src/core/foundation';
+import {
+  continueListeningList,
+  filterPodcastByChannel,
+  podcastChannelOptions,
+  type VideoItem,
+} from '@/src/core/library';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { feed, learning, subscriptions } from '@/src/app/runtime/services';
+import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import {
+  displayTitle,
+  useTranslatedTitles,
+  type TranslatedTitles,
+} from '@/src/app/hooks/useTranslatedTitles';
+import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
+import { addSubscriptionHref, asHref, playerHref } from '@/src/app/nav/routes';
+import { formatPercent } from '@/src/app/format';
+import { toast } from '@/src/ui/toast/toast';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import {
+  Chip,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  SectionTitle,
+  pressFeedback,
+} from '@/src/ui/components/index';
+import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+
+type PodcastRowViewProps = {
+  item: VideoItem;
+  translated: TranslatedTitles;
+  progress: number | undefined;
+  onOpenVideo: (video: VideoItem) => void;
+};
+
+const PodcastRowView = memo(function PodcastRowView({
+  item,
+  translated,
+  progress,
+  onOpenVideo,
+}: PodcastRowViewProps) {
+  const title = displayTitle(item.title, translated);
+  return (
+    <VideoCard
+      video={{
+        videoId: item.videoId,
+        title: title.primary,
+        secondaryTitle: title.secondary,
+        channelTitle: item.channelTitle,
+        thumbnail: item.thumbnail,
+        duration: item.duration,
+        progress,
+        published: item.published,
+      }}
+      onPress={() => onOpenVideo(item)}
+    />
+  );
+});
+
+export default function PodcastScreen() {
+  const router = useRouter();
+  const { t } = useI18n();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const listRef = useRef<FlatList<VideoItem>>(null);
+  const [channelFilter, setChannelFilter] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const subs = useAsyncResource(() => subscriptions.list(), []);
+  const history = useAsyncResource(() => learning.history.list(), []);
+  const channelIds =
+    subs.state.status === 'data' ? subs.state.value.map((item) => item.channelId) : [];
+  const channelKey = channelIds.join(',');
+  const podcast = useAsyncResource(async () => {
+    if (!channelKey) return ok([] as VideoItem[]);
+    return feed.loadPodcastFeed({ channelIds: channelKey.split(',') });
+  }, [channelKey]);
+
+  const scrollToTop = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+  useScrollToTopEvent('podcast', scrollToTop);
+
+  const historyItems = useMemo(
+    () => (history.state.status === 'data' ? history.state.value : []),
+    [history.state],
+  );
+  const historyById = useMemo(
+    () => new Map(historyItems.map((item) => [item.videoId, item])),
+    [historyItems],
+  );
+  const episodes = useMemo(
+    () => (podcast.state.status === 'data' ? podcast.state.value : []),
+    [podcast.state],
+  );
+  const channelOptions = useMemo(() => podcastChannelOptions(episodes), [episodes]);
+  const visibleEpisodes = useMemo(
+    () => filterPodcastByChannel(episodes, channelFilter),
+    [episodes, channelFilter],
+  );
+  const continueListening = useMemo(() => continueListeningList(historyItems), [historyItems]);
+  const translated = useTranslatedTitles(visibleEpisodes.map((item) => item.title));
+
+  const openVideo = useCallback(
+    (video: VideoItem) => {
+      const resume = historyById.get(video.videoId)?.resumeAt;
+      router.push(
+        asHref(
+          playerHref({
+            videoId: video.videoId,
+            title: video.title,
+            author: video.channelTitle,
+            poster: video.thumbnail,
+            startAt: resume && resume > 0 ? String(Math.floor(resume)) : undefined,
+          }),
+        ),
+      );
+    },
+    [historyById, router],
+  );
+
+  const renderEpisode = useCallback(
+    ({ item }: { item: VideoItem }) => (
+      <PodcastRowView
+        item={item}
+        translated={translated}
+        progress={historyById.get(item.videoId)?.progress}
+        onOpenVideo={openVideo}
+      />
+    ),
+    [translated, historyById, openVideo],
+  );
+
+  const onRefresh = async () => {
+    if (!channelIds.length) return;
+    setRefreshing(true);
+    const result = await feed.loadPodcastFeed({ channelIds, force: true });
+    setRefreshing(false);
+    if (result.ok) podcast.setData(result.value);
+    else toast.error(t('podcast.errorTitle'));
+  };
+
+  const listHeader = (
+    <View>
+      {continueListening.length > 0 ? (
+        <View>
+          <SectionTitle title={t('podcast.continueListening')} />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.continueRow}
+          >
+            {continueListening.map((item) => {
+              const percent = formatPercent(item.progress);
+              return (
+                <Pressable
+                  key={item.videoId}
+                  onPress={() =>
+                    router.push(
+                      asHref(
+                        playerHref({
+                          videoId: item.videoId,
+                          title: item.title,
+                          author: item.author,
+                          poster: item.thumbnail,
+                          startAt: item.resumeAt ? String(Math.floor(item.resumeAt)) : undefined,
+                        }),
+                      ),
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={t('a11y.continueWatchingCard', {
+                    title: item.title,
+                    percent,
+                  })}
+                  style={({ pressed }) => [
+                    styles.continueCard,
+                    { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+                    pressFeedback(pressed, 0.98),
+                  ]}
+                >
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.continueTitle, { color: theme.colors.text }]}
+                  >
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.continueMeta, { color: theme.colors.textTertiary }]}>
+                    {t('podcast.listened', { percent })}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+      {channelOptions.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+        >
+          <Chip
+            label={t('podcast.allChannels')}
+            selected={channelFilter === null}
+            accessibilityLabel={t('a11y.channelChipAll')}
+            onPress={() => setChannelFilter(null)}
+          />
+          {channelOptions.map((option) => {
+            const selected = channelFilter === option.id;
+            return (
+              <Chip
+                key={option.id}
+                label={option.title}
+                selected={selected}
+                accessibilityLabel={t('a11y.channelChip', { title: option.title })}
+                onPress={() => setChannelFilter(selected ? null : option.id)}
+              />
+            );
+          })}
+        </ScrollView>
+      ) : null}
+      <SectionTitle
+        title={t('podcast.episodesTitle')}
+        right={
+          <Text style={[styles.count, { color: theme.colors.textTertiary }]}>
+            {t('podcast.count', { count: visibleEpisodes.length })}
+          </Text>
+        }
+      />
+    </View>
+  );
+
+  const body = () => {
+    if (subs.state.status === 'loading' || podcast.state.status === 'loading')
+      return <LoadingState />;
+    if (subs.state.status === 'error')
+      return <ErrorState error={subs.state.error} onRetry={subs.reload} />;
+    if (podcast.state.status === 'error') {
+      return (
+        <ErrorState
+          error={podcast.state.error}
+          title={t('podcast.errorTitle')}
+          onRetry={podcast.reload}
+        />
+      );
+    }
+    if (channelIds.length === 0) {
+      return (
+        <EmptyState
+          icon="mic-outline"
+          title={t('podcast.emptyTitle')}
+          body={t('podcast.emptyBody')}
+          actionLabel={t('podcast.emptyAction')}
+          onAction={() => router.push(asHref(addSubscriptionHref()))}
+        />
+      );
+    }
+    if (visibleEpisodes.length === 0) {
+      return (
+        <EmptyState
+          icon="mic-outline"
+          title={channelFilter ? t('podcast.emptyChannel') : t('podcast.emptyTitle')}
+          body={channelFilter ? t('podcast.emptyChannelBody') : t('podcast.emptyBody')}
+          actionLabel={channelFilter ? t('podcast.allChannels') : t('podcast.emptyAction')}
+          onAction={() =>
+            channelFilter ? setChannelFilter(null) : router.push(asHref(addSubscriptionHref()))
+          }
+        />
+      );
+    }
+    return (
+      <FlatList
+        ref={listRef}
+        data={visibleEpisodes}
+        keyExtractor={(item) => item.videoId}
+        ListHeaderComponent={listHeader}
+        ListFooterComponent={
+          <Text style={[styles.footer, { color: theme.colors.textTertiary }]}>
+            {t('common.endOfList')}
+          </Text>
+        }
+        renderItem={renderEpisode}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
+        contentContainerStyle={[styles.listContent, { paddingBottom: 110 + insets.bottom }]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            colors={[theme.colors.primary]}
+            tintColor={theme.colors.primary}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      />
+    );
+  };
+
+  return (
+    <View
+      style={[
+        styles.root,
+        { backgroundColor: theme.colors.background, paddingTop: insets.top + 8 },
+      ]}
+    >
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+          {t('podcast.title')}
+        </Text>
+        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+          {t('podcast.subtitle')}
+        </Text>
+      </View>
+      <View style={styles.flex}>{body()}</View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  header: { paddingHorizontal: 16, paddingBottom: 4 },
+  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  subtitle: { fontSize: 13, marginTop: 2 },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  chips: { gap: 8, paddingVertical: 8 },
+  continueRow: { gap: 12, paddingBottom: 4 },
+  continueCard: {
+    width: 200,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 12,
+    gap: 6,
+  },
+  continueTitle: { fontSize: 13.5, fontWeight: '700', lineHeight: 18 },
+  continueMeta: { fontSize: 12, fontVariant: ['tabular-nums'] },
+  count: { fontSize: 12, fontVariant: ['tabular-nums'] },
+  footer: { textAlign: 'center', fontSize: 12.5, paddingVertical: 18 },
+});

@@ -1,0 +1,25 @@
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { useTheme } from '@/src/ui/theme/useTheme';
+
+export function LoadingState({ label }: { label?: string }) {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const text = label ?? t('common.loading');
+  return (
+    <View
+      accessibilityLabel={text}
+      accessibilityRole="progressbar"
+      accessibilityLiveRegion="polite"
+      style={styles.wrap}
+    >
+      <ActivityIndicator color={theme.colors.primary} />
+      <Text style={[styles.text, { color: theme.colors.textSecondary }]}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, gap: 12 },
+  text: { fontSize: 13, fontWeight: '600' },
+});

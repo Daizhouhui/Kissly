@@ -1,0 +1,59 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { useTheme } from '@/src/ui/theme/useTheme';
+
+export type IconButtonProps = {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+  size?: number;
+  color?: string;
+  style?: StyleProp<ViewStyle>;
+};
+
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  disabled = false,
+  busy = false,
+  size = 22,
+  color,
+  style,
+}: IconButtonProps) {
+  const theme = useTheme();
+  const inactive = disabled || busy;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={inactive}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: inactive, busy }}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.button,
+        {
+          backgroundColor: pressed ? theme.colors.primarySoft : 'transparent',
+          opacity: disabled ? 0.4 : 1,
+          transform: [{ scale: pressed && !inactive ? 0.94 : 1 }],
+        },
+        style,
+      ]}
+    >
+      <Ionicons name={icon} size={size} color={color ?? theme.colors.text} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -3,10 +3,17 @@
 # scripts and configs) must be formatted; legacy paths are exempt until their
 # module is rewritten.
 node_modules
-app/
-src/ui/
+app/player.tsx
+src/ui/*.ts
+src/ui/*.tsx
+src/ui/channel/
+src/ui/feed/
+src/ui/me/
+src/ui/player/
+src/ui/settings/
+src/ui/subscriptions/
+src/ui/youtube/
 src/hooks/
-src/app/
 src/core/*.ts
 src/core/feed/
 src/core/subscriptions/
