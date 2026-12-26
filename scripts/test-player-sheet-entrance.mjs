@@ -19,6 +19,12 @@ const panel = readFileSync(
 );
 const player = readFileSync(new URL('../app/player.tsx', import.meta.url), 'utf8');
 const playerStyles = readFileSync(new URL('../src/ui/playerStyles.ts', import.meta.url), 'utf8');
+const sheet = readFileSync(
+  new URL('../src/ui/player/PlayerMoreSettingsSheet.tsx', import.meta.url),
+  'utf8'
+);
+// 弹层主体 2026-12 从 player.tsx 拆到 PlayerMoreSettingsSheet.tsx，断言两边一起看。
+const playerSheet = player + "\n" + sheet;
 
 let count = 0;
 function check(name, fn) {
@@ -167,30 +173,30 @@ check('面板分批：竖屏 7 批（0/32/96）、横屏 4 批（0/32），总�
 
 check('卡片高度：主面板钉在 92%，不会一边上滑一边长高', () => {
   assert.ok(
-    /minHeight: rootPanel && sheetPanel === 'main' \? '92%' : undefined,/.test(player),
+    /minHeight: rootPanel && sheetPanel === 'main' \? '92%' : undefined,/.test(playerSheet),
     '主面板必须有 minHeight 92%'
   );
 });
 
 check('收拢影：面板切矮时垫卡片色并 160ms 化掉（防"闪黑"）', () => {
   assert.ok(
-    /!centeredSheet && sheetShadeHeight > 0 \?/.test(player),
+    /!centeredSheet && sheetShadeHeight > 0 \?/.test(playerSheet),
     '必须渲染收拢影，且横屏居中卡片不需要'
   );
   assert.ok(
-    /height: sheetShadeHeight,[\s\S]{0,120}?backgroundColor: theme\.colors\.card/.test(player),
+    /height: sheetShadeHeight,[\s\S]{0,120}?backgroundColor: theme\.colors\.card/.test(playerSheet),
     '收拢影必须用卡片底色，用遮罩色等于没补'
   );
   assert.ok(
-    /duration: MOTION\.duration\.exit,[\s\S]{0,80}?easing: MOTION\.easing\.exit/.test(player),
+    /duration: MOTION\.duration\.exit,[\s\S]{0,80}?easing: MOTION\.easing\.exit/.test(playerSheet),
     '淡出必须用退场档位 160ms，拖长会变成一片发白的雾'
   );
   assert.ok(
-    /if \(nextHeight >= sheetShadeHeightRef\.current - 1\)/.test(player),
+    /if \(nextHeight >= sheetShadeHeightRef\.current - 1\)/.test(playerSheet),
     '变高时应立即清掉影子，避免它挂在屏幕中间'
   );
   assert.ok(
-    /setTimeout\(fadeSheetShade, MOTION\.duration\.slow \+ 80\)/.test(player),
+    /setTimeout\(fadeSheetShade, MOTION\.duration\.slow \+ 80\)/.test(playerSheet),
     '必须有兜底定时器：新面板高度不变时 onLayout 不再回调'
   );
   assert.ok(
@@ -202,7 +208,7 @@ check('收拢影：面板切矮时垫卡片色并 160ms 化掉（防"闪黑"）'
 check('防黑底：弹层 ScrollView 显式给卡片底色', () => {
   assert.ok(
     /transform: \[\{ translateX: sheetPanelOffset \}\][\s\S]{0,400}?backgroundColor: theme\.colors\.card,/.test(
-      player
+      playerSheet
     ),
     'ScrollView 透明背景在安卓首帧会漏出窗口底色'
   );
@@ -218,3 +224,4 @@ check('样式：骨架行的形状约束', () => {
 });
 
 console.log(`player-sheet-entrance: ${count} checks passed`);
+
