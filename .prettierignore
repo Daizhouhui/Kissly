@@ -1,0 +1,43 @@
+# Must stay aligned with config/quality/legacy-baseline.json (prettierIgnores).
+# New code (src/core/foundation, src/core/settings, test/, quality-infra
+# scripts and configs) must be formatted; legacy paths are exempt until their
+# module is rewritten.
+node_modules
+app/
+src/ui/
+src/hooks/
+src/app/
+src/core/*.ts
+src/core/feed/
+src/core/subscriptions/
+src/core/sync/
+src/core/translate/
+src/core/youtube/
+modules/
+plugins/
+scripts/*.mjs
+scripts/*.py
+scripts/*.ps1
+scripts/dev/cdp.mjs
+docs/
+assets/
+package-lock.json
+coverage/
+.artifacts/
+src/theme.ts
+src/themePalette.ts
+src/tokens.ts
+test/support/
+test/fixtures/
+test/component/
+THIRD_PARTY_NOTICES.md
+.github/release-notes/
+.github/workflows/build.yml
+.github/workflows/ios-debug.yml
+AGENTS.md
+README.md
+app.config.ts
+app.json
+metro.config.js
+LICENSE
+.vscode/
