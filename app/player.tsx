@@ -487,25 +487,40 @@ export default function PlayerScreen() {
   const [sheetShadeHeight, setSheetShadeHeight] = useState(0);
   const [sheetShadePanel, setSheetShadePanel] = useState(sheetPanel);
   const sheetShadeOpacity = useRef(new Animated.Value(0)).current;
+  // 收拢影的位移：Fabric 下给 View 走 setNativeProps 改 height 实测不生效（真机逐帧验证过，
+  // 切换那一帧卡片顶边直接从 192 跳到 1530），所以换成「整块按旧高度铺好 + 往下平移」：
+  // 平移到旧高度 - 新高度，影子上沿正好落到新卡片顶边，读起来就是卡底在收。
+  const sheetShadeShift = useRef(new Animated.Value(0)).current;
   if (sheetShadePanel !== sheetPanel) {
     setSheetShadePanel(sheetPanel);
     const prevHeight = sheet ? sheetCardHeightRef.current : 0;
     setSheetShadeHeight(prevHeight);
     sheetShadeHeightRef.current = prevHeight;
+    sheetShadeShift.setValue(0);
     sheetShadeOpacity.setValue(prevHeight > 0 ? 1 : 0);
   }
-  const fadeSheetShade = useCallback(() => {
-    Animated.timing(sheetShadeOpacity, {
-      toValue: 0,
-      duration: MOTION.duration.exit,
-      easing: MOTION.easing.exit,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) return;
-      sheetShadeHeightRef.current = 0;
-      setSheetShadeHeight(0);
-    });
-  }, [sheetShadeOpacity]);
+  const clearSheetShade = useCallback(() => {
+    sheetShadeHeightRef.current = 0;
+    sheetShadeOpacity.setValue(0);
+    sheetShadeShift.setValue(0);
+    setSheetShadeHeight(0);
+  }, [sheetShadeOpacity, sheetShadeShift]);
+  /** 面板变矮：影块整体下移「旧高度 - 新高度」，到位后直接清掉。 */
+  const collapseSheetShade = useCallback(
+    (nextHeight: number) => {
+      sheetShadeShift.stopAnimation();
+      Animated.timing(sheetShadeShift, {
+        toValue: Math.max(0, sheetShadeHeightRef.current - nextHeight),
+        duration: MOTION.duration.standard,
+        easing: MOTION.easing.inOut,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished) return;
+        clearSheetShade();
+      });
+    },
+    [clearSheetShade, sheetShadeShift]
+  );
   const handleSheetCardLayout = useCallback(
     (event: LayoutChangeEvent) => {
       handleSheetLayout(event);
@@ -515,28 +530,24 @@ export default function PlayerScreen() {
       if (sheetShadeHeightRef.current <= 0) return;
       // 切换后的第一次布局：变矮才需要收拢影，变高时它本来就被卡片挡住。
       if (nextHeight >= sheetShadeHeightRef.current - 1) {
-        sheetShadeHeightRef.current = 0;
-        sheetShadeOpacity.setValue(0);
-        setSheetShadeHeight(0);
+        clearSheetShade();
         return;
       }
-      fadeSheetShade();
+      collapseSheetShade(nextHeight);
     },
-    [fadeSheetShade, handleSheetLayout, sheetShadeOpacity]
+    [clearSheetShade, collapseSheetShade, handleSheetLayout]
   );
   useEffect(() => {
     // 关闭时清干净，避免下次打开还挂着上一次的收拢影。
     if (sheet) return;
-    sheetShadeHeightRef.current = 0;
-    sheetShadeOpacity.setValue(0);
-    setSheetShadeHeight(0);
-  }, [sheet, sheetShadeOpacity]);
+    clearSheetShade();
+  }, [clearSheetShade, sheet]);
   useEffect(() => {
     if (sheetShadeHeight <= 0) return;
     // 兜底：万一新面板高度没变、onLayout 不再回调，也不能让影子挂在屏幕上。
-    const timer = setTimeout(fadeSheetShade, MOTION.duration.slow + 80);
+    const timer = setTimeout(clearSheetShade, MOTION.duration.slow + 80);
     return () => clearTimeout(timer);
-  }, [fadeSheetShade, sheetShadeHeight]);
+  }, [clearSheetShade, sheetShadeHeight]);
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
   const sourceVideoIdRef = useRef('');
   const [translatedCues, setTranslatedCues] = useState<Cue[] | null>(null);
@@ -3992,6 +4003,7 @@ export default function PlayerScreen() {
       sheetPanelOpacity={sheetPanelOpacity}
       sheetPanelDirectionRef={sheetPanelDirectionRef}
       sheetShadeHeight={sheetShadeHeight}
+      sheetShadeShift={sheetShadeShift}
       sheetShadeOpacity={sheetShadeOpacity}
       handleSheetCardLayout={handleSheetCardLayout}
       realFs={realFs}

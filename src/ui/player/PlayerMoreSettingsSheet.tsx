@@ -77,6 +77,8 @@ export type PlayerMoreSettingsSheetProps = {
   sheetPanelOpacity: Animated.Value;
   sheetPanelDirectionRef: MutableRefObject<number>;
   sheetShadeHeight: number;
+  /** 影块的位移：按旧高度铺满后整体下移（旧高 - 新高），影子上沿就是收拢中的卡底边。 */
+  sheetShadeShift: Animated.Value;
   sheetShadeOpacity: Animated.Value;
   handleSheetCardLayout: (event: LayoutChangeEvent) => void;
   realFs: boolean;
@@ -163,6 +165,7 @@ export function PlayerMoreSettingsSheet(props: PlayerMoreSettingsSheetProps) {
     sheetPanelOpacity,
     sheetPanelDirectionRef,
     sheetShadeHeight,
+    sheetShadeShift,
     sheetShadeOpacity,
     handleSheetCardLayout,
     realFs,
@@ -282,6 +285,7 @@ export function PlayerMoreSettingsSheet(props: PlayerMoreSettingsSheetProps) {
               height: sheetShadeHeight,
               backgroundColor: theme.colors.card,
               opacity: sheetShadeOpacity,
+              transform: [{ translateY: sheetShadeShift }],
             },
           ]}
         />

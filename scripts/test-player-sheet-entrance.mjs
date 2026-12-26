@@ -25,6 +25,7 @@ const sheet = readFileSync(
 );
 // 弹层主体 2026-12 从 player.tsx 拆到 PlayerMoreSettingsSheet.tsx，断言两边一起看。
 const playerSheet = player + "\n" + sheet;
+const playerSrc = player;
 
 let count = 0;
 function check(name, fn) {
@@ -178,25 +179,30 @@ check('卡片高度：主面板钉在 92%，不会一边上滑一边长高', () 
   );
 });
 
-check('收拢影：面板切矮时垫卡片色并 160ms 化掉（防"闪黑"）', () => {
+check('收拢影：面板切矮时垫卡片色并逐帧收拢到新高度（防"闪黑"与硬切）', () => {
   assert.ok(
     /!centeredSheet && sheetShadeHeight > 0 \?/.test(playerSheet),
     '必须渲染收拢影，且横屏居中卡片不需要'
   );
   assert.ok(
-    /height: sheetShadeHeight,[\s\S]{0,120}?backgroundColor: theme\.colors\.card/.test(playerSheet),
-    '收拢影必须用卡片底色，用遮罩色等于没补'
+    /height: sheetShadeHeight,[\s\S]{0,200}?backgroundColor: theme\.colors\.card/.test(playerSheet),
+    '收拢影必须用卡片底色，高度按旧高度铺满'
   );
   assert.ok(
-    /duration: MOTION\.duration\.exit,[\s\S]{0,80}?easing: MOTION\.easing\.exit/.test(playerSheet),
-    '淡出必须用退场档位 160ms，拖长会变成一片发白的雾'
+    /const collapseSheetShade[\s\S]{0,400}?useNativeDriver: true/.test(playerSrc) &&
+      /transform: \[\{ translateY: sheetShadeShift \}\]/.test(playerSheet),
+    '收拢必须靠原生驱动的位移（Fabric 下改 height 实测不生效）'
   );
   assert.ok(
-    /if \(nextHeight >= sheetShadeHeightRef\.current - 1\)/.test(playerSheet),
+    /duration: MOTION\.duration\.standard,[\s\S]{0,60}?easing: MOTION\.easing\.inOut/.test(playerSrc),
+    '收拢用正向标准档 200ms，不能用退场曲线（要有"停住"的收尾）'
+  );
+  assert.ok(
+    /if \(nextHeight >= sheetShadeHeightRef\.current - 1\)/.test(playerSrc),
     '变高时应立即清掉影子，避免它挂在屏幕中间'
   );
   assert.ok(
-    /setTimeout\(fadeSheetShade, MOTION\.duration\.slow \+ 80\)/.test(playerSheet),
+    /setTimeout\(clearSheetShade, MOTION\.duration\.slow \+ 80\)/.test(playerSrc),
     '必须有兜底定时器：新面板高度不变时 onLayout 不再回调'
   );
   assert.ok(
