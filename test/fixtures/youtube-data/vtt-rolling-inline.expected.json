@@ -1,0 +1,30 @@
+[
+  {
+    "start": 0,
+    "end": 4,
+    "text": "First part second line",
+    "tokens": [
+      {
+        "text": "First",
+        "start": 0,
+        "end": 0.8
+      },
+      {
+        "text": "part",
+        "start": 0.8,
+        "end": 2
+      },
+      {
+        "text": "second",
+        "start": 2.2,
+        "end": 3
+      },
+      {
+        "text": "line",
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "timingPrecision": "word"
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "start": 1,
+    "end": 3,
+    "text": "Hello world 你好，世界",
+    "timingPrecision": "cue"
+  },
+  {
+    "start": 4.5,
+    "end": 6.5,
+    "text": "Second line 第二行",
+    "timingPrecision": "cue"
+  }
+]
