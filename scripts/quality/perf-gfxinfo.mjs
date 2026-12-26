@@ -13,8 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 
-const HEADER =
-  'total_frames,janky_frames,janky_pct,p50_ms,p90_ms,p95_ms,p99_ms,median_fps,p95_fps';
+const HEADER = 'total_frames,janky_frames,janky_pct,p50_ms,p90_ms,p95_ms,p99_ms,median_fps,p95_fps';
 
 function round(value, digits = 2) {
   if (!Number.isFinite(value)) return '';
@@ -90,7 +89,9 @@ function main() {
   try {
     text = readFileSync(file, 'utf8');
   } catch (error) {
-    console.error(`[perf] cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `[perf] cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exitCode = 1;
     return;
   }

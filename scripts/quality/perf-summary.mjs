@@ -70,14 +70,18 @@ function main() {
   try {
     text = readFileSync(args.csv, 'utf8');
   } catch (error) {
-    console.error(`[perf] cannot read ${args.csv}: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `[perf] cannot read ${args.csv}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exitCode = 1;
     return;
   }
   const { header, rows } = parseCsv(text);
   const columnIndex = header.indexOf(args.column);
   if (columnIndex < 0) {
-    console.error(`[perf] column "${args.column}" not found in ${args.csv} (header: ${header.join(',')})`);
+    console.error(
+      `[perf] column "${args.column}" not found in ${args.csv} (header: ${header.join(',')})`,
+    );
     process.exitCode = 1;
     return;
   }
