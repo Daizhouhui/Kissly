@@ -2,6 +2,36 @@ import type { AppKey } from '@/src/app/i18n/i18nFacade';
 
 export type Translate = (key: AppKey, vars?: Record<string, string | number>) => string;
 
+const CATEGORY_KEYS: Record<string, AppKey> = {
+  all: 'category.all',
+  vlog: 'category.vlog',
+  animation: 'category.animation',
+  music: 'category.music',
+  film: 'category.film',
+  food: 'category.food',
+  travel: 'category.travel',
+  tech: 'category.tech',
+  ai: 'category.ai',
+  science: 'category.science',
+  education: 'category.education',
+  psychology: 'category.psychology',
+  career: 'category.career',
+  art: 'category.art',
+  history: 'category.history',
+  sports: 'category.sports',
+  health: 'category.health',
+  news: 'category.news',
+  interview: 'category.interview',
+  speech: 'category.speech',
+  entertainment: 'category.entertainment',
+  gaming: 'category.gaming',
+};
+
+export function categoryLabel(id: string, fallback: string, t: Translate): string {
+  const key = CATEGORY_KEYS[id];
+  return key ? t(key) : fallback;
+}
+
 export function relativeTime(timestamp: number, t: Translate, now = Date.now()): string {
   if (!timestamp || timestamp <= 0) return '';
   const diff = Math.max(0, now - timestamp);

@@ -38,7 +38,7 @@ function RootBootstrap({ children }: { children: ReactNode }) {
       {children}
       <AppToastHost />
       <AppAlertHost />
-      <StatusBar style="auto" />
+      <StatusBar style={theme.dark ? 'light' : 'dark'} />
     </>
   );
 }

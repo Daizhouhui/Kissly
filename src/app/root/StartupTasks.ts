@@ -1,4 +1,5 @@
 import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSettings } from '@/src/core/settings';
 import { setActiveLanguage } from '@/src/app/i18n/i18nFacade';
 import { installNotificationHandler } from '@/src/app/notifications/installNotificationHandler';
@@ -14,52 +15,28 @@ import {
   sync,
   titleTranslation,
 } from '@/src/app/runtime/services';
-
-const LEGACY_IMPORT_KEY = 'appShell.legacyImported.v1';
-const SYNC_STAMPS_KEY = 'appShell.settingsSyncStamps.v1';
-const SYNC_UPDATED_KEY = 'appShell.settingsSyncUpdatedAt.v1';
+import { LEGACY_PERSIST_KEY, migrateLegacyState } from './legacyMigration';
 
 let started = false;
 
-async function migrateLegacyState(): Promise<void> {
-  const legacy = await kv.get<Record<string, unknown>>('app');
-  if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return;
-
-  const existingSettings = await kv.get<unknown>('settings');
-  if (existingSettings === undefined && legacy.settings && typeof legacy.settings === 'object') {
-    const resolved = resolveSettings(legacy.settings);
-    await kv.set('settings', resolved);
-  }
-
-  if (await kv.get<unknown>(LEGACY_IMPORT_KEY)) return;
-  const [learningResult, subscriptionsResult] = await Promise.all([
-    learning.importLegacy(legacy),
-    subscriptions.importLegacy(legacy),
-  ]);
-  if (!learningResult.ok) {
-    logger.warn('legacy learning import failed', undefined, learningResult.error);
-  }
-  if (!subscriptionsResult.ok) {
-    logger.warn('legacy subscriptions import failed', undefined, subscriptionsResult.error);
-  }
-  if (legacy.settingsStamps && typeof legacy.settingsStamps === 'object') {
-    await kv.set(SYNC_STAMPS_KEY, legacy.settingsStamps);
-  }
-  if (typeof legacy.settingsUpdatedAt === 'number') {
-    await kv.set(SYNC_UPDATED_KEY, legacy.settingsUpdatedAt);
-  }
-  if (typeof legacy.lastSyncAt === 'number' && legacy.lastSyncAt > 0) {
-    await kv.set('appShell.syncStatus.v1', { lastSyncAt: legacy.lastSyncAt });
-  }
-  if (legacy.youtubeLoginStatus === 'loggedIn' || legacy.youtubeLoginStatus === 'loggedOut') {
-    setYoutubeStatus({
-      status: legacy.youtubeLoginStatus,
-      checkedAt:
-        typeof legacy.youtubeLoginCheckedAt === 'number' ? legacy.youtubeLoginCheckedAt : 0,
-      avatar: typeof legacy.youtubeAvatar === 'string' ? legacy.youtubeAvatar : '',
+async function runLegacyMigration(): Promise<void> {
+  const result = await migrateLegacyState({
+    readLegacyRaw: () => AsyncStorage.getItem(LEGACY_PERSIST_KEY),
+    kv,
+    resolveSettings: (raw) => resolveSettings(raw),
+    importLearning: (raw) => learning.importLegacy(raw),
+    importSubscriptions: (raw) => subscriptions.importLegacy(raw),
+    setYoutubeStatus,
+    warn: (message, error) => logger.warn(message, undefined, error),
+  });
+  if (result.migrated) {
+    logger.info('legacy state migrated', {
+      learning: result.learning === true,
+      subscriptions: result.subscriptions === true,
     });
+  } else if (result.reason === 'import-failed') {
+    logger.warn('legacy state migration incomplete; will retry next launch');
   }
-  await kv.set(LEGACY_IMPORT_KEY, true);
 }
 
 export async function runStartupTasks(): Promise<void> {
@@ -67,7 +44,7 @@ export async function runStartupTasks(): Promise<void> {
   started = true;
   installNotificationHandler();
   try {
-    await migrateLegacyState();
+    await runLegacyMigration();
   } catch (error) {
     logger.warn('legacy migration failed', undefined, error);
   }

@@ -48,14 +48,16 @@ export default function AppearanceSettingsScreen() {
           last
         />
       </Card>
-      <View style={styles.hintWrap}>
-        <Text style={[styles.hint, { color: theme.colors.textSecondary }]}>
-          {t('settings.modeExplainer')}
-        </Text>
-        <Text style={[styles.hint, { color: theme.colors.textSecondary }]}>
-          {t('settings.bgExplainer')}
-        </Text>
-      </View>
+      {settings.showExplainerCopy ? (
+        <View style={styles.hintWrap}>
+          <Text style={[styles.hint, { color: theme.colors.textSecondary }]}>
+            {t('settings.modeExplainer')}
+          </Text>
+          <Text style={[styles.hint, { color: theme.colors.textSecondary }]}>
+            {t('settings.bgExplainer')}
+          </Text>
+        </View>
+      ) : null}
 
       <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
         {t('settings.displayOptions')}

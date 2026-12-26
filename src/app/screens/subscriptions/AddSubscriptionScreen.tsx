@@ -7,6 +7,7 @@ import { useI18n } from '@/src/app/i18n/useI18n';
 import { kv, subscriptions, useSetting } from '@/src/app/runtime/services';
 import { asHref, channelHref } from '@/src/app/nav/routes';
 import { presentError } from '@/src/app/errors/presentError';
+import { categoryLabel } from '@/src/app/format';
 import { searchChannels, type ChannelSearchResult } from '@/src/app/facades/youtubeFacade';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -280,7 +281,7 @@ export default function AddSubscriptionScreen() {
             {categories.map((item) => (
               <Chip
                 key={item.id}
-                label={item.label}
+                label={categoryLabel(item.id, item.label, t)}
                 selected={item.id === category}
                 onPress={() => selectCategory(item.id)}
               />

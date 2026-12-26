@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { VideoItem } from '@/src/core/library';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { categoryLabel } from '@/src/app/format';
 import { formatPercent, relativeTime } from '@/src/app/format';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { Chip, SectionTitle, pressFeedback } from '@/src/ui/components/index';
@@ -96,8 +97,10 @@ export function FeedListHeader({
             {categories.map((category) => (
               <Chip
                 key={category.id}
-                label={category.label}
-                accessibilityLabel={t('a11y.recommendedChannel', { title: category.label })}
+                label={categoryLabel(category.id, category.label, t)}
+                accessibilityLabel={t('a11y.recommendedChannel', {
+                  title: categoryLabel(category.id, category.label, t),
+                })}
                 onPress={() => onOpenCategory(category)}
               />
             ))}

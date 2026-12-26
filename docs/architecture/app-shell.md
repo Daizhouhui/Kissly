@@ -56,7 +56,7 @@
 | `src/app/facades/` | 对 foundation 未导出接口的薄门面：`syncFacade`（WebDAV transport/profile/import）、`youtubeFacade`（登录探测脚本、搜索、频道/播放列表分页）、`youtubeProbe`（URL 白名单/头像规范化）、`qualityFacade`（画质偏好 kv 键 `playerQualityPref`） |
 | `src/app/root/` | `RootLayout`、`RootProviders`（GestureHandler + SafeArea + ErrorBoundary + Toast/Alert Host + 启动任务）、`RootErrorFallback`、`ScreenErrorBoundary`、`StartupTasks`（旧设置迁移、通知安装、更新检查）、`UpdateCheckService`、`selfCheck` |
 | `src/app/nav/` | `routes.ts`（typed href 构造/参数解析）、`tabConfig.ts`、`defaultTab.ts`、`tabScrollToTop.ts`、`TabsLayout.tsx` |
-| `src/app/i18n/` | `dictionaries/{zh-CN,zh-TW,en-US}.dictionary.ts`（885 键，三语键集与占位符一致）、`i18nFacade.ts`（`t`/`tIn`/`setActiveLanguage`，合并 foundation `CORE_MESSAGES` 兜底）、`useI18n.ts` |
+| `src/app/i18n/` | `dictionaries/{zh-CN,zh-TW,en-US}.dictionary.ts`（907 键，三语键集与占位符一致）、`i18nFacade.ts`（`t`/`tIn`/`setActiveLanguage`，合并 foundation `CORE_MESSAGES` 兜底）、`useI18n.ts` |
 | `src/app/screens/` | 页面组合；`settings/` 下含 `SettingsScaffold`、`settingsRoutes.ts`、`useSettingsSearch.ts`、`formatSettingValue.ts`、`subtitlePresets.ts`、`subtitleChoices.ts`、`translation/useTranslationSettings.ts`、`useYoutubeLoginFlow.ts` |
 | `src/app/notifications/` | `dailyReminderCore.ts`（纯逻辑）、`dailyReminder.ts`、`notificationScheduler.ts`、`installNotificationHandler.ts` |
 | `src/app/files/` | `fileTransfer.ts`（expo-file-system/legacy + expo-sharing）、`csvExport.ts`、`openExternal.ts`（expo-web-browser，失败回落 Linking） |
@@ -111,6 +111,31 @@
 | 学习计划文案 | 今日进度卡在未完成时复用提醒说明 | 新增 `settings.studyPlanInProgress`（三语） | 文案与语义一致 |
 | 设置搜索占位符 | 示例「画质」不在可搜索注册表内 | 示例改为「字幕」「提醒」（三语同步） | 示例关键词可命中 |
 
+## 旧数据首启迁移（`kissmobile.app` → 新键）
+
+旧 App 用 zustand persist 把全部用户数据写在 AsyncStorage 键 `kissmobile.app`（值形如 `{"state":{...},"version":0}`）。新模块使用 `kissmobile:` 命名空间下的独立键。`src/app/root/StartupTasks.ts` 在 `settingsStore.hydrate()` 之前调用 `src/app/root/legacyMigration.ts` 的 `migrateLegacyState`：
+
+- 读取 `AsyncStorage.getItem('kissmobile.app')`（不经 `kv`，因为 `kv` 会加 `kissmobile:` 前缀），解析 `state` 包装或裸 state 对象；坏 JSON / 非对象 → 返回 `bad-legacy`，不写完成标记。
+- 完成标记 `kissmobile:appShell.legacyImported.v1`：已存在则直接跳过（幂等，二次启动不重复跑）；导入失败（存储异常）不写标记，下次启动重试。
+- 设置仅在 `kissmobile:settings` 不存在时写入，经 `resolveSettings`（`migrateSettingsForDesign` + `normalizeSettings`）走完设计版本迁移链；已有新设置不覆盖。
+- 学习与订阅走各仓库的 `importLegacy`（按 id 并集去重、合并 tombstone），不丢新数据。
+
+| 旧 `kissmobile.app` 字段 | 新键（AsyncStorage） | 写入方式 |
+|---|---|---|
+| `settings` | `kissmobile:settings` | `resolveSettings` 迁移链（仅新键不存在时） |
+| `vocabulary` + `vocabularyTombstones` | `kissmobile:learning.vocabulary.v1` | `learning.importLegacy`（并集 + tombstone 合并） |
+| `sentenceFavorites` + `sentenceTombstones` | `kissmobile:learning.sentences.v1` | 同上 |
+| `favorites` + `favoriteTombstones` | `kissmobile:learning.favorites.v1` | 同上 |
+| `history` + `historyTombstones` | `kissmobile:learning.history.v1` | 同上 |
+| `subscriptions` + `subscriptionTombstones` | `kissmobile:library.subscriptions.v1` | `subscriptions.importLegacy`（并集 + 顺序归一） |
+| `settingsStamps` | `kissmobile:appShell.settingsSyncStamps.v1` | 直接写入 |
+| `settingsUpdatedAt` | `kissmobile:appShell.settingsSyncUpdatedAt.v1` | 直接写入 |
+| `lastSyncAt` | `kissmobile:appShell.syncStatus.v1` | 直接写入（>0 时） |
+| `youtubeLoginStatus` / `youtubeLoginCheckedAt` / `youtubeAvatar` | `kissmobile:appShell.youtube.v1` | `setYoutubeStatus` |
+| 密钥（`kissmobile.secret.*`，SecureStore） | 不变 | 前缀与名称一致，无需迁移 |
+
+测试：`src/app/root/legacyMigration.test.ts`（8 例：zustand 包装/裸 state 解析、全量迁移、幂等、无旧数据、坏 JSON/数组容错、空/畸形分片容错、已有新设置不覆盖 + 导入失败重试）。
+
 ## 门面缺口与实现决策
 
 1. **i18n**：foundation 的 `TranslationKey` 为封闭联合类型，app-shell 自建 `i18nFacade`（`AppKey = AppDictionaryKey | TranslationKey`），`translateApp` 先查 app 字典，缺失时回落 foundation `CORE_MESSAGES`，再回落 key 本身。`setActiveLanguage` 由 `StartupTasks`/`LanguageSettingsScreen` 同步。
@@ -124,14 +149,14 @@
 9. **旧 player 依赖**：`app/player.tsx` 仍依赖旧 store（本分支未 hydrate），本分支播放页可能不可用；走查跳过 `/player`，由 T5 负责。
 10. **主题 accent**：foundation `createThemeBase` 当前忽略 `accent` 参数（返回基础色板）；`useTheme` 已透传 `themeAccent`，待 foundation 实现 accent 色板后自动生效。
 11. **播客页时长**：T2 `VideoSummary` 无 `duration` 字段，播客列表可能不显示时长；已记录为上游缺口。
-12. **字典文件行数**：三份字典按规格各为单文件（885 键，约 900 行），属数据文件，不受 600 行代码预算约束。
+12. **字典文件行数**：三份字典按规格各为单文件（907 键，约 900 行），属数据文件，不受 600 行代码预算约束。
 13. **注册表分组与页面归属不一致（报 Captain，未改 registry）**：`speechRate`/`speechPitch`/`speechAccent` 在 registry 归 `playback` 区，但 UI 与旧版一致放在「发音与朗读」页；`showTranslationBadge` 归 `playback` 区，UI 放在「外观」页；`showExplainerCopy`/`showChannelNickname` 归 `general` 区，UI 放在「外观」页；`karaokeHighlight`/`vocabularyHighlight` 归 `subtitle` 区，UI 已放回「字幕样式」页。`settingsRoutes.ts` 的搜索跳转按语义页面映射，未改 `src/core/settings/registry.ts` 分组。
 
 ## 质量门与测试
 
 - `npx tsc --noEmit`：0 错。
 - `npm run lint`（ESLint + Prettier）：0 违规（`app/**`、`src/app/**`、`src/ui/**` 零 CJK 字面量、零 `any`、零 `console.log`、零空 catch、零 hex/rgb 字面量——仅 `useTheme.ts` 定义 token 时使用 rgba）。
-- `npm test`：70 套 / 696 测试全绿；app-shell 新增 14 套单元测试（i18n、字典一致性、路由、深链、错误呈现、格式化、设置存储、自检、更新检查、提醒核心、画质门面、字幕选项、主题对比度）+ 4 套组件测试（ErrorBoundary、AsyncStateView、SettingsSearchScreen、NotFoundScreen）。
-- `npx jest --coverage && node scripts/quality/check-coverage.mjs`：app-shell 72.07%（444/616 行，门 70%），其余模块均 ≥ 门限。
+- `npm test`：71 套 / 704 测试全绿；app-shell 新增 15 套单元测试（i18n、字典一致性、路由、深链、错误呈现、格式化、设置存储、旧数据迁移、自检、更新检查、提醒核心、画质门面、字幕选项、主题对比度）+ 4 套组件测试（ErrorBoundary、AsyncStateView、SettingsSearchScreen、NotFoundScreen）。
+- `npx jest --coverage && node scripts/quality/check-coverage.mjs`：app-shell 73.27%（488/666 行，门 70%），其余模块均 ≥ 门限。
 - 架构测试：`test/architecture/single-webview.test.ts` 基线由旧 `app/youtube-account.tsx` 更新为新 `src/app/screens/settings/YoutubeAccountScreen.tsx`（WebView 实例数不变，仍为 6 个文件）。
 - 单文件 ≤ 600 行：业务代码全部满足（最大 `ChannelScreen.tsx` 567 行）；`app/player.tsx`（4367 行）与三份字典为既有/数据文件例外。
