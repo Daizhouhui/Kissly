@@ -228,16 +228,17 @@ export function TranscriptList(props: { controller: PlayerController }) {
 
   const handleScrollToIndexFailed = useCallback(
     (info: { index: number; averageItemLength: number }) => {
-      if (scrollRetryRef.current >= 2) return;
+      if (scrollRetryRef.current >= 3) return;
       scrollRetryRef.current += 1;
       const viewPosition = pendingScrollRef.current?.viewPosition ?? 0;
+      const estimate = info.averageItemLength > 0 ? info.averageItemLength : 110;
       listRef.current?.scrollToOffset({
-        offset: Math.max(0, info.averageItemLength * info.index),
+        offset: Math.max(0, estimate * info.index),
         animated: false,
       });
       setTimeout(() => {
         listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition });
-      }, 80);
+      }, 120 * scrollRetryRef.current);
     },
     [],
   );
