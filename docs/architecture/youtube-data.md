@@ -16,6 +16,9 @@
 | 字幕提供者 | `captionProvider.ts` | 轨道挑选（手动优先、同语言去重、≤3 条）、`fetchCues` 七种格式变体打分（完整度评分）、`CaptionProvider` 接口 | 把抓取细节泄漏到调用方 |
 | 数据源 | `sources.ts` | `createVideoSource` / `createChannelSource`；RSS 请求 + 内存/KV 双层 TTL 缓存（10 分钟）、短片过滤（`/shorts/` 与 `#shorts`）、多频道聚合去重按发布时间倒序 | 直接创建 SDK 或全局状态 |
 | RSS | `rssParse.ts` | Atom feed 解析（fast-xml-parser）→ `Result<ParsedChannelRss>` | 把解析失败吞成空列表 |
+| 频道搜索（G1） | `channelSearch.ts` | `createChannelSearch({ client, limit? })` → `ChannelSearch`（`searchChannels` / `searchChannelsPage`）；纯函数 `parseSubscriberCount`、`sortChannelsBySubscribers`、`parseChannelSearchPage`；请求经 `InnertubeClient.fetchText` 预算与大小检查 | 信任未校验的搜索 payload；绕过预算直发请求 |
+| 视频信息缓存（G4） | `videoMetaCache.ts` | `createVideoInfoCache({ kv, clock?, logger?, ttlMs? })`（`load` / `save` / `remove`）；纯函数 `videoInfoFromMeta`、`normalizeVideoInfo`；键 `video-meta:<videoId>`、载荷 `{ at, value }`、TTL 7 天，与老缓存逐字节兼容 | 缓存签名 caption URL；吞掉存储错误 |
+| 登录探测（G3） | `loginProbe.ts` | 纯字符串资源 `ANDROID_UA` / `IOS_UA` / `LOGIN_URL` / `LOGIN_EARLY` / `CHANNEL_BRIDGE`；URL 白名单 `isAllowedYoutubeProbeUrl` / `ALLOWED_YOUTUBE_PROBE_HOSTS`；路径门控 `shouldProbeYoutubeLogin` | 允许任意 host 或明文 http 进入共享 cookie 的探测 WebView |
 
 ## 2. 对外接口对齐点（§6.1）
 
@@ -23,6 +26,9 @@
 - `RawCue = { start, end, text, tokens?, timingPrecision? }`：§6.1 的 `{start,end,text}` 是必填核心字段，`tokens/timingPrecision` 为兼容词级时间轴的可选扩展（词级对齐是既有功能面，不可丢失）。
 - `VideoSource`：`getVideo` / `getTracks` / `fetchCues` 返回 `Result`，并暴露只读 `captionProvider`。
 - `ChannelSource`：`getChannel` / `listVideos` / `listFeed` 返回 `Result`。
+- `ChannelSearch`（G1）：`searchChannels(query, options?)` 返回 `Result<ChannelSearchResult[]>`（默认最多 24 条，按订阅数/视频数/标题排序）；`searchChannelsPage(query?, continuation?, options?)` 返回 `Result<ChannelSearchPage>`（含下一页 `continuation`）。`ChannelSource` 契约保持不变，app-shell 可单独注入 `ChannelSearch`。
+- `VideoInfoCache`（G4）：`load(videoId)` / `save(videoId, meta)` / `remove(videoId)` 返回 `Result`；`VideoInfo` 只保留稳定字段（`videoId/title/author/channelId?/lengthSeconds/thumbnail`），不缓存签名 caption URL。
+- 登录探测（G3）：`isAllowedYoutubeProbeUrl` 只允许 `https://` 且 host 命中白名单（`youtube.com` / `google.com` / `gstatic.com` / `googleusercontent.com` / `ggpht.com` / `youtube-nocookie.com` 及其子域）或 `about:blank`；`shouldProbeYoutubeLogin(pathname)` 只在 `/me` 路由挂载隐藏探测 WebView。
 - HTTP 类型直接来自 `foundation/http`（`HttpClient`/`RequestOptions`/`HttpResponse`）；`KeyValueStore` 来自 `foundation/kv`；`Result`/`AppError` 来自 `foundation/result`。
 
 ## 3. 不变式
@@ -36,10 +42,13 @@
 7. **缓存只经接口**：频道/列表缓存经注入的 `KeyValueStore` + 内存 Map，TTL 由注入 `Clock` 决定；`force` 跳过缓存。
 8. **短片过滤**：`listVideos`/`listFeed` 默认过滤短片（`/shorts/` 链接或 `#shorts` 标题）。
 9. **错误文案不写死 UI 文案**：核心层只返回英文 message 与机器 `code`，用户可见文案由 UI 层 i18n 映射。
+10. **搜索 payload 守卫化**：频道搜索响应以 `unknown` 进入，经 `guards.ts` 收窄；`channelRenderer` / `gridChannelRenderer` 去重、`subscriberCountText` 与 `videoCountText` 语义互换按文本内容识别、`@handle` 不误判为订阅数；HTTP/JSON 失败返回 `Result` 错误（`channel_search_http_status` / `invalid_channel_search_json`）。
+11. **视频信息缓存兼容**：键 `video-meta:<videoId>`、载荷 `{ at, value }`、TTL 7 天与老 `videoInfoCache.ts` 一致；过期条目删除；`videoId` 不匹配或形状非法视为 miss；存储失败返回 `AppError(kind:'storage')` 并 `logger.warn`。
+12. **登录探测白名单**：探测 WebView 与播放器共享 cookie，只允许白名单 host 的 https 页面与 `about:blank`；路径门控只在 `/me` 挂载，避免冷启动 12 秒网络等待。
 
 ## 4. 测试与 golden fixtures
 
-- 测试：`src/core/youtube/__tests__/*.test.ts`（8 套件，92 用例）。
+- 测试：`src/core/youtube/__tests__/*.test.ts`（11 套件，含 `channelSearch` / `videoMetaCache` / `loginProbe`）。
 - Golden fixtures：`test/fixtures/youtube-data/`（json3 词级/滚动去重/非法、srv3 正常/非法、VTT 双语/滚动内联/注释序号/非法）— 输入与 `*.expected.json` 对比。
-- 迁移自存量测试：`test-subtitle-parser-fixtures.mjs`、`test-vtt-parse.mjs`、`test-subtitle-timing.mjs`（解析器部分）、`test-caption-fetch.mjs`、`test-html-entities.mjs`、`test-video-meta-timeout.mjs`。
+- 迁移自存量测试：`test-subtitle-parser-fixtures.mjs`、`test-vtt-parse.mjs`、`test-subtitle-timing.mjs`（解析器部分）、`test-caption-fetch.mjs`、`test-html-entities.mjs`、`test-video-meta-timeout.mjs`、`test-video-info-cache.mjs`（`videoMetaCache.test.ts`）、`test-youtube-login-probe-url.mjs` / `test-youtube-login-probe-path.mjs` / `test-self-check.mjs` 白名单断言（`loginProbe.test.ts`）。
 - 覆盖率（模块代码）：语句 91%+、行 94%+、分支 83%+（阈值 ≥80%）。

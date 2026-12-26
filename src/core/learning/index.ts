@@ -157,3 +157,35 @@ export {
   type LegacyImportSummary,
   type LegacyLearningSnapshot,
 } from './repositories';
+
+export {
+  DICTIONARY_API_BASE,
+  DICTIONARY_TIMEOUT_MS,
+  WORD_CACHE_PREFIX,
+  WORD_CACHE_TTL_MS,
+  cleanMeaning,
+  createWordLookup,
+  isEnglishWordToken,
+  parseDictionaryPhonetics,
+  wordCacheKey,
+  type DictionaryPhonetic,
+  type LookupWordOptions,
+  type WordLookup,
+  type WordLookupDeps,
+  type WordLookupResult,
+  type WordTranslatePort,
+} from './wordLookup';
+
+export {
+  WORD_AI_CACHE_PREFIX,
+  WORD_AI_CACHE_TTL_MS,
+  buildWordDetailSystemPrompt,
+  buildWordDetailUserPrompt,
+  createWordDetail,
+  wordAiCacheKey,
+  type WordDetail,
+  type WordDetailCompletePort,
+  type WordDetailDeps,
+  type WordDetailOptions,
+  type WordDetailResult,
+} from './wordDetail';
