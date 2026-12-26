@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, appendFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
 const reportPath = process.argv[2] ?? '.artifacts/jest-results.json';
@@ -36,6 +36,7 @@ if (!existsSync(reportPath)) {
 }
 
 const body = `${lines.join('\n')}\n`;
+mkdirSync(dirname(resolve(root, commentTarget)), { recursive: true });
 appendFileSync(resolve(root, commentTarget), body);
 if (summaryTarget) appendFileSync(summaryTarget, body);
 console.log(body);
