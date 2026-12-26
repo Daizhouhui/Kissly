@@ -41,6 +41,10 @@ import {
 import { createProviderGate, type ProviderGate } from './providerGate';
 import { autoCacheProviders, buildProviderChain, isPaidFallbackProvider } from './routing';
 import {
+  createAiSegmentationService,
+  type AiSegmentationService,
+} from './segmentation';
+import {
   createTranslationSession,
   cueBatchRanges,
   findCueIndexAt,
@@ -86,6 +90,7 @@ export type TranslationService = {
   readonly cache: TranslationCache;
   readonly titleCache: TitleCache;
   readonly fallbackNotices: FallbackNotices;
+  readonly segmentation: AiSegmentationService;
   translateTexts(
     texts: string[],
     options?: TranslateOptions,
@@ -155,6 +160,11 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     ...createEngineRegistry(engineDeps),
     ...(deps.engines ?? {}),
   };
+  const segmentation = createAiSegmentationService({
+    ...engineDeps,
+    kv: deps.kv,
+    cache,
+  });
 
   const translateWithProvider = async (
     provider: ProviderId,
@@ -602,6 +612,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     cache,
     titleCache,
     fallbackNotices,
+    segmentation,
     translateTexts,
     translateOne,
     translateWithProvider,
@@ -659,4 +670,6 @@ export * from './health';
 export * from './cache';
 export * from './engines';
 export * from './session/index';
+export * from './aiCompletion';
+export * from './segmentation';
 export { hashString } from './hash';

@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speechRate: 0.9,
   speechPitch: 1,
   speechAccent: 'en-US',
+  playerQualityPref: 'auto',
   designVersion: DESIGN_VERSION,
   updateUsePreview: false,
   showExplainerCopy: false,
@@ -128,5 +129,19 @@ export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 export const MAX_CUSTOM_SUBTITLE_TEMPLATES = 8;
 
 export const SUBTITLE_COLOR_IDS = ['auto', 'white', 'yellow', 'mint', 'cyan', 'pink'] as const;
+
+export const PLAYER_QUALITY_PREF_VALUES = [
+  'auto',
+  'highres',
+  'hd2880',
+  'hd2160',
+  'hd1440',
+  'hd1080',
+  'hd720',
+  'large',
+  'medium',
+  'small',
+  'tiny',
+] as const;
 
 export const SETTINGS_SYNCED_KEYS = ['sourceLang', 'targetLang', 'learningLang'] as const;
