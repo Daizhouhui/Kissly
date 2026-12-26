@@ -15,6 +15,11 @@
       "pathPrefix": "src/core/youtube/",
       "minCoverage": 80,
       "ratchet": 80
+    },
+    "captions": {
+      "pathPrefix": "src/core/captions/",
+      "minCoverage": 80,
+      "ratchet": 80
     }
   }
 }
