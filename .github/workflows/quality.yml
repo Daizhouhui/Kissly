@@ -96,6 +96,7 @@ jobs:
       - name: Run Jest with coverage and JSON report
         id: jest
         run: |
+          mkdir -p .artifacts
           set +e
           npx jest --ci --coverage --json --outputFile .artifacts/jest-results.json
           code=$?
@@ -119,7 +120,13 @@ jobs:
           script: |
             const fs = require('fs');
             const marker = '<!-- kissly-jest-failure-summary -->';
-            const body = `${marker}\n${fs.readFileSync('.artifacts/failure-summary.md', 'utf8')}`;
+            let summary = '';
+            try {
+              summary = fs.readFileSync('.artifacts/failure-summary.md', 'utf8');
+            } catch (error) {
+              summary = 'Jest failed before a failure summary could be generated. Check the workflow logs.';
+            }
+            const body = `${marker}\n${summary}`;
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
