@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { MutableRefObject } from 'react';
+import { useRef, type MutableRefObject } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -222,6 +222,13 @@ export function PlayerMoreSettingsSheet(props: PlayerMoreSettingsSheetProps) {
   const theme = useAppTheme();
   const showExplainerCopy = settings.showExplainerCopy === true;
   const fontSize = settings.subtitle.fontSize ?? 20;
+  // 主面板的分批入场只在本轮弹层的第一次出现时播：从子面板返回时主面板会整块重新挂载，
+  // 不拦一下就会重铺骨架、重播一次 220ms 上浮，读起来像"又加载了一遍"。
+  // 这里用 ref 而不是 state：判定要在渲染期就定下来，晚一帧就会先闪骨架。
+  const mainPanelEnteredRef = useRef(false);
+  const mainPanelInstant = sheetPanel === 'main' && mainPanelEnteredRef.current;
+  if (sheetPanel === 'main') mainPanelEnteredRef.current = true;
+
   const landscapeFontSize = settings.subtitle.landscapeFontSize ?? 24;
   const showTranslation = settings.subtitle.mode !== 'original';
   const hideVideo = settings.subtitle.hideVideo;
@@ -359,6 +366,7 @@ export function PlayerMoreSettingsSheet(props: PlayerMoreSettingsSheetProps) {
           {sheetPanel === 'main' ? (
             <PlayerMainSettingsPanel
               realFs={realFs}
+              instant={mainPanelInstant}
               interfaceLang={settings.interfaceLang}
               settings={settings}
               fontSize={fontSize}

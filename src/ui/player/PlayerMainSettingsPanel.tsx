@@ -18,7 +18,7 @@ import { ORIGINAL_FONT_OPTIONS, subtitleFontLabel } from '../subtitleOptions';
  *
  * 分批挂载：面板一次 commit 要挂二十多行 + 四十多个图标，实测首帧 78% 掉帧。
  * 所以按分组拆成三批（0ms / 32ms / 96ms）先后挂载，每批自带 40ms 错峰的
- * 上浮淡入（见 `sheet-entrance.tsx`），未到点的批次用同形状骨架占位。
+ * 位置上浮（见 `sheet-entrance.tsx`，只动位移、不做整块淡入），未到点的批次用同形状骨架占位。
  * 拆批只影响"什么时候挂"，不改任何一行设置项的渲染结果。
  */
 export const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(props: {
@@ -37,6 +37,12 @@ export const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(pro
   vocabularyCount: number;
   isFavorite: boolean;
   metaAuthor: string;
+  /**
+   * true = 直接落位，不播分批入场。
+   * 从子面板返回主面板时会重新挂载这一整块，重播一次骨架+上浮会读成"又加载了一遍"，
+   * 所以只在本轮弹层的第一次出现时播入场。
+   */
+  instant?: boolean;
   openSheetPanel: (panel: any, back?: any) => void;
   onAction: (id: string) => void;
 }) {
@@ -56,6 +62,7 @@ export const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(pro
     vocabularyCount,
     isFavorite,
     metaAuthor,
+    instant,
     openSheetPanel,
     onAction,
   } = props;
@@ -68,7 +75,7 @@ export const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(pro
 
   if (realFs) {
     return (
-      <SheetEntranceProvider>
+      <SheetEntranceProvider instant={instant}>
         <SheetBatch delayMs={0} rows={1}>
           <View style={groupStyle}>
             <SheetRow
@@ -146,7 +153,7 @@ export const PlayerMainSettingsPanel = memo(function PlayerMainSettingsPanel(pro
     );
   }
   return (
-    <SheetEntranceProvider>
+    <SheetEntranceProvider instant={instant}>
       <SheetBatch delayMs={0} rows={2}>
         <View style={groupStyle}>
           <SheetRow

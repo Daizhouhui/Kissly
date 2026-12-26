@@ -49,11 +49,19 @@ const RISE = MOTION.distance.sectionRise;
 
 type SheetEntranceContextValue = {
   claim: () => number;
+  /** true = 这一轮直接落位，不铺骨架也不播上浮（从子面板返回主面板时用）。 */
+  instant: boolean;
 };
 
 const SheetEntranceContext = createContext<SheetEntranceContextValue | null>(null);
 
-export function SheetEntranceProvider({ children }: { children: ReactNode }) {
+export function SheetEntranceProvider({
+  children,
+  instant = false,
+}: {
+  children: ReactNode;
+  instant?: boolean;
+}) {
   const counter = useRef(0);
   const value = useMemo<SheetEntranceContextValue>(
     () => ({
@@ -62,8 +70,9 @@ export function SheetEntranceProvider({ children }: { children: ReactNode }) {
         counter.current += 1;
         return index;
       },
+      instant,
     }),
-    []
+    [instant]
   );
   return (
     <SheetEntranceContext.Provider value={value}>{children}</SheetEntranceContext.Provider>
@@ -75,11 +84,12 @@ export function SheetEntranceProvider({ children }: { children: ReactNode }) {
  */
 export function SheetEntranceItem({ children }: { children: ReactNode }) {
   const context = useContext(SheetEntranceContext);
-  const progress = useRef(new Animated.Value(context ? 0 : 1)).current;
+  const instant = context?.instant ?? false;
+  const progress = useRef(new Animated.Value(context && !instant ? 0 : 1)).current;
 
   // useLayoutEffect：必须在本帧上屏前把初值压到 0，否则会先闪一下完整内容。
   useLayoutEffect(() => {
-    if (!context) return;
+    if (!context || instant) return;
     const index = context.claim();
     const delay = Math.min(index, MAX_STAGGER_STEPS) * STAGGER_MS;
     progress.setValue(0);
@@ -92,9 +102,9 @@ export function SheetEntranceItem({ children }: { children: ReactNode }) {
     });
     anim.start();
     return () => anim.stop();
-  }, [context, progress]);
+  }, [context, instant, progress]);
 
-  if (!context) return <>{children}</>;
+  if (!context || instant) return <>{children}</>;
 
   return (
     <Animated.View
@@ -197,13 +207,18 @@ export function SheetBatch({
   rows: number;
   children: ReactNode;
 }) {
-  const [mounted, setMounted] = useState(delayMs <= 0);
+  const instant = useContext(SheetEntranceContext)?.instant ?? false;
+  const [mounted, setMounted] = useState(delayMs <= 0 || instant);
 
   useEffect(() => {
     if (mounted) return;
+    if (instant) {
+      setMounted(true);
+      return;
+    }
     const timer = setTimeout(() => setMounted(true), delayMs);
     return () => clearTimeout(timer);
-  }, [delayMs, mounted]);
+  }, [delayMs, mounted, instant]);
 
   if (!mounted) return <SheetGroupGhost rows={rows} />;
   return <SheetEntranceItem>{children}</SheetEntranceItem>;

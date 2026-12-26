@@ -36,7 +36,7 @@ function check(name, fn) {
 
 check('分批挂载：SheetBatch 到点才挂载，未到点渲染同形状骨架', () => {
   assert.ok(
-    /const \[mounted, setMounted\] = useState\(delayMs <= 0\);/.test(entrance),
+    /const \[mounted, setMounted\] = useState\(delayMs <= 0 \|\| instant\);/.test(entrance),
     'delayMs=0 的批次必须和卡片同一帧挂载'
   );
   assert.ok(
@@ -167,8 +167,36 @@ check('面板分批：竖屏 7 批（0/32/96）、横屏 4 批（0/32），总�
     '竖屏批次行数总和必须等于设置项总数 23，漏行会直接少一个设置入口'
   );
   assert.ok(
-    (panel.match(/<SheetEntranceProvider>/g) || []).length === 2,
-    '竖屏与横屏分支各需要一个 Provider 来发错峰序号'
+    (panel.match(/<SheetEntranceProvider instant=\{instant\}>/g) || []).length === 2,
+    '竖屏与横屏分支各需要一个 Provider 来发错峰序号，且都要接 instant'
+  );
+});
+
+check('返回主面板不重播入场：instant 只在第一次出现时为 false', () => {
+  // 从子面板返回会让主面板整块重新挂载。若继续走分批挂载 + 上浮，
+  // 用户看到的就是"骨架闪一下、内容再浮上来"= 又加载了一遍。
+  assert.ok(
+    /instant\?: boolean;/.test(panel),
+    '主面板必须接受 instant 开关'
+  );
+  assert.ok(
+    /instant = false,/.test(entrance) && /instant: boolean;/.test(entrance),
+    'Provider 必须支持 instant 且默认 false（默认仍播入场）'
+  );
+  assert.ok(
+    /if \(!context \|\| instant\) return <> \{children\} <\/>;/.test(entrance) ||
+      /if \(!context \|\| instant\) return <>\{children\}<\/>;/.test(entrance),
+    'instant 下 SheetEntranceItem 必须直接渲染子节点，不再包一层位移'
+  );
+  assert.ok(
+    /const mainPanelEnteredRef = useRef\(false\);/.test(sheet) &&
+      /const mainPanelInstant = sheetPanel === 'main' && mainPanelEnteredRef\.current;/.test(sheet) &&
+      /if \(sheetPanel === 'main'\) mainPanelEnteredRef\.current = true;/.test(sheet),
+    '弹层必须在渲染期判定主面板是不是第一次出现'
+  );
+  assert.ok(
+    /instant=\{mainPanelInstant\}/.test(sheet),
+    '判定结果必须透传给主面板'
   );
 });
 
