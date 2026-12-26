@@ -37,6 +37,20 @@ const BG_KEYS: Record<Settings['bgStyle'], AppKey> = {
   tinted: 'settings.bgTinted',
 };
 
+const QUALITY_KEYS: Record<Settings['playerQualityPref'], AppKey> = {
+  auto: 'settings.qualityAuto',
+  highres: 'settings.qualityHighres',
+  hd2880: 'settings.qualityHd2880',
+  hd2160: 'settings.qualityHd2160',
+  hd1440: 'settings.qualityHd1440',
+  hd1080: 'settings.qualityHd1080',
+  hd720: 'settings.qualityHd720',
+  large: 'settings.qualityLarge',
+  medium: 'settings.qualityMedium',
+  small: 'settings.qualitySmall',
+  tiny: 'settings.qualityTiny',
+};
+
 export function languageLabel(code: string): string {
   return TARGET_LANGUAGES.find((item) => item.code === code)?.label ?? code;
 }
@@ -125,6 +139,8 @@ export function formatSettingValue(key: SettingsKey, settings: Settings, t: Tran
       return onOff(settings.vocabularyHighlight, t);
     case 'playerGestures':
       return onOff(settings.playerGestures, t);
+    case 'playerQualityPref':
+      return t(QUALITY_KEYS[settings.playerQualityPref]);
     case 'dailyWordGoal':
       return String(settings.dailyWordGoal);
     case 'dailySentenceGoal':

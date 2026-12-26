@@ -21,7 +21,15 @@ export function createEngineRegistry(deps: EngineDeps): EngineRegistry {
   };
 }
 
-export { createAiEngine, aiTranslate, deepseekConfig, siliconflowConfig, openrouterConfig, openaiConfig } from './ai';
+export {
+  createAiEngine,
+  aiTranslate,
+  aiRawCompletion,
+  deepseekConfig,
+  siliconflowConfig,
+  openrouterConfig,
+  openaiConfig,
+} from './ai';
 export type { AiConfig, AiRuntimeDeps } from './ai';
 export { createGoogleEngine, googleTarget } from './google';
 export { createGoogle2Engine, encodeGoogle2Text, decodeGoogle2Text } from './google2';

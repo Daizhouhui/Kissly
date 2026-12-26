@@ -19,6 +19,7 @@ const SECTION_KEYS: Record<SettingSection, AppKey> = {
   subtitle: 'settings.sectionSubtitle',
   appearance: 'settings.sectionAppearance',
   playback: 'settings.sectionPlayback',
+  voice: 'settings.sectionVoice',
   learning: 'settings.sectionLearning',
   sync: 'settings.sectionSync',
   advanced: 'settings.sectionAdvanced',

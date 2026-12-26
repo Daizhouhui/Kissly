@@ -8,6 +8,7 @@ export type SettingSection =
   | 'subtitle'
   | 'appearance'
   | 'playback'
+  | 'voice'
   | 'learning'
   | 'sync'
   | 'advanced'
@@ -192,7 +193,7 @@ export const SETTINGS_REGISTRY: readonly SettingDescriptor[] = [
   {
     key: 'speechRate',
     kind: 'number',
-    section: 'playback',
+    section: 'voice',
     sync: false,
     reset: true,
     searchable: true,
@@ -202,7 +203,7 @@ export const SETTINGS_REGISTRY: readonly SettingDescriptor[] = [
   {
     key: 'speechPitch',
     kind: 'number',
-    section: 'playback',
+    section: 'voice',
     sync: false,
     reset: true,
     searchable: true,
@@ -212,12 +213,22 @@ export const SETTINGS_REGISTRY: readonly SettingDescriptor[] = [
   {
     key: 'speechAccent',
     kind: 'enum',
-    section: 'playback',
+    section: 'voice',
     sync: false,
     reset: true,
     searchable: true,
     labelKey: 'settings.speechAccent.label',
     keywords: ['tts', 'accent'],
+  },
+  {
+    key: 'playerQualityPref',
+    kind: 'enum',
+    section: 'playback',
+    sync: false,
+    reset: true,
+    searchable: true,
+    labelKey: 'settings.playerQualityPref.label',
+    keywords: ['quality', 'video', 'resolution'],
   },
   {
     key: 'designVersion',
@@ -241,7 +252,7 @@ export const SETTINGS_REGISTRY: readonly SettingDescriptor[] = [
   {
     key: 'showExplainerCopy',
     kind: 'boolean',
-    section: 'general',
+    section: 'appearance',
     sync: false,
     reset: true,
     searchable: true,
@@ -251,7 +262,7 @@ export const SETTINGS_REGISTRY: readonly SettingDescriptor[] = [
   {
     key: 'showChannelNickname',
     kind: 'boolean',
-    section: 'general',
+    section: 'appearance',
     sync: false,
     reset: true,
     searchable: true,
@@ -261,7 +272,7 @@ export const SETTINGS_REGISTRY: readonly SettingDescriptor[] = [
   {
     key: 'showTranslationBadge',
     kind: 'boolean',
-    section: 'playback',
+    section: 'appearance',
     sync: false,
     reset: true,
     searchable: true,

@@ -11,6 +11,7 @@ import {
   MAX_CUSTOM_SUBTITLE_TEMPLATES,
   MAX_REQUEST_TIMEOUT_MS,
   MIN_REQUEST_TIMEOUT_MS,
+  PLAYER_QUALITY_PREF_VALUES,
   PROVIDER_IDS,
   SUBTITLE_COLOR_IDS,
   TARGET_LANGUAGES,
@@ -19,6 +20,7 @@ import type {
   AutoFreeProviderId,
   AutoPaidProviderId,
   OpenAiProfile,
+  PlayerQualityPref,
   Settings,
   SubtitleCustomTemplate,
   SubtitleStylePatch,
@@ -170,6 +172,10 @@ export function normalizeLandscapePosition(value: unknown): number {
     return Math.min(1, Math.max(0, value));
   }
   return DEFAULT_SETTINGS.subtitle.landscapePosition;
+}
+
+export function normalizePlayerQualityPref(value: unknown): PlayerQualityPref {
+  return oneOf(value, PLAYER_QUALITY_PREF_VALUES, DEFAULT_SETTINGS.playerQualityPref);
 }
 
 export function normalizeRequestTimeoutMs(value: unknown): number {
@@ -373,6 +379,7 @@ export function normalizeSettings(input: unknown): Settings {
       ['en-US', 'en-GB'] as const,
       DEFAULT_SETTINGS.speechAccent,
     ),
+    playerQualityPref: normalizePlayerQualityPref(raw.playerQualityPref),
     designVersion: numberInRange(
       raw.designVersion,
       0,

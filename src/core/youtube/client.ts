@@ -115,6 +115,10 @@ export class InnertubeClient {
     this.clientTimeoutMs = Math.max(50, options.clientTimeoutMs ?? VIDEO_META_CLIENT_TIMEOUT_MS);
   }
 
+  clientConfig(name: string): InnertubeClientConfig | undefined {
+    return this.clients.find((client) => client.name === name);
+  }
+
   async fetchText(url: string, options: FetchTextOptions): Promise<Result<HttpResponse, AppError>> {
     let release: (() => void) | null = null;
     try {

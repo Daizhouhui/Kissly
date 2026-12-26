@@ -2,6 +2,11 @@ import type { KeyValueStore } from '../foundation/kv';
 import type { Logger } from '../foundation/log';
 import { AppError, err, ok, toAppError, type Result } from '../foundation/result';
 import { DEFAULT_SETTINGS } from './defaults';
+import {
+  applyLegacyPlayerQualityPref,
+  isPlayerQualityPref,
+  readLegacyPlayerQualityPref,
+} from './legacyKeys';
 import { resolveSettings } from './migrate';
 import { normalizeSettings } from './normalize';
 import {
@@ -129,6 +134,7 @@ const SECTION_LABELS: Record<SettingDescriptor['section'], SettingDescriptor['la
   subtitle: 'settings.section.subtitle',
   appearance: 'settings.section.appearance',
   playback: 'settings.section.playback',
+  voice: 'settings.section.voice',
   learning: 'settings.section.learning',
   sync: 'settings.section.sync',
   advanced: 'settings.section.advanced',
@@ -185,8 +191,17 @@ export function createKvSettingsRepository(
     async load() {
       try {
         const raw = await kv.get<unknown>(storageKey);
-        if (raw === undefined) return ok(normalizeSettings(DEFAULT_SETTINGS));
-        return ok(resolveSettings(raw));
+        const hasExplicitQualityPref =
+          raw !== null &&
+          typeof raw === 'object' &&
+          !Array.isArray(raw) &&
+          isPlayerQualityPref((raw as Record<string, unknown>).playerQualityPref);
+        const legacyQualityPref = hasExplicitQualityPref
+          ? null
+          : await readLegacyPlayerQualityPref(kv, logger);
+        const merged = applyLegacyPlayerQualityPref(raw, legacyQualityPref);
+        if (merged === undefined) return ok(normalizeSettings(DEFAULT_SETTINGS));
+        return ok(resolveSettings(merged));
       } catch (error) {
         const appError = toAppError(error, 'storage');
         logger?.warn('settings load failed', { storageKey }, appError);

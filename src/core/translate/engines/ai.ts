@@ -334,6 +334,72 @@ export async function aiTranslate(
   }
 }
 
+export async function aiRawCompletion(
+  config: AiConfig,
+  system: string,
+  user: string,
+  temperature: number,
+  deps: AiRuntimeDeps,
+): Promise<Result<string, AppError>> {
+  if (!config.key) {
+    return {
+      ok: false,
+      error: AppError.auth(`${config.id} API key is missing`, { code: 'MISSING_API_KEY' }),
+    };
+  }
+  try {
+    const response = await deps.gate.withProviderGate(config.provider, () =>
+      deps.http.request(config.url, {
+        method: 'POST',
+        timeoutMs: Math.max(20000, config.timeoutMs),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.key}`,
+          Accept: 'application/json',
+          ...(config.extraHeaders ?? {}),
+        },
+        body: {
+          model: config.model,
+          temperature,
+          stream: false,
+          ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: user },
+          ],
+        },
+      }),
+    );
+    if (response.status < 200 || response.status >= 300) {
+      return { ok: false, error: httpStatusError(config.id, response.status, response.text) };
+    }
+    let data: unknown;
+    try {
+      data = JSON.parse(response.text);
+    } catch (error) {
+      return {
+        ok: false,
+        error: AppError.parse(`${config.id} returned malformed JSON`, {
+          code: 'PARSE_ERROR',
+          cause: error,
+        }),
+      };
+    }
+    const content = extractContent(data);
+    if (!content.trim()) {
+      return {
+        ok: false,
+        error: AppError.parse(`${config.id} returned empty content`, {
+          code: 'AI_EMPTY_CONTENT',
+        }),
+      };
+    }
+    return ok(stripFence(content));
+  } catch (error) {
+    return { ok: false, error: toTranslationError(error) };
+  }
+}
+
 export function deepseekConfig(
   key: string,
   model: string,

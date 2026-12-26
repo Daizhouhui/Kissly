@@ -29,6 +29,7 @@ const KEY_ROUTES: Record<SettingsKey, SettingsRouteKey | 'me' | 'feed'> = {
   karaokeHighlight: 'subtitle',
   vocabularyHighlight: 'subtitle',
   playerGestures: 'playback',
+  playerQualityPref: 'playback',
   dailyWordGoal: 'studyPlan',
   dailySentenceGoal: 'studyPlan',
   dailyReminderEnabled: 'studyPlan',

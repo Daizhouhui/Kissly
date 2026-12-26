@@ -37,6 +37,19 @@ export type ListeningTranslationMode = 'always' | 'together' | 'tap';
 
 export type SpeechAccent = 'en-US' | 'en-GB';
 
+export type PlayerQualityPref =
+  | 'auto'
+  | 'highres'
+  | 'hd2880'
+  | 'hd2160'
+  | 'hd1440'
+  | 'hd1080'
+  | 'hd720'
+  | 'large'
+  | 'medium'
+  | 'small'
+  | 'tiny';
+
 export type SubtitlePrefs = {
   fontSize: number;
   listeningFontSize: number;
@@ -112,6 +125,7 @@ export type Settings = {
   speechRate: number;
   speechPitch: number;
   speechAccent: SpeechAccent;
+  playerQualityPref: PlayerQualityPref;
   designVersion: number;
   updateUsePreview: boolean;
   showExplainerCopy: boolean;

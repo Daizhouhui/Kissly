@@ -57,6 +57,9 @@ describe('formatSettingValue', () => {
     expect(formatSettingValue('defaultTab', settings, t)).toBe('me.tabLearning');
     expect(formatSettingValue('discoverLayout', settings, t)).toBe('feed.layoutGrid');
     expect(formatSettingValue('speechAccent', settings, t)).toBe('settings.accentGb');
+    expect(
+      formatSettingValue('playerQualityPref', { ...settings, playerQualityPref: 'hd1080' }, t),
+    ).toBe('settings.qualityHd1080');
     expect(formatSettingValue('requestTimeoutMs', settings, t)).toBe(
       'settings.timeoutSeconds:{"seconds":30}',
     );
