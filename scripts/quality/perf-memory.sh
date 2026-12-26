@@ -47,6 +47,7 @@ CSV="$PERF_CSV"
 printf 'elapsed_sec,total_pss_kb,total_rss_kb,note\n' > "$CSV"
 
 samples=$(( DURATION_MIN * 60 / INTERVAL_SEC + 1 ))
+invalid=0
 echo "[perf] 内存采样：${DURATION_MIN}min，每 ${INTERVAL_SEC}s 一次，共 ${samples} 次，产物 $PERF_OUT_DIR"
 echo "[perf] 请保持播放（≥1 小时长视频）；采样期间不要切后台或锁屏。"
 start_epoch="$(date +%s)"
@@ -62,6 +63,7 @@ for i in $(seq 0 $(( samples - 1 ))); do
   note=""
   if [ -z "$pss" ]; then
     note="no TOTAL PSS in meminfo"
+    invalid=$(( invalid + 1 ))
   fi
   printf '%s,%s,%s,%s\n' "$elapsed" "${pss:-}" "${rss:-}" "$note" >> "$CSV"
   echo "[perf] sample $(( i + 1 ))/$samples: elapsed=${elapsed}s pss=${pss:-?}kB rss=${rss:-?}kB"
@@ -70,6 +72,11 @@ for i in $(seq 0 $(( samples - 1 ))); do
   fi
 done
 
+if [ "$invalid" -gt 0 ]; then
+  echo "[perf] memory-growth(${PERF_DEVICE_NAME}): INVALID（${invalid}/${samples} 次采样缺少 TOTAL PSS，进程可能退出或采集失败；不输出增长判定）"
+  echo "[perf] 产物：$PERF_OUT_DIR"
+  exit 1
+fi
 growth_mb="$(awk -F, 'NR==2 && $2 != "" { first=$2 } $2 != "" { last=$2 } END { if (first != "" && last != "") printf "%.2f", (last - first) / 1024; else print "" }' "$CSV")"
 budget="$(perf_budget memory-growth)"
 echo "[perf] memory-growth(${PERF_DEVICE_NAME}): growth=${growth_mb:-n/a}MB${budget:+ budget<=${budget}MB}"

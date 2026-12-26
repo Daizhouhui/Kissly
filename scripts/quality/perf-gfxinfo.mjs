@@ -54,16 +54,33 @@ function parseFrameIntervals(text) {
   const lines = text.replace(/\r/g, '').split('\n');
   const completed = [];
   let inData = false;
+  let sawProfiledata = false;
+  let sawFrameCompletedHeader = false;
+  let frameCompletedIndex = -1;
   for (const line of lines) {
     if (line.startsWith('---PROFILEDATA---')) {
       inData = !inData;
+      if (inData) {
+        sawProfiledata = true;
+        frameCompletedIndex = -1;
+      }
       continue;
     }
     if (!inData) continue;
-    if (line.startsWith('Flags,') || line.trim() === '') continue;
+    if (line.trim() === '') continue;
+    if (line.startsWith('Flags,') || line.includes('FrameCompleted')) {
+      const headerCells = line.split(',').map((cell) => cell.trim());
+      const index = headerCells.indexOf('FrameCompleted');
+      if (index >= 0) {
+        frameCompletedIndex = index;
+        sawFrameCompletedHeader = true;
+      }
+      continue;
+    }
+    if (frameCompletedIndex < 0) continue;
     const cells = line.split(',');
-    if (cells.length < 15) continue;
-    const frameCompleted = Number(cells[14]);
+    if (cells.length <= frameCompletedIndex) continue;
+    const frameCompleted = Number(cells[frameCompletedIndex]);
     if (Number.isFinite(frameCompleted) && frameCompleted > 0) completed.push(frameCompleted);
   }
   const intervalsMs = [];
@@ -71,7 +88,7 @@ function parseFrameIntervals(text) {
     const deltaMs = (completed[i] - completed[i - 1]) / 1e6;
     if (deltaMs > 0 && deltaMs < 1000) intervalsMs.push(deltaMs);
   }
-  return intervalsMs;
+  return { intervalsMs, sawProfiledata, sawFrameCompletedHeader };
 }
 
 function main() {
@@ -96,7 +113,11 @@ function main() {
     return;
   }
   const summary = parseSummary(text);
-  const intervals = parseFrameIntervals(text);
+  const {
+    intervalsMs: intervals,
+    sawProfiledata,
+    sawFrameCompletedHeader,
+  } = parseFrameIntervals(text);
   let medianFps = Number.NaN;
   let p95Fps = Number.NaN;
   if (intervals.length > 0) {
@@ -105,8 +126,10 @@ function main() {
     const p95Ms = percentile(sorted, 0.95);
     if (medMs > 0) medianFps = 1000 / medMs;
     if (p95Ms > 0) p95Fps = 1000 / p95Ms;
-  } else if (Number.isFinite(summary.p50) && summary.p50 > 0) {
+  } else if (!sawProfiledata && Number.isFinite(summary.p50) && summary.p50 > 0) {
     medianFps = 1000 / summary.p50;
+  } else if (sawProfiledata && !sawFrameCompletedHeader) {
+    console.error('[perf] FrameCompleted column not found in framestats; median_fps unavailable');
   }
   const row = [
     round(summary.totalFrames, 0),

@@ -88,20 +88,34 @@ for run in $(seq 1 "$RUNS"); do
   subtitle_ms=""
   result="pass"
   note=""
-  if perf_wait_logcat "$FRAME_REGEX" "$TIMEOUT_MS" "$start_ms"; then
-    frame_ms="$WAIT_ELAPSED_MS"
-  else
-    frame_ms="$WAIT_ELAPSED_MS"
+  while :; do
+    log="$(perf_logcat_dump)"
+    now="$(perf_now_ms)"
+    elapsed=$(( now - start_ms ))
+    if [ -z "$frame_ms" ] && printf '%s\n' "$log" | grep -Eq "$FRAME_REGEX"; then
+      frame_ms="$elapsed"
+    fi
+    if [ -z "$subtitle_ms" ] && printf '%s\n' "$log" | grep -Eq "$SUBTITLE_REGEX"; then
+      subtitle_ms="$elapsed"
+    fi
+    if [ -n "$frame_ms" ] && [ -n "$subtitle_ms" ]; then
+      break
+    fi
+    if [ "$elapsed" -ge "$TIMEOUT_MS" ]; then
+      break
+    fi
+    perf_sleep_short
+  done
+  if [ -z "$frame_ms" ]; then
     note="frame marker timeout"
   fi
-  if perf_wait_logcat "$SUBTITLE_REGEX" "$TIMEOUT_MS" "$start_ms"; then
-    subtitle_ms="$WAIT_ELAPSED_MS"
-  else
-    subtitle_ms="$WAIT_ELAPSED_MS"
+  if [ -z "$subtitle_ms" ]; then
+    subtitle_ms="$TIMEOUT_MS"
     result="fail"
     note="${note:+$note; }subtitle marker timeout"
   fi
-  if perf_logcat_dump | grep -Eq 'FATAL EXCEPTION|AndroidRuntime:|Unable to load script|Could not connect to development server'; then
+  perf_dump_logs "$PERF_OUT_DIR/app-run${run}.txt" "$PERF_OUT_DIR/full-run${run}.txt"
+  if perf_scan_crash "$PERF_OUT_DIR/app-run${run}.txt" "$PERF_OUT_DIR/full-run${run}.txt" > "$PERF_OUT_DIR/crash-run${run}.txt"; then
     result="fail"
     note="${note:+$note; }crash marker in logcat"
   fi
@@ -111,5 +125,5 @@ for run in $(seq 1 "$RUNS"); do
 done
 
 budget="$(perf_budget player-first-subtitle)"
-perf_summary "$CSV" first_subtitle_ms "$budget" max "player-enter(${PERF_DEVICE_NAME})"
+perf_summary "$CSV" first_subtitle_ms "$budget" max "player-enter(${PERF_DEVICE_NAME})" "result"
 echo "[perf] 产物：$PERF_OUT_DIR"

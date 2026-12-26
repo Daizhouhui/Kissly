@@ -70,7 +70,8 @@ for run in $(seq 1 "$RUNS"); do
     result="fail"
     note="timeout waiting marker (${TIMEOUT_MS}ms)"
   fi
-  if perf_logcat_dump | grep -Eq 'FATAL EXCEPTION|AndroidRuntime:|Unable to load script|Could not connect to development server'; then
+  perf_dump_logs "$PERF_OUT_DIR/app-run${run}.txt" "$PERF_OUT_DIR/full-run${run}.txt"
+  if perf_scan_crash "$PERF_OUT_DIR/app-run${run}.txt" "$PERF_OUT_DIR/full-run${run}.txt" > "$PERF_OUT_DIR/crash-run${run}.txt"; then
     result="fail"
     note="${note:+$note; }crash marker in logcat"
   fi
@@ -80,6 +81,6 @@ for run in $(seq 1 "$RUNS"); do
 done
 
 budget="$(perf_budget cold-start)"
-perf_summary "$CSV" marker_ms "$budget" max "cold-start(${PERF_DEVICE_NAME})"
-perf_summary "$CSV" am_total_time_ms "" max "cold-start-am-total(${PERF_DEVICE_NAME})"
+perf_summary "$CSV" marker_ms "$budget" max "cold-start(${PERF_DEVICE_NAME})" "result"
+perf_summary "$CSV" am_total_time_ms "" max "cold-start-am-total(${PERF_DEVICE_NAME})" "result"
 echo "[perf] 产物：$PERF_OUT_DIR"

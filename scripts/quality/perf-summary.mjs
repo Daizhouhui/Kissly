@@ -13,7 +13,15 @@
 import { readFileSync } from 'node:fs';
 
 function parseArgs(argv) {
-  const args = { csv: '', column: '', budget: null, mode: 'max', label: 'perf', strict: false };
+  const args = {
+    csv: '',
+    column: '',
+    budget: null,
+    mode: 'max',
+    label: 'perf',
+    strict: false,
+    resultColumn: '',
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === '--column') args.column = argv[++i] ?? '';
@@ -21,6 +29,7 @@ function parseArgs(argv) {
     else if (token === '--mode') args.mode = argv[++i] ?? 'max';
     else if (token === '--label') args.label = argv[++i] ?? 'perf';
     else if (token === '--strict') args.strict = true;
+    else if (token === '--result-column') args.resultColumn = argv[++i] ?? '';
     else if (!token.startsWith('--') && !args.csv) args.csv = token;
   }
   return args;
@@ -85,12 +94,28 @@ function main() {
     process.exitCode = 1;
     return;
   }
+  let failedCount = 0;
+  if (args.resultColumn) {
+    const resultIndex = header.indexOf(args.resultColumn);
+    if (resultIndex >= 0) {
+      failedCount = rows.filter((row) => row[resultIndex] !== 'pass').length;
+    }
+  }
   const values = rows
-    .map((row) => Number(row[columnIndex]))
+    .map((row) => {
+      const cell = row[columnIndex];
+      return cell === undefined || cell === '' ? Number.NaN : Number(cell);
+    })
     .filter((value) => Number.isFinite(value))
     .sort((a, b) => a - b);
   if (values.length === 0) {
-    console.log(`[perf] ${args.label} ${args.column}: no numeric samples`);
+    const failedPart = args.resultColumn ? ` failed=${failedCount}` : '';
+    const verdictPart =
+      args.budget !== null && Number.isFinite(args.budget) ? ' FAIL(no samples)' : '';
+    console.log(
+      `[perf] ${args.label} ${args.column}: no numeric samples${failedPart}${verdictPart}`,
+    );
+    if (args.strict && args.budget !== null && Number.isFinite(args.budget)) process.exitCode = 1;
     return;
   }
   const med = median(values);
@@ -102,13 +127,16 @@ function main() {
     `min=${round(values[0])}`,
     `max=${round(values[values.length - 1])}`,
   ];
+  if (args.resultColumn) parts.push(`failed=${failedCount}`);
   let verdict = '';
   let failed = false;
   if (args.budget !== null && Number.isFinite(args.budget)) {
-    const pass = args.mode === 'min' ? med >= args.budget : med <= args.budget;
+    const medianPass = args.mode === 'min' ? med >= args.budget : med <= args.budget;
+    const pass = medianPass && failedCount === 0;
     failed = !pass;
     const op = args.mode === 'min' ? '>=' : '<=';
-    verdict = ` budget${op}${args.budget} ${pass ? 'PASS' : 'FAIL'}`;
+    const reason = failedCount > 0 ? ` (${failedCount} failed run(s))` : '';
+    verdict = ` budget${op}${args.budget} ${pass ? 'PASS' : 'FAIL'}${reason}`;
   }
   console.log(`[perf] ${args.label} ${args.column}: ${parts.join(' ')}${verdict}`);
   if (failed && args.strict) process.exitCode = 1;
