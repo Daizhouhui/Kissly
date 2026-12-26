@@ -20,6 +20,11 @@
       "pathPrefix": "src/core/captions/",
       "minCoverage": 80,
       "ratchet": 80
+    },
+    "learning": {
+      "pathPrefix": "src/core/learning/",
+      "minCoverage": 80,
+      "ratchet": 80
     }
   }
 }
