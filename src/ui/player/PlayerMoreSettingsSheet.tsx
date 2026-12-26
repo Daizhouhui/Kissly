@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRef, type MutableRefObject } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Keyboard,
   type LayoutChangeEvent,
   StyleSheet,
   Text,
@@ -70,6 +71,11 @@ export type PlayerMoreSettingsSheetProps = {
   sheetParent: 'main' | 'listening';
   setSheetPanel: (panel: PlayerSheetPanel) => void;
   setSheet: (visible: boolean) => void;
+  /**
+   * 弹层是否处于"打开"状态。常驻挂载后关闭时这一层还在树上，必须把整层手势关掉，
+   * 否则全屏 Pressable 会把播放页的点击全吃掉。
+   */
+  interactive: boolean;
   sheetOpacity: Animated.Value;
   sheetTranslateY: Animated.Value;
   sheetScale: Animated.Value;
@@ -158,6 +164,7 @@ export function PlayerMoreSettingsSheet(props: PlayerMoreSettingsSheetProps) {
     sheetParent,
     setSheetPanel,
     setSheet,
+    interactive,
     sheetOpacity,
     sheetTranslateY,
     sheetScale,
@@ -229,6 +236,11 @@ export function PlayerMoreSettingsSheet(props: PlayerMoreSettingsSheetProps) {
   const mainPanelInstant = sheetPanel === 'main' && mainPanelEnteredRef.current;
   if (sheetPanel === 'main') mainPanelEnteredRef.current = true;
 
+  // 常驻挂载之后，关闭不会再连输入框一起卸载：不主动收键盘，搜索字幕的键盘会一直挂着。
+  useEffect(() => {
+    if (!interactive) Keyboard.dismiss();
+  }, [interactive]);
+
   const landscapeFontSize = settings.subtitle.landscapeFontSize ?? 24;
   const showTranslation = settings.subtitle.mode !== 'original';
   const hideVideo = settings.subtitle.hideVideo;
@@ -276,14 +288,17 @@ export function PlayerMoreSettingsSheet(props: PlayerMoreSettingsSheetProps) {
         styles.sheetMask,
         centeredSheet && { justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 14 },
       ]}
-      pointerEvents="box-none"
+      pointerEvents={interactive ? 'box-none' : 'none'}
+      importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
     >
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: sheetOpacity }]}
       />
       <Pressable feedback="none" style={StyleSheet.absoluteFill} onPress={() => setSheet(false)} />
-      {!centeredSheet && sheetShadeHeight > 0 ? (
+      {/* 收拢影只在弹层打开时画：常驻挂载下关闭后可能补一次面板切换，影子画在屏幕
+          坐标系上，卡片已经滑出去了，这时把影子亮出来就是底部凭空闪一块卡片色。 */}
+      {interactive && !centeredSheet && sheetShadeHeight > 0 ? (
         <Animated.View
           pointerEvents="none"
           style={[

@@ -476,6 +476,26 @@ export default function PlayerScreen() {
   const { sheetPanelOffset, sheetPanelOpacity, sheetPanelAnimRef, sheetPanelDirectionRef } =
     useSheetPanelTransition(sheet, sheetPanel, sheetMounted);
 
+  // 「更多设置」弹层改成常驻：第一次打开后就不再卸载，开关只做位移。
+  // 原因：真机实测每次挂载/卸载都会稳定留下约 5MB 原生内存（系统 trim 也回收不掉），
+  // 反复开关就是「越用越吃内存」；常驻之后只付一次成本，第二次打开也不再重挂 23 行。
+  // 用 ref 而不是 state：要在渲染期就决定这一帧画不画，晚一帧会闪。
+  const sheetEverOpenedRef = useRef(false);
+  if (sheet) sheetEverOpenedRef.current = true;
+  const sheetRendered = sheetEverOpenedRef.current;
+
+  // 常驻之后关闭不再卸载子树：从子面板关掉的弹层要把栈收回主面板，
+  // 否则录音、搜索字幕这些面板会在屏幕外继续活着（占麦克风、占输入焦点）。
+  // 等退场位移走完（200ms + 两帧）再收，收起过程中不换内容。
+  useEffect(() => {
+    if (sheet) return;
+    const timer = setTimeout(() => {
+      setSheetParent('main');
+      setSheetPanel('main');
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [sheet]);
+
   // 面板切换时卡片高度会一帧跳变（「更多设置」92% →「字幕滚动」三成），
   // 让出来的那块同时从卡片色翻成遮罩（浅色主题实测整帧亮度 -88 级），看起来就是"闪一下"。
   // 这里在卡片背后垫一层卡片色的「收拢影」，覆盖的正好是卡片让出来的那块，
@@ -3990,12 +4010,13 @@ export default function PlayerScreen() {
     />
   );
 
-  const moreSettingsSheet = sheetMounted ? (
+  const moreSettingsSheet = sheetRendered ? (
     <PlayerMoreSettingsSheet
       sheetPanel={sheetPanel}
       sheetParent={sheetParent}
       setSheetPanel={setSheetPanel}
       setSheet={setSheet}
+      interactive={sheet}
       sheetOpacity={sheetOpacity}
       sheetTranslateY={sheetTranslateY}
       sheetScale={sheetScale}
