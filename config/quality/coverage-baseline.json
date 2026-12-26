@@ -40,6 +40,11 @@
       "pathPrefix": "src/core/translate/",
       "minCoverage": 85,
       "ratchet": 85
+    },
+    "app-shell": {
+      "pathPrefix": "src/app/",
+      "minCoverage": 70,
+      "ratchet": 70
     }
   }
 }

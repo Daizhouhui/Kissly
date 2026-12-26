@@ -147,6 +147,17 @@ export type WebDavTransport = SyncTransport & {
 const DEFAULT_TIMEOUT_MS = 25_000;
 const FOLDER_OK_STATUSES = [201, 200, 204, 301, 405];
 
+/**
+ * RFC 9110 If-Match uses strong comparison, so a weak validator (Apache
+ * mod_dav answers GET with `W/"..."`) can never satisfy it. Apache compares
+ * the opaque tag and accepts the strong form, so strip the weakness marker
+ * before sending; servers that already return strong ETags are unchanged.
+ */
+function ifMatchValue(etag: string): string {
+  const trimmed = etag.trim();
+  return trimmed.startsWith('W/') ? trimmed.slice(2) : trimmed;
+}
+
 function isRetryableStatus(status: number): boolean {
   return status >= 500 || status === 408 || status === 429;
 }
@@ -231,7 +242,9 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
 
   const test = async (): Promise<Result<void>> => {
     if (configError) return err(configError);
-    const response = await request('PROPFIND', urlFor(), { headers: { Depth: '0' } });
+    // Collections are addressed with a trailing slash; Apache mod_dir answers
+    // 301 for a folder URL without one.
+    const response = await request('PROPFIND', `${urlFor()}/`, { headers: { Depth: '0' } });
     if (!response.ok) return response;
     const status = response.value.status;
     if (status === 207 || status === 200) return ok(undefined);
@@ -261,7 +274,7 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
       const headers: Record<string, string> = {
         'Content-Type': 'application/json; charset=utf-8',
       };
-      if (ifMatchEtag) headers['If-Match'] = ifMatchEtag;
+      if (ifMatchEtag) headers['If-Match'] = ifMatchValue(ifMatchEtag);
       const response = await request('PUT', urlFor(path), {
         body: decodeUtf8(data),
         headers,

@@ -1,0 +1,512 @@
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ok } from '@/src/core/foundation';
+import { buildCategories, buildFeedRows, type FeedRow, type VideoItem } from '@/src/core/library';
+import type { HistoryItem } from '@/src/core/learning';
+import type { Settings } from '@/src/core/settings';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import {
+  useSetting,
+  learning,
+  feed,
+  subscriptions,
+  settingsStore,
+} from '@/src/app/runtime/services';
+import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import {
+  displayTitle,
+  useTranslatedTitles,
+  type TranslatedTitles,
+} from '@/src/app/hooks/useTranslatedTitles';
+import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
+import { addSubscriptionHref, asHref, channelHref, playerHref } from '@/src/app/nav/routes';
+import { presentError } from '@/src/app/errors/presentError';
+import { toast } from '@/src/ui/toast/toast';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import {
+  ChoiceSheet,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  LoadingState,
+  SkeletonList,
+} from '@/src/ui/components/index';
+import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+import { FeedChannelChips } from './FeedChannelChips';
+import { FeedListHeader, type FeedCategory } from './FeedListHeader';
+
+const LAYOUT_ORDER = ['list', 'grid', 'large'] as const;
+
+type FeedRowViewProps = {
+  row: FeedRow;
+  layout: Settings['discoverLayout'];
+  translated: TranslatedTitles;
+  historyById: Map<string, HistoryItem>;
+  showChannelNickname: boolean;
+  onOpenVideo: (video: VideoItem) => void;
+  onMenuVideo: (video: VideoItem) => void;
+};
+
+const FeedRowView = memo(function FeedRowView({
+  row,
+  layout,
+  translated,
+  historyById,
+  showChannelNickname,
+  onOpenVideo,
+  onMenuVideo,
+}: FeedRowViewProps) {
+  const { t } = useI18n();
+  if (layout === 'grid') {
+    return (
+      <View style={styles.gridRow}>
+        {row.items.map((video) => {
+          const title = displayTitle(video.title, translated);
+          return (
+            <VideoCard
+              key={video.videoId}
+              variant="grid"
+              video={{
+                videoId: video.videoId,
+                title: title.primary,
+                secondaryTitle: title.secondary,
+                channelTitle: showChannelNickname ? video.channelTitle : undefined,
+                thumbnail: video.thumbnail,
+                duration: video.duration,
+                progress: historyById.get(video.videoId)?.progress,
+              }}
+              onPress={() => onOpenVideo(video)}
+              onMenu={() => onMenuVideo(video)}
+              menuLabel={t('a11y.videoMenuButton', { title: video.title })}
+            />
+          );
+        })}
+      </View>
+    );
+  }
+  const video = row.items[0];
+  if (!video) return null;
+  const title = displayTitle(video.title, translated);
+  return (
+    <VideoCard
+      variant={layout === 'large' ? 'large' : 'row'}
+      video={{
+        videoId: video.videoId,
+        title: title.primary,
+        secondaryTitle: title.secondary,
+        channelTitle: video.channelTitle,
+        thumbnail: video.thumbnail,
+        duration: video.duration,
+        progress: historyById.get(video.videoId)?.progress,
+        published: video.published,
+      }}
+      onPress={() => onOpenVideo(video)}
+      onMenu={() => onMenuVideo(video)}
+      menuLabel={t('a11y.videoMenuButton', { title: video.title })}
+    />
+  );
+});
+
+export default function FeedScreen() {
+  const router = useRouter();
+  const { t } = useI18n();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const layout = useSetting('discoverLayout');
+  const showChannelNickname = useSetting('showChannelNickname');
+  const learningLang = useSetting('learningLang');
+  const listRef = useRef<FlatList<FeedRow>>(null);
+  const [filterChannel, setFilterChannel] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [menuVideo, setMenuVideo] = useState<VideoItem | null>(null);
+
+  const subs = useAsyncResource(() => subscriptions.list(), []);
+  const history = useAsyncResource(() => learning.history.list(), []);
+  const favorites = useAsyncResource(() => learning.favorites.list(), []);
+
+  const channelIds =
+    subs.state.status === 'data' ? subs.state.value.map((item) => item.channelId) : [];
+  const channelKey = channelIds.join(',');
+  const home = useAsyncResource(async () => {
+    if (!channelKey) {
+      return ok({
+        items: [] as VideoItem[],
+        pool: [] as VideoItem[],
+        visibleCount: 0,
+        hasMore: false,
+        footer: 'end' as const,
+        fromCache: false,
+        updatedAt: 0,
+      });
+    }
+    return feed.loadHomeFeed({ channelIds: channelKey.split(',') });
+  }, [channelKey]);
+
+  const scrollToTop = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+  useScrollToTopEvent('index', scrollToTop);
+
+  const subsItems = useMemo(
+    () => (subs.state.status === 'data' ? subs.state.value : []),
+    [subs.state],
+  );
+  const historyItems = useMemo(
+    () => (history.state.status === 'data' ? history.state.value : []),
+    [history.state],
+  );
+  const favoriteIds = useMemo(
+    () =>
+      new Set(
+        favorites.state.status === 'data' ? favorites.state.value.map((item) => item.videoId) : [],
+      ),
+    [favorites.state],
+  );
+  const watching = useMemo(
+    () => feed.watchingItems(historyItems, subsItems),
+    [historyItems, subsItems],
+  );
+  const historyById = useMemo(
+    () => new Map(historyItems.map((item) => [item.videoId, item])),
+    [historyItems],
+  );
+  const categories = useMemo(() => buildCategories(learningLang).slice(0, 8), [learningLang]);
+
+  const homeData = home.state.status === 'data' ? home.state.value : null;
+  const visibleItems = useMemo(() => {
+    const items = homeData?.items ?? [];
+    return filterChannel ? items.filter((item) => item.channelId === filterChannel) : items;
+  }, [homeData, filterChannel]);
+  const rows = useMemo(() => buildFeedRows(visibleItems, layout), [visibleItems, layout]);
+  const translated = useTranslatedTitles(visibleItems.map((item) => item.title));
+
+  const cycleLayout = () => {
+    const index = LAYOUT_ORDER.indexOf(layout);
+    const next = LAYOUT_ORDER[(index + 1) % LAYOUT_ORDER.length];
+    void settingsStore.patch({ discoverLayout: next }).then((result) => {
+      if (!result.ok) {
+        toast.error(t('common.saveFailed', { message: presentError(result.error, t).message }));
+      }
+    });
+  };
+
+  const onRefresh = async () => {
+    if (!channelIds.length) return;
+    setRefreshing(true);
+    const previous = homeData?.pool.length ?? 0;
+    const result = await feed.loadHomeFeed({ channelIds, force: true });
+    setRefreshing(false);
+    if (result.ok) {
+      home.setData(result.value);
+      const added = Math.max(0, result.value.pool.length - previous);
+      if (added > 0) toast.success(t('feed.refreshAdded', { count: added }));
+      else toast.info(t('feed.refreshNone'));
+    } else {
+      toast.error(t('feed.refreshFailed', { message: presentError(result.error, t).message }));
+    }
+  };
+
+  const onLoadMore = async () => {
+    if (loadingMore || !homeData?.hasMore) return;
+    setLoadingMore(true);
+    const result = await feed.loadMoreHome();
+    setLoadingMore(false);
+    if (result.ok) home.setData(result.value);
+  };
+
+  const openVideo = useCallback(
+    (video: VideoItem) => {
+      const resume = historyById.get(video.videoId)?.resumeAt;
+      router.push(
+        asHref(
+          playerHref({
+            videoId: video.videoId,
+            title: video.title,
+            author: video.channelTitle,
+            poster: video.thumbnail,
+            startAt: resume && resume > 0 ? String(Math.floor(resume)) : undefined,
+          }),
+        ),
+      );
+    },
+    [historyById, router],
+  );
+
+  const runMenuAction = async (action: string) => {
+    const video = menuVideo;
+    if (!video) return;
+    if (action === 'channel') {
+      router.push(
+        asHref(
+          channelHref({
+            channelId: video.channelId,
+            title: video.channelTitle,
+            avatar: video.channelAvatar,
+          }),
+        ),
+      );
+      return;
+    }
+    if (action === 'favorite') {
+      const result = await learning.favorites.toggle({
+        videoId: video.videoId,
+        title: video.title,
+        author: video.channelTitle,
+        thumbnail: video.thumbnail,
+        savedAt: Date.now(),
+      });
+      if (result.ok) {
+        favorites.setData(result.value.items);
+        toast.success(t(result.value.added ? 'feed.favoriteAdded' : 'feed.favoriteRemoved'));
+      } else {
+        toast.error(presentError(result.error, t).message);
+      }
+      return;
+    }
+    if (action === 'watched') {
+      const result = await learning.history.record({
+        videoId: video.videoId,
+        title: video.title,
+        author: video.channelTitle,
+        thumbnail: video.thumbnail,
+        progress: 1,
+        resumeAt: 0,
+        lastWatchedAt: Date.now(),
+      });
+      if (result.ok) {
+        history.setData(result.value);
+        toast.success(t('feed.markWatched'));
+      } else {
+        toast.error(presentError(result.error, t).message);
+      }
+      return;
+    }
+    if (action === 'remove-watching') {
+      const result = await learning.history.remove([video.videoId]);
+      if (result.ok) {
+        history.setData(result.value);
+        toast.info(t('feed.removedFromWatching'));
+      } else {
+        toast.error(presentError(result.error, t).message);
+      }
+    }
+  };
+
+  const menuOptions = menuVideo
+    ? [
+        {
+          value: 'favorite',
+          label: favoriteIds.has(menuVideo.videoId)
+            ? t('feed.actionUnfavorite')
+            : t('feed.actionFavorite'),
+        },
+        { value: 'watched', label: t('feed.actionMarkWatched') },
+        { value: 'remove-watching', label: t('feed.actionRemoveWatching') },
+        { value: 'channel', label: t('feed.actionOpenChannel') },
+      ]
+    : [];
+
+  const header = (
+    <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+        {t('feed.title')}
+      </Text>
+      <View style={styles.headerActions}>
+        <IconButton
+          icon="search-outline"
+          label={t('feed.search')}
+          onPress={() => router.push(asHref(addSubscriptionHref()))}
+        />
+        <IconButton
+          icon={
+            layout === 'grid'
+              ? 'grid-outline'
+              : layout === 'large'
+                ? 'albums-outline'
+                : 'list-outline'
+          }
+          label={`${t('feed.layoutSwitch')}：${t(layout === 'grid' ? 'feed.layoutGrid' : layout === 'large' ? 'feed.layoutLarge' : 'feed.layoutList')}`}
+          onPress={cycleLayout}
+        />
+      </View>
+    </View>
+  );
+
+  const listHeader = (
+    <FeedListHeader
+      watching={filterChannel ? [] : watching}
+      historyById={historyById}
+      categories={categories}
+      updatedAt={homeData?.updatedAt}
+      onOpenVideo={openVideo}
+      onOpenCategory={(category: FeedCategory) =>
+        router.push(asHref(addSubscriptionHref(category.queries[0] ?? category.label)))
+      }
+    />
+  );
+
+  const footer = () => {
+    if (loadingMore) {
+      return (
+        <View style={styles.footer}>
+          <ActivityIndicator color={theme.colors.primary} />
+          <Text style={[styles.footerText, { color: theme.colors.textSecondary }]}>
+            {t('feed.loadingMore')}
+          </Text>
+        </View>
+      );
+    }
+    if (!homeData || visibleItems.length === 0) return null;
+    if (homeData.footer === 'page-failed') {
+      return (
+        <Text style={[styles.footerText, { color: theme.colors.danger }]}>
+          {t('feed.footerFailed')}
+        </Text>
+      );
+    }
+    if (!homeData.hasMore) {
+      return (
+        <Text style={[styles.footerText, { color: theme.colors.textTertiary }]}>
+          {t('feed.footerEnd')}
+        </Text>
+      );
+    }
+    return (
+      <Text style={[styles.footerText, { color: theme.colors.textTertiary }]}>
+        {t('feed.footerLoading')}
+      </Text>
+    );
+  };
+
+  const renderRow = useCallback(
+    ({ item }: { item: FeedRow }) => (
+      <FeedRowView
+        row={item}
+        layout={layout}
+        translated={translated}
+        historyById={historyById}
+        showChannelNickname={showChannelNickname}
+        onOpenVideo={openVideo}
+        onMenuVideo={setMenuVideo}
+      />
+    ),
+    [layout, translated, historyById, showChannelNickname, openVideo],
+  );
+
+  const body = () => {
+    if (subs.state.status === 'loading') return <LoadingState />;
+    if (subs.state.status === 'error')
+      return <ErrorState error={subs.state.error} onRetry={subs.reload} />;
+    if (subsItems.length === 0) {
+      return (
+        <EmptyState
+          icon="tv-outline"
+          title={t('feed.emptyTitle')}
+          body={t('feed.emptyBody')}
+          actionLabel={t('feed.emptyAction')}
+          onAction={() => router.push(asHref(addSubscriptionHref()))}
+        />
+      );
+    }
+    if (home.state.status === 'loading') return <SkeletonList count={5} />;
+    if (home.state.status === 'error') {
+      return (
+        <ErrorState error={home.state.error} title={t('feed.errorTitle')} onRetry={home.reload} />
+      );
+    }
+    if (visibleItems.length === 0) {
+      return (
+        <EmptyState
+          icon="film-outline"
+          title={filterChannel ? t('feed.noMatch') : t('feed.emptyTitle')}
+          body={filterChannel ? undefined : t('feed.emptyBody')}
+          actionLabel={filterChannel ? t('feed.channelFilterAll') : t('feed.emptyAction')}
+          onAction={() =>
+            filterChannel ? setFilterChannel(null) : router.push(asHref(addSubscriptionHref()))
+          }
+        />
+      );
+    }
+    return (
+      <FlatList
+        ref={listRef}
+        data={rows}
+        keyExtractor={(row) => row.key}
+        renderItem={renderRow}
+        ListHeaderComponent={listHeader}
+        ListFooterComponent={footer}
+        contentContainerStyle={[styles.listContent, { paddingBottom: 110 + insets.bottom }]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            colors={[theme.colors.primary]}
+            tintColor={theme.colors.primary}
+          />
+        }
+        onEndReached={() => void onLoadMore()}
+        onEndReachedThreshold={0.4}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
+        showsVerticalScrollIndicator={false}
+      />
+    );
+  };
+
+  return (
+    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+      {header}
+      <FeedChannelChips
+        subscriptions={subsItems}
+        selected={filterChannel}
+        onSelect={setFilterChannel}
+      />
+      <View style={styles.flex}>{body()}</View>
+      <ChoiceSheet
+        visible={menuVideo !== null}
+        title={menuVideo?.title ?? t('feed.videoActions')}
+        options={menuOptions}
+        onSelect={(value) => {
+          setMenuVideo(null);
+          void runMenuAction(value);
+        }}
+        onClose={() => setMenuVideo(null)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 4,
+  },
+  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  gridRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 18,
+  },
+  footerText: { textAlign: 'center', fontSize: 12.5, paddingVertical: 18 },
+});

@@ -1,0 +1,255 @@
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { HISTORY_LIMIT, type HistoryItem } from '@/src/core/learning';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { learning } from '@/src/app/runtime/services';
+import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import { asHref, playerHref } from '@/src/app/nav/routes';
+import { formatPercent, relativeTime } from '@/src/app/format';
+import { toast } from '@/src/ui/toast/toast';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import {
+  AppButton,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  NavHeader,
+} from '@/src/ui/components/index';
+import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+
+export default function HistoryScreen() {
+  const router = useRouter();
+  const { t } = useI18n();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const [manage, setManage] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const resource = useAsyncResource(() => learning.history.list(), []);
+  const reload = resource.reload;
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+    }, [reload]),
+  );
+
+  const items = resource.state.status === 'data' ? resource.state.value : [];
+  const allSelected = items.length > 0 && items.every((item) => selected.has(item.videoId));
+
+  const exitManage = () => {
+    setManage(false);
+    setSelected(new Set());
+  };
+
+  const toggleSelected = (videoId: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(videoId)) next.delete(videoId);
+      else next.add(videoId);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelected(allSelected ? new Set() : new Set(items.map((item) => item.videoId)));
+  };
+
+  const confirmDelete = async () => {
+    setBusy(true);
+    const ids = Array.from(selected);
+    const result = await learning.history.remove(ids);
+    setBusy(false);
+    setConfirmOpen(false);
+    if (!result.ok) {
+      toast.error(t('common.failed'));
+      return;
+    }
+    resource.setData(result.value);
+    setSelected(new Set());
+    if (result.value.length === 0) setManage(false);
+    toast.success(t('common.deleted'));
+  };
+
+  const openVideo = (item: HistoryItem) => {
+    router.push(
+      asHref(
+        playerHref({
+          videoId: item.videoId,
+          title: item.title,
+          author: item.author,
+          poster: item.thumbnail,
+          startAt:
+            item.resumeAt && item.resumeAt > 0 ? String(Math.floor(item.resumeAt)) : undefined,
+        }),
+      ),
+    );
+  };
+
+  const header = (
+    <View style={styles.headerBlock}>
+      <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+        {t('history.subtitle', { limit: HISTORY_LIMIT })}
+      </Text>
+      <View style={styles.metaRow}>
+        <Text style={[styles.count, { color: theme.colors.textSecondary }]}>
+          {t('history.count', { count: items.length })}
+        </Text>
+        {items.length > 0 ? (
+          <AppButton
+            label={manage ? t('history.done') : t('history.manage')}
+            tone="ghost"
+            compact
+            onPress={() => (manage ? exitManage() : setManage(true))}
+            accessibilityLabel={manage ? t('a11y.doneButton') : t('a11y.manageButton')}
+          />
+        ) : null}
+      </View>
+      {manage ? (
+        <View style={styles.manageRow}>
+          <Text style={[styles.count, { color: theme.colors.textSecondary }]}>
+            {t('history.selected', { count: selected.size })}
+          </Text>
+          <View style={styles.manageActions}>
+            <AppButton
+              label={allSelected ? t('common.deselectAll') : t('common.selectAll')}
+              tone="ghost"
+              compact
+              onPress={toggleSelectAll}
+              accessibilityLabel={
+                allSelected ? t('a11y.deselectAllButton') : t('a11y.selectAllButton')
+              }
+            />
+            <AppButton
+              label={t('common.delete')}
+              tone="danger"
+              compact
+              disabled={selected.size === 0}
+              onPress={() => setConfirmOpen(true)}
+              accessibilityLabel={t('a11y.batchDeleteButton')}
+            />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  const body = () => {
+    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'error') {
+      return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
+    }
+    if (items.length === 0) {
+      return (
+        <EmptyState
+          icon="time-outline"
+          title={t('history.emptyTitle')}
+          body={t('history.emptyBody')}
+          actionLabel={t('common.goHome')}
+          onAction={() => router.replace(asHref('/'))}
+        />
+      );
+    }
+    return (
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.videoId}
+        ListHeaderComponent={header}
+        renderItem={({ item }) => {
+          const checked = selected.has(item.videoId);
+          const percent = formatPercent(item.progress);
+          return (
+            <View style={styles.row}>
+              {manage ? (
+                <Pressable
+                  onPress={() => toggleSelected(item.videoId)}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={t('a11y.selectItem', { label: item.title })}
+                  accessibilityState={{ checked }}
+                  hitSlop={6}
+                  style={({ pressed }) => [styles.checkbox, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <Ionicons
+                    name={checked ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={checked ? theme.colors.primary : theme.colors.textTertiary}
+                  />
+                </Pressable>
+              ) : null}
+              <View style={styles.flex}>
+                <VideoCard
+                  video={{
+                    videoId: item.videoId,
+                    title: item.title,
+                    channelTitle: item.author,
+                    thumbnail: item.thumbnail,
+                    duration: item.duration,
+                    progress: item.progress,
+                  }}
+                  subtitle={t('history.lastWatched', { time: relativeTime(item.lastWatchedAt, t) })}
+                  onPress={() => (manage ? toggleSelected(item.videoId) : openVideo(item))}
+                />
+                {!manage ? (
+                  <Text style={[styles.resumeHint, { color: theme.colors.textTertiary }]}>
+                    {t('history.resume')} · {t('history.watchedPercent', { percent })}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          );
+        }}
+        contentContainerStyle={[styles.listContent, { paddingBottom: 40 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
+      />
+    );
+  };
+
+  return (
+    <View
+      style={[styles.root, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}
+    >
+      <NavHeader title={t('history.title')} onBack={() => router.back()} />
+      <View style={styles.flex}>{body()}</View>
+      <ConfirmDialog
+        visible={confirmOpen}
+        title={t('history.deleteTitle')}
+        message={t('history.deleteBody', { count: selected.size })}
+        confirmLabel={t('common.delete')}
+        destructive
+        busy={busy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setConfirmOpen(false)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  headerBlock: { gap: 8, paddingTop: 8, paddingBottom: 8 },
+  subtitle: { fontSize: 13, lineHeight: 18 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  count: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  manageRow: { gap: 6 },
+  manageActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  checkbox: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  resumeHint: {
+    fontSize: 12,
+    marginTop: -6,
+    marginBottom: 10,
+    marginLeft: 2,
+    fontVariant: ['tabular-nums'],
+  },
+});

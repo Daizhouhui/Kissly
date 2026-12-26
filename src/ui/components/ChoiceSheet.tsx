@@ -1,0 +1,165 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { useTheme } from '@/src/ui/theme/useTheme';
+
+export type ChoiceOption = {
+  value: string;
+  label: string;
+  description?: string;
+};
+
+export type ChoiceSheetProps = {
+  visible: boolean;
+  title: string;
+  options: ReadonlyArray<ChoiceOption>;
+  value?: string;
+  onSelect: (value: string) => void;
+  onClose: () => void;
+};
+
+export function ChoiceSheet({
+  visible,
+  title,
+  options,
+  value,
+  onSelect,
+  onClose,
+}: ChoiceSheetProps) {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const insets = useSafeAreaInsets();
+  if (!visible) return null;
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+      <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: theme.colors.cardElevated,
+              borderColor: theme.colors.border,
+              boxShadow: theme.shadows.floating,
+              paddingBottom: Math.max(insets.bottom, 20) + 8,
+            },
+          ]}
+        >
+          <View style={[styles.grabber, { backgroundColor: theme.colors.border }]} />
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+            {title}
+          </Text>
+          <ScrollView
+            accessibilityRole="radiogroup"
+            style={styles.list}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {options.map((option) => {
+              const selected = option.value === value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => {
+                    onSelect(option.value);
+                    onClose();
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityLabel={option.label}
+                  accessibilityState={{ checked: selected }}
+                  style={({ pressed }) => [
+                    styles.option,
+                    {
+                      backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surface,
+                      borderColor: selected ? theme.colors.primary : theme.colors.border,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <View style={styles.optionText}>
+                    <Text style={[styles.optionLabel, { color: theme.colors.text }]}>
+                      {option.label}
+                    </Text>
+                    {option.description ? (
+                      <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
+                        {option.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {selected ? (
+                    <Ionicons name="checkmark-circle" size={22} color={theme.colors.primary} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.cancel')}
+            style={({ pressed }) => [
+              styles.cancel,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.cancelText, { color: theme.colors.textSecondary }]}>
+              {t('common.cancel')}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
+  sheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  grabber: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    marginBottom: 12,
+  },
+  title: { fontSize: 18, fontWeight: '800', marginBottom: 12, letterSpacing: -0.2 },
+  list: { flexGrow: 0 },
+  listContent: { gap: 8 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 52,
+  },
+  optionText: { flex: 1 },
+  optionLabel: { fontSize: 15, fontWeight: '700' },
+  optionDesc: { fontSize: 12.5, marginTop: 2, lineHeight: 17 },
+  cancel: {
+    marginTop: 12,
+    minHeight: 48,
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelText: { fontSize: 14.5, fontWeight: '700' },
+});

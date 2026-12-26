@@ -1,0 +1,56 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import { IconButton } from './IconButton';
+
+export type NavHeaderProps = {
+  title: string;
+  subtitle?: string;
+  onBack?: () => void;
+  right?: React.ReactNode;
+};
+
+export function NavHeader({ title, subtitle, onBack, right }: NavHeaderProps) {
+  const theme = useTheme();
+  const { t } = useI18n();
+  return (
+    <View style={[styles.row, { paddingHorizontal: onBack ? 8 : 16 }]}>
+      {onBack ? (
+        <IconButton
+          icon="chevron-back"
+          label={t('common.back')}
+          onPress={onBack}
+          color={theme.colors.text}
+        />
+      ) : null}
+      <View style={styles.titles}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: theme.colors.text }]}
+          numberOfLines={2}
+        >
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {right ? <View style={styles.right}>{right}</View> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  titles: { flex: 1, paddingHorizontal: 8 },
+  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
+  subtitle: { fontSize: 13, marginTop: 2, lineHeight: 18 },
+  right: { flexDirection: 'row', alignItems: 'center' },
+});

@@ -115,6 +115,8 @@ describe('sync/WebDavTransport', () => {
     expect(await okTransport.test()).toEqual({ ok: true, value: undefined });
     expect(propfind.calls[0].init.method).toBe('PROPFIND');
     expect(propfind.calls[0].init.headers?.Depth).toBe('0');
+    // Collections are addressed with a trailing slash (Apache mod_dir 301s otherwise).
+    expect(propfind.calls[0].url).toBe('https://dav.example/dav/Kissly/');
 
     const missing = fakeHttp((url, init) =>
       init.method === 'PROPFIND' ? response(404) : response(201),
@@ -177,6 +179,12 @@ describe('sync/WebDavTransport', () => {
     expect(calls[0].init.headers?.['If-Match']).toBe('"old"');
     expect(calls[0].init.headers?.['Content-Type']).toBe('application/json; charset=utf-8');
     expect(calls[0].init.body).toBe('{"a":1}');
+
+    // Apache mod_dav returns weak ETags; If-Match needs the strong form.
+    const weak = await transport.put('weak.json', encodeUtf8('{}'), 'W/"e1"');
+    expect(weak.ok).toBe(true);
+    const weakCall = calls.find((call) => call.url.endsWith('weak.json'));
+    expect(weakCall?.init.headers?.['If-Match']).toBe('"e1"');
 
     const conflict = await transport.put('conflict.json', encodeUtf8('{}'), '"old"');
     expect(conflict.ok).toBe(false);

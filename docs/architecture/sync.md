@@ -38,8 +38,9 @@
 | `settings.json` | 1/2 | `{ version:2, updatedAt, stamps, settings: { sourceLang, targetLang, learningLang } }` | 字段级 last-writer-wins：v2 按 `stamps` 逐键比较，v1 用整文件 `updatedAt` 作为所有键时间戳；只写三个语言键，永不包含密码/主题/字幕等本地设置 |
 
 - 目录默认 `Kissly`，支持多级目录（逐级 MKCOL，201/200/204/301/405 视为成功）。
-- 路径逐段 `encodeURIComponent`；base 末尾斜杠归一化。
-- 请求：`GET`（`Accept: application/json`，404 → 不存在，空文件视为不存在）、`PUT`（`Content-Type: application/json; charset=utf-8`，带 `If-Match` 时 412 → `SyncConflictError`）、`MKCOL`、`PROPFIND Depth: 0`。
+- 路径逐段 `encodeURIComponent`；base 末尾斜杠归一化。WebDAV 路径没有 `kissmobile:` 前缀（该命名空间只用于本地 KV/密钥），六个文件直接位于配置目录下。
+- 请求：`GET`（`Accept: application/json`，404 → 不存在，空文件视为不存在）、`PUT`（`Content-Type: application/json; charset=utf-8`，带 `If-Match` 时 412 → `SyncConflictError`）、`MKCOL`、`PROPFIND Depth: 0`（目录 URL 带尾斜杠，避免 Apache mod_dir 返回 301）。
+- `If-Match` 发送前去掉弱校验标记 `W/`：RFC 9110 的 If-Match 用强比较，而 Apache mod_dav 的 GET 返回 `W/"..."`，原样回传会导致每次条件 PUT 都 412；Apache 接受去标记后的强形式，返回强 ETag 的服务器不受影响。
 - 鉴权：`Authorization: Basic base64(utf8(username:password))`；401/403 → `AppError(kind:'auth')`；超时/网络 → `AppError(kind:'network')`；200 非 JSON → `AppError(kind:'parse', code:'webdav-json')`，绝不把坏文件当空文件覆盖。
 - 七类合并域：subscriptions、favorites、sentences、vocabulary、progress、history（本地 tombstone 源，随 progress 合并）、settings（字段级）。WebDAV 上仍是老版本的 6 个 json 文件，不新增文件，保证新旧 App 对同一账户互通。
 
@@ -78,4 +79,5 @@
 - `src/core/sync/__tests__/transport.test.ts`：fake `HttpClient` 覆盖 URL 编码、UTF-8/base64、MKCOL/PROPFIND/GET/PUT、404/412/401/5xx、超时映射、配置解析与校验。
 - `src/core/sync/__tests__/golden.test.ts`：`test/fixtures/sync/` 黄金 fixtures（6 类文件合并输出）+ fake 传输层新旧 App 互通场景（老 App 写文件 → 新 App 合并 → 老 App 再写 → 新 App 再合并）、412 冲突重试、progress best-effort。
 - `src/core/sync/__tests__/service.test.ts`：进度节流（3 分钟、失败保留 dirty、并发 flush）、自动同步（10 分钟/1 分钟重试）、服务状态与单飞、settings/subscriptions 412、facade 接线。
+- `src/core/sync/__tests__/integration.webdav.test.ts`：真 WebDAV 服务器集成测试，读取 `WEBDAV_TEST_URL` / `WEBDAV_TEST_USER` / `WEBDAV_TEST_PASS`，env 缺失时整组 `describe.skip`（CI 自动跳过）。覆盖连接与多级目录（含中文/空格路径）、上传下载与 If-Match 412、双客户端七类合并域端到端（含删除/重新添加 tombstone 传播）、412 冲突重试（favorites/settings）、进度节流与失败重试、自动同步时机、settings 字段级合并（含 v1 旧文件）、坏 JSON 不覆盖远端与 progress best-effort、6 个旧版文件格式与键名兼容。每个用例使用独立目录并在结束时清理。
 - 行覆盖率 80%+（门 80%）。

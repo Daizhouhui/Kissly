@@ -1,0 +1,128 @@
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import type { Settings } from '@/src/core/settings';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { kv, settingsStore, useSettings } from '@/src/app/runtime/services';
+import { presentError } from '@/src/app/errors/presentError';
+import {
+  loadQualityPref,
+  QUALITY_FIXED_OPTIONS,
+  saveQualityPref,
+  type QualityPref,
+} from '@/src/app/facades/qualityFacade';
+import { toast } from '@/src/ui/toast/toast';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import { Card, ChoiceSheet, SettingChoiceRow, SettingSwitchRow } from '@/src/ui/components/index';
+import { SettingsScaffold } from './SettingsScaffold';
+
+export default function PlaybackSettingsScreen() {
+  const { t } = useI18n();
+  const theme = useTheme();
+  const settings = useSettings((value) => value);
+  const [quality, setQuality] = useState<QualityPref>('auto');
+  const [qualityOpen, setQualityOpen] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void loadQualityPref(kv).then((saved) => {
+        if (active) setQuality(saved);
+      });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const patch = async (value: Partial<Settings>) => {
+    const result = await settingsStore.patch(value);
+    if (!result.ok) {
+      toast.error(t('common.saveFailed', { message: presentError(result.error, t).message }));
+    }
+  };
+
+  const selectQuality = async (value: string) => {
+    const next = value as QualityPref;
+    setQuality(next);
+    const saved = await saveQualityPref(kv, next);
+    if (!saved) toast.error(t('common.saveFailed', { message: t('common.unknownError') }));
+  };
+
+  const qualityLabel =
+    QUALITY_FIXED_OPTIONS.find((option) => option.value === quality)?.labelKey ??
+    'settings.qualityAuto';
+
+  return (
+    <SettingsScaffold title={t('settings.playbackTitle')} subtitle={t('settings.playbackSubtitle')}>
+      <Card style={styles.card}>
+        <SettingChoiceRow
+          label={t('settings.quality')}
+          description={t('settings.qualityGroupPreferred')}
+          valueLabel={t(qualityLabel)}
+          onPress={() => setQualityOpen(true)}
+          last
+        />
+      </Card>
+
+      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+        {t('settings.playbackBehavior')}
+      </Text>
+      <Card style={styles.card}>
+        <SettingSwitchRow
+          label={t('settings.playerGestures')}
+          description={t('settings.playerGesturesDesc')}
+          value={settings.playerGestures}
+          onValueChange={(value) => void patch({ playerGestures: value })}
+        />
+        <SettingSwitchRow
+          label={t('settings.keepAwake')}
+          description={t('settings.keepAwakeDesc')}
+          value={settings.keepAwake}
+          onValueChange={(value) => void patch({ keepAwake: value })}
+        />
+        <SettingSwitchRow
+          label={t('settings.hideVideo')}
+          description={t('settings.hideVideoDesc')}
+          value={settings.subtitle.hideVideo}
+          onValueChange={(value) =>
+            void patch({ subtitle: { ...settings.subtitle, hideVideo: value } })
+          }
+        />
+        <SettingSwitchRow
+          label={t('settings.hideTitle')}
+          description={t('settings.hideTitleDesc')}
+          value={settings.subtitle.hideTitle}
+          onValueChange={(value) =>
+            void patch({ subtitle: { ...settings.subtitle, hideTitle: value } })
+          }
+          last
+        />
+      </Card>
+
+      <ChoiceSheet
+        visible={qualityOpen}
+        title={t('settings.quality')}
+        value={quality}
+        options={QUALITY_FIXED_OPTIONS.map((option) => ({
+          value: option.value,
+          label: t(option.labelKey),
+        }))}
+        onSelect={(value) => void selectQuality(value)}
+        onClose={() => setQualityOpen(false)}
+      />
+    </SettingsScaffold>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { paddingVertical: 2 },
+  groupTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+    marginTop: 18,
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+});

@@ -1,0 +1,106 @@
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import { appAlert, useAlertRequest, type AlertButton } from './alert';
+
+export function AppAlertHost() {
+  const request = useAlertRequest();
+  const theme = useTheme();
+  const { t } = useI18n();
+  if (!request) return null;
+
+  const handle = async (button: AlertButton) => {
+    appAlert.hide();
+    if (button.onPress) await button.onPress();
+  };
+
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={() => appAlert.hide()}>
+      <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
+        <View
+          accessibilityViewIsModal
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.cardElevated,
+              borderColor: theme.colors.border,
+              boxShadow: theme.shadows.floating,
+            },
+          ]}
+        >
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+            {request.title}
+          </Text>
+          {request.message ? (
+            <Text selectable style={[styles.message, { color: theme.colors.textSecondary }]}>
+              {request.message}
+            </Text>
+          ) : null}
+          <View style={styles.buttons}>
+            {request.buttons.map((button, index) => {
+              const destructive = button.style === 'destructive';
+              const cancel = button.style === 'cancel';
+              const background = destructive
+                ? theme.colors.danger
+                : cancel
+                  ? theme.colors.surface
+                  : theme.colors.primary;
+              const foreground = destructive
+                ? theme.colors.onDanger
+                : cancel
+                  ? theme.colors.text
+                  : theme.colors.onPrimary;
+              return (
+                <Pressable
+                  key={`${button.text}-${index}`}
+                  onPress={() => void handle(button)}
+                  accessibilityRole="button"
+                  accessibilityLabel={button.text}
+                  style={({ pressed }) => [
+                    styles.button,
+                    {
+                      backgroundColor: background,
+                      borderColor: cancel ? theme.colors.border : 'transparent',
+                      opacity: pressed ? 0.85 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.buttonText, { color: foreground }]}>{button.text}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.hiddenLabel}>{t('a11y.alertLiveRegion')}</Text>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  card: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 22,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    padding: 20,
+  },
+  title: { fontSize: 18, fontWeight: '800', lineHeight: 25, letterSpacing: -0.2 },
+  message: { fontSize: 14, lineHeight: 21, marginTop: 8 },
+  buttons: { marginTop: 20, gap: 8 },
+  button: {
+    minHeight: 48,
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  buttonText: { fontSize: 14.5, fontWeight: '700' },
+  hiddenLabel: { position: 'absolute', width: 1, height: 1, opacity: 0 },
+});
