@@ -51,6 +51,7 @@ ROUTES="home,podcast,learning,me,settings/more,vocabulary,favorites,history"
 DRY_RUN=0
 
 BOUND_SERIAL=""
+BOUND_BRANCH=""
 BOUND_MODEL=""
 BOUND_DEVICE_NAME=""
 BOUND_METRO_PORT=""
@@ -183,6 +184,7 @@ load_binding() {
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%$'\r'}"
     case "$line" in
+      branch:*) BOUND_BRANCH="$(trim "${line#branch:}")" ;;
       device_name:*) BOUND_DEVICE_NAME="$(trim "${line#device_name:}")" ;;
       phone_label:*) [ -n "$BOUND_DEVICE_NAME" ] || BOUND_DEVICE_NAME="$(trim "${line#phone_label:}")" ;;
       phone_model:*) BOUND_MODEL="$(trim "${line#phone_model:}")" ;;
@@ -191,6 +193,35 @@ load_binding() {
       cdp_port:*) BOUND_CDP_PORT="$(trim "${line#cdp_port:}")" ;;
     esac
   done < "$LOCAL_FILE"
+}
+
+check_binding() {
+  local current
+  current="$(git -C "$ROOT_DIR" branch --show-current 2>/dev/null || true)"
+  if [ ! -f "$LOCAL_FILE" ]; then
+    if [ "$DRY_RUN" = "1" ]; then
+      echo "[smoke] dry-run 警告：缺少 .kissly-local.md（真机执行会被拒绝）" >&2
+      return 0
+    fi
+    echo "缺少 .kissly-local.md：无法确认当前工作树绑定的设备与分支。请先按 docs/local-debug.md 配置绑定；脚本不会猜设备。" >&2
+    exit 1
+  fi
+  if [ -n "$BOUND_BRANCH" ] && [ "$current" != "$BOUND_BRANCH" ]; then
+    if [ "$DRY_RUN" = "1" ]; then
+      echo "[smoke] dry-run 警告：工作树分支不匹配（绑定 $BOUND_BRANCH，当前 ${current:-未知}）" >&2
+      return 0
+    fi
+    echo "工作树分支不匹配：.kissly-local.md 绑定为 $BOUND_BRANCH，当前分支是 ${current:-未知}。请先修正绑定，脚本不会擅自切换或猜设备。" >&2
+    exit 1
+  fi
+  if [ -z "$BOUND_DEVICE_NAME" ] && [ -z "$BOUND_MODEL" ] && [ -z "$BOUND_SERIAL" ]; then
+    if [ "$DRY_RUN" = "1" ]; then
+      echo "[smoke] dry-run 警告：当前工作树未绑定设备（真机执行会被拒绝）" >&2
+      return 0
+    fi
+    echo "当前工作树未绑定设备：.kissly-local.md 的 device_name / phone_model / serial 为空，该分支不做真机调试（如 dev-c）。" >&2
+    exit 1
+  fi
 }
 
 find_adb() {
@@ -327,6 +358,11 @@ resolve_targets() {
       add_target "$REDMI_SERIAL" "红米K50" "$REDMI_MODEL"
     elif [ "$DEVICE_MODE" = "xiaomi" ] || [ "$DEVICE_MODE" = "xiaomi15pro" ] || [ "$DEVICE_MODE" = "小米15 Pro" ]; then
       add_target "$xiaomi_placeholder" "小米15 Pro" "$XIAOMI_MODEL"
+    elif [ "$DEVICE_MODE" = "all" ]; then
+      add_target "$xiaomi_placeholder" "小米15 Pro" "$XIAOMI_MODEL"
+      add_target "$REDMI_SERIAL" "红米K50" "$REDMI_MODEL"
+    elif [ -n "$BOUND_SERIAL" ]; then
+      add_target "$BOUND_SERIAL" "$(friendly_name_for "$BOUND_MODEL")" "$BOUND_MODEL"
     else
       add_target "$xiaomi_placeholder" "小米15 Pro" "$XIAOMI_MODEL"
       add_target "$REDMI_SERIAL" "红米K50" "$REDMI_MODEL"
@@ -355,22 +391,39 @@ resolve_targets() {
   fi
 
   case "$DEVICE_MODE" in
-    auto|all)
-      local has_xiaomi=0 has_redmi=0
-      resolve_xiaomi && has_xiaomi=1
-      resolve_redmi && has_redmi=1
-      if [ "$DEVICE_MODE" = "all" ] && { [ "$has_xiaomi" -eq 0 ] || [ "$has_redmi" -eq 0 ]; }; then
-        echo "双机验收需要小米15 Pro 与红米K50 同时在线（当前：小米=$has_xiaomi 红米=$has_redmi）。" >&2
-        echo "在线设备：" >&2
+    auto)
+      local serial="" model="" count="" model_count=""
+      if [ -n "$BOUND_SERIAL" ] && serial_online "$BOUND_SERIAL"; then
+        serial="$BOUND_SERIAL"
+      else
+        count="$(printf '%s\n' "$ONLINE_INFO" | awk 'NF { n++ } END { print n+0 }')"
+        if [ "$count" -eq 1 ]; then
+          serial="$(printf '%s\n' "$ONLINE_INFO" | awk -F '\t' 'NF { print $1; exit }')"
+          echo "[smoke] 提示：优先设备不在线，已自动适配唯一在线设备。" >&2
+        elif [ -n "$BOUND_MODEL" ]; then
+          model_count="$(printf '%s\n' "$ONLINE_INFO" | awk -F '\t' -v m="$BOUND_MODEL" '$2==m { n++ } END { print n+0 }')"
+          if [ "$model_count" -eq 1 ]; then
+            serial="$(printf '%s\n' "$ONLINE_INFO" | awk -F '\t' -v m="$BOUND_MODEL" '$2==m { print $1; exit }')"
+            echo "[smoke] 提示：优先序列号不在线，已按型号匹配唯一在线设备。" >&2
+          fi
+        fi
+      fi
+      if [ -z "$serial" ]; then
+        echo "无法唯一确定要操作的设备：多台在线且与当前工作树绑定不唯一。请用 --device <serial|xiaomi|redmi> 指定，或双机验收用 --device all。" >&2
         printf '%s\n' "$ONLINE_INFO" | sed 's/^/  - /' >&2
         exit 1
       fi
-      if [ "$has_xiaomi" -eq 0 ] && [ "$has_redmi" -eq 0 ]; then
-        echo "没有在线的已授权 Android 设备。请检查数据线 / USB 调试，并运行：\"$ADB_BIN\" devices -l" >&2
-        exit 1
-      fi
+      model="$(printf '%s\n' "$ONLINE_INFO" | awk -F '\t' -v s="$serial" '$1==s { print $2; exit }')"
+      add_target "$serial" "$(friendly_name_for "$model")" "$model"
+      ;;
+    all)
+      local has_xiaomi=0 has_redmi=0
+      resolve_xiaomi && has_xiaomi=1
+      resolve_redmi && has_redmi=1
       if [ "$has_xiaomi" -eq 0 ] || [ "$has_redmi" -eq 0 ]; then
-        echo "[smoke] 提示：只有一台已知设备在线，本次只跑在线的那台；双机验收请用 --device all。" >&2
+        echo "双机验收需要小米15 Pro 与红米K50 同时在线（当前：小米=$has_xiaomi 红米=$has_redmi）。" >&2
+        printf '%s\n' "$ONLINE_INFO" | sed 's/^/  - /' >&2
+        exit 1
       fi
       ;;
     xiaomi|xiaomi15pro|"小米15 Pro")
@@ -484,7 +537,10 @@ prepare_dev_client() {
       serial="${TARGET_SERIALS[$i]}"
       if [ -f "$apk" ]; then
         echo "[smoke] 安装构建产物到 $serial"
-        "$ADB_BIN" -s "$serial" install -r "$apk" > "$OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" 2>&1 || true
+        if ! "$ADB_BIN" -s "$serial" install -r "$apk" > "$OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" 2>&1; then
+          echo "安装构建产物失败：$serial，见 $OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" >&2
+          exit 1
+        fi
       else
         echo "构建产物不存在：$apk" >&2
         exit 1
@@ -529,8 +585,42 @@ prepare_dev_client() {
   done
 }
 
-CRASH_PATTERN='FATAL EXCEPTION|AndroidRuntime:|SIGSEGV|SIGABRT|SIGBUS|Unable to load script|Could not connect to development server|Unable to resolve module|Invariant Violation|JSApplicationIllegalArgumentException|has died|ANR in com\.kissly\.app|ReactNativeJS: .*(Error|Exception)'
-READY_PATTERN='Displayed com\.kissly\.app|Running "main"|ReactNativeJS|\[KisslyPerf\] cold-start-ready'
+PKG_RE="${PKG//./\\.}"
+APP_CRASH_PATTERN='FATAL EXCEPTION|AndroidRuntime:|SIGSEGV|SIGABRT|SIGBUS|Unable to load script|Could not connect to development server|Unable to resolve module|Invariant Violation|JSApplicationIllegalArgumentException|ReactNativeJS: .*(Error|Exception)'
+PKG_CRASH_PATTERN="Process: ${PKG_RE}|ANR in ${PKG_RE}|${PKG_RE}.*has died|Force finishing activity.*${PKG_RE}"
+READY_PATTERN="Displayed ${PKG_RE}|Running \"main\"|ReactNativeJS|\\[KisslyPerf\\] cold-start-ready"
+
+# Scan crash markers for the app only: generic markers from the pid-filtered app
+# log, package-specific markers (FATAL block / ANR / process death) from the full
+# device log. Prints matching lines and returns 0 when any marker is found.
+scan_crash() {
+  local app_log="$1" full_log="$2"
+  local hits="" pkg_hits="" fatal_blocks=""
+  if [ -s "$app_log" ]; then
+    hits="$(grep -E "$APP_CRASH_PATTERN" "$app_log" 2>/dev/null || true)"
+  fi
+  if [ -s "$full_log" ]; then
+    pkg_hits="$(grep -E "$PKG_CRASH_PATTERN" "$full_log" 2>/dev/null || true)"
+    fatal_blocks="$(awk -v pkg="$PKG" '/FATAL EXCEPTION/ { block=$0; for (i=0; i<4; i++) { if (getline line>0) block=block "\n" line; else break } if (index(block, pkg)>0) print block }' "$full_log" 2>/dev/null || true)"
+  fi
+  if [ -n "$pkg_hits" ]; then hits="${hits:+$hits$'\n'}$pkg_hits"; fi
+  if [ -n "$fatal_blocks" ]; then hits="${hits:+$hits$'\n'}$fatal_blocks"; fi
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits" | head -40
+    return 0
+  fi
+  return 1
+}
+
+dump_logs() {
+  local serial="$1" pid="$2" app_out="$3" full_out="$4"
+  "$ADB_BIN" -s "$serial" logcat -d -v time 2>/dev/null | tr -d '\r' > "$full_out" || true
+  if [ -n "$pid" ]; then
+    "$ADB_BIN" -s "$serial" logcat -d -v time --pid="$pid" 2>/dev/null | tr -d '\r' > "$app_out" || true
+  else
+    : > "$app_out"
+  fi
+}
 
 record_row() {
   local device="$1" serial="$2" step="$3" result="$4" evidence="$5" note="$6"
@@ -588,21 +678,23 @@ smoke_device() {
   status="$(printf '%s\n' "$start_out" | awk -F: '/Status:/ { gsub(/^ +| +$/,"",$2); print $2; exit }')"
   record_row "$name" "$serial" "am-start" "$([ "$status" = "ok" ] && echo pass || echo fail)" "$slug/start.txt" "TotalTime=${total_time:-?}ms WaitTime=${wait_time:-?}ms Status=${status:-?}"
 
-  local started_at ready=0 crashed=0 reason="" pid=""
+  local started_at ready=0 crashed=0 reason="" pid="" device_failed=0
   started_at="$(date +%s)"
+  if [ "$status" != "ok" ]; then
+    device_failed=1
+  fi
   while [ $(( $(date +%s) - started_at )) -lt "$STARTUP_TIMEOUT" ]; do
-    local log
-    log="$("$ADB_BIN" -s "$serial" logcat -d -v time 2>/dev/null | tr -d '\r' || true)"
-    if printf '%s\n' "$log" | grep -Eq "$CRASH_PATTERN"; then
+    pid="$("$ADB_BIN" -s "$serial" shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)"
+    dump_logs "$serial" "$pid" "$dir/logcat-app.txt" "$dir/logcat-full.txt"
+    if scan_crash "$dir/logcat-app.txt" "$dir/logcat-full.txt" > "$dir/crash-scan.txt"; then
       crashed=1
       reason="logcat 命中崩溃/红屏标记"
       break
     fi
-    if printf '%s\n' "$log" | grep -Eq "$READY_PATTERN"; then
+    if grep -Eq "$READY_PATTERN" "$dir/logcat-full.txt"; then
       ready=1
       break
     fi
-    pid="$("$ADB_BIN" -s "$serial" shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)"
     if [ -z "$pid" ] && [ $(( $(date +%s) - started_at )) -ge 3 ]; then
       crashed=1
       reason="进程未存活（pidof 为空）"
@@ -612,13 +704,12 @@ smoke_device() {
   done
 
   sleep 2
-  "$ADB_BIN" -s "$serial" logcat -d -v time 2>/dev/null | tr -d '\r' > "$dir/logcat-startup.txt" || true
-  if grep -Eq "$CRASH_PATTERN" "$dir/logcat-startup.txt"; then
+  pid="$("$ADB_BIN" -s "$serial" shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)"
+  dump_logs "$serial" "$pid" "$dir/logcat-app.txt" "$dir/logcat-full.txt"
+  cp "$dir/logcat-full.txt" "$dir/logcat-startup.txt" 2>/dev/null || true
+  if scan_crash "$dir/logcat-app.txt" "$dir/logcat-full.txt" > "$dir/crash-scan.txt"; then
     crashed=1
     reason="${reason:-logcat 命中崩溃/红屏标记}"
-  fi
-  if grep -Eq "$CRASH_PATTERN" "$dir/logcat-startup.txt"; then
-    grep -E "$CRASH_PATTERN" "$dir/logcat-startup.txt" | head -40 > "$dir/crash-scan.txt" || true
   else
     echo "no crash markers" > "$dir/crash-scan.txt"
   fi
@@ -661,18 +752,23 @@ smoke_device() {
       route_result="fail"
       route_note="${route_note:+$route_note; }进程未存活"
     fi
+    if [ "$route_result" != "pass" ]; then
+      device_failed=1
+    fi
     record_row "$name" "$serial" "route:$route" "$route_result" "$slug/screens/$route_file.png" "$route_note"
   done
   IFS="$old_ifs"
 
-  "$ADB_BIN" -s "$serial" logcat -d -v time 2>/dev/null | tr -d '\r' > "$dir/logcat-final.txt" || true
-  if grep -Eq "$CRASH_PATTERN" "$dir/logcat-final.txt"; then
-    grep -E "$CRASH_PATTERN" "$dir/logcat-final.txt" | head -40 > "$dir/crash-scan.txt" || true
+  pid="$("$ADB_BIN" -s "$serial" shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)"
+  dump_logs "$serial" "$pid" "$dir/logcat-app.txt" "$dir/logcat-final.txt"
+  if scan_crash "$dir/logcat-app.txt" "$dir/logcat-final.txt" > "$dir/crash-scan.txt"; then
     record_row "$name" "$serial" "final-crash-scan" "fail" "$slug/crash-scan.txt" "最终 logcat 命中崩溃/红屏标记"
     echo "FAIL" > "$dir/result.txt"
     return 1
+  else
+    echo "no crash markers" > "$dir/crash-scan.txt"
   fi
-  if [ "$startup_result" != "pass" ]; then
+  if [ "$startup_result" != "pass" ] || [ "$device_failed" = "1" ]; then
     echo "FAIL" > "$dir/result.txt"
     return 1
   fi
@@ -682,6 +778,7 @@ smoke_device() {
 
 main() {
   load_binding
+  check_binding
   if [ -z "$METRO_PORT" ]; then
     METRO_PORT="${BOUND_METRO_PORT:-8081}"
   fi

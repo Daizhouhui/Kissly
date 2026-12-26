@@ -19,6 +19,7 @@ PERF_REDMI_MODEL="22041211AC"
 PERF_REDMI_SERIAL="XWM74DI7TGV4MVU4"
 
 PERF_BOUND_SERIAL=""
+PERF_BOUND_BRANCH=""
 PERF_BOUND_MODEL=""
 PERF_BOUND_DEVICE_NAME=""
 PERF_BOUND_METRO_PORT=""
@@ -45,6 +46,7 @@ perf_load_binding() {
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%$'\r'}"
     case "$line" in
+      branch:*) PERF_BOUND_BRANCH="$(perf_trim "${line#branch:}")" ;;
       device_name:*) PERF_BOUND_DEVICE_NAME="$(perf_trim "${line#device_name:}")" ;;
       phone_label:*) [ -n "$PERF_BOUND_DEVICE_NAME" ] || PERF_BOUND_DEVICE_NAME="$(perf_trim "${line#phone_label:}")" ;;
       phone_model:*) PERF_BOUND_MODEL="$(perf_trim "${line#phone_model:}")" ;;
@@ -113,6 +115,20 @@ perf_online_devices() {
 perf_resolve_device() {
   local requested="${1:-}"
   perf_load_binding
+  local current_branch
+  current_branch="$(git -C "$PERF_ROOT_DIR" branch --show-current 2>/dev/null || true)"
+  if [ ! -f "$PERF_LOCAL_FILE" ]; then
+    echo "缺少 .kissly-local.md：无法确认当前工作树绑定的设备与分支。请先按 docs/local-debug.md 配置绑定；脚本不会猜设备。" >&2
+    exit 1
+  fi
+  if [ -n "$PERF_BOUND_BRANCH" ] && [ "$current_branch" != "$PERF_BOUND_BRANCH" ]; then
+    echo "工作树分支不匹配：.kissly-local.md 绑定为 $PERF_BOUND_BRANCH，当前分支是 ${current_branch:-未知}。请先修正绑定，脚本不会擅自切换或猜设备。" >&2
+    exit 1
+  fi
+  if [ -z "$PERF_BOUND_DEVICE_NAME" ] && [ -z "$PERF_BOUND_MODEL" ] && [ -z "$PERF_BOUND_SERIAL" ]; then
+    echo "当前工作树未绑定设备：.kissly-local.md 的 device_name / phone_model / serial 为空，该分支不做真机调试（如 dev-c）。" >&2
+    exit 1
+  fi
   PERF_ADB_BIN="$(perf_find_adb || true)"
   if [ -z "$PERF_ADB_BIN" ]; then
     echo "找不到 adb。请设置 ANDROID_HOME / ANDROID_SDK_ROOT / ADB。" >&2
@@ -262,12 +278,50 @@ perf_budget() {
 }
 
 perf_summary() {
-  local csv="$1" column="$2" budget="${3:-}" mode="${4:-max}" label="${5:-perf}"
+  local csv="$1" column="$2" budget="${3:-}" mode="${4:-max}" label="${5:-perf}" where="${6:-}"
   local args=("$PERF_SCRIPT_DIR/perf-summary.mjs" "$csv" --column "$column" --label "$label")
   if [ -n "$budget" ]; then
     args+=(--budget "$budget" --mode "$mode")
   fi
+  if [ -n "$where" ]; then
+    args+=(--where "$where")
+  fi
   if command -v node >/dev/null 2>&1; then
     node "${args[@]}" || true
+  fi
+}
+
+
+# Scan crash markers for the app only: generic markers from the pid-filtered app
+# log, package-specific markers (FATAL block / ANR / process death) from the full
+# device log. Prints matching lines and returns 0 when any marker is found.
+perf_scan_crash() {
+  local app_log="$1" full_log="$2"
+  local pkg_re hits="" pkg_hits="" fatal_blocks=""
+  pkg_re="${PERF_PKG//./\\.}"
+  if [ -s "$app_log" ]; then
+    hits="$(grep -E 'FATAL EXCEPTION|AndroidRuntime:|SIGSEGV|SIGABRT|SIGBUS|Unable to load script|Could not connect to development server|Unable to resolve module|Invariant Violation|JSApplicationIllegalArgumentException|ReactNativeJS: .*(Error|Exception)' "$app_log" 2>/dev/null || true)"
+  fi
+  if [ -s "$full_log" ]; then
+    pkg_hits="$(grep -E "Process: ${pkg_re}|ANR in ${pkg_re}|${pkg_re}.*has died|Force finishing activity.*${pkg_re}" "$full_log" 2>/dev/null || true)"
+    fatal_blocks="$(awk -v pkg="$PERF_PKG" '/FATAL EXCEPTION/ { block=$0; for (i=0; i<4; i++) { if (getline line>0) block=block "\n" line; else break } if (index(block, pkg)>0) print block }' "$full_log" 2>/dev/null || true)"
+  fi
+  if [ -n "$pkg_hits" ]; then hits="${hits:+$hits$'\n'}$pkg_hits"; fi
+  if [ -n "$fatal_blocks" ]; then hits="${hits:+$hits$'\n'}$fatal_blocks"; fi
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits" | head -40
+    return 0
+  fi
+  return 1
+}
+
+perf_dump_logs() {
+  local app_out="$1" full_out="$2" pid=""
+  pid="$(perf_adb shell pidof "$PERF_PKG" 2>/dev/null | tr -d '\r' || true)"
+  perf_adb logcat -d -v time 2>/dev/null | tr -d '\r' > "$full_out" || true
+  if [ -n "$pid" ]; then
+    perf_adb logcat -d -v time --pid="$pid" 2>/dev/null | tr -d '\r' > "$app_out" || true
+  else
+    : > "$app_out"
   fi
 }

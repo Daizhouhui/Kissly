@@ -13,7 +13,15 @@
 import { readFileSync } from 'node:fs';
 
 function parseArgs(argv) {
-  const args = { csv: '', column: '', budget: null, mode: 'max', label: 'perf', strict: false };
+  const args = {
+    csv: '',
+    column: '',
+    budget: null,
+    mode: 'max',
+    label: 'perf',
+    strict: false,
+    where: '',
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === '--column') args.column = argv[++i] ?? '';
@@ -21,6 +29,7 @@ function parseArgs(argv) {
     else if (token === '--mode') args.mode = argv[++i] ?? 'max';
     else if (token === '--label') args.label = argv[++i] ?? 'perf';
     else if (token === '--strict') args.strict = true;
+    else if (token === '--where') args.where = argv[++i] ?? '';
     else if (!token.startsWith('--') && !args.csv) args.csv = token;
   }
   return args;
@@ -85,8 +94,19 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  const values = rows
-    .map((row) => Number(row[columnIndex]))
+  let filteredRows = rows;
+  if (args.where) {
+    const [whereColumn, whereValue] = args.where.split('=');
+    const whereIndex = header.indexOf(whereColumn);
+    if (whereIndex >= 0) {
+      filteredRows = rows.filter((row) => row[whereIndex] === whereValue);
+    }
+  }
+  const values = filteredRows
+    .map((row) => {
+      const cell = row[columnIndex];
+      return cell === undefined || cell === '' ? Number.NaN : Number(cell);
+    })
     .filter((value) => Number.isFinite(value))
     .sort((a, b) => a - b);
   if (values.length === 0) {
