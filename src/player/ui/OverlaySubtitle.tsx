@@ -111,6 +111,7 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
             color={originalColor}
             fontFamily={SUBTITLE_FONT_FAMILY[settings.originalFont]}
             fontWeight={SUBTITLE_FONT_WEIGHT[settings.originalWeight]}
+            currentTokenColor={theme.colors.primary}
             style={styles.original}
             maxFontSizeMultiplier={1.3}
           />
