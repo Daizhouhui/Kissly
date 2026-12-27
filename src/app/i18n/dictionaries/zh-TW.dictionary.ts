@@ -862,6 +862,8 @@ const zhTW: Record<AppKey, string> = {
   'a11y.alertLiveRegion': '對話框',
   'a11y.channelChip': '篩選頻道 {title}',
   'a11y.channelChipAll': '顯示全部頻道',
+  'a11y.openFavorites': '開啟我的收藏',
+  'a11y.openHistory': '開啟歷史記錄',
   'a11y.continueWatchingCard': '繼續觀看 {title}，已看 {percent}%',
   'a11y.recommendedChannel': '推薦頻道 {title}',
   'a11y.historyRow': '{title}，已看 {percent}%',

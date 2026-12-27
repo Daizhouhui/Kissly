@@ -879,6 +879,8 @@ const zhCN = {
   'a11y.alertLiveRegion': '对话框',
   'a11y.channelChip': '筛选频道 {title}',
   'a11y.channelChipAll': '显示全部频道',
+  'a11y.openFavorites': '打开我的收藏',
+  'a11y.openHistory': '打开历史记录',
   'a11y.continueWatchingCard': '继续观看 {title}，已看 {percent}%',
   'a11y.recommendedChannel': '推荐频道 {title}',
   'a11y.historyRow': '{title}，已看 {percent}%',
