@@ -39,9 +39,7 @@ function setup(
 
 describe('translation AI completion helper', () => {
   it('uses the explicit provider order and strips fenced content', async () => {
-    const { clock, http, deps, secrets } = setup(() =>
-      chatResponse('```json\n{"ok":true}\n```'),
-    );
+    const { clock, http, deps, secrets } = setup(() => chatResponse('```json\n{"ok":true}\n```'));
     await secrets.setSecret('deepseek', 'fake-key');
     const completion = createAiCompletion(deps);
     const result = await runWithClock(
@@ -74,10 +72,7 @@ describe('translation AI completion helper', () => {
     });
     await secrets.setSecret('siliconflow', 'fake-sf-key');
     const completion = createAiCompletion(deps);
-    const result = await runWithClock(
-      clock,
-      completion.complete({ system: 's', user: 'u' }),
-    );
+    const result = await runWithClock(clock, completion.complete({ system: 's', user: 'u' }));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value).toContain('model:Qwen/Qwen3.5-9B');
@@ -165,10 +160,7 @@ describe('translation aiRawCompletion', () => {
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.error.code).toBe('MISSING_API_KEY');
 
-    const httpError = await runWithClock(
-      clock,
-      aiRawCompletion(config, 's', 'u', 0.1, deps),
-    );
+    const httpError = await runWithClock(clock, aiRawCompletion(config, 's', 'u', 0.1, deps));
     expect(httpError.ok).toBe(false);
     if (!httpError.ok) expect(httpError.error.code).toBe('HTTP_500');
 

@@ -5,7 +5,11 @@ import {
   type Logger,
   type TimerHandle,
 } from '../../foundation';
-import { TITLE_CACHE_ENTRY_PREFIX, TITLE_CACHE_LIMIT, TITLE_CACHE_SAVE_DELAY_MS } from '../constants';
+import {
+  TITLE_CACHE_ENTRY_PREFIX,
+  TITLE_CACHE_LIMIT,
+  TITLE_CACHE_SAVE_DELAY_MS,
+} from '../constants';
 
 export type TitleCache = {
   ensureLoaded(): Promise<void>;

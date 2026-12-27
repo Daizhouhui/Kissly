@@ -138,14 +138,21 @@ function wait(clock: Clock, ms: number, shouldStop?: () => boolean): Promise<voi
 
 type RaceOutcome<T> = { kind: 'result'; result: T } | { kind: 'timeout' };
 
-function raceWithTimeout<T>(promise: Promise<T>, ms: number, clock: Clock): Promise<RaceOutcome<T>> {
+function raceWithTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  clock: Clock,
+): Promise<RaceOutcome<T>> {
   return new Promise<RaceOutcome<T>>((resolve) => {
     let settled = false;
-    const timer = clock.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      resolve({ kind: 'timeout' });
-    }, Math.max(0, ms));
+    const timer = clock.setTimeout(
+      () => {
+        if (settled) return;
+        settled = true;
+        resolve({ kind: 'timeout' });
+      },
+      Math.max(0, ms),
+    );
     promise.then(
       (result) => {
         if (settled) return;
@@ -235,8 +242,7 @@ export function createTranslationSession(
 
   const isCueDone = (index: number): boolean => Boolean((translations[index] ?? '').trim());
 
-  const allDone = (): boolean =>
-    cues.every((cue, index) => !cue.text?.trim() || isCueDone(index));
+  const allDone = (): boolean => cues.every((cue, index) => !cue.text?.trim() || isCueDone(index));
 
   const hasForegroundPending = (): boolean => {
     if (!cueWindow) return false;
@@ -576,7 +582,9 @@ export function createTranslationSession(
         });
       }
     }
-    return withRetry(() => translateWithProvider(qs.fallbackProvider, texts, baseTranslateOptions()));
+    return withRetry(() =>
+      translateWithProvider(qs.fallbackProvider, texts, baseTranslateOptions()),
+    );
   };
 
   const runTask = async (task: CueTranslationTask, background: boolean): Promise<void> => {
@@ -675,7 +683,10 @@ export function createTranslationSession(
     // translated cue, rebuild around the anchor instead of sitting on a window
     // that no longer contains the current line.
     const anchorIndex = findCueIndexAt(cues, anchorTime);
-    if (anchorIndex >= 0 && (anchorIndex < cueWindow.startIndex || anchorIndex > cueWindow.endIndex)) {
+    if (
+      anchorIndex >= 0 &&
+      (anchorIndex < cueWindow.startIndex || anchorIndex > cueWindow.endIndex)
+    ) {
       cueWindow = next;
       return;
     }

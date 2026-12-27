@@ -34,6 +34,10 @@ export type { AiConfig, AiRuntimeDeps } from './ai';
 export { createGoogleEngine, googleTarget } from './google';
 export { createGoogle2Engine, encodeGoogle2Text, decodeGoogle2Text } from './google2';
 export { createMicrosoftEngine, microsoftTarget, parseMicrosoftResponse } from './microsoft';
-export { createSystemEngine, isSystemTranslationAvailable, prepareSystemLanguagePack } from './system';
+export {
+  createSystemEngine,
+  isSystemTranslationAvailable,
+  prepareSystemLanguagePack,
+} from './system';
 export { GoogleShapeError, parseBatchResponse, splitBatches } from './googleBatch';
 export type { EngineDeps, SystemTranslateBridge } from './shared';

@@ -40,10 +40,7 @@ import {
 } from './health';
 import { createProviderGate, type ProviderGate } from './providerGate';
 import { autoCacheProviders, buildProviderChain, isPaidFallbackProvider } from './routing';
-import {
-  createAiSegmentationService,
-  type AiSegmentationService,
-} from './segmentation';
+import { createAiSegmentationService, type AiSegmentationService } from './segmentation';
 import {
   createTranslationSession,
   cueBatchRanges,
@@ -256,9 +253,11 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     }
     return {
       ok: false,
-      error: lastError ?? AppError.unknown('All translation engines are unavailable', {
-        code: 'NO_ENGINE',
-      }),
+      error:
+        lastError ??
+        AppError.unknown('All translation engines are unavailable', {
+          code: 'NO_ENGINE',
+        }),
     };
   };
 
@@ -345,9 +344,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     // than requested and trigger a false count mismatch.
     const sourceNeedsTranslation = (index: number): boolean => Boolean(cues[index]?.text?.trim());
 
-    if (
-      cues.every((_, index) => !sourceNeedsTranslation(index) || Boolean(translations[index]))
-    ) {
+    if (cues.every((_, index) => !sourceNeedsTranslation(index) || Boolean(translations[index]))) {
       const complete = build(translations);
       const completeProvider = provider ?? settings.provider;
       onProgress?.(complete, completeProvider);

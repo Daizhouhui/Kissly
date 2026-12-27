@@ -99,9 +99,7 @@ export function createAiCompletion(deps: EngineDeps): AiCompletion {
     }
     return {
       ok: false,
-      error:
-        lastError ??
-        AppError.auth('No AI provider is configured', { code: 'NO_AI_PROVIDER' }),
+      error: lastError ?? AppError.auth('No AI provider is configured', { code: 'NO_AI_PROVIDER' }),
     };
   };
 

@@ -29,7 +29,9 @@ describe('translation engine health planning', () => {
         provider === 'microsoft' ? 5000 : provider === 'google' ? 1800 : 900,
     });
     expect(plan.waitMs).toBe(900);
-    expect(plan.attempts.map((item) => [item.provider, item.cooling, item.cooldownRemainingMs])).toEqual([
+    expect(
+      plan.attempts.map((item) => [item.provider, item.cooling, item.cooldownRemainingMs]),
+    ).toEqual([
       ['microsoft', true, 5000],
       ['google', true, 1800],
       ['deepseek', true, 900],

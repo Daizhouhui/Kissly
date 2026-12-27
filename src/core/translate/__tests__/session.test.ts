@@ -35,7 +35,10 @@ type EngineImpl = (
   opts: TranslateOptions,
 ) => Promise<Result<string[]>> | Result<string[]>;
 
-function fakeEngine(id: ConcreteProviderId, impl: EngineImpl): TranslationEngine & { calls: string[][] } {
+function fakeEngine(
+  id: ConcreteProviderId,
+  impl: EngineImpl,
+): TranslationEngine & { calls: string[][] } {
   const calls: string[][] = [];
   return {
     id,
@@ -57,12 +60,14 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function setup(options: {
-  settings?: Partial<TranslationSettings>;
-  engines?: Partial<Record<ConcreteProviderId, TranslationEngine>>;
-  kv?: ReturnType<typeof createMemoryKeyValueStore>;
-  clock?: ManualClock;
-} = {}) {
+function setup(
+  options: {
+    settings?: Partial<TranslationSettings>;
+    engines?: Partial<Record<ConcreteProviderId, TranslationEngine>>;
+    kv?: ReturnType<typeof createMemoryKeyValueStore>;
+    clock?: ManualClock;
+  } = {},
+) {
   const clock = options.clock ?? createManualClock(1_000_000);
   const kv = options.kv ?? createMemoryKeyValueStore();
   const http = createFakeHttp(() => jsonResponse([]));
@@ -420,9 +425,9 @@ describe('translation session window scheduling', () => {
     session.start();
     await runClockUntil(clock, () => session.getProgress().phase === 'done');
     expect(session.getProgress().translated).toBe(4);
-    expect(buffer.entries().some((entry) => entry.message === 'translation cache read failed')).toBe(
-      true,
-    );
+    expect(
+      buffer.entries().some((entry) => entry.message === 'translation cache read failed'),
+    ).toBe(true);
     await session.stop();
   });
 });
@@ -538,7 +543,9 @@ describe('translation session stop and cache behavior', () => {
     expect(deepseek.calls).toHaveLength(1);
 
     const reopenedGoogle = fakeEngine('google', (texts) => ok(texts.map((text) => `G:${text}`)));
-    const reopenedDeepseek = fakeEngine('deepseek', (texts) => ok(texts.map((text) => `D:${text}`)));
+    const reopenedDeepseek = fakeEngine('deepseek', (texts) =>
+      ok(texts.map((text) => `D:${text}`)),
+    );
     const second = setup({
       settings,
       engines: { google: reopenedGoogle, deepseek: reopenedDeepseek },

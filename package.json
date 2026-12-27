@@ -80,7 +80,6 @@
     "prebuild:ios": "expo prebuild --platform ios --no-install",
     "lint:fix": "eslint . --fix && prettier --write .",
     "test:coverage": "jest --coverage && node scripts/quality/check-coverage.mjs",
-    "test:legacy": "node scripts/run-tests.mjs",
     "check:arch": "jest --selectProjects core test/architecture",
     "check:coverage": "node scripts/quality/check-coverage.mjs"
   },

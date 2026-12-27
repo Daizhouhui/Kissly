@@ -131,7 +131,10 @@ describe('AI translation configs and helpers', () => {
 describe('AI translation request behavior', () => {
   it('does not retry or split permanent credential errors', async () => {
     const { clock, http, deps } = setup(() => jsonResponse('invalid key', 401));
-    const result = await runWithClock(clock, aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps));
+    const result = await runWithClock(
+      clock,
+      aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps),
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('HTTP_401');
     expect(http.calls).toHaveLength(1);
@@ -144,7 +147,10 @@ describe('AI translation request behavior', () => {
       if (calls === 1) return jsonResponse('temporary', 500);
       return chatResponse('["一","二"]');
     });
-    const result = await runWithClock(clock, aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps));
+    const result = await runWithClock(
+      clock,
+      aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps),
+    );
     expect(result).toEqual({ ok: true, value: ['一', '二'] });
     expect(http.calls).toHaveLength(2);
   });
@@ -158,7 +164,10 @@ describe('AI translation request behavior', () => {
       const texts = JSON.parse(body.messages[1].content) as string[];
       return chatResponse(JSON.stringify(texts.map((text) => `译:${text}`)));
     });
-    const result = await runWithClock(clock, aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps));
+    const result = await runWithClock(
+      clock,
+      aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps),
+    );
     expect(result).toEqual({ ok: true, value: ['译:one', '译:two'] });
     expect(http.calls).toHaveLength(3);
   });
@@ -170,14 +179,20 @@ describe('AI translation request behavior', () => {
       if (texts.length > 1) return chatResponse('["少了一条"]');
       return chatResponse(JSON.stringify(texts.map((text) => `译:${text}`)));
     });
-    const result = await runWithClock(clock, aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps));
+    const result = await runWithClock(
+      clock,
+      aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps),
+    );
     expect(result).toEqual({ ok: true, value: ['译:one', '译:two'] });
     expect(http.calls).toHaveLength(3);
   });
 
   it('leaves 429 for the provider fallback chain', async () => {
     const { clock, http, gate, deps } = setup(() => jsonResponse('rate limited', 429));
-    const result = await runWithClock(clock, aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps));
+    const result = await runWithClock(
+      clock,
+      aiTranslate(config, ['one', 'two'], 'en', 'zh-CN', deps),
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('HTTP_429');
     expect(http.calls).toHaveLength(1);

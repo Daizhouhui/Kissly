@@ -1,11 +1,4 @@
-import {
-  AppError,
-  err,
-  ok,
-  systemClock,
-  type KeyValueStore,
-  type Result,
-} from '../foundation';
+import { AppError, err, ok, systemClock, type KeyValueStore, type Result } from '../foundation';
 import { createAiCompletion, type AiCompletion } from './aiCompletion';
 import { resolveSegmentationProvider } from './autoOrder';
 import { createTranslationCache, type TranslationCache } from './cache';
@@ -117,14 +110,12 @@ export function segmentationBatches(cues: RawCue[]): SegmentationBatch[] {
   const entries = cues
     .map((cue, index) => ({ index, text: normalizeSegmentationText(cue.text) }))
     .filter((entry) => entry.text);
-  return splitByBudget(
-    entries,
-    SEGMENTATION_MAX_BATCH_SENTENCES,
-    SEGMENTATION_MAX_BATCH_CHARS,
-  ).map((batch) => ({
-    indices: batch.map((entry) => entry.index),
-    texts: batch.map((entry) => entry.text),
-  }));
+  return splitByBudget(entries, SEGMENTATION_MAX_BATCH_SENTENCES, SEGMENTATION_MAX_BATCH_CHARS).map(
+    (batch) => ({
+      indices: batch.map((entry) => entry.index),
+      texts: batch.map((entry) => entry.text),
+    }),
+  );
 }
 
 function shouldSplitSegmentationError(error: AppError): boolean {
@@ -156,19 +147,9 @@ async function splitOrFail(
 ): Promise<Result<AiSegmentationPlan, AppError>> {
   if (originals.length > 1 && shouldSplitSegmentationError(error)) {
     const middle = Math.ceil(originals.length / 2);
-    const head = await segmentBatch(
-      completion,
-      provider,
-      originals.slice(0, middle),
-      contextTitle,
-    );
+    const head = await segmentBatch(completion, provider, originals.slice(0, middle), contextTitle);
     if (!head.ok) return head;
-    const tail = await segmentBatch(
-      completion,
-      provider,
-      originals.slice(middle),
-      contextTitle,
-    );
+    const tail = await segmentBatch(completion, provider, originals.slice(middle), contextTitle);
     if (!tail.ok) return tail;
     return ok([...head.value, ...tail.value]);
   }
@@ -226,8 +207,7 @@ export type AiSegmentationService = {
 export function createAiSegmentationService(deps: SegmentationDeps): AiSegmentationService {
   const clock = deps.clock ?? systemClock;
   const logger = deps.logger;
-  const cache =
-    deps.cache ?? createTranslationCache({ kv: deps.kv, clock, logger });
+  const cache = deps.cache ?? createTranslationCache({ kv: deps.kv, clock, logger });
   const completion = createAiCompletion(deps);
 
   const createPlan = async (

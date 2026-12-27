@@ -66,6 +66,9 @@ export function isCancelledError(error: unknown): boolean {
   return error instanceof AppError && error.kind === 'cancelled';
 }
 
-export function toTranslationError(error: unknown, fallbackKind: AppErrorKind = 'unknown'): AppError {
+export function toTranslationError(
+  error: unknown,
+  fallbackKind: AppErrorKind = 'unknown',
+): AppError {
   return toAppError(error, fallbackKind);
 }
