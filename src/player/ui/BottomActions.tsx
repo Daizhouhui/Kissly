@@ -1,4 +1,5 @@
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
@@ -8,7 +9,6 @@ import {
   selectQualityLabel,
   selectShowTranslation,
 } from '../state/selectors';
-import { formatRate } from './format';
 import { usePlayerSelector, usePlayerT } from './hooks';
 import { IconButton } from './primitives';
 import { PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
@@ -21,16 +21,14 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
   const { width } = useWindowDimensions();
   const narrow = width < 360;
   const dockSize = compact || narrow ? 36 : 40;
-  const playSize = compact ? 44 : narrow ? 48 : 56;
+  const playSize = compact ? 44 : narrow ? 56 : 64;
   usePlayerT();
   const playing = usePlayerSelector(controller, (state) => state.playing);
   const ended = usePlayerSelector(controller, (state) => state.ended);
-  const rate = usePlayerSelector(controller, (state) => state.rate);
-  const qualityLabel = usePlayerSelector(controller, selectQualityLabel);
   const precisionActive = usePlayerSelector(controller, (state) => state.precision !== null);
   const loopSentence = usePlayerSelector(controller, (state) => state.loopSentence);
-  const cueFavorite = usePlayerSelector(controller, (state) => state.cueFavorite);
   const showTranslation = usePlayerSelector(controller, selectShowTranslation);
+  const qualityLabel = usePlayerSelector(controller, selectQualityLabel);
   const activeIndex = usePlayerSelector(controller, selectActiveCueIndex);
   const hasCue = usePlayerSelector(controller, (state) => state.cueCount > 0);
   const fullscreen = usePlayerSelector(controller, (state) => state.fullscreen);
@@ -69,6 +67,27 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
 
   const transport = (
     <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={playerT('more.sentenceMode')}
+        accessibilityState={{ selected: loopSentence }}
+        onPress={toggleLoop}
+        disabled={!hasCue}
+        testID="action-loop"
+        hitSlop={4}
+        style={({ pressed }) => [
+          styles.loopPill,
+          loopSentence && styles.loopPillActive,
+          pressed && styles.pressed,
+          !hasCue && styles.disabled,
+        ]}
+      >
+        <Ionicons
+          name="repeat"
+          size={18}
+          color={loopSentence ? theme.colors.onPrimary : theme.colors.text}
+        />
+      </Pressable>
       <IconButton
         size={compact ? 36 : 44}
         icon="play-skip-back"
@@ -96,11 +115,33 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         disabled={!hasCue}
         testID="action-next"
       />
+      <IconButton
+        size={compact ? 36 : 44}
+        icon={fullscreen === 'portrait' ? 'expand-outline' : 'contract-outline'}
+        label={playerT(fullscreen === 'portrait' ? 'actions.fullscreen' : 'actions.exitFullscreen')}
+        onPress={() => controller.act({ kind: 'toggleFullscreen' })}
+        testID="action-fullscreen"
+      />
     </>
   );
 
   const dock = (
     <>
+      <IconButton
+        size={dockSize}
+        icon="language-outline"
+        label={playerT('actions.toggleTranslation')}
+        onPress={() => controller.act({ kind: 'toggleTranslation' })}
+        active={showTranslation}
+        testID="action-translation"
+      />
+      <IconButton
+        size={dockSize}
+        icon="text-outline"
+        label={playerT('actions.captions')}
+        onPress={() => controller.act({ kind: 'openSheet', sheet: 'modeMenu' })}
+        testID="action-mode"
+      />
       <IconButton
         size={dockSize}
         icon="headset-outline"
@@ -112,57 +153,10 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
       />
       <IconButton
         size={dockSize}
-        icon="repeat"
-        label={playerT('more.sentenceMode')}
-        onPress={toggleLoop}
-        active={loopSentence}
-        disabled={!hasCue}
-        testID="action-loop"
-      />
-      <IconButton
-        size={dockSize}
-        icon={cueFavorite ? 'bookmark' : 'bookmark-outline'}
-        label={playerT('actions.favoriteCue')}
-        onPress={() => controller.act({ kind: 'toggleCueFavorite' })}
-        active={cueFavorite}
-        disabled={!hasCue}
-        testID="action-cue-favorite"
-      />
-      <IconButton
-        size={dockSize}
-        icon="language-outline"
-        label={playerT('actions.toggleTranslation')}
-        onPress={() => controller.act({ kind: 'toggleTranslation' })}
-        active={showTranslation}
-        testID="action-translation"
-      />
-      <IconButton
-        size={dockSize}
-        icon="speedometer-outline"
-        label={playerT('actions.rate', { rate: formatRate(rate) })}
-        onPress={() => controller.act({ kind: 'openSheet', sheet: 'rate' })}
-        testID="action-rate"
-      />
-      <IconButton
-        size={dockSize}
         icon="options-outline"
         label={playerT('actions.quality', { quality: qualityLabel })}
         onPress={() => controller.act({ kind: 'openSheet', sheet: 'quality' })}
         testID="action-quality"
-      />
-      <IconButton
-        size={dockSize}
-        icon="text-outline"
-        label={playerT('actions.captions')}
-        onPress={() => controller.act({ kind: 'openSheet', sheet: 'modeMenu' })}
-        testID="action-mode"
-      />
-      <IconButton
-        size={dockSize}
-        icon={fullscreen === 'portrait' ? 'expand-outline' : 'contract-outline'}
-        label={playerT(fullscreen === 'portrait' ? 'actions.fullscreen' : 'actions.exitFullscreen')}
-        onPress={() => controller.act({ kind: 'toggleFullscreen' })}
-        testID="action-fullscreen"
       />
     </>
   );
@@ -194,11 +188,35 @@ const createStyles = (theme: PlayerTheme) =>
     transport: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      gap: PLAYER_SPACING.xl,
+      justifyContent: 'space-between',
+      alignSelf: 'center',
+      width: '100%',
+      maxWidth: 480,
+      gap: PLAYER_SPACING.sm,
     },
     transportNarrow: {
-      gap: PLAYER_SPACING.lg,
+      gap: PLAYER_SPACING.xs,
+    },
+    pressed: {
+      opacity: 0.86,
+      transform: [{ scale: 0.96 }],
+    },
+    disabled: {
+      opacity: 0.38,
+    },
+    loopPill: {
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: PLAYER_SPACING.md,
+      borderRadius: PLAYER_RADIUS.pill,
+      backgroundColor: theme.colors.controlBg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.hairline,
+    },
+    loopPillActive: {
+      backgroundColor: theme.colors.primary,
+      borderColor: theme.colors.primary,
     },
     playWrap: {
       boxShadow: theme.shadow.play,
@@ -209,8 +227,9 @@ const createStyles = (theme: PlayerTheme) =>
     dock: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: PLAYER_SPACING.xs,
+      justifyContent: 'space-around',
+      minHeight: 56,
+      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.xxs,
       borderRadius: PLAYER_RADIUS.card,
       backgroundColor: theme.colors.controlBg,

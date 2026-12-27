@@ -80,7 +80,7 @@ export function VideoStage(props: {
 
   return (
     <PlayerThemeScope theme={theme}>
-      <View style={[styles.stage, fullscreen && styles.stageFullscreen]} testID="video-stage">
+      <View style={[styles.stage, !fullscreen && styles.stagePortraitCard, fullscreen && styles.stageFullscreen]} testID="video-stage">
         <View style={[styles.webviewWrap, (hideVideo || errorKind !== null) && styles.hidden]}>
           <PlayerWebView
             key={`${uri}:${reloadTick}`}
@@ -177,6 +177,12 @@ const createStyles = (theme: PlayerTheme) =>
     stageFullscreen: {
       flex: 1,
       aspectRatio: undefined,
+    },
+    // 竖屏非全屏：视频为内缩圆角卡（Trancy 形态），左右 16、r18，页面底色透出。
+    stagePortraitCard: {
+      borderRadius: PLAYER_RADIUS.card,
+      marginHorizontal: PLAYER_SPACING.md,
+      boxShadow: theme.shadow.card,
     },
     webviewWrap: {
       flex: 1,

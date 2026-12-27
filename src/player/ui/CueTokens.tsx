@@ -50,12 +50,12 @@ function CueTokensImpl(props: CueTokensProps) {
             ? { opacity: 0.72 }
             : null),
           ...(props.karaokeHighlight && token.isWord && state === 'current'
-            ? { color: theme.colors.primary }
+            ? { color: theme.colors.text }
             : null),
           ...(isVocab
             ? {
                 textDecorationLine: 'underline' as const,
-                textDecorationColor: theme.colors.warning,
+                textDecorationColor: theme.colors.ai,
               }
             : null),
         };

@@ -260,6 +260,7 @@ describe('player header and chrome', () => {
   it('renders title, author and actions', async () => {
     const onBack = jest.fn();
     const onShare = jest.fn();
+    const onOpenRate = jest.fn();
     const onToggleFavorite = jest.fn();
     const onOpenMore = jest.fn();
     await render(
@@ -268,10 +269,12 @@ describe('player header and chrome', () => {
         author="Author"
         favorite={false}
         hideTitle={false}
+        rate={1}
         onBack={onBack}
         onShare={onShare}
         onToggleFavorite={onToggleFavorite}
         onOpenMore={onOpenMore}
+        onOpenRate={onOpenRate}
       />,
     );
     expect(screen.getByText('Video title')).toBeTruthy();
@@ -293,10 +296,12 @@ describe('player header and chrome', () => {
         author="Author"
         favorite
         hideTitle
+        rate={1}
         onBack={() => undefined}
         onShare={() => undefined}
         onToggleFavorite={() => undefined}
         onOpenMore={() => undefined}
+        onOpenRate={() => undefined}
       />,
     );
     expect(screen.queryByText('Hidden')).toBeNull();
@@ -367,8 +372,6 @@ describe('player stage components', () => {
     expect(screen.getByTestId('bottom-actions')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('action-play'));
     expect(controller.getState().playing).toBe(true);
-    await fireEvent.press(screen.getByTestId('action-rate'));
-    expect(controller.getState().sheets.rate).toBe(true);
     await fireEvent.press(screen.getByTestId('action-quality'));
     expect(controller.getState().sheets.quality).toBe(true);
     await fireEvent.press(screen.getByTestId('action-mode'));

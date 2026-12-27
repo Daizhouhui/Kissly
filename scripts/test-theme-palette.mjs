@@ -81,10 +81,16 @@ check('所有模式/主题色/背景风格下文字与主色满足对比度', ()
 check('根底色固定为 Trancy 同款中性基底，三档背景风格只调整顶部氛围光', () => {
   const light = getThemeColors('light', 'blue', 'soft');
   const dark = getThemeColors('dark', 'blue', 'soft');
-  assert.equal(light.bg, '#F7F6FB');
+  assert.equal(light.bg, '#F5F5FA');
   assert.equal(light.tabBar, '#F1F0F5');
-  assert.equal(dark.bg, '#0C0B11');
-  assert.equal(dark.tabBar, '#1A1720');
+  assert.equal(dark.bg, '#110F10');
+  assert.equal(dark.tabBar, '#1A2026');
+  assert.equal(dark.card, '#242B30');
+  // 次强调紫（学习/AI 元素）：浅色对浅底 ≥7:1，深色对深卡 ≥4.5:1。
+  assert.equal(light.ai, '#6420BE');
+  assert.equal(dark.ai, '#A78BFA');
+  assert.ok(contrastRatio(light.ai, light.bg) >= 7);
+  assert.ok(contrastRatio(dark.ai, dark.card) >= 4.5);
 
   for (const mode of ['light', 'dark']) {
     const subtleColors = getThemeColors(mode, 'blue', 'subtle');

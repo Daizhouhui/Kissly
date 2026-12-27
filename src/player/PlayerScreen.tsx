@@ -24,6 +24,7 @@ import { createPlayerPlatform } from './platform/index';
 import { readLegacySettings } from './platform/legacy';
 import { getPlayerRuntime } from './platform/runtime';
 import { createPlayerTranslationService } from './platform/translation';
+import { AmbientBackdrop } from './ui/AmbientBackdrop';
 import { BottomActions } from './ui/BottomActions';
 import { FullscreenChrome } from './ui/FullscreenChrome';
 import { usePlayerSelector } from './ui/hooks';
@@ -60,6 +61,7 @@ type Session = {
   reloadTick: number;
   title: string;
   author: string;
+  videoId: string;
 };
 
 function PlayerSessionView(props: { session: Session; onBack: () => void }) {
@@ -77,13 +79,14 @@ function PlayerSessionView(props: { session: Session; onBack: () => void }) {
 
 function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
   const { session, onBack } = props;
-  const { controller, reloadTick, title, author } = session;
+  const { controller, reloadTick, title, author, videoId } = session;
   const theme = usePlayerTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [positionAdjusting, setPositionAdjusting] = useState(false);
   const fullscreen = usePlayerSelector(controller, selectIsFullscreenLayout);
   const favorite = usePlayerSelector(controller, (state) => state.favorite);
+  const rate = usePlayerSelector(controller, (state) => state.rate);
   const hideTitle = usePlayerSelector(controller, (state) => state.settings.subtitle.hideTitle);
   const showTranscriptSetting = usePlayerSelector(
     controller,
@@ -129,15 +132,20 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
       testID="player-screen"
     >
       {fullscreen ? null : (
+        <AmbientBackdrop videoId={videoId} theme={theme} />
+      )}
+      {fullscreen ? null : (
         <PlayerHeader
           title={title}
           author={author}
           favorite={favorite}
           hideTitle={hideTitle}
+          rate={rate}
           onBack={handleBack}
           onShare={() => controller.act({ kind: 'share' })}
           onToggleFavorite={() => controller.act({ kind: 'toggleFavorite' })}
           onOpenMore={() => controller.act({ kind: 'openSheet', sheet: 'more' })}
+          onOpenRate={() => controller.act({ kind: 'openSheet', sheet: 'rate' })}
         />
       )}
       <View style={fullscreen ? styles.stageFullscreen : styles.stagePortrait}>
@@ -263,7 +271,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
           current ? { ...current, reloadTick: current.reloadTick + 1 } : current,
         );
       });
-      setSession({ controller, reloadTick: 0, title, author });
+      setSession({ controller, reloadTick: 0, title, author, videoId });
       void controller.start();
     })();
     return () => {
