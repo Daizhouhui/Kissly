@@ -36,6 +36,7 @@ export function IconButton(props: {
   active?: boolean;
   disabled?: boolean;
   size?: number;
+  iconSize?: number;
   color?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -63,7 +64,11 @@ export function IconButton(props: {
         props.style,
       ]}
     >
-      <Ionicons name={props.icon} size={Math.round(size * 0.48)} color={iconColor} />
+      <Ionicons
+        name={props.icon}
+        size={props.iconSize ?? Math.round(size * 0.48)}
+        color={iconColor}
+      />
     </Pressable>
   );
 }

@@ -20,7 +20,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
   const compact = props.compact === true;
   const { width } = useWindowDimensions();
   const narrow = width < 360;
-  const dockSize = compact || narrow ? 36 : 40;
+  const dockSize = compact ? 36 : narrow ? 40 : 46;
   const playSize = compact ? 44 : narrow ? 56 : 64;
   usePlayerT();
   const playing = usePlayerSelector(controller, (state) => state.playing);
@@ -83,13 +83,14 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         ]}
       >
         <Ionicons
-          name="repeat"
-          size={18}
+          name={loopSentence ? 'checkmark' : 'play'}
+          size={16}
           color={loopSentence ? theme.colors.onPrimary : theme.colors.text}
         />
       </Pressable>
       <IconButton
         size={compact ? 36 : 44}
+        iconSize={compact ? undefined : 22}
         icon="play-skip-back"
         label={playerT('actions.previous')}
         onPress={() => jumpCue(-1)}
@@ -109,6 +110,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
       </View>
       <IconButton
         size={compact ? 36 : 44}
+        iconSize={compact ? undefined : 22}
         icon="play-skip-forward"
         label={playerT('actions.next')}
         onPress={() => jumpCue(1)}
@@ -117,6 +119,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
       />
       <IconButton
         size={compact ? 36 : 44}
+        iconSize={compact ? undefined : 22}
         icon={fullscreen === 'portrait' ? 'expand-outline' : 'contract-outline'}
         label={playerT(fullscreen === 'portrait' ? 'actions.fullscreen' : 'actions.exitFullscreen')}
         onPress={() => controller.act({ kind: 'toggleFullscreen' })}
@@ -133,6 +136,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         label={playerT('actions.toggleTranslation')}
         onPress={() => controller.act({ kind: 'toggleTranslation' })}
         active={showTranslation}
+        style={styles.dockButton}
         testID="action-translation"
       />
       <IconButton
@@ -140,6 +144,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         icon="text-outline"
         label={playerT('actions.captions')}
         onPress={() => controller.act({ kind: 'openSheet', sheet: 'modeMenu' })}
+        style={styles.dockButton}
         testID="action-mode"
       />
       <IconButton
@@ -149,6 +154,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         onPress={togglePrecision}
         active={precisionActive}
         disabled={!hasCue}
+        style={styles.dockButton}
         testID="action-precision"
       />
       <IconButton
@@ -156,6 +162,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         icon="options-outline"
         label={playerT('actions.quality', { quality: qualityLabel })}
         onPress={() => controller.act({ kind: 'openSheet', sheet: 'quality' })}
+        style={styles.dockButton}
         testID="action-quality"
       />
     </>
@@ -205,18 +212,20 @@ const createStyles = (theme: PlayerTheme) =>
       opacity: 0.38,
     },
     loopPill: {
-      minHeight: 44,
+      width: 44,
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: PLAYER_SPACING.md,
       borderRadius: PLAYER_RADIUS.pill,
-      backgroundColor: theme.colors.controlBg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
+      borderWidth: 1.5,
+      borderColor: theme.colors.textMuted,
+      borderStyle: 'dashed',
+      backgroundColor: 'transparent',
     },
     loopPillActive: {
       backgroundColor: theme.colors.primary,
       borderColor: theme.colors.primary,
+      borderStyle: 'solid',
     },
     playWrap: {
       boxShadow: theme.shadow.play,
@@ -227,14 +236,12 @@ const createStyles = (theme: PlayerTheme) =>
     dock: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-around',
+      justifyContent: 'space-evenly',
       minHeight: 56,
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.xxs,
-      borderRadius: PLAYER_RADIUS.card,
+    },
+    dockButton: {
       backgroundColor: theme.colors.controlBg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
     },
     dockWide: {
       alignSelf: 'center',
