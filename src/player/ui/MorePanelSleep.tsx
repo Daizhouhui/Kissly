@@ -61,14 +61,12 @@ const createStyles = (theme: PlayerTheme) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: PLAYER_SPACING.xs,
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.xs,
     },
     status: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.sm,
     },
     remaining: {

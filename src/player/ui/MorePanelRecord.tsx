@@ -159,12 +159,10 @@ const createStyles = (theme: PlayerTheme) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: PLAYER_SPACING.xs,
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.sm,
     },
     hint: {
       color: theme.colors.textMuted,
       fontSize: PLAYER_FONT_SIZE.small,
-      paddingHorizontal: PLAYER_SPACING.md,
     },
   });

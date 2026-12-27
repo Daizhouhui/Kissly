@@ -105,28 +105,23 @@ const createStyles = (theme: PlayerTheme) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: PLAYER_SPACING.xs,
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.xs,
     },
     count: {
       color: theme.colors.textMuted,
       fontSize: PLAYER_FONT_SIZE.small,
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.xxs,
     },
     success: {
       color: theme.colors.success,
       fontSize: PLAYER_FONT_SIZE.small,
-      paddingHorizontal: PLAYER_SPACING.md,
     },
     failed: {
       color: theme.colors.danger,
       fontSize: PLAYER_FONT_SIZE.small,
-      paddingHorizontal: PLAYER_SPACING.md,
     },
     actions: {
       flexDirection: 'row',
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.sm,
     },
   });

@@ -100,7 +100,6 @@ export function WordPanel(props: WordPanelProps) {
 const createStyles = (theme: PlayerTheme) =>
   StyleSheet.create({
     body: {
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingTop: PLAYER_SPACING.xs,
       gap: PLAYER_SPACING.sm,
     },

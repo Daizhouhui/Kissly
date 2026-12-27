@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps, ReactNode } from 'react';
+import { Children, type ComponentProps, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -21,7 +21,6 @@ import {
   PLAYER_FONT_SIZE,
   PLAYER_RADIUS,
   PLAYER_SPACING,
-  TYPE,
   type PlayerTheme,
 } from './theme';
 import { usePlayerStyles } from './themeContext';
@@ -136,6 +135,23 @@ export function Chip(props: {
   );
 }
 
+/** Trancy 式分组圆角行卡：r18 卡底，行间细分隔线，末行不画线。 */
+export function RowGroup(props: { children: ReactNode }) {
+  const { styles } = usePlayerStyles(createStyles);
+  const items = Children.toArray(props.children).filter(
+    (child) => child !== null && child !== undefined,
+  );
+  return (
+    <View style={styles.rowGroup}>
+      {items.map((child, index) => (
+        <View key={index} style={index < items.length - 1 ? styles.rowGroupDivider : null}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function SectionTitle(props: { title: string; subtitle?: string }) {
   const { styles } = usePlayerStyles(createStyles);
   return (
@@ -198,7 +214,7 @@ export function ToggleRow(props: {
   onToggle: (next: boolean) => void;
   testID?: string;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createStyles);
   return (
     <Pressable
       accessibilityRole="switch"
@@ -219,7 +235,11 @@ export function ToggleRow(props: {
         ) : null}
       </View>
       <View style={[styles.switchTrack, props.value && styles.switchTrackOn]}>
-        <View style={[styles.switchKnob, props.value && styles.switchKnobOn]} />
+        <View style={[styles.switchKnob, props.value && styles.switchKnobOn]}>
+          {props.value ? (
+            <Ionicons name="checkmark" size={13} color={theme.colors.primaryDeep} />
+          ) : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -290,9 +310,6 @@ export function Sheet(props: {
         >
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle} maxFontSizeMultiplier={1.4}>
-              {props.title}
-            </Text>
             <IconButton
               icon="close"
               label={playerT('common.close')}
@@ -300,6 +317,10 @@ export function Sheet(props: {
               size={36}
               style={styles.sheetClose}
             />
+            <Text style={styles.sheetTitle} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {props.title}
+            </Text>
+            <View style={styles.sheetHeaderSpacer} />
           </View>
           <ScrollView
             contentContainerStyle={styles.sheetContent}
@@ -331,7 +352,7 @@ const createStyles = (theme: PlayerTheme) =>
       opacity: 0.38,
     },
     textButton: {
-      minHeight: 36,
+      minHeight: 44,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: PLAYER_SPACING.md,
@@ -354,15 +375,15 @@ const createStyles = (theme: PlayerTheme) =>
       color: theme.colors.onPrimary,
     },
     chip: {
-      minHeight: 34,
+      minHeight: 44,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: PLAYER_SPACING.sm,
       paddingVertical: PLAYER_SPACING.xxs,
       borderRadius: PLAYER_RADIUS.pill,
-      backgroundColor: theme.colors.chipBg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
+      backgroundColor: 'transparent',
+      borderWidth: 1,
+      borderColor: theme.colors.border,
     },
     chipActive: {
       backgroundColor: theme.colors.primary,
@@ -370,21 +391,30 @@ const createStyles = (theme: PlayerTheme) =>
     },
     chipLabel: {
       color: theme.colors.textSecondary,
-      fontSize: PLAYER_FONT_SIZE.small,
+      fontSize: PLAYER_FONT_SIZE.body,
       fontWeight: '600',
     },
     chipLabelActive: {
       color: theme.colors.onPrimary,
     },
+    rowGroup: {
+      backgroundColor: theme.colors.groupBg,
+      borderRadius: PLAYER_RADIUS.card,
+      overflow: 'hidden',
+    },
+    rowGroupDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.colors.hairline,
+    },
     sectionTitle: {
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingTop: PLAYER_SPACING.lg,
       paddingBottom: PLAYER_SPACING.xs,
       gap: 2,
     },
     sectionTitleText: {
-      ...TYPE.section,
       color: theme.colors.textMuted,
+      fontSize: PLAYER_FONT_SIZE.small,
+      fontWeight: '600',
     },
     sectionSubtitle: {
       color: theme.colors.textMuted,
@@ -392,14 +422,13 @@ const createStyles = (theme: PlayerTheme) =>
       lineHeight: 18,
     },
     optionRow: {
-      minHeight: 52,
+      minHeight: 64,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.sm,
       gap: PLAYER_SPACING.sm,
-      borderRadius: PLAYER_RADIUS.control,
     },
     optionRowPressed: {
       backgroundColor: theme.colors.elevated,
@@ -435,7 +464,7 @@ const createStyles = (theme: PlayerTheme) =>
       width: 48,
       height: 28,
       borderRadius: 14,
-      backgroundColor: theme.colors.border,
+      backgroundColor: theme.colors.chipBg,
       padding: 3,
       justifyContent: 'center',
     },
@@ -446,15 +475,19 @@ const createStyles = (theme: PlayerTheme) =>
       width: 22,
       height: 22,
       borderRadius: 11,
-      backgroundColor: theme.colors.text,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.hairline,
       boxShadow: theme.shadow.knob,
     },
     switchKnobOn: {
       alignSelf: 'flex-end',
-      backgroundColor: theme.colors.onPrimary,
+      borderColor: 'transparent',
     },
     stepperRow: {
-      minHeight: 52,
+      minHeight: 64,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
@@ -497,7 +530,7 @@ const createStyles = (theme: PlayerTheme) =>
       maxWidth: 560,
       alignSelf: 'center',
       maxHeight: '86%',
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.sheetBg,
       borderTopLeftRadius: PLAYER_RADIUS.modal,
       borderTopRightRadius: PLAYER_RADIUS.modal,
       borderTopWidth: StyleSheet.hairlineWidth,
@@ -515,21 +548,30 @@ const createStyles = (theme: PlayerTheme) =>
     sheetHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      gap: PLAYER_SPACING.xs,
       paddingHorizontal: PLAYER_SPACING.md,
       paddingTop: PLAYER_SPACING.xs,
       paddingBottom: PLAYER_SPACING.sm,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.colors.hairline,
     },
+    sheetHeaderSpacer: {
+      width: 36,
+    },
     sheetTitle: {
-      ...TYPE.title,
+      flex: 1,
+      textAlign: 'center',
       color: theme.colors.text,
+      fontSize: PLAYER_FONT_SIZE.hero,
+      fontWeight: '700',
+      letterSpacing: -0.3,
     },
     sheetClose: {
       backgroundColor: theme.colors.elevated,
     },
     sheetContent: {
+      gap: PLAYER_SPACING.xs,
+      paddingHorizontal: PLAYER_SPACING.md,
       paddingBottom: PLAYER_SPACING.lg,
     },
   });
