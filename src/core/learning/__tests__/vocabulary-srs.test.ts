@@ -31,6 +31,8 @@ import {
 describe('learning/vocabulary', () => {
   it('normalizes words and derives lemmas for common forms', () => {
     expect(normalizeWord('  Running! ')).toBe('running');
+    expect(normalizeWord('café')).toBe('cafe');
+    expect(normalizeWord('naïve')).toBe('naive');
     expect(deriveLemma('studies')).toBe('study');
     expect(deriveLemma('ran')).toBe('run');
     expect(deriveLemma('children')).toBe('child');
@@ -166,6 +168,19 @@ describe('learning/tokens', () => {
     ]);
     expect(tokens[0]).toEqual({ text: 'Hello', index: 0, isWord: true });
     expect(tokens[1]).toEqual({ text: ', ', index: 5, isWord: false });
+  });
+
+  it('keeps accented Latin words as single word tokens', () => {
+    const tokens = tokenizeText('Un café au lait, s’il vous plaît.');
+    expect(tokens.filter((t) => t.isWord).map((t) => t.text)).toEqual([
+      'Un',
+      'café',
+      'au',
+      'lait',
+      's’il',
+      'vous',
+      'plaît',
+    ]);
   });
 
   it('uses timed cue tokens when they cover the full text, otherwise falls back', () => {

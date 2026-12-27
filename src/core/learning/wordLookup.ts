@@ -61,7 +61,7 @@ export function wordCacheKey(word: string, targetLang: string): string {
 }
 
 export function isEnglishWordToken(value: string): boolean {
-  return /^[A-Za-z][A-Za-z'’-]*$/.test(String(value ?? '').trim());
+  return /^[\p{Script=Latin}][\p{Script=Latin}'’-]*$/u.test(String(value ?? '').trim());
 }
 
 export function cleanMeaning(value: string, word: string): string {

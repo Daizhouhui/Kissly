@@ -70,6 +70,8 @@ export function normalizeWord(word: string): string {
   return String(word ?? '')
     .trim()
     .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/^[^a-z]+|[^a-z]+$/g, '');
 }
 
