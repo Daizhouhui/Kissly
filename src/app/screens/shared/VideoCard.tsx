@@ -140,7 +140,7 @@ export function VideoCard({
     <View style={variant === 'row' ? styles.bodyRow : styles.bodyColumn}>
       <Text
         style={[styles.title, variant === 'grid' && styles.titleGrid, { color: theme.colors.text }]}
-        numberOfLines={variant === 'row' ? 2 : 3}
+        numberOfLines={variant === 'large' ? 3 : 2}
       >
         {video.title}
       </Text>

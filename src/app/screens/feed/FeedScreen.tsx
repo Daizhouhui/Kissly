@@ -30,7 +30,14 @@ import {
   type TranslatedTitles,
 } from '@/src/app/hooks/useTranslatedTitles';
 import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
-import { addSubscriptionHref, asHref, channelHref, favoritesHref, playerHref, ROUTES } from '@/src/app/nav/routes';
+import {
+  addSubscriptionHref,
+  asHref,
+  channelHref,
+  favoritesHref,
+  playerHref,
+  ROUTES,
+} from '@/src/app/nav/routes';
 import { presentError } from '@/src/app/errors/presentError';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
