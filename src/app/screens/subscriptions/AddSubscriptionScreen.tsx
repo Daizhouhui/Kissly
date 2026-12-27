@@ -305,19 +305,14 @@ export default function AddSubscriptionScreen() {
   const renderItem = (item: ChannelSearchResult) => {
     const subscribed = subscribedIds.has(item.channelId);
     return (
-      <View
-        style={[
-          styles.row,
-          { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
-        ]}
-      >
+      <View style={[styles.row, { borderBottomColor: theme.colors.divider }]}>
         <Pressable
           onPress={() => openChannel(item)}
           accessibilityRole="button"
           accessibilityLabel={t('a11y.openChannelButton', { title: item.title })}
           style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.7 : 1 }]}
         >
-          <ChannelAvatar uri={item.avatar} name={item.title} size={44} />
+          <ChannelAvatar uri={item.avatar} name={item.title} size={48} />
           <View style={styles.rowTexts}>
             <Text numberOfLines={1} style={[styles.rowTitle, { color: theme.colors.text }]}>
               {item.title}
@@ -328,9 +323,11 @@ export default function AddSubscriptionScreen() {
           </View>
         </Pressable>
         {subscribed ? (
-          <Text style={[styles.subscribedBadge, { color: theme.colors.success }]}>
-            {t('addSub.subscribedBadge')}
-          </Text>
+          <View style={[styles.subscribedBadge, { backgroundColor: theme.colors.successSoft }]}>
+            <Text style={[styles.subscribedBadgeText, { color: theme.colors.success }]}>
+              {t('addSub.subscribedBadge')}
+            </Text>
+          </View>
         ) : (
           <AppButton
             label={t('addSub.add')}
@@ -415,32 +412,35 @@ export default function AddSubscriptionScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  loadingWrap: { flex: 1, paddingHorizontal: 16 },
+  listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  loadingWrap: { flex: 1, paddingHorizontal: 20 },
   headerBlock: { gap: 8, paddingTop: 8, paddingBottom: 6 },
   inputHint: { fontSize: 12 },
   historyBlock: { gap: 4 },
   historyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  historyTitle: { fontSize: 13, fontWeight: '800', letterSpacing: 0.2 },
+  historyTitle: { fontSize: 13, fontWeight: '600' },
   categoryBlock: { gap: 4 },
   chips: { gap: 8, paddingVertical: 4 },
-  sectionLabel: { fontSize: 13, fontWeight: '800', marginTop: 6, letterSpacing: 0.2 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', marginTop: 6 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
     minHeight: 64,
   },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   rowTexts: { flex: 1 },
-  rowTitle: { fontSize: 14.5, fontWeight: '700' },
-  rowMeta: { fontSize: 12, marginTop: 2 },
-  subscribedBadge: { fontSize: 12.5, fontWeight: '700', paddingHorizontal: 6 },
+  rowTitle: { fontSize: 16, fontWeight: '600' },
+  rowMeta: { fontSize: 13, marginTop: 2 },
+  subscribedBadge: {
+    minHeight: 30,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subscribedBadgeText: { fontSize: 12.5, fontWeight: '600' },
   footer: { textAlign: 'center', fontSize: 12.5, paddingVertical: 16 },
 });
