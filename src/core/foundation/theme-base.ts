@@ -79,7 +79,7 @@ export const LIGHT_COLORS: ThemeColors = {
   border: '#E2E5EA',
   text: '#111418',
   textSecondary: '#5A5F68',
-  textMuted: '#9AA0A8',
+  textMuted: '#6C717B', // 规格弱文字 #9AA0A8 对白底仅 2.9:1，按 AA 硬指标加深一档
   primary: '#006689',
   primaryDeep: '#004C66',
   onPrimary: '#FFFFFF',
@@ -105,7 +105,7 @@ export const DARK_COLORS: ThemeColors = {
   border: '#3A4248',
   text: '#E8EAED',
   textSecondary: '#9BA1A9',
-  textMuted: '#6E747C',
+  textMuted: '#8F97A0', // 规格深色弱文字 #6E747C 对卡面 #242B30 过暗，提亮保 AA
   primary: '#84D0F8',
   primaryDeep: '#4FB6E8',
   onPrimary: '#0B0B0D',
