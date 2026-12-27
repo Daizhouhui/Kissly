@@ -34,7 +34,6 @@ export default function LearningHomeScreen() {
   const insets = useSafeAreaInsets();
   const dailyWordGoal = useSetting('dailyWordGoal');
   const dailySentenceGoal = useSetting('dailySentenceGoal');
-  const reminderEnabled = useSetting('dailyReminderEnabled');
 
   const resource = useAsyncResource(async () => {
     const [vocabulary, sentences, history] = await Promise.all([
@@ -147,11 +146,9 @@ export default function LearningHomeScreen() {
               onPress={() => router.push(asHref(settingsHref('studyPlan')))}
             />
             <Text style={[styles.reminderHint, { color: theme.colors.textTertiary }]}>
-              {reminderEnabled
+              {progress.completed
                 ? t('learning.reminderDone')
-                : progress.completed
-                  ? t('learning.reminderDone')
-                  : t('learning.reminderRemaining', { items: remainingItems })}
+                : t('learning.reminderRemaining', { items: remainingItems })}
             </Text>
           </View>
         </Card>

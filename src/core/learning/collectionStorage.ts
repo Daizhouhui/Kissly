@@ -11,6 +11,13 @@ import type { CollectionSnapshot } from './types';
  * file shape so snapshots can be handed to the sync layer without conversion.
  */
 
+const generations = new Map<string, number>();
+
+/** Monotonic per-key write counter so sibling repository instances see fresh data. */
+export function collectionGeneration(key: string): number {
+  return generations.get(key) ?? 0;
+}
+
 export type CollectionStorage<T> = {
   readonly key: string;
   load(): Promise<Result<CollectionSnapshot<T>>>;
@@ -50,6 +57,7 @@ export function createCollectionStorage<T>(options: {
           items: snapshot.items,
           deleted: snapshot.tombstones,
         });
+        generations.set(options.key, (generations.get(options.key) ?? 0) + 1);
         return ok(undefined);
       } catch (error) {
         const appError = toAppError(error, 'storage');

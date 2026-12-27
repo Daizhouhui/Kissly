@@ -228,9 +228,19 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
       .map((part) => part.trim())
       .filter(Boolean);
     // WebDAV has no recursive MKCOL: "Backups/Kissly" needs its parent first.
+    // Probe each collection with PROPFIND first: Apache mod_dav answers MKCOL
+    // on an existing folder with a 301 redirect, and fetch follows it as GET
+    // (404 on a collection), which would fail every sync after the first one.
     for (let index = 0; index < parts.length; index += 1) {
       const folderPath = parts.slice(0, index + 1).join('/');
-      const response = await request('MKCOL', buildWebdavUrl(baseUrl, folderPath));
+      const folderUrl = buildWebdavUrl(baseUrl, folderPath);
+      const probe = await request('PROPFIND', `${folderUrl}/`, { headers: { Depth: '0' } });
+      if (!probe.ok) return probe;
+      const probeStatus = probe.value.status;
+      if (probeStatus === 207 || probeStatus === 200 || probeStatus === 301) continue;
+      if (probeStatus === 401 || probeStatus === 403) return err(authError(probeStatus));
+      if (probeStatus !== 404) return err(statusError('mkcol', probeStatus));
+      const response = await request('MKCOL', folderUrl);
       if (!response.ok) return response;
       const status = response.value.status;
       if (FOLDER_OK_STATUSES.includes(status)) continue;

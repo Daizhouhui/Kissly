@@ -212,6 +212,19 @@ describe('learning/vocabularyRepository', () => {
     expect(added.ok).toBe(false);
     expect(await writeRepo.list()).toEqual({ ok: true, value: [] });
   });
+
+  it('refreshes cached snapshots when a sibling repository writes', async () => {
+    const kv = createMemoryKeyValueStore();
+    const appRepo = createVocabularyRepository({ kv });
+    const playerRepo = createVocabularyRepository({ kv });
+    expect(await appRepo.list()).toEqual({ ok: true, value: [] });
+    await playerRepo.add(word('understand'));
+    const listed = await appRepo.list();
+    expect(listed.ok && listed.value.map((entry) => entry.word)).toEqual(['understand']);
+    await playerRepo.remove('w:understand');
+    const afterRemove = await appRepo.list();
+    expect(afterRemove.ok && afterRemove.value).toEqual([]);
+  });
 });
 
 describe('learning/sentenceFavoritesRepository', () => {

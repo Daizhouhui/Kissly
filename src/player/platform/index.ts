@@ -1,4 +1,5 @@
 import type { Logger } from '../../core/foundation';
+import type { TranslationService } from '../../core/translate/translation';
 import type { PlayerPlatform } from '../state/platform';
 import type { PlayerSettingsStore } from '../state/settings';
 import { createPlayerLearningStore } from './learning';
@@ -22,13 +23,23 @@ export type PlayerPlatformContext = {
   author: string;
   runtime?: PlayerRuntime;
   settingsStore: PlayerSettingsStore;
+  translation: TranslationService;
   logger?: Logger;
 };
 
 export function createPlayerPlatform(ctx: PlayerPlatformContext): PlayerPlatform {
   const runtime = ctx.runtime ?? getPlayerRuntime();
   const logger = ctx.logger ?? runtime.logger;
-  const learning = createPlayerLearningStore({ kv: runtime.kv, logger });
+  const learning = createPlayerLearningStore({
+    kv: runtime.kv,
+    http: runtime.http,
+    translateWord: (text, options) =>
+      ctx.translation.translateOne(text, {
+        to: options.to,
+        contextTitle: options.contextTitle,
+      }),
+    logger,
+  });
   return {
     lockOrientation: (orientation) => lockOrientation(orientation),
     setSystemBarsHidden: (hidden) => setSystemBarsHidden(hidden),
@@ -48,5 +59,8 @@ export function createPlayerPlatform(ctx: PlayerPlatformContext): PlayerPlatform
     toggleCueFavorite: (input) => learning.toggleCueFavorite(input),
     record: (patch, now) => learning.record(patch, now),
     loadVocabularyWords: () => learning.loadVocabularyWords(),
+    lookupWord: (rawWord, sentence, targetLang) =>
+      learning.lookupWord(rawWord, sentence, targetLang),
+    toggleVocabularyWord: (input) => learning.toggleVocabularyWord(input),
   };
 }

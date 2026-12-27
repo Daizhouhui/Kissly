@@ -73,24 +73,37 @@ describe('sync/transport helpers', () => {
 
 describe('sync/WebDavTransport', () => {
   it('creates folders parent-first and tolerates existing folders', async () => {
-    const { http, calls } = fakeHttp(() => response(201));
+    const { http, calls } = fakeHttp((_url, init) =>
+      init.method === 'PROPFIND' ? response(404) : response(201),
+    );
     const transport = createWebDavTransport({ ...baseConfig, http });
     expect(await transport.ensureFolder()).toEqual({ ok: true, value: undefined });
     expect(calls.map((call) => [call.init.method, call.url])).toEqual([
+      ['PROPFIND', 'https://dav.example/dav/Kissly/'],
       ['MKCOL', 'https://dav.example/dav/Kissly'],
     ]);
     expect(calls[0].init.headers?.Authorization).toBe('Basic dTpw');
 
-    const nested = fakeHttp((url) => response(url.endsWith('/Backups') ? 405 : 201));
+    const existing = fakeHttp(() => response(207));
+    const existingTransport = createWebDavTransport({ ...baseConfig, http: existing.http });
+    expect(await existingTransport.ensureFolder()).toEqual({ ok: true, value: undefined });
+    expect(existing.calls.map((call) => call.init.method)).toEqual(['PROPFIND']);
+
+    const nested = fakeHttp((url, init) => {
+      if (init.method === 'PROPFIND') return response(404);
+      return response(url.endsWith('/Backups') ? 405 : 201);
+    });
     const nestedTransport = createWebDavTransport({
       ...baseConfig,
       folder: 'Backups/Kissly',
       http: nested.http,
     });
     expect(await nestedTransport.ensureFolder()).toEqual({ ok: true, value: undefined });
-    expect(nested.calls.map((call) => call.url)).toEqual([
-      'https://dav.example/dav/Backups',
-      'https://dav.example/dav/Backups/Kissly',
+    expect(nested.calls.map((call) => [call.init.method, call.url])).toEqual([
+      ['PROPFIND', 'https://dav.example/dav/Backups/'],
+      ['MKCOL', 'https://dav.example/dav/Backups'],
+      ['PROPFIND', 'https://dav.example/dav/Backups/Kissly/'],
+      ['MKCOL', 'https://dav.example/dav/Backups/Kissly'],
     ]);
   });
 
@@ -123,7 +136,11 @@ describe('sync/WebDavTransport', () => {
     );
     const missingTransport = createWebDavTransport({ ...baseConfig, http: missing.http });
     expect(await missingTransport.test()).toEqual({ ok: true, value: undefined });
-    expect(missing.calls.map((call) => call.init.method)).toEqual(['PROPFIND', 'MKCOL']);
+    expect(missing.calls.map((call) => call.init.method)).toEqual([
+      'PROPFIND',
+      'PROPFIND',
+      'MKCOL',
+    ]);
 
     const denied = fakeHttp(() => response(403));
     const deniedResult = await createWebDavTransport({ ...baseConfig, http: denied.http }).test();

@@ -343,14 +343,14 @@ export default function SubscriptionsScreen() {
                 <View style={styles.rowActions}>
                   <IconButton
                     icon="chevron-up"
-                    label={t('a11y.moveUp')}
+                    label={t('a11y.moveUp', { label: item.title })}
                     size={18}
                     disabled={realIndex <= 0}
                     onPress={() => void move(realIndex, -1)}
                   />
                   <IconButton
                     icon="chevron-down"
-                    label={t('a11y.moveDown')}
+                    label={t('a11y.moveDown', { label: item.title })}
                     size={18}
                     disabled={realIndex < 0 || realIndex >= items.length - 1}
                     onPress={() => void move(realIndex, 1)}

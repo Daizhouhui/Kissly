@@ -1,5 +1,6 @@
 import {
   CORE_MESSAGES,
+  i18n,
   interpolate,
   normalizeInterfaceLang,
   type InterfaceLang,
@@ -22,6 +23,7 @@ let activeLang: InterfaceLang = 'zh-CN';
 
 export function setActiveLanguage(value: unknown): InterfaceLang {
   activeLang = normalizeInterfaceLang(value);
+  i18n.setLanguage(activeLang);
   return activeLang;
 }
 

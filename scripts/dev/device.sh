@@ -113,7 +113,7 @@ ADB_BIN="$(find_adb)"
 check_binding_branch() {
   [ -n "$BOUND_BRANCH" ] || return 0
   local current
-  current="$(git -C "$ROOT_DIR" branch --show-current 2>/dev/null || true)"
+  current="$(cd "$ROOT_DIR" && git branch --show-current 2>/dev/null || true)"
   if [ "$current" != "$BOUND_BRANCH" ]; then
     echo "工作树分支不匹配：.kissly-local.md 绑定为 $BOUND_BRANCH，当前分支是 ${current:-未知}。请先修正绑定，脚本不会擅自切换或猜设备。" >&2
     exit 1
@@ -279,7 +279,7 @@ app_pid() {
 
 cmd_devices() {
   local current rows serial state model marker label
-  current="$(git -C "$ROOT_DIR" branch --show-current 2>/dev/null || true)"
+  current="$(cd "$ROOT_DIR" && git branch --show-current 2>/dev/null || true)"
   echo "工作树：${current:-未知}${BOUND_BRANCH:+（绑定分支：$BOUND_BRANCH）}"
   echo "优先设备：$(bound_label)"
   echo "端口：Metro $METRO_PORT（手机 tcp:8081 -> 电脑 tcp:$METRO_PORT）｜CDP $CDP_PORT"

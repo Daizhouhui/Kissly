@@ -1,12 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import type { Settings } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { kv, settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
 import {
-  loadQualityPref,
   QUALITY_FIXED_OPTIONS,
   saveQualityPref,
   type QualityPref,
@@ -20,20 +18,8 @@ export default function PlaybackSettingsScreen() {
   const { t } = useI18n();
   const theme = useTheme();
   const settings = useSettings((value) => value);
-  const [quality, setQuality] = useState<QualityPref>('auto');
+  const quality = settings.playerQualityPref;
   const [qualityOpen, setQualityOpen] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      void loadQualityPref(kv).then((saved) => {
-        if (active) setQuality(saved);
-      });
-      return () => {
-        active = false;
-      };
-    }, []),
-  );
 
   const patch = async (value: Partial<Settings>) => {
     const result = await settingsStore.patch(value);
@@ -44,9 +30,11 @@ export default function PlaybackSettingsScreen() {
 
   const selectQuality = async (value: string) => {
     const next = value as QualityPref;
-    setQuality(next);
+    const patched = await settingsStore.patch({ playerQualityPref: next });
     const saved = await saveQualityPref(kv, next);
-    if (!saved) toast.error(t('common.saveFailed', { message: t('common.unknownError') }));
+    if (!patched.ok || !saved) {
+      toast.error(t('common.saveFailed', { message: t('common.unknownError') }));
+    }
   };
 
   const qualityLabel =

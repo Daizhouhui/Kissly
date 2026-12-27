@@ -683,7 +683,7 @@ describe('settings store', () => {
     unsubscribe();
   });
 
-  it('seeds from the legacy app store and follows its app-level theme', async () => {
+  it('seeds from the legacy app store and lets app-level settings win once present', async () => {
     const kv = createMemoryKeyValueStore();
     const store = createPlayerSettingsStore({
       kv,
@@ -708,8 +708,8 @@ describe('settings store', () => {
       }),
     });
     const reloaded = await next.load();
-    expect(reloaded.theme).toBe('light');
-    expect(reloaded.themeAccent).toBe('teal');
+    expect(reloaded.theme).toBe('dark');
+    expect(reloaded.themeAccent).toBe('rose');
     expect(reloaded.subtitle.fontSize).toBe(28);
   });
 });

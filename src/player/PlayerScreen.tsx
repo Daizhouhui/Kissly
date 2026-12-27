@@ -3,6 +3,7 @@ import {
   AppState,
   BackHandler,
   StyleSheet,
+  Text,
   useColorScheme,
   useWindowDimensions,
   View,
@@ -11,6 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { createLogger } from '../core/foundation';
 import { parseStartAt } from '../core/learning';
+import type { Cue } from '../core/captions';
+import { playerT } from './i18n';
 import { createPlayerController, type PlayerController } from './state/controller';
 import { loadQualityPref } from './state/quality';
 import { selectIsFullscreenLayout } from './state/selectors';
@@ -28,12 +31,14 @@ import { ModeMenu } from './ui/ModeMenu';
 import { MorePanel } from './ui/MorePanel';
 import { PlayerHeader } from './ui/PlayerHeader';
 import { PrecisionCard } from './ui/PrecisionCard';
-import { NoticeToast } from './ui/primitives';
+import { NoticeToast, TextButton } from './ui/primitives';
 import { ProgressRail } from './ui/ProgressRail';
 import { QualitySheet } from './ui/QualitySheet';
 import { RateSheet } from './ui/RateSheet';
 import { TranscriptList } from './ui/TranscriptList';
+import { usePlayerWordLookup } from './ui/useWordLookup';
 import { VideoStage } from './ui/VideoStage';
+import { WordPanel } from './ui/WordPanel';
 import { createPlayerTheme, type PlayerTheme } from './ui/theme';
 import { PlayerThemeProvider, usePlayerTheme } from './ui/themeContext';
 
@@ -47,6 +52,7 @@ export type PlayerRouteParams = {
 export type PlayerScreenProps = {
   routeParams: PlayerRouteParams;
   onBack: () => void;
+  themePreference?: 'system' | 'light' | 'dark';
 };
 
 type Session = {
@@ -84,24 +90,35 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
     (state) => state.settings.subtitle.transcript,
   );
   const notice = usePlayerSelector(controller, (state) => state.notice);
+  const wordLookup = usePlayerWordLookup(controller);
+  const openWordLookup = wordLookup.open;
+  const handleWordLongPress = useCallback(
+    (word: string, cue: Cue) => {
+      openWordLookup(word, cue.text);
+    },
+    [openWordLookup],
+  );
 
   useEffect(() => {
     if (!fullscreen) setPositionAdjusting(false);
   }, [fullscreen]);
 
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (controller.getState().fullscreen === 'portrait') return false;
-      controller.act({ kind: 'toggleFullscreen' });
-      return true;
-    });
-    return () => subscription.remove();
-  }, [controller]);
-
   const handleBack = useCallback(() => {
     controller.act({ kind: 'leave' });
     onBack();
   }, [controller, onBack]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (controller.getState().fullscreen !== 'portrait') {
+        controller.act({ kind: 'toggleFullscreen' });
+        return true;
+      }
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [controller, handleBack]);
 
   return (
     <View
@@ -139,7 +156,7 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
           <ProgressRail controller={controller} />
           <BottomActions controller={controller} />
           {showTranscriptSetting ? (
-            <TranscriptList controller={controller} />
+            <TranscriptList controller={controller} onWordLongPress={handleWordLongPress} />
           ) : (
             <View style={styles.spacer} />
           )}
@@ -149,6 +166,11 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
       <RateSheet controller={controller} />
       <QualitySheet controller={controller} />
       <ModeMenu controller={controller} />
+      <WordPanel
+        card={wordLookup.card}
+        onClose={wordLookup.close}
+        onToggleSave={wordLookup.toggleSave}
+      />
       {notice ? (
         <NoticeToast
           tone={notice.tone}
@@ -163,17 +185,23 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
 }
 
 export function PlayerScreen(props: PlayerScreenProps) {
-  const { routeParams, onBack } = props;
+  const { routeParams, onBack, themePreference } = props;
   const videoId = String(routeParams.videoId ?? '').trim();
   const title = String(routeParams.title ?? '').trim();
   const author = String(routeParams.author ?? '').trim();
   const startAt = parseStartAt(routeParams.startAt);
   const windowSize = useWindowDimensions();
   const systemScheme = useColorScheme();
-  const bootTheme = useMemo(
-    () => createPlayerTheme(systemScheme === 'light' ? 'light' : 'dark', 'blue'),
-    [systemScheme],
-  );
+  const bootTheme = useMemo(() => {
+    const mode =
+      themePreference === 'light' || themePreference === 'dark'
+        ? themePreference
+        : systemScheme === 'light'
+          ? 'light'
+          : 'dark';
+    return createPlayerTheme(mode, 'blue');
+  }, [systemScheme, themePreference]);
+  const bootStyles = useMemo(() => createStyles(bootTheme), [bootTheme]);
   const [session, setSession] = useState<Session | null>(null);
 
   useEffect(() => {
@@ -200,6 +228,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
       author,
       runtime,
       settingsStore,
+      translation,
       logger,
     });
     const loadRemote = createRemoteCaptionLoader({
@@ -265,7 +294,26 @@ export function PlayerScreen(props: PlayerScreenProps) {
     };
   }, [session]);
 
-  if (!videoId) return <View style={{ flex: 1, backgroundColor: bootTheme.colors.background }} />;
+  if (!videoId) {
+    return (
+      <View
+        style={[bootStyles.missingRoot, { backgroundColor: bootTheme.colors.background }]}
+        testID="player-missing-video"
+      >
+        <Text style={[bootStyles.missingTitle, { color: bootTheme.colors.text }]}>
+          {playerT('player.missingVideo')}
+        </Text>
+        <Text style={[bootStyles.missingHint, { color: bootTheme.colors.textMuted }]}>
+          {playerT('player.missingVideoHint')}
+        </Text>
+        <TextButton
+          label={playerT('player.goBack')}
+          onPress={onBack}
+          testID="player-missing-back"
+        />
+      </View>
+    );
+  }
   if (!session) {
     return (
       <View
@@ -294,5 +342,22 @@ const createStyles = (theme: PlayerTheme) =>
     },
     spacer: {
       flex: 1,
+    },
+    missingRoot: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 32,
+      gap: 12,
+    },
+    missingTitle: {
+      fontSize: 20,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    missingHint: {
+      fontSize: 14,
+      lineHeight: 20,
+      textAlign: 'center',
     },
   });

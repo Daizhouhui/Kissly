@@ -46,6 +46,22 @@ export function relativeTime(timestamp: number, t: Translate, now = Date.now()):
   return t('common.yearsAgo', { count: Math.floor(diff / (365 * day)) });
 }
 
+export function relativeFutureTime(timestamp: number, t: Translate, now = Date.now()): string {
+  if (!timestamp || timestamp <= 0) return '';
+  const diff = Math.max(0, timestamp - now);
+  const minute = 60 * 1000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  if (diff < minute) return t('common.justNow');
+  if (diff < hour) return t('common.inMinutes', { count: Math.ceil(diff / minute) });
+  if (diff < day) {
+    const hours = Math.max(1, Math.round(diff / hour));
+    if (hours >= 24) return t('common.inDays', { count: 1 });
+    return t('common.inHours', { count: hours });
+  }
+  return t('common.inDays', { count: Math.ceil(diff / day) });
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
 }

@@ -86,6 +86,7 @@ export function TextButton(props: {
       disabled={props.disabled}
       onPress={props.onPress}
       testID={props.testID}
+      hitSlop={6}
       style={({ pressed }) => [
         styles.textButton,
         props.active && styles.textButtonActive,
@@ -118,6 +119,7 @@ export function Chip(props: {
       accessibilityState={{ selected: props.active === true }}
       onPress={props.onPress}
       testID={props.testID}
+      hitSlop={6}
       style={({ pressed }) => [
         styles.chip,
         props.active && styles.chipActive,
