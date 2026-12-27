@@ -308,6 +308,10 @@ export const ZH_CN = {
   'notices.exportFailed': '导出失败：{message}',
   'notices.copied': '已复制',
   'notices.saved': '已保存',
+  'notices.wordSaved': '已收藏到生词本',
+  'notices.wordRemoved': '已移出生词本',
+  'notices.wordLimit': '生词本已满 {limit} 词，请先清理部分生词',
+  'notices.wordSaveFailed': '保存失败，请稍后重试',
 
   'transcript.title': '逐句稿',
   'transcript.backToCurrent': '回到当前句',
@@ -364,6 +368,16 @@ export const ZH_CN = {
   'subtitle.colorCyan': '青色',
   'subtitle.colorPink': '粉色',
   'more.backgroundOpacity': '字幕背景不透明度',
+  'word.title': '查词',
+  'word.loading': '正在查询…',
+  'word.lookupFailed': '查询失败，请稍后重试',
+  'word.save': '收藏到生词本',
+  'word.remove': '移出生词本',
+  'word.saving': '保存中…',
+  'word.hint': '长按逐句稿中的单词可查词',
+  'player.missingVideo': '缺少视频参数',
+  'player.missingVideoHint': '链接中没有有效的视频 ID。',
+  'player.goBack': '返回',
 } as const;
 
 export type PlayerMessageKey = keyof typeof ZH_CN;

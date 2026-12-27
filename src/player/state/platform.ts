@@ -1,5 +1,6 @@
 import type { Cue, SubtitleStoreHandle } from '../../core/captions';
-import type { HistoryPatch } from '../../core/learning';
+import type { AppError, Result } from '../../core/foundation';
+import type { HistoryPatch, WordLookupResult } from '../../core/learning';
 import type { BridgeCommand } from '../bridge/types';
 import type { LoadErrorKind } from './types';
 
@@ -31,6 +32,19 @@ export type ShareTextFileInput = {
 
 export type CueFavoriteToggleResult = 'added' | 'removed' | 'limit';
 
+export type VocabularyWordInput = {
+  word: string;
+  meaning: string;
+  sentence: string;
+  phoneticUs?: string;
+  phoneticUk?: string;
+  videoId: string;
+  videoTitle?: string;
+  now: number;
+};
+
+export type VocabularyToggleResult = 'added' | 'removed' | 'limit';
+
 export type ExternalSettingsTarget = 'translation' | 'vocabulary' | 'channel' | 'youtubeAccount';
 
 export type PlayerPlatform = {
@@ -56,4 +70,12 @@ export type PlayerPlatform = {
   }): Promise<CueFavoriteToggleResult>;
   record(patch: HistoryPatch, now: number): Promise<void>;
   loadVocabularyWords(): Promise<string[]>;
+  lookupWord(
+    rawWord: string,
+    sentence: string,
+    targetLang: string,
+  ): Promise<Result<WordLookupResult, AppError>>;
+  toggleVocabularyWord(
+    input: VocabularyWordInput,
+  ): Promise<Result<VocabularyToggleResult, AppError>>;
 };

@@ -49,6 +49,8 @@ import { createInitialState, playerReducer } from './reducer';
 import { createPlayerSettingsStore, type PlayerSettingsStore } from './settings';
 import type { Effect, PlayerEvent, PlayerState, TimerId, UserAction } from './types';
 import { createVocabularyStore, type VocabularyStore } from './vocabulary';
+import { perfMark } from './perfMarks';
+import { createWordActions, type WordActions } from './wordActions';
 
 export type BridgeCaptionRequest = {
   lang: string;
@@ -101,6 +103,8 @@ export type PlayerController = {
   shareSubtitles(format: SubtitleExportFormat, mode: SubtitleExportMode): Promise<boolean>;
   getCaptions(): CaptionCoordinator;
   getVocabulary(): VocabularyStore;
+  lookupWord: WordActions['lookupWord'];
+  toggleVocabularyWord: WordActions['toggleVocabularyWord'];
   setOnReload(callback: ((uri: string) => void) | null): void;
   setOnClearPreview(callback: (() => void) | null): void;
   setOnCancelDrag(callback: (() => void) | null): void;
@@ -143,6 +147,9 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
   let onClearPreview: (() => void) | null = null;
   let onCancelDrag: (() => void) | null = null;
   const warnedKinds = new Map<string, number>();
+  const sessionStartedAt = Date.now();
+  let firstFrameMarked = false;
+  let firstSubtitleMarked = false;
 
   const persister: ProgressPersister = createProgressPersister({
     clock,
@@ -294,11 +301,27 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
       state = next;
       notify();
     }
+    if (!firstFrameMarked && next.ready) {
+      firstFrameMarked = true;
+      perfMark('player-first-frame', { ms: Date.now() - sessionStartedAt });
+    }
+    if (!firstSubtitleMarked && next.activeCueIndex >= 0) {
+      firstSubtitleMarked = true;
+      perfMark('player-first-subtitle', { ms: Date.now() - sessionStartedAt });
+    }
     for (const effect of effects) {
       if (disposed) return;
       executeEffect(effect as Effect, host);
     }
   };
+
+  const wordActions = createWordActions({
+    platform: deps.platform,
+    vocabularyStore,
+    dispatch,
+    isDisposed: () => disposed,
+    logger,
+  });
 
   const handleCaptionEvent = (
     event: Extract<BridgeEvent, { kind: 'caption-payload' | 'caption-error' }>,
@@ -549,6 +572,8 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
     },
     getCaptions: () => captions,
     getVocabulary: () => vocabularyStore,
+    lookupWord: wordActions.lookupWord,
+    toggleVocabularyWord: wordActions.toggleVocabularyWord,
     setOnReload(callback) {
       onReload = callback;
     },

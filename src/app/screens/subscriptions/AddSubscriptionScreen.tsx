@@ -80,7 +80,14 @@ export default function AddSubscriptionScreen() {
             .map((item) => item.trim())
             .slice(0, HISTORY_LIMIT)
         : [];
-      setHistory(valid);
+      setHistory((current) => {
+        const merged = [...current];
+        for (const item of valid) {
+          if (!merged.some((entry) => entry.toLowerCase() === item.toLowerCase()))
+            merged.push(item);
+        }
+        return merged.slice(0, HISTORY_LIMIT);
+      });
       historyLoadedRef.current = true;
     });
     return () => {

@@ -24,6 +24,9 @@ const zhCN = {
   'common.daysAgo': '{count} 天前',
   'common.monthsAgo': '{count} 个月前',
   'common.yearsAgo': '{count} 年前',
+  'common.inMinutes': '{count} 分钟后',
+  'common.inHours': '{count} 小时后',
+  'common.inDays': '{count} 天后',
 
   'tab.video': '视频',
   'tab.podcast': '播客',

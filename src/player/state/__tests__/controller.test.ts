@@ -1,5 +1,6 @@
 import { MemorySubtitleFileSystem } from '../../../core/captions';
 import { createManualClock, createMemoryKeyValueStore } from '../../../core/foundation';
+import { AppError, type Result } from '../../../core/foundation';
 import { DEFAULT_SETTINGS } from '../../../core/settings';
 import type { TranslationService } from '../../../core/translate/translation';
 import type {
@@ -32,7 +33,17 @@ function makePlatform() {
     isCueFavorite: jest.fn(async () => false),
     toggleCueFavorite: jest.fn(async (): Promise<'added' | 'removed' | 'limit'> => 'added'),
     record: jest.fn(async (_patch: { resumeAt?: number; videoId?: string }, _now?: number) => {}),
-    loadVocabularyWords: jest.fn(async () => ['hello']),
+    loadVocabularyWords: jest.fn(async () => ['w:hello']),
+    lookupWord: jest.fn(async () => ({
+      ok: true as const,
+      value: { word: 'hello', lemma: 'hello', meaning: '你好', fromCache: false },
+    })),
+    toggleVocabularyWord: jest.fn(
+      async (): Promise<Result<'added' | 'removed' | 'limit', AppError>> => ({
+        ok: true,
+        value: 'added',
+      }),
+    ),
   };
 }
 
@@ -146,7 +157,7 @@ describe('player controller startup', () => {
     const state = controller.getState();
     expect(state.startAt).toBe(42);
     expect(state.favorite).toBe(true);
-    expect(controller.getVocabulary().get().has('hello')).toBe(true);
+    expect(controller.getVocabulary().get().has('w:hello')).toBe(true);
     expect(platform.loadResumeAt).toHaveBeenCalledWith('vid');
     expect(platform.isFavorite).toHaveBeenCalledWith('vid');
     expect(platform.loadVocabularyWords).toHaveBeenCalled();
@@ -726,6 +737,54 @@ describe('player controller platform actions', () => {
     controller.act({ kind: 'toggleFullscreen' });
     await flush();
     expect(controller.getState().notice?.key).toBe('more.exportPdfFailedShort');
+  });
+
+  it('looks up words and toggles vocabulary entries with notices', async () => {
+    const { controller, platform } = setup();
+    const looked = await controller.lookupWord('Hello', 'Hello world', 'zh-CN');
+    expect(platform.lookupWord).toHaveBeenCalledWith('Hello', 'Hello world', 'zh-CN');
+    expect(looked.ok).toBe(true);
+    if (looked.ok) expect(looked.value.meaning).toBe('你好');
+
+    platform.lookupWord.mockRejectedValueOnce(new Error('boom'));
+    const failed = await controller.lookupWord('Hello', 'Hello world', 'zh-CN');
+    expect(failed.ok).toBe(false);
+
+    const input = {
+      word: 'hello',
+      meaning: '你好',
+      sentence: 'Hello world',
+      videoId: 'vid',
+      videoTitle: 'Title',
+      now: 1_000_000,
+    };
+    platform.loadVocabularyWords.mockResolvedValueOnce(['w:hello']);
+    const added = await controller.toggleVocabularyWord(input);
+    expect(added.ok).toBe(true);
+    expect(controller.getState().notice?.key).toBe('notices.wordSaved');
+    expect(controller.getVocabulary().get().has('w:hello')).toBe(true);
+
+    platform.toggleVocabularyWord.mockResolvedValueOnce({ ok: true, value: 'removed' });
+    platform.loadVocabularyWords.mockResolvedValueOnce([]);
+    await controller.toggleVocabularyWord(input);
+    expect(controller.getState().notice?.key).toBe('notices.wordRemoved');
+    expect(controller.getVocabulary().get().has('w:hello')).toBe(false);
+
+    platform.toggleVocabularyWord.mockResolvedValueOnce({ ok: true, value: 'limit' });
+    await controller.toggleVocabularyWord(input);
+    expect(controller.getState().notice?.key).toBe('notices.wordLimit');
+
+    platform.toggleVocabularyWord.mockResolvedValueOnce({
+      ok: false,
+      error: AppError.storage('nope'),
+    });
+    await controller.toggleVocabularyWord(input);
+    expect(controller.getState().notice?.key).toBe('notices.wordSaveFailed');
+
+    platform.toggleVocabularyWord.mockRejectedValueOnce(new Error('boom'));
+    const rejected = await controller.toggleVocabularyWord(input);
+    expect(rejected.ok).toBe(false);
+    expect(controller.getState().notice?.key).toBe('notices.wordSaveFailed');
   });
 
   it('disposes timers and ignores events after leave', async () => {

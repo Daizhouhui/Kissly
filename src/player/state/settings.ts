@@ -59,9 +59,6 @@ export function createPlayerSettingsStore(options: {
           ...kvSettings,
           subtitle: { ...legacy.subtitle, ...kvSettings.subtitle },
           webdav: { ...legacy.webdav, ...kvSettings.webdav },
-          theme: legacy.theme,
-          themeAccent: legacy.themeAccent,
-          bgStyle: legacy.bgStyle,
         });
         emit(merged);
         return current;

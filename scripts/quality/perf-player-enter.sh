@@ -92,10 +92,10 @@ for run in $(seq 1 "$RUNS"); do
     log="$(perf_logcat_dump)"
     now="$(perf_now_ms)"
     elapsed=$(( now - start_ms ))
-    if [ -z "$frame_ms" ] && printf '%s\n' "$log" | grep -Eq "$FRAME_REGEX"; then
+    if [ -z "$frame_ms" ] && grep -Eq "$FRAME_REGEX" <<<"$log"; then
       frame_ms="$elapsed"
     fi
-    if [ -z "$subtitle_ms" ] && printf '%s\n' "$log" | grep -Eq "$SUBTITLE_REGEX"; then
+    if [ -z "$subtitle_ms" ] && grep -Eq "$SUBTITLE_REGEX" <<<"$log"; then
       subtitle_ms="$elapsed"
     fi
     if [ -n "$frame_ms" ] && [ -n "$subtitle_ms" ]; then

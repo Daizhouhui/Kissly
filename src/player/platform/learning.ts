@@ -1,14 +1,30 @@
 import type { Cue } from '../../core/captions';
-import type { KeyValueStore, Logger } from '../../core/foundation';
+import {
+  ok,
+  type AppError,
+  type HttpClient,
+  type KeyValueStore,
+  type Logger,
+  type Result,
+} from '../../core/foundation';
 import {
   createFavoritesRepository,
   createHistoryRepository,
   createSentenceFavoritesRepository,
   createVocabularyRepository,
+  createWordEntry,
+  createWordLookup,
   resumeTarget,
+  vocabularyKey,
   type HistoryPatch,
+  type WordLookupResult,
+  type WordTranslatePort,
 } from '../../core/learning';
-import type { CueFavoriteToggleResult } from '../state/platform';
+import type {
+  CueFavoriteToggleResult,
+  VocabularyToggleResult,
+  VocabularyWordInput,
+} from '../state/platform';
 import { readLegacyAppState } from './legacy';
 
 export type PlayerLearningStore = {
@@ -24,6 +40,14 @@ export type PlayerLearningStore = {
     cue: Cue;
   }): Promise<CueFavoriteToggleResult>;
   loadVocabularyWords(): Promise<string[]>;
+  lookupWord(
+    rawWord: string,
+    sentence: string,
+    targetLang: string,
+  ): Promise<Result<WordLookupResult, AppError>>;
+  toggleVocabularyWord(
+    input: VocabularyWordInput,
+  ): Promise<Result<VocabularyToggleResult, AppError>>;
 };
 
 function thumbnailFor(videoId: string): string {
@@ -36,12 +60,20 @@ export function cueFavoriteId(videoId: string, start: number): string {
 
 export function createPlayerLearningStore(options: {
   kv: KeyValueStore;
+  translateWord: WordTranslatePort;
+  http?: HttpClient;
   logger?: Logger;
 }): PlayerLearningStore {
   const history = createHistoryRepository({ kv: options.kv, logger: options.logger });
   const favorites = createFavoritesRepository({ kv: options.kv, logger: options.logger });
   const sentences = createSentenceFavoritesRepository({ kv: options.kv, logger: options.logger });
   const vocabulary = createVocabularyRepository({ kv: options.kv, logger: options.logger });
+  const wordLookup = createWordLookup({
+    kv: options.kv,
+    translate: options.translateWord,
+    http: options.http,
+    logger: options.logger,
+  });
   const ready = (async () => {
     const imported = await options.kv.get<boolean>('legacyImported');
     if (imported) return;
@@ -132,7 +164,27 @@ export function createPlayerLearningStore(options: {
       await ready;
       const listed = await vocabulary.list();
       if (!listed.ok) return [];
-      return listed.value.map((entry) => entry.word);
+      return listed.value.map((entry) => vocabularyKey(entry.word));
+    },
+    async lookupWord(rawWord, sentence, targetLang) {
+      await ready;
+      return wordLookup.lookup(rawWord, sentence, { targetLang });
+    },
+    async toggleVocabularyWord(input) {
+      await ready;
+      const entry = createWordEntry({
+        word: input.word,
+        meaning: input.meaning,
+        sentence: input.sentence,
+        videoId: input.videoId,
+        videoTitle: input.videoTitle,
+        phoneticUs: input.phoneticUs,
+        phoneticUk: input.phoneticUk,
+        now: input.now,
+      });
+      const toggled = await vocabulary.toggle(entry);
+      if (!toggled.ok) return toggled;
+      return ok(toggled.value.result);
     },
   };
 }

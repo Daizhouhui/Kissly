@@ -56,7 +56,7 @@ done
 perf_resolve_device "$DEVICE"
 perf_init_out "$TAG"
 CSV="$PERF_CSV"
-printf 'run,%s\n' "$(node "$PERF_SCRIPT_DIR/perf-gfxinfo.mjs" --header)" > "$CSV"
+printf 'run,%s\n' "$(node "$(perf_node_path "$PERF_SCRIPT_DIR/perf-gfxinfo.mjs")" --header)" > "$CSV"
 
 screen_size="$(perf_adb shell wm size 2>/dev/null | tr -d '\r' | awk -F': ' '/Physical size:/ { print $2; exit }')"
 if [ -z "$screen_size" ]; then
@@ -92,7 +92,7 @@ for run in $(seq 1 "$RUNS"); do
   perf_adb shell dumpsys gfxinfo "$PERF_PKG" framestats 2>/dev/null | tr -d '\r' > "$frames" || true
   combined="$PERF_OUT_DIR/gfxinfo-run${run}-combined.txt"
   cat "$raw" "$frames" > "$combined"
-  row="$(node "$PERF_SCRIPT_DIR/perf-gfxinfo.mjs" "$combined" || true)"
+  row="$(node "$(perf_node_path "$PERF_SCRIPT_DIR/perf-gfxinfo.mjs")" "$(perf_node_path "$combined")" || true)"
   printf '%s,%s\n' "$run" "$row" >> "$CSV"
   echo "[perf] feed-fps run $run: $row"
 done

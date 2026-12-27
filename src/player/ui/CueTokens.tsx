@@ -18,6 +18,7 @@ export type CueTokensProps = {
   fontWeight: TextStyle['fontWeight'];
   style?: TextStyle;
   maxFontSizeMultiplier?: number;
+  onWordLongPress?: (word: string, cue: Cue) => void;
 };
 
 function CueTokensImpl(props: CueTokensProps) {
@@ -58,8 +59,17 @@ function CueTokensImpl(props: CueTokensProps) {
               }
             : null),
         };
+        const wordPress =
+          token.isWord && props.onWordLongPress
+            ? () => props.onWordLongPress?.(token.text, props.cue)
+            : undefined;
         return (
-          <Text key={`${index}-${token.text}`} style={tokenStyle}>
+          <Text
+            key={`${index}-${token.text}`}
+            style={tokenStyle}
+            onLongPress={wordPress}
+            suppressHighlighting={wordPress != null}
+          >
             {token.text}
           </Text>
         );

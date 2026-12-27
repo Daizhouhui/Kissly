@@ -18,6 +18,7 @@ export function FeedChannelChips({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
       contentContainerStyle={styles.chips}
     >
       <Chip
@@ -43,5 +44,6 @@ export function FeedChannelChips({
 }
 
 const styles = StyleSheet.create({
-  chips: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  scroll: { flexGrow: 0, flexShrink: 0 },
+  chips: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, alignItems: 'center' },
 });

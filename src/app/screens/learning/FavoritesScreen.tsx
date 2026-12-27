@@ -104,7 +104,7 @@ export default function FavoritesScreen() {
     setBusy(false);
     setConfirmOpen(false);
     if (!result.ok) {
-      toast.error(t('common.failed'));
+      toast.error(t('common.failed', { message: result.error.message }));
       return;
     }
     const nextData: FavoritesData =

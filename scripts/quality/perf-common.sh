@@ -116,7 +116,7 @@ perf_resolve_device() {
   local requested="${1:-}"
   perf_load_binding
   local current_branch
-  current_branch="$(git -C "$PERF_ROOT_DIR" branch --show-current 2>/dev/null || true)"
+  current_branch="$(cd "$PERF_ROOT_DIR" && git branch --show-current 2>/dev/null || true)"
   if [ ! -f "$PERF_LOCAL_FILE" ]; then
     echo "缺少 .kissly-local.md：无法确认当前工作树绑定的设备与分支。请先按 docs/local-debug.md 配置绑定；脚本不会猜设备。" >&2
     exit 1
@@ -240,7 +240,7 @@ perf_wait_logcat() {
     log="$(perf_logcat_dump)"
     now="$(perf_now_ms)"
     elapsed=$(( now - start_ms ))
-    if printf '%s\n' "$log" | grep -Eq "$regex"; then
+    if grep -Eq "$regex" <<<"$log"; then
       WAIT_ELAPSED_MS="$elapsed"
       return 0
     fi
@@ -277,9 +277,17 @@ perf_budget() {
   esac
 }
 
+perf_node_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -w "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
+
 perf_summary() {
   local csv="$1" column="$2" budget="${3:-}" mode="${4:-max}" label="${5:-perf}" result_column="${6:-}"
-  local args=("$PERF_SCRIPT_DIR/perf-summary.mjs" "$csv" --column "$column" --label "$label")
+  local args=("$(perf_node_path "$PERF_SCRIPT_DIR/perf-summary.mjs")" "$(perf_node_path "$csv")" --column "$column" --label "$label")
   if [ -n "$budget" ]; then
     args+=(--budget "$budget" --mode "$mode")
   fi

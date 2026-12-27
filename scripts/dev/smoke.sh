@@ -197,7 +197,7 @@ load_binding() {
 
 check_binding() {
   local current
-  current="$(git -C "$ROOT_DIR" branch --show-current 2>/dev/null || true)"
+  current="$(cd "$ROOT_DIR" && git branch --show-current 2>/dev/null || true)"
   if [ ! -f "$LOCAL_FILE" ]; then
     if [ "$DRY_RUN" = "1" ]; then
       echo "[smoke] dry-run 警告：缺少 .kissly-local.md（真机执行会被拒绝）" >&2
@@ -248,6 +248,14 @@ find_adb() {
     fi
   done
   return 1
+}
+
+adb_local_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -w "$1"
+  else
+    printf '%s\n' "$1"
+  fi
 }
 
 friendly_name_for() {
@@ -537,7 +545,7 @@ prepare_dev_client() {
       serial="${TARGET_SERIALS[$i]}"
       if [ -f "$apk" ]; then
         echo "[smoke] 安装构建产物到 $serial"
-        if ! "$ADB_BIN" -s "$serial" install -r "$apk" > "$OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" 2>&1; then
+        if ! "$ADB_BIN" -s "$serial" install -r "$(adb_local_path "$apk")" > "$OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" 2>&1; then
           echo "安装构建产物失败：$serial，见 $OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" >&2
           exit 1
         fi
@@ -560,7 +568,7 @@ prepare_dev_client() {
         echo "[dry-run] adb -s $serial install -r $APK_PATH"
       else
         echo "[smoke] 路径 A：安装既有调试包到 $serial"
-        "$ADB_BIN" -s "$serial" install -r "$APK_PATH" > "$OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" 2>&1 || {
+        "$ADB_BIN" -s "$serial" install -r "$(adb_local_path "$APK_PATH")" > "$OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" 2>&1 || {
           echo "安装失败：$serial，见 $OUT_DIR/$(device_slug "${TARGET_NAMES[$i]}")-install.txt" >&2
           exit 1
         }
@@ -735,9 +743,7 @@ smoke_device() {
       "$ADB_BIN" -s "$serial" shell am start -a android.intent.action.VIEW -d "kissly:///$route" >/dev/null 2>&1 || true
     fi
     sleep "$ROUTE_WAIT"
-    "$ADB_BIN" -s "$serial" shell screencap -p /sdcard/kissly-smoke.png >/dev/null 2>&1 || true
-    "$ADB_BIN" -s "$serial" pull /sdcard/kissly-smoke.png "$dir/screens/$route_file.png" >/dev/null 2>&1 || true
-    "$ADB_BIN" -s "$serial" shell rm -f /sdcard/kissly-smoke.png >/dev/null 2>&1 || true
+    "$ADB_BIN" -s "$serial" exec-out screencap -p > "$dir/screens/$route_file.png" 2>/dev/null || true
     local foreground=""
     foreground="$("$ADB_BIN" -s "$serial" shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' | grep -c "$PKG" || true)"
     local alive=""
@@ -826,8 +832,8 @@ main() {
   {
     echo "Kissly wave-3 smoke summary"
     echo "time: $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "branch: $(git -C "$ROOT_DIR" branch --show-current 2>/dev/null || echo unknown)"
-    echo "commit: $(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    echo "branch: $(cd "$ROOT_DIR" && git branch --show-current 2>/dev/null || echo unknown)"
+    echo "commit: $(cd "$ROOT_DIR" && git rev-parse --short HEAD 2>/dev/null || echo unknown)"
     echo "metro_port: $METRO_PORT"
     echo "targets: ${#TARGET_SERIALS[@]}"
     echo "failures: $failures"

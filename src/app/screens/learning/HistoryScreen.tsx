@@ -67,7 +67,7 @@ export default function HistoryScreen() {
     setBusy(false);
     setConfirmOpen(false);
     if (!result.ok) {
-      toast.error(t('common.failed'));
+      toast.error(t('common.failed', { message: result.error.message }));
       return;
     }
     resource.setData(result.value);

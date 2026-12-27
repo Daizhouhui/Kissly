@@ -1,4 +1,11 @@
-import { formatBytes, formatDateTime, formatDuration, formatPercent, relativeTime } from './format';
+import {
+  formatBytes,
+  formatDateTime,
+  formatDuration,
+  formatPercent,
+  relativeFutureTime,
+  relativeTime,
+} from './format';
 
 const t = (key: string, vars?: Record<string, string | number>) =>
   vars ? `${key}:${JSON.stringify(vars)}` : key;
@@ -13,6 +20,15 @@ describe('format helpers', () => {
     expect(relativeTime(now - 2 * 86_400_000, t, now)).toBe('common.daysAgo:{"count":2}');
     expect(relativeTime(now - 60 * 86_400_000, t, now)).toBe('common.monthsAgo:{"count":2}');
     expect(relativeTime(now - 400 * 86_400_000, t, now)).toBe('common.yearsAgo:{"count":1}');
+  });
+
+  it('formats future relative time', () => {
+    const now = 1_800_000_000_000;
+    expect(relativeFutureTime(0, t, now)).toBe('');
+    expect(relativeFutureTime(now + 10_000, t, now)).toBe('common.justNow');
+    expect(relativeFutureTime(now + 5 * 60_000, t, now)).toBe('common.inMinutes:{"count":5}');
+    expect(relativeFutureTime(now + 3 * 3_600_000, t, now)).toBe('common.inHours:{"count":3}');
+    expect(relativeFutureTime(now + 2 * 86_400_000, t, now)).toBe('common.inDays:{"count":2}');
   });
 
   it('formats durations', () => {

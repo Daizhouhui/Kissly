@@ -13,7 +13,7 @@ import {
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning, settingsStore, speech } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
-import { relativeTime } from '@/src/app/format';
+import { relativeFutureTime } from '@/src/app/format';
 import { shareTextFile } from '@/src/app/files/fileTransfer';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -104,7 +104,7 @@ export default function VocabularyScreen() {
     if (!current) return;
     const result = await learning.vocabulary.review(current.id, value);
     if (!result.ok) {
-      toast.error(t('common.failed'));
+      toast.error(t('common.failed', { message: result.error.message }));
       return;
     }
     if (queueIndex + 1 >= queue.length) {
@@ -129,7 +129,7 @@ export default function VocabularyScreen() {
       resource.setData(result.value);
       toast.success(t('vocabulary.deleted'));
     } else {
-      toast.error(t('common.failed'));
+      toast.error(t('common.failed', { message: result.error.message }));
     }
   };
 
@@ -400,7 +400,9 @@ export default function VocabularyScreen() {
         ) : null}
         <Text style={[styles.wordMeta, { color: theme.colors.textTertiary }]}>
           {t('vocabulary.reviewCount', { count: entry.reviewCount })} ·{' '}
-          {t('vocabulary.dueAt', { time: relativeTime(entry.dueAt, t) || t('common.justNow') })}
+          {t('vocabulary.dueAt', {
+            time: relativeFutureTime(entry.dueAt, t) || t('common.justNow'),
+          })}
         </Text>
       </View>
       <View style={styles.wordActions}>

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { Pressable } from 'react-native';
 
 import { MemorySubtitleFileSystem } from '../../../core/captions';
 import { createManualClock, createMemoryKeyValueStore } from '../../../core/foundation';
@@ -9,7 +10,6 @@ import type { TranslationSession } from '../../../core/translate/session/index';
 import type { RawCue } from '../../../core/youtube';
 import type { BridgeEvent } from '../../bridge/types';
 import { createPlayerController, type PlayerController } from '../../state/controller';
-import type { PlayerPlatform } from '../../state/platform';
 import { BottomActions } from '../BottomActions';
 import { CaptionSearch } from '../CaptionSearch';
 import { CueTokens } from '../CueTokens';
@@ -35,7 +35,9 @@ import { ProgressRail } from '../ProgressRail';
 import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
+import { usePlayerWordLookup } from '../useWordLookup';
 import { VideoStage } from '../VideoStage';
+import { WordPanel } from '../WordPanel';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -104,7 +106,7 @@ function tickEvent(overrides: Partial<Extract<BridgeEvent, { kind: 'tick' }>> = 
   };
 }
 
-function makePlatform(): PlayerPlatform {
+function makePlatform() {
   return {
     lockOrientation: jest.fn(async () => true),
     setSystemBarsHidden: jest.fn(async () => {}),
@@ -123,6 +125,14 @@ function makePlatform(): PlayerPlatform {
     toggleCueFavorite: jest.fn(async () => 'added' as const),
     record: jest.fn(async () => {}),
     loadVocabularyWords: jest.fn(async () => []),
+    lookupWord: jest.fn(async () => ({
+      ok: true as const,
+      value: { word: 'hello', lemma: 'hello', meaning: '你好', fromCache: false },
+    })),
+    toggleVocabularyWord: jest.fn(async () => ({
+      ok: true as const,
+      value: 'added' as 'added' | 'removed' | 'limit',
+    })),
   };
 }
 
@@ -144,6 +154,7 @@ function makeTranslation(): TranslationService {
 
 async function makeController() {
   const clock = createManualClock(1_000_000);
+  const platform = makePlatform();
   const controller = createPlayerController({
     videoId: 'vid',
     title: 'Title',
@@ -154,7 +165,7 @@ async function makeController() {
     kv: createMemoryKeyValueStore(),
     files: new MemorySubtitleFileSystem(),
     translation: makeTranslation(),
-    platform: makePlatform(),
+    platform,
     loadRemote: async () => ({ ok: true, cues: CUES, trackKey: 'k', origin: 'provider' }),
     clock,
     logger: {
@@ -169,7 +180,7 @@ async function makeController() {
   await controller.start();
   await flush();
   await flush();
-  return { controller, clock };
+  return { controller, clock, platform };
 }
 
 function send(controller: PlayerController, event: BridgeEvent) {
@@ -485,6 +496,138 @@ describe('player captions UI', () => {
     await fireEvent.press(screen.getByTestId('search-match-1'));
     expect(onJump).toHaveBeenCalled();
     expect(controller.getState().pinnedCueIndex).toBe(1);
+  });
+});
+
+describe('player word lookup', () => {
+  function WordLookupHarness(props: { controller: PlayerController }) {
+    const wordLookup = usePlayerWordLookup(props.controller);
+    return (
+      <>
+        <TranscriptList
+          controller={props.controller}
+          onWordLongPress={(word, cue) => wordLookup.open(word, cue.text)}
+        />
+        <WordPanel
+          card={wordLookup.card}
+          onClose={wordLookup.close}
+          onToggleSave={wordLookup.toggleSave}
+          onRetry={wordLookup.retry}
+        />
+      </>
+    );
+  }
+
+  it('looks up a long-pressed word and saves it to vocabulary', async () => {
+    const { controller, platform } = await makeController();
+    await render(<WordLookupHarness controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+    await fireEvent(screen.getByText('Hello'), 'longPress');
+    await waitFor(() => expect(screen.getByTestId('word-panel-meaning')).toBeTruthy());
+    expect(platform.lookupWord).toHaveBeenCalledWith('Hello', 'Hello world', 'zh-CN');
+    expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
+    expect(screen.getByText('你好')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('word-panel-save'));
+    await waitFor(() => expect(platform.toggleVocabularyWord).toHaveBeenCalled());
+    expect(platform.toggleVocabularyWord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        word: 'Hello',
+        meaning: '你好',
+        sentence: 'Hello world',
+        videoId: 'vid',
+        videoTitle: 'Title',
+      }),
+    );
+    await fireEvent.press(screen.getAllByLabelText('关闭')[0]);
+    await waitFor(() => expect(screen.queryByTestId('word-panel-meaning')).toBeNull());
+  });
+
+  it('shows a lookup error, retries, and ignores non-word tokens', async () => {
+    const { controller, platform } = await makeController();
+    platform.lookupWord.mockResolvedValueOnce({
+      ok: false,
+      error: new Error('offline'),
+    } as never);
+    await render(<WordLookupHarness controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+    await fireEvent(screen.getByText('Hello'), 'longPress');
+    await waitFor(() => expect(screen.getByTestId('word-panel-error')).toBeTruthy());
+    expect(screen.getByTestId('word-panel-save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('word-panel-save'));
+    expect(platform.toggleVocabularyWord).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('word-panel-retry'));
+    await waitFor(() => expect(screen.getByTestId('word-panel-meaning')).toBeTruthy());
+    expect(platform.lookupWord).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('word-panel-save').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('looks up tokens that carry punctuation and rejects accented words', async () => {
+    const { controller, platform } = await makeController();
+    function OpenHarness() {
+      const wordLookup = usePlayerWordLookup(controller);
+      return (
+        <>
+          <Pressable
+            testID="open-punctuated"
+            onPress={() => wordLookup.open('Hello!', 'Hello! world')}
+          />
+          <Pressable
+            testID="open-accented"
+            onPress={() => wordLookup.open('café', 'café au lait')}
+          />
+          <WordPanel
+            card={wordLookup.card}
+            onClose={wordLookup.close}
+            onToggleSave={wordLookup.toggleSave}
+            onRetry={wordLookup.retry}
+          />
+        </>
+      );
+    }
+    await render(<OpenHarness />);
+    await fireEvent.press(screen.getByTestId('open-accented'));
+    expect(platform.lookupWord).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('word-panel-meaning')).toBeNull();
+    await fireEvent.press(screen.getByTestId('open-punctuated'));
+    await waitFor(() => expect(screen.getByTestId('word-panel-meaning')).toBeTruthy());
+    expect(platform.lookupWord).toHaveBeenCalledWith('Hello!', 'Hello! world', 'zh-CN');
+    expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
+  });
+
+  it('fires onWordLongPress from cue tokens', async () => {
+    const onWordLongPress = jest.fn();
+    await render(
+      <CueTokens
+        cue={{
+          start: 0,
+          end: 2,
+          text: 'Hello world',
+          tokens: [
+            { text: 'Hello', start: 0, end: 1 },
+            { text: ' world', start: 1, end: 2 },
+          ],
+        }}
+        currentTime={0.5}
+        karaokeHighlight={false}
+        vocabularyHighlight={false}
+        vocabularyWords={new Set()}
+        fontSize={20}
+        color="#fff"
+        fontWeight="500"
+        onWordLongPress={onWordLongPress}
+      />,
+    );
+    await fireEvent(screen.getByText('Hello'), 'longPress');
+    expect(onWordLongPress).toHaveBeenCalledWith(
+      'Hello',
+      expect.objectContaining({ text: 'Hello world' }),
+    );
   });
 });
 

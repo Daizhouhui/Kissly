@@ -2,7 +2,7 @@ import { systemClock, type Clock } from '../foundation/clock';
 import type { KeyValueStore } from '../foundation/kv';
 import type { Logger } from '../foundation/log';
 import { AppError, err, ok, type Result } from '../foundation/result';
-import { createCollectionStorage } from './collectionStorage';
+import { collectionGeneration, createCollectionStorage } from './collectionStorage';
 import {
   mergeTombstones,
   normalizeTombstones,
@@ -64,12 +64,15 @@ export function createVocabularyRepository(
     logger: options.logger,
   });
   let cache: CollectionSnapshot<WordEntry> | null = null;
+  let cacheGeneration = -1;
 
   const ensure = async (): Promise<Result<CollectionSnapshot<WordEntry>>> => {
-    if (cache) return ok(cache);
+    const generation = collectionGeneration(storage.key);
+    if (cache && cacheGeneration === generation) return ok(cache);
     const loaded = await storage.load();
     if (!loaded.ok) return loaded;
     cache = loaded.value;
+    cacheGeneration = generation;
     return ok(cache);
   };
 
@@ -79,6 +82,7 @@ export function createVocabularyRepository(
     const saved = await storage.save(next);
     if (!saved.ok) return saved;
     cache = next;
+    cacheGeneration = collectionGeneration(storage.key);
     return ok(next);
   };
 

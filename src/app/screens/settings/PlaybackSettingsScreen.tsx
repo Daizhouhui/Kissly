@@ -6,8 +6,9 @@ import { useI18n } from '@/src/app/i18n/useI18n';
 import { kv, settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
 import {
-  loadQualityPref,
   QUALITY_FIXED_OPTIONS,
+  QUALITY_PREF_KEY,
+  isQualityPref,
   saveQualityPref,
   type QualityPref,
 } from '@/src/app/facades/qualityFacade';
@@ -20,17 +21,23 @@ export default function PlaybackSettingsScreen() {
   const { t } = useI18n();
   const theme = useTheme();
   const settings = useSettings((value) => value);
-  const [quality, setQuality] = useState<QualityPref>('auto');
+  const quality = settings.playerQualityPref;
   const [qualityOpen, setQualityOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      void loadQualityPref(kv).then((saved) => {
-        if (active) setQuality(saved);
-      });
+      let cancelled = false;
+      void kv
+        .get<unknown>(QUALITY_PREF_KEY)
+        .then((saved) => {
+          if (cancelled || !isQualityPref(saved)) return;
+          if (saved !== settingsStore.getSnapshot().settings.playerQualityPref) {
+            void settingsStore.patch({ playerQualityPref: saved });
+          }
+        })
+        .catch(() => undefined);
       return () => {
-        active = false;
+        cancelled = true;
       };
     }, []),
   );
@@ -44,9 +51,11 @@ export default function PlaybackSettingsScreen() {
 
   const selectQuality = async (value: string) => {
     const next = value as QualityPref;
-    setQuality(next);
+    const patched = await settingsStore.patch({ playerQualityPref: next });
     const saved = await saveQualityPref(kv, next);
-    if (!saved) toast.error(t('common.saveFailed', { message: t('common.unknownError') }));
+    if (!patched.ok || !saved) {
+      toast.error(t('common.saveFailed', { message: t('common.unknownError') }));
+    }
   };
 
   const qualityLabel =

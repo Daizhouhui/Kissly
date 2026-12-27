@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
+import type { Cue } from '../../core/captions';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import {
@@ -34,17 +35,16 @@ type RowStyle = {
   fontWeight: TextStyle['fontWeight'];
 };
 
-function ActiveSentenceText(props: {
-  controller: PlayerController;
+function SegmentTokens(props: {
   segment: SentenceSegment;
-  playing: boolean;
+  currentTime: number;
   karaokeHighlight: boolean;
   vocabularyHighlight: boolean;
   vocabularyWords: ReadonlySet<string>;
   style: RowStyle;
+  onWordLongPress?: (word: string, cue: Cue) => void;
 }) {
   const { styles } = usePlayerStyles(createStyles);
-  const liveTime = useKaraokeClock(props.controller, props.karaokeHighlight, props.playing);
   const { segment, style } = props;
   return (
     <Text
@@ -67,7 +67,7 @@ function ActiveSentenceText(props: {
             {separator ? <Text>{separator}</Text> : null}
             <CueTokens
               cue={item.cue}
-              currentTime={liveTime}
+              currentTime={props.currentTime}
               karaokeHighlight={props.karaokeHighlight}
               vocabularyHighlight={props.vocabularyHighlight}
               vocabularyWords={props.vocabularyWords}
@@ -75,11 +75,36 @@ function ActiveSentenceText(props: {
               color={style.color}
               fontFamily={style.fontFamily}
               fontWeight={style.fontWeight}
+              onWordLongPress={props.onWordLongPress}
             />
           </Text>
         );
       })}
     </Text>
+  );
+}
+
+function ActiveSentenceText(props: {
+  controller: PlayerController;
+  segment: SentenceSegment;
+  playing: boolean;
+  karaokeHighlight: boolean;
+  vocabularyHighlight: boolean;
+  vocabularyWords: ReadonlySet<string>;
+  style: RowStyle;
+  onWordLongPress?: (word: string, cue: Cue) => void;
+}) {
+  const liveTime = useKaraokeClock(props.controller, props.karaokeHighlight, props.playing);
+  return (
+    <SegmentTokens
+      segment={props.segment}
+      currentTime={liveTime}
+      karaokeHighlight={props.karaokeHighlight}
+      vocabularyHighlight={props.vocabularyHighlight}
+      vocabularyWords={props.vocabularyWords}
+      style={props.style}
+      onWordLongPress={props.onWordLongPress}
+    />
   );
 }
 
@@ -95,6 +120,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
   originalStyle: RowStyle;
   translationStyle: RowStyle;
   onPress: (segment: SentenceSegment) => void;
+  onWordLongPress?: (word: string, cue: Cue) => void;
 }) {
   const { styles } = usePlayerStyles(createStyles);
   const { segment, active } = props;
@@ -125,22 +151,18 @@ const TranscriptRow = memo(function TranscriptRow(props: {
             vocabularyHighlight={props.vocabularyHighlight}
             vocabularyWords={props.vocabularyWords}
             style={props.originalStyle}
+            onWordLongPress={props.onWordLongPress}
           />
         ) : (
-          <Text
-            maxFontSizeMultiplier={1.6}
-            style={[
-              styles.original,
-              {
-                fontSize: props.originalStyle.fontSize,
-                color: props.originalStyle.color,
-                fontFamily: props.originalStyle.fontFamily,
-                fontWeight: props.originalStyle.fontWeight,
-              },
-            ]}
-          >
-            {segment.text}
-          </Text>
+          <SegmentTokens
+            segment={segment}
+            currentTime={0}
+            karaokeHighlight={false}
+            vocabularyHighlight={props.vocabularyHighlight}
+            vocabularyWords={props.vocabularyWords}
+            style={props.originalStyle}
+            onWordLongPress={props.onWordLongPress}
+          />
         )}
         {props.showTranslation && segment.translation ? (
           <Text
@@ -163,8 +185,11 @@ const TranscriptRow = memo(function TranscriptRow(props: {
   );
 });
 
-export function TranscriptList(props: { controller: PlayerController }) {
-  const { controller } = props;
+export function TranscriptList(props: {
+  controller: PlayerController;
+  onWordLongPress?: (word: string, cue: Cue) => void;
+}) {
+  const { controller, onWordLongPress } = props;
   const { theme, styles } = usePlayerStyles(createStyles);
   usePlayerT();
   const windowVersion = usePlayerSelector(controller, (state) => state.captionWindowVersion);
@@ -254,11 +279,20 @@ export function TranscriptList(props: { controller: PlayerController }) {
   ).current;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 10 }).current;
 
+  const wordPressAtRef = useRef(0);
   const handlePress = useCallback(
     (segment: SentenceSegment) => {
+      if (Date.now() - wordPressAtRef.current < 500) return;
       controller.act({ kind: 'tapCue', index: segment.startIndex, startSec: segment.start });
     },
     [controller],
+  );
+  const handleWordLongPress = useCallback(
+    (word: string, cue: Cue) => {
+      wordPressAtRef.current = Date.now();
+      onWordLongPress?.(word, cue);
+    },
+    [onWordLongPress],
   );
 
   const originalStyle: RowStyle = useMemo(
@@ -372,6 +406,7 @@ export function TranscriptList(props: { controller: PlayerController }) {
             originalStyle={originalStyle}
             translationStyle={translationStyle}
             onPress={handlePress}
+            onWordLongPress={handleWordLongPress}
           />
         )}
         onViewableItemsChanged={onViewableItemsChanged}
