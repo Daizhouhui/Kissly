@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Share, StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { http, settingsStore, useSetting } from '@/src/app/runtime/services';
+import { http, kv, settingsStore, useSetting } from '@/src/app/runtime/services';
+import { saveQualityPref } from '@/src/app/facades/qualityFacade';
 import { presentError } from '@/src/app/errors/presentError';
 import { asHref, settingsHref } from '@/src/app/nav/routes';
 import { openExternalUrl } from '@/src/app/files/openExternal';
@@ -33,6 +34,7 @@ export default function MoreSettingsScreen() {
   const resetDefaults = async () => {
     setResetting(true);
     const result = await settingsStore.reset();
+    if (result.ok) await saveQualityPref(kv, 'auto');
     setResetting(false);
     setResetOpen(false);
     if (result.ok) toast.success(t('settings.resetDone'));

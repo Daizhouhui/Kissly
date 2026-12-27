@@ -30,6 +30,10 @@ function displayWord(rawWord: string): string {
   return String(rawWord ?? '').replace(/[^A-Za-z'’-]/g, '');
 }
 
+function stripWordEdges(rawWord: string): string {
+  return String(rawWord ?? '').replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+}
+
 export function usePlayerWordLookup(controller: PlayerController): PlayerWordLookup {
   const [card, setCard] = useState<PlayerWordCard | null>(null);
   const seqRef = useRef(0);
@@ -71,7 +75,7 @@ export function usePlayerWordLookup(controller: PlayerController): PlayerWordLoo
 
   const open = useCallback(
     (rawWord: string, sentence: string) => {
-      if (!isEnglishWordToken(normalizeWord(rawWord))) return;
+      if (!isEnglishWordToken(stripWordEdges(rawWord))) return;
       runLookup(rawWord, sentence);
     },
     [runLookup],

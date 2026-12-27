@@ -7,7 +7,8 @@ import { kv, settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
 import {
   QUALITY_FIXED_OPTIONS,
-  loadQualityPref,
+  QUALITY_PREF_KEY,
+  isQualityPref,
   saveQualityPref,
   type QualityPref,
 } from '@/src/app/facades/qualityFacade';
@@ -26,12 +27,15 @@ export default function PlaybackSettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      void loadQualityPref(kv).then((pref) => {
-        if (cancelled) return;
-        if (pref !== settingsStore.getSnapshot().settings.playerQualityPref) {
-          void settingsStore.patch({ playerQualityPref: pref });
-        }
-      });
+      void kv
+        .get<unknown>(QUALITY_PREF_KEY)
+        .then((saved) => {
+          if (cancelled || !isQualityPref(saved)) return;
+          if (saved !== settingsStore.getSnapshot().settings.playerQualityPref) {
+            void settingsStore.patch({ playerQualityPref: saved });
+          }
+        })
+        .catch(() => undefined);
       return () => {
         cancelled = true;
       };
