@@ -1,7 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { playerT } from '../i18n';
-import { IconButton, Sheet } from './primitives';
+import { IconButton, Sheet, TextButton } from './primitives';
 import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 import type { PlayerWordCardView } from './useWordLookup';
@@ -13,23 +13,27 @@ export type WordPanelProps = {
   onRetry: () => void;
 };
 
-/** 例句里把命中词染成次强调紫（大小写不敏感、只染首个命中）。 */
-function HighlightedSentence(props: {
-  sentence: string;
-  word: string;
-  color: string;
-  baseStyle: { color: string; fontSize: number; lineHeight: number };
-}) {
-  const { sentence, word, color, baseStyle } = props;
-  const index = word ? sentence.toLowerCase().indexOf(word.toLowerCase()) : -1;
-  if (index < 0) return <Text style={baseStyle}>{sentence}</Text>;
-  return (
-    <Text style={baseStyle}>
-      {sentence.slice(0, index)}
-      <Text style={{ color, fontWeight: '700' }}>{sentence.slice(index, index + word.length)}</Text>
-      {sentence.slice(index + word.length)}
-    </Text>
-  );
+export type SentencePart = { text: string; hit: boolean };
+
+/** 把查词句拆成「命中词 + 其余」段，命中段用次强调紫高亮（纯展示，不动数据）。 */
+export function splitSentenceHit(sentence: string, word: string): SentencePart[] {
+  const text = String(sentence ?? '');
+  const target = String(word ?? '').trim();
+  if (!text || !target) return [{ text, hit: false }];
+  const parts: SentencePart[] = [];
+  const pattern = new RegExp(`(${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i');
+  let rest = text;
+  while (rest.length > 0) {
+    const match = pattern.exec(rest);
+    if (!match || match.index === undefined) {
+      parts.push({ text: rest, hit: false });
+      break;
+    }
+    if (match.index > 0) parts.push({ text: rest.slice(0, match.index), hit: false });
+    parts.push({ text: match[0], hit: true });
+    rest = rest.slice(match.index + match[0].length);
+  }
+  return parts.filter((part) => part.text.length > 0);
 }
 
 export function WordPanel(props: WordPanelProps) {
@@ -48,6 +52,7 @@ export function WordPanel(props: WordPanelProps) {
     : card?.saved
       ? playerT('word.remove')
       : playerT('word.save');
+  const parts = card?.sentence ? splitSentenceHit(card.sentence, card.word) : [];
   return (
     <Sheet
       visible={card != null}
@@ -95,6 +100,7 @@ export function WordPanel(props: WordPanelProps) {
           </View>
           {card.loading ? (
             <View style={styles.statusRow} testID="word-panel-loading">
+              <ActivityIndicator size="small" color={theme.colors.primary} />
               <Text style={styles.statusText} maxFontSizeMultiplier={1.4}>
                 {playerT('word.loading')}
               </Text>
@@ -104,9 +110,7 @@ export function WordPanel(props: WordPanelProps) {
               <Text style={styles.error} maxFontSizeMultiplier={1.6} testID="word-panel-error">
                 {card.error}
               </Text>
-              <IconButton
-                size={36}
-                icon="refresh"
+              <TextButton
                 label={playerT('common.retry')}
                 onPress={props.onRetry}
                 testID="word-panel-retry"
@@ -117,15 +121,29 @@ export function WordPanel(props: WordPanelProps) {
               {card.meaning}
             </Text>
           )}
-          {card.sentence ? (
+          {parts.length > 0 ? (
             <View style={styles.sentenceBox}>
-              <HighlightedSentence
-                sentence={card.sentence}
-                word={card.word}
-                color={theme.colors.ai}
-                baseStyle={styles.sentenceText}
-              />
+              <Text style={styles.sentenceText} maxFontSizeMultiplier={1.6}>
+                {parts.map((part, index) =>
+                  part.hit ? (
+                    <Text
+                      key={index}
+                      style={styles.sentenceHit}
+                      testID="word-panel-sentence-hit"
+                    >
+                      {part.text}
+                    </Text>
+                  ) : (
+                    <Text key={index}>{part.text}</Text>
+                  ),
+                )}
+              </Text>
             </View>
+          ) : null}
+          {card.saving ? (
+            <Text style={styles.savingHint} maxFontSizeMultiplier={1.4}>
+              {playerT('word.saving')}
+            </Text>
           ) : null}
         </View>
       ) : null}
@@ -194,5 +212,13 @@ const createStyles = (theme: PlayerTheme) =>
       color: theme.colors.textSecondary,
       fontSize: PLAYER_FONT_SIZE.body,
       lineHeight: 22,
+    },
+    sentenceHit: {
+      color: theme.colors.ai,
+      fontWeight: '700',
+    },
+    savingHint: {
+      color: theme.colors.textMuted,
+      fontSize: PLAYER_FONT_SIZE.small,
     },
   });

@@ -37,7 +37,7 @@ import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
 import { usePlayerWordLookup } from '../useWordLookup';
 import { VideoStage } from '../VideoStage';
-import { WordPanel } from '../WordPanel';
+import { splitSentenceHit, WordPanel } from '../WordPanel';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -533,6 +533,7 @@ describe('player word lookup', () => {
     expect(platform.lookupWord).toHaveBeenCalledWith('Hello', 'Hello world', 'zh-CN');
     expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
     expect(screen.getByText('你好')).toBeTruthy();
+    expect(screen.getByTestId('word-panel-sentence-hit').props.children).toBe('Hello');
     await fireEvent.press(screen.getByTestId('word-panel-save'));
     await waitFor(() => expect(platform.toggleVocabularyWord).toHaveBeenCalled());
     expect(platform.toggleVocabularyWord).toHaveBeenCalledWith(
@@ -603,6 +604,29 @@ describe('player word lookup', () => {
       expect(platform.lookupWord).toHaveBeenCalledWith('Hello!', 'Hello! world', 'zh-CN'),
     );
     expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
+  });
+
+  describe('splitSentenceHit', () => {
+    it('splits the sentence around the looked-up word, case-insensitively', () => {
+      expect(splitSentenceHit('Hello world', 'Hello')).toEqual([
+        { text: 'Hello', hit: true },
+        { text: ' world', hit: false },
+      ]);
+      expect(splitSentenceHit('Say HELLO twice', 'hello')).toEqual([
+        { text: 'Say ', hit: false },
+        { text: 'HELLO', hit: true },
+        { text: ' twice', hit: false },
+      ]);
+      expect(splitSentenceHit('Hello!', 'Hello')).toEqual([
+        { text: 'Hello', hit: true },
+        { text: '!', hit: false },
+      ]);
+      expect(splitSentenceHit('', 'word')).toEqual([{ text: '', hit: false }]);
+      expect(splitSentenceHit("don't stop", "don't")).toEqual([
+        { text: "don't", hit: true },
+        { text: ' stop', hit: false },
+      ]);
+    });
   });
 
   it('fires onWordLongPress from cue tokens', async () => {
