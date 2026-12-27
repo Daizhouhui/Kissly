@@ -67,6 +67,7 @@ const enUS: Record<AppKey, string> = {
   'feed.actionRemoveWatching': 'Remove from continue watching',
   'feed.actionOpenChannel': 'View channel',
   'feed.watchedPercent': '{percent}% watched',
+  'feed.remainingMinutes': '{count} min left',
   'feed.loadingMore': 'Loading more…',
   'podcast.title': 'Podcast',
   'podcast.subtitle': 'Long videos, interviews and audio shows from your subscriptions',

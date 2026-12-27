@@ -66,6 +66,7 @@ const zhCN = {
   'feed.actionRemoveWatching': '从继续观看移除',
   'feed.actionOpenChannel': '查看频道',
   'feed.watchedPercent': '已看 {percent}%',
+  'feed.remainingMinutes': '剩 {count} 分钟',
   'feed.loadingMore': '正在加载更多…',
 
   'podcast.title': '播客',

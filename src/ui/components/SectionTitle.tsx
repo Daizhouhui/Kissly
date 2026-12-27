@@ -5,10 +5,7 @@ export function SectionTitle({ title, right }: { title: string; right?: React.Re
   const theme = useTheme();
   return (
     <View style={styles.row}>
-      <Text
-        accessibilityRole="header"
-        style={[styles.title, { color: theme.colors.textSecondary }]}
-      >
+      <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
         {title}
       </Text>
       {right}
@@ -26,5 +23,5 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 4,
   },
-  title: { fontSize: 13, fontWeight: '800', letterSpacing: 0.2 },
+  title: { fontSize: 14.5, fontWeight: '700', letterSpacing: 0.1 },
 });

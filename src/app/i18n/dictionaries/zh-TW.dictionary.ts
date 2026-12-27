@@ -66,6 +66,7 @@ const zhTW: Record<AppKey, string> = {
   'feed.actionRemoveWatching': '從繼續觀看移除',
   'feed.actionOpenChannel': '查看頻道',
   'feed.watchedPercent': '已看 {percent}%',
+  'feed.remainingMinutes': '剩 {count} 分鐘',
   'feed.loadingMore': '正在載入更多…',
   'podcast.title': '播客',
   'podcast.subtitle': '訂閱頻道裡的長影片、訪談和音訊節目',

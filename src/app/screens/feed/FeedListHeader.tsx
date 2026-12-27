@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { VideoItem } from '@/src/core/library';
@@ -5,7 +6,8 @@ import { useI18n } from '@/src/app/i18n/useI18n';
 import { categoryLabel } from '@/src/app/format';
 import { formatPercent, relativeTime } from '@/src/app/format';
 import { useTheme } from '@/src/ui/theme/useTheme';
-import { Chip, SectionTitle, pressFeedback } from '@/src/ui/components/index';
+import { withAlpha } from '@/src/ui/theme/useTheme';
+import { Chip, SectionTitle, IconButton, pressFeedback } from '@/src/ui/components/index';
 
 export type FeedCategory = { id: string; label: string; queries: string[] };
 
@@ -14,6 +16,9 @@ export function FeedListHeader({
   historyById,
   categories,
   updatedAt,
+  layoutIcon,
+  layoutLabel,
+  onToggleLayout,
   onOpenVideo,
   onOpenCategory,
 }: {
@@ -21,6 +26,9 @@ export function FeedListHeader({
   historyById: Map<string, { progress: number; resumeAt?: number }>;
   categories: FeedCategory[];
   updatedAt?: number;
+  layoutIcon: keyof typeof Ionicons.glyphMap;
+  layoutLabel: string;
+  onToggleLayout: () => void;
   onOpenVideo: (video: VideoItem) => void;
   onOpenCategory: (category: FeedCategory) => void;
 }) {
@@ -39,6 +47,10 @@ export function FeedListHeader({
             {watching.map((item) => {
               const entry = historyById.get(item.videoId);
               const percent = formatPercent(entry?.progress ?? 0);
+              const remaining =
+                item.duration && entry?.progress
+                  ? Math.max(1, Math.round((item.duration * (1 - entry.progress)) / 60))
+                  : null;
               return (
                 <Pressable
                   key={item.videoId}
@@ -50,7 +62,7 @@ export function FeedListHeader({
                   })}
                   style={({ pressed }) => [
                     styles.watchingCard,
-                    { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+                    { backgroundColor: theme.colors.card },
                     pressFeedback(pressed, 0.98),
                   ]}
                 >
@@ -62,14 +74,40 @@ export function FeedListHeader({
                         contentFit="cover"
                       />
                     ) : null}
-                    <View style={[styles.watchingTrack, { backgroundColor: theme.colors.border }]}>
+                    {remaining !== null ? (
                       <View
-                        style={[
-                          styles.watchingFill,
-                          { width: `${percent}%`, backgroundColor: theme.colors.primary },
-                        ]}
-                      />
-                    </View>
+                        style={[styles.watchingPill, { backgroundColor: theme.colors.overlay }]}
+                      >
+                        <Ionicons name="play" size={11} color="#FFFFFF" />
+                        <View
+                          style={[
+                            styles.watchingMiniTrack,
+                            { backgroundColor: withAlpha('#FFFFFF', 0.3) },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.watchingMiniFill,
+                              { width: `${percent}%`, backgroundColor: theme.colors.primary },
+                            ]}
+                          />
+                        </View>
+                        <Text style={[styles.watchingPillText, { color: '#FFFFFF' }]}>
+                          {t('feed.remainingMinutes', { count: remaining })}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View
+                        style={[styles.watchingTrack, { backgroundColor: theme.colors.border }]}
+                      >
+                        <View
+                          style={[
+                            styles.watchingFill,
+                            { width: `${percent}%`, backgroundColor: theme.colors.primary },
+                          ]}
+                        />
+                      </View>
+                    )}
                   </View>
                   <Text
                     numberOfLines={2}
@@ -87,8 +125,7 @@ export function FeedListHeader({
         </View>
       ) : null}
       {categories.length > 0 ? (
-        <View>
-          <SectionTitle title={t('feed.recommendedChannels')} />
+        <View style={styles.chipsRow}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -105,6 +142,12 @@ export function FeedListHeader({
               />
             ))}
           </ScrollView>
+          <IconButton
+            icon={layoutIcon}
+            label={layoutLabel}
+            onPress={onToggleLayout}
+            style={styles.layoutButton}
+          />
         </View>
       ) : null}
       {updatedAt ? (
@@ -117,26 +160,41 @@ export function FeedListHeader({
 }
 
 const styles = StyleSheet.create({
-  chips: { gap: 8, paddingBottom: 4 },
-  watchingRow: { gap: 12, paddingBottom: 4 },
+  chipsRow: { flexDirection: 'row', alignItems: 'center' },
+  chips: { gap: 8, paddingBottom: 4, paddingLeft: 20, paddingRight: 52 },
+  layoutButton: { marginRight: 8 },
+  watchingRow: { gap: 12, paddingBottom: 4, paddingHorizontal: 20 },
   watchingCard: {
-    width: 190,
-    borderRadius: 14,
+    width: 240,
+    borderRadius: 18,
     borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 8,
+    padding: 10,
     gap: 6,
   },
   watchingThumb: {
     width: '100%',
     aspectRatio: 16 / 9,
-    borderRadius: 10,
+    borderRadius: 14,
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
+  watchingPill: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  watchingMiniTrack: { width: 44, height: 3, borderRadius: 2, overflow: 'hidden' },
+  watchingMiniFill: { height: 3, borderRadius: 2 },
+  watchingPillText: { fontSize: 11, fontVariant: ['tabular-nums'] },
   watchingTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 },
   watchingFill: { height: 3 },
-  watchingTitle: { fontSize: 13, fontWeight: '700', lineHeight: 17 },
+  watchingTitle: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },
   watchingMeta: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
-  updated: { fontSize: 12, marginTop: 10, marginBottom: 2 },
+  updated: { fontSize: 12, marginTop: 10, marginBottom: 2, paddingHorizontal: 20 },
 });
