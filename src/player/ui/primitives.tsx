@@ -198,7 +198,7 @@ export function ToggleRow(props: {
   onToggle: (next: boolean) => void;
   testID?: string;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createStyles);
   return (
     <Pressable
       accessibilityRole="switch"
@@ -219,7 +219,11 @@ export function ToggleRow(props: {
         ) : null}
       </View>
       <View style={[styles.switchTrack, props.value && styles.switchTrackOn]}>
-        <View style={[styles.switchKnob, props.value && styles.switchKnobOn]} />
+        <View style={[styles.switchKnob, props.value && styles.switchKnobOn]}>
+          {props.value ? (
+            <Ionicons name="checkmark" size={13} color={theme.colors.primary} />
+          ) : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -268,10 +272,21 @@ export function Sheet(props: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  closeAlign?: 'left' | 'right';
+  actions?: ReactNode;
   testID?: string;
 }) {
   const { styles } = usePlayerStyles(createStyles);
   const insets = useSafeAreaInsets();
+  const close = (
+    <IconButton
+      icon="close"
+      label={playerT('common.close')}
+      onPress={props.onClose}
+      size={36}
+      style={styles.sheetClose}
+    />
+  );
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
       <KeyboardAvoidingView
@@ -290,16 +305,15 @@ export function Sheet(props: {
         >
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
+            {props.closeAlign === 'left' ? close : null}
             <Text style={styles.sheetTitle} maxFontSizeMultiplier={1.4}>
               {props.title}
             </Text>
-            <IconButton
-              icon="close"
-              label={playerT('common.close')}
-              onPress={props.onClose}
-              size={36}
-              style={styles.sheetClose}
-            />
+            {props.closeAlign === 'left' ? (
+              <View style={styles.sheetActions}>{props.actions}</View>
+            ) : (
+              close
+            )}
           </View>
           <ScrollView
             contentContainerStyle={styles.sheetContent}
@@ -448,10 +462,12 @@ const createStyles = (theme: PlayerTheme) =>
       borderRadius: 11,
       backgroundColor: theme.colors.text,
       boxShadow: theme.shadow.knob,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     switchKnobOn: {
       alignSelf: 'flex-end',
-      backgroundColor: theme.colors.onPrimary,
+      backgroundColor: '#FFFFFF',
     },
     stepperRow: {
       minHeight: 52,
@@ -523,8 +539,16 @@ const createStyles = (theme: PlayerTheme) =>
       borderBottomColor: theme.colors.hairline,
     },
     sheetTitle: {
-      ...TYPE.title,
       color: theme.colors.text,
+      fontSize: 26,
+      fontWeight: '800',
+      letterSpacing: -0.4,
+      flexShrink: 1,
+    },
+    sheetActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: PLAYER_SPACING.xs,
     },
     sheetClose: {
       backgroundColor: theme.colors.elevated,

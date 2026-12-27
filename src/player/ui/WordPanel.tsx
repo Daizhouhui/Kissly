@@ -1,7 +1,7 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { playerT } from '../i18n';
-import { Sheet, TextButton } from './primitives';
+import { IconButton, Sheet } from './primitives';
 import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 import type { PlayerWordCardView } from './useWordLookup';
@@ -12,6 +12,25 @@ export type WordPanelProps = {
   onToggleSave: () => void;
   onRetry: () => void;
 };
+
+/** 例句里把命中词染成次强调紫（大小写不敏感、只染首个命中）。 */
+function HighlightedSentence(props: {
+  sentence: string;
+  word: string;
+  color: string;
+  baseStyle: { color: string; fontSize: number; lineHeight: number };
+}) {
+  const { sentence, word, color, baseStyle } = props;
+  const index = word ? sentence.toLowerCase().indexOf(word.toLowerCase()) : -1;
+  if (index < 0) return <Text style={baseStyle}>{sentence}</Text>;
+  return (
+    <Text style={baseStyle}>
+      {sentence.slice(0, index)}
+      <Text style={{ color, fontWeight: '700' }}>{sentence.slice(index, index + word.length)}</Text>
+      {sentence.slice(index + word.length)}
+    </Text>
+  );
+}
 
 export function WordPanel(props: WordPanelProps) {
   const { theme, styles } = usePlayerStyles(createStyles);
@@ -34,6 +53,28 @@ export function WordPanel(props: WordPanelProps) {
       visible={card != null}
       title={playerT('word.title')}
       onClose={props.onClose}
+      closeAlign="left"
+      actions={
+        <>
+          <IconButton
+            size={36}
+            icon={card?.saved ? 'heart' : 'heart-outline'}
+            label={saveLabel}
+            onPress={props.onToggleSave}
+            active={card?.saved}
+            color={card?.saved ? theme.colors.danger : undefined}
+            disabled={card?.loading || !!card?.error || card?.saving}
+            testID="word-panel-save"
+          />
+          <IconButton
+            size={36}
+            icon="checkmark"
+            label={playerT('common.close')}
+            onPress={props.onClose}
+            testID="word-panel-confirm"
+          />
+        </>
+      }
       testID="word-panel"
     >
       {card ? (
@@ -54,7 +95,6 @@ export function WordPanel(props: WordPanelProps) {
           </View>
           {card.loading ? (
             <View style={styles.statusRow} testID="word-panel-loading">
-              <ActivityIndicator size="small" color={theme.colors.primary} />
               <Text style={styles.statusText} maxFontSizeMultiplier={1.4}>
                 {playerT('word.loading')}
               </Text>
@@ -64,7 +104,9 @@ export function WordPanel(props: WordPanelProps) {
               <Text style={styles.error} maxFontSizeMultiplier={1.6} testID="word-panel-error">
                 {card.error}
               </Text>
-              <TextButton
+              <IconButton
+                size={36}
+                icon="refresh"
                 label={playerT('common.retry')}
                 onPress={props.onRetry}
                 testID="word-panel-retry"
@@ -77,20 +119,14 @@ export function WordPanel(props: WordPanelProps) {
           )}
           {card.sentence ? (
             <View style={styles.sentenceBox}>
-              <Text style={styles.sentence} maxFontSizeMultiplier={1.6}>
-                {card.sentence}
-              </Text>
+              <HighlightedSentence
+                sentence={card.sentence}
+                word={card.word}
+                color={theme.colors.ai}
+                baseStyle={styles.sentenceText}
+              />
             </View>
           ) : null}
-          <View style={styles.actions}>
-            <TextButton
-              label={saveLabel}
-              onPress={props.onToggleSave}
-              active={card.saved}
-              disabled={card.loading || !!card.error || card.saving}
-              testID="word-panel-save"
-            />
-          </View>
         </View>
       ) : null}
     </Sheet>
@@ -102,7 +138,7 @@ const createStyles = (theme: PlayerTheme) =>
     body: {
       paddingHorizontal: PLAYER_SPACING.md,
       paddingTop: PLAYER_SPACING.xs,
-      gap: PLAYER_SPACING.sm,
+      gap: PLAYER_SPACING.md,
     },
     headRow: {
       flexDirection: 'row',
@@ -113,7 +149,8 @@ const createStyles = (theme: PlayerTheme) =>
     word: {
       color: theme.colors.text,
       fontSize: PLAYER_FONT_SIZE.hero,
-      fontWeight: '700',
+      fontWeight: '800',
+      letterSpacing: -0.5,
     },
     phonetic: {
       color: theme.colors.textMuted,
@@ -148,18 +185,14 @@ const createStyles = (theme: PlayerTheme) =>
       lineHeight: 20,
     },
     sentenceBox: {
-      backgroundColor: theme.colors.elevated,
-      borderRadius: PLAYER_RADIUS.control,
-      paddingHorizontal: PLAYER_SPACING.sm,
-      paddingVertical: PLAYER_SPACING.sm,
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: PLAYER_RADIUS.control + 1,
+      paddingHorizontal: PLAYER_SPACING.md,
+      paddingVertical: PLAYER_SPACING.md,
     },
-    sentence: {
+    sentenceText: {
       color: theme.colors.textSecondary,
       fontSize: PLAYER_FONT_SIZE.body,
-      lineHeight: 21,
-    },
-    actions: {
-      flexDirection: 'row',
-      paddingTop: PLAYER_SPACING.xxs,
+      lineHeight: 22,
     },
   });
