@@ -21,6 +21,30 @@ import {
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
 
+/** 工具行文字按钮（Trancy 灰字形态，触达 ≥44dp）。 */
+function HeaderTextButton({
+  label,
+  onPress,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Text style={[styles.textButtonLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export default function HistoryScreen() {
   const router = useRouter();
   const { t } = useI18n();
@@ -91,50 +115,43 @@ export default function HistoryScreen() {
     );
   };
 
-  const header = (
-    <View style={styles.headerBlock}>
-      <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+  const toolRow = manage ? (
+    <View style={styles.toolRow}>
+      <Text style={[styles.toolText, { color: theme.colors.textSecondary }]}>
+        {t('history.selected', { count: selected.size })}
+      </Text>
+      <View style={styles.toolActions}>
+        <HeaderTextButton
+          label={allSelected ? t('common.deselectAll') : t('common.selectAll')}
+          onPress={toggleSelectAll}
+          accessibilityLabel={allSelected ? t('a11y.deselectAllButton') : t('a11y.selectAllButton')}
+        />
+        <AppButton
+          label={t('common.delete')}
+          tone="danger"
+          compact
+          disabled={selected.size === 0}
+          onPress={() => setConfirmOpen(true)}
+          accessibilityLabel={t('a11y.batchDeleteButton')}
+        />
+        <HeaderTextButton
+          label={t('history.done')}
+          onPress={exitManage}
+          accessibilityLabel={t('a11y.doneButton')}
+        />
+      </View>
+    </View>
+  ) : (
+    <View style={styles.toolRow}>
+      <Text style={[styles.toolText, { color: theme.colors.textSecondary }]}>
         {t('history.subtitle', { limit: HISTORY_LIMIT })}
       </Text>
-      <View style={styles.metaRow}>
-        <Text style={[styles.count, { color: theme.colors.textSecondary }]}>
-          {t('history.count', { count: items.length })}
-        </Text>
-        {items.length > 0 ? (
-          <AppButton
-            label={manage ? t('history.done') : t('history.manage')}
-            tone="ghost"
-            compact
-            onPress={() => (manage ? exitManage() : setManage(true))}
-            accessibilityLabel={manage ? t('a11y.doneButton') : t('a11y.manageButton')}
-          />
-        ) : null}
-      </View>
-      {manage ? (
-        <View style={styles.manageRow}>
-          <Text style={[styles.count, { color: theme.colors.textSecondary }]}>
-            {t('history.selected', { count: selected.size })}
-          </Text>
-          <View style={styles.manageActions}>
-            <AppButton
-              label={allSelected ? t('common.deselectAll') : t('common.selectAll')}
-              tone="ghost"
-              compact
-              onPress={toggleSelectAll}
-              accessibilityLabel={
-                allSelected ? t('a11y.deselectAllButton') : t('a11y.selectAllButton')
-              }
-            />
-            <AppButton
-              label={t('common.delete')}
-              tone="danger"
-              compact
-              disabled={selected.size === 0}
-              onPress={() => setConfirmOpen(true)}
-              accessibilityLabel={t('a11y.batchDeleteButton')}
-            />
-          </View>
-        </View>
+      {items.length > 0 ? (
+        <HeaderTextButton
+          label={t('history.manage')}
+          onPress={() => setManage(true)}
+          accessibilityLabel={t('a11y.manageButton')}
+        />
       ) : null}
     </View>
   );
@@ -159,7 +176,6 @@ export default function HistoryScreen() {
       <FlatList
         data={items}
         keyExtractor={(item) => item.videoId}
-        ListHeaderComponent={header}
         renderItem={({ item }) => {
           const checked = selected.has(item.videoId);
           const percent = formatPercent(item.progress);
@@ -218,6 +234,7 @@ export default function HistoryScreen() {
       style={[styles.root, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}
     >
       <NavHeader title={t('history.title')} onBack={() => router.back()} />
+      <View style={styles.headerBlock}>{toolRow}</View>
       <View style={styles.flex}>{body()}</View>
       <ConfirmDialog
         visible={confirmOpen}
@@ -236,18 +253,37 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  headerBlock: { gap: 8, paddingTop: 8, paddingBottom: 8 },
-  subtitle: { fontSize: 13, lineHeight: 18 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  count: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  manageRow: { gap: 6 },
-  manageActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  headerBlock: { paddingHorizontal: 20 },
+  toolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 4,
+    marginBottom: 8,
+  },
+  toolText: { fontSize: 13, flexShrink: 1, fontVariant: ['tabular-nums'] },
+  toolActions: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
+  textButton: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  textButtonLabel: { fontSize: 14, fontWeight: '500' },
+  listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  checkbox: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  checkbox: {
+    width: 36,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 34,
+  },
   resumeHint: {
-    fontSize: 12,
-    marginTop: -6,
+    fontSize: 12.5,
+    marginTop: -4,
     marginBottom: 10,
     marginLeft: 2,
     fontVariant: ['tabular-nums'],
