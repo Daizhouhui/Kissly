@@ -326,7 +326,7 @@ export default function FeedScreen() {
       </Text>
       <Pressable
         onPress={() => router.push(asHref(addSubscriptionHref()))}
-        accessibilityRole="search"
+        accessibilityRole="button"
         accessibilityLabel={t('feed.search')}
         style={({ pressed }) => [
           styles.searchPill,
