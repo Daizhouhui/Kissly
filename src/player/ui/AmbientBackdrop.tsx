@@ -25,11 +25,7 @@ export function AmbientBackdrop(props: { videoId: string; theme: PlayerTheme }) 
       />
       <LinearGradient
         style={styles.fade}
-        colors={[
-          `${theme.colors.playerBg}00`,
-          `${theme.colors.playerBg}66`,
-          theme.colors.playerBg,
-        ]}
+        colors={[`${theme.colors.playerBg}00`, `${theme.colors.playerBg}66`, theme.colors.playerBg]}
         locations={[0, 0.45, 0.85]}
       />
     </View>
