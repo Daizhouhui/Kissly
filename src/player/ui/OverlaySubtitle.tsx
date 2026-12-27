@@ -11,11 +11,11 @@ import {
 } from '../state/selectors';
 import { CueTokens } from './CueTokens';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
+import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import {
   PLAYER_SPACING,
   SUBTITLE_COLORS,
   SUBTITLE_FONT_FAMILY,
-  SUBTITLE_FONT_WEIGHT,
   createOnVideoTheme,
   type PlayerTheme,
 } from './theme';
@@ -79,6 +79,22 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
   const mode = settings.mode;
   const showOriginal = mode !== 'translation' && revealed;
   const showTranslated = mode !== 'original' && showTranslation;
+  // 横屏字幕行高沿用字体自然行高（锁定公式：landscape 不给显式行高），
+  // 译文缩放走 subtitleTextMetrics（landscape：max(13, base-5)）。
+  const originalMetrics = subtitleTextMetrics({
+    surface: 'landscape',
+    line: 'original',
+    mode,
+    baseSize: settings.landscapeFontSize,
+    weight: settings.originalWeight,
+  });
+  const translationMetrics = subtitleTextMetrics({
+    surface: 'landscape',
+    line: 'translation',
+    mode,
+    baseSize: settings.landscapeFontSize,
+    weight: settings.translationWeight,
+  });
   const originalColor = SUBTITLE_COLORS[settings.originalColor] ?? theme.onVideo.text;
   const translationColor = SUBTITLE_COLORS[settings.translationColor] ?? theme.onVideo.text;
   const top = Math.max(0, Math.min(0.9, settings.landscapePosition));
@@ -107,10 +123,10 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
             karaokeHighlight={karaokeHighlight}
             vocabularyHighlight={vocabularyHighlight}
             vocabularyWords={vocabularyWords}
-            fontSize={settings.landscapeFontSize}
+            fontSize={originalMetrics.fontSize}
             color={originalColor}
             fontFamily={SUBTITLE_FONT_FAMILY[settings.originalFont]}
-            fontWeight={SUBTITLE_FONT_WEIGHT[settings.originalWeight]}
+            fontWeight={originalMetrics.fontWeight}
             currentTokenColor={theme.colors.primary}
             style={styles.original}
             maxFontSizeMultiplier={1.3}
@@ -123,10 +139,10 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
             karaokeHighlight={false}
             vocabularyHighlight={false}
             vocabularyWords={vocabularyWords}
-            fontSize={Math.max(12, settings.landscapeFontSize - 3)}
+            fontSize={translationMetrics.fontSize}
             color={translationColor}
             fontFamily={SUBTITLE_FONT_FAMILY[settings.translationFont]}
-            fontWeight={SUBTITLE_FONT_WEIGHT[settings.translationWeight]}
+            fontWeight={translationMetrics.fontWeight}
             style={styles.translation}
             maxFontSizeMultiplier={1.3}
           />

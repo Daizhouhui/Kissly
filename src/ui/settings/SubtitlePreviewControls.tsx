@@ -11,7 +11,7 @@ import type {
 import { RADIUS } from '../../tokens';
 import { AppPressable } from '../app-pressable';
 import type { SubtitleFontOption } from '../subtitleOptions';
-import type { SubtitleTextMetrics } from '../subtitleTypography';
+import type { SubtitleTextMetrics } from '../../core/subtitleTypography';
 import { useAppTheme } from '../theme';
 
 const Pressable = AppPressable;

@@ -12,6 +12,7 @@ import {
   type SentenceSegment,
 } from '../state/segmentation';
 import { selectActiveCueIndex, selectShowTranslation } from '../state/selectors';
+import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import { CueTokens } from './CueTokens';
 import { formatTime } from './format';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
@@ -30,6 +31,7 @@ import { usePlayerStyles } from './themeContext';
 
 type RowStyle = {
   fontSize: number;
+  lineHeight?: number;
   color?: string;
   fontFamily?: string;
   fontWeight: TextStyle['fontWeight'];
@@ -53,6 +55,7 @@ function SegmentTokens(props: {
         styles.original,
         {
           fontSize: style.fontSize,
+          lineHeight: style.lineHeight,
           color: style.color,
           fontFamily: style.fontFamily,
           fontWeight: style.fontWeight,
@@ -170,6 +173,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
               styles.translation,
               {
                 fontSize: props.translationStyle.fontSize,
+                lineHeight: props.translationStyle.lineHeight,
                 color:
                   props.translationStyle.color ??
                   (active ? theme.colors.text : theme.colors.textMuted),
@@ -298,9 +302,34 @@ export function TranscriptList(props: {
     [onWordLongPress],
   );
 
+  // 字幕字号呈现统一走 subtitleTextMetrics（锁定公式，行高随用户字号缩放）；
+  // Trancy 分层（当前句紫 700 / 邻句灰 500）只覆盖颜色与字重，不动字号体系。
+  const originalMetrics = useMemo(
+    () =>
+      subtitleTextMetrics({
+        surface: 'portrait',
+        line: 'original',
+        mode: 'bilingual',
+        baseSize: subtitle.fontSize,
+        weight: subtitle.originalWeight,
+      }),
+    [subtitle.fontSize, subtitle.originalWeight],
+  );
+  const translationMetrics = useMemo(
+    () =>
+      subtitleTextMetrics({
+        surface: 'portrait',
+        line: 'translation',
+        mode: 'bilingual',
+        baseSize: subtitle.fontSize,
+        weight: subtitle.translationWeight,
+      }),
+    [subtitle.fontSize, subtitle.translationWeight],
+  );
   const originalStyle: RowStyle = useMemo(
     () => ({
-      fontSize: subtitle.fontSize,
+      fontSize: originalMetrics.fontSize,
+      lineHeight: originalMetrics.lineHeight,
       color:
         subtitle.originalColor === 'auto'
           ? theme.colors.text
@@ -309,7 +338,7 @@ export function TranscriptList(props: {
       fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.originalWeight],
     }),
     [
-      subtitle.fontSize,
+      originalMetrics,
       subtitle.originalColor,
       subtitle.originalFont,
       subtitle.originalWeight,
@@ -342,7 +371,8 @@ export function TranscriptList(props: {
   );
   const translationStyle: RowStyle = useMemo(
     () => ({
-      fontSize: Math.max(12, subtitle.fontSize - 4),
+      fontSize: translationMetrics.fontSize,
+      lineHeight: translationMetrics.lineHeight,
       color:
         subtitle.translationColor === 'auto'
           ? undefined
@@ -351,7 +381,7 @@ export function TranscriptList(props: {
       fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.translationWeight],
     }),
     [
-      subtitle.fontSize,
+      translationMetrics,
       subtitle.translationColor,
       subtitle.translationFont,
       subtitle.translationWeight,
@@ -535,11 +565,9 @@ const createStyles = (theme: PlayerTheme) =>
     },
     original: {
       color: theme.colors.textSecondary,
-      lineHeight: 26,
     },
     translation: {
       color: theme.colors.textMuted,
-      lineHeight: 20,
     },
     empty: {
       flex: 1,

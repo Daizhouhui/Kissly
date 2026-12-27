@@ -9,7 +9,7 @@
 import { memo, type ReactNode } from 'react';
 import { Animated, Text, View } from 'react-native';
 
-import type { SubtitleTextMetrics } from '../subtitleTypography';
+import type { SubtitleTextMetrics } from '../../core/subtitleTypography';
 import { styles } from '../playerStyles';
 
 export type LandscapeSubtitleCue = { text: string; translation?: string };

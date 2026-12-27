@@ -4,7 +4,7 @@ import { register } from 'node:module';
 register('./ts-resolve.mjs', import.meta.url);
 
 const { fontWeightFor } = await import('../src/core/subtitleWeights.ts');
-const { subtitleTextMetrics } = await import('../src/ui/subtitleTypography.ts');
+const { subtitleTextMetrics } = await import('../src/core/subtitleTypography.ts');
 
 const base = (patch) => ({
   surface: 'portrait',

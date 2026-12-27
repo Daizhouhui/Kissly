@@ -547,6 +547,29 @@ describe('player captions UI', () => {
     );
   });
 
+  it('sizes precision listening lines with the subtitle metrics system', async () => {
+    const { controller } = await makeController();
+    await render(
+      <Wrapper>
+        <PrecisionCard controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await act(async () => {
+      controller.act({ kind: 'precisionEnter', cueIndex: 0, range: { start: 0, end: 2 } });
+    });
+    await waitFor(() => expect(screen.getByTestId('precision-card')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('precision-reveal'));
+    expect(controller.getState().precision?.revealed).toBe(true);
+    await waitFor(() => expect(screen.getByTestId('precision-original')).toBeTruthy());
+    const raw = screen.getByTestId('precision-original').props.style;
+    const flat = Array.isArray(raw) ? Object.assign({}, ...raw) : raw;
+    expect(flat.fontSize).toBe(20);
+    expect(flat.lineHeight).toBe(28);
+  });
+
   it('shows the time only on the active row, as a line above the sentence', async () => {
     const { controller } = await makeController();
     await act(async () => {

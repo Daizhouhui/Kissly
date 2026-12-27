@@ -1,5 +1,5 @@
-import type { SubtitleMode, SubtitleWeight } from '../core/types';
-import { fontWeightFor, type SubtitleFontWeight } from '../core/subtitleWeights';
+import type { SubtitleMode, SubtitleWeight } from './types';
+import { fontWeightFor, type SubtitleFontWeight } from './subtitleWeights';
 
 export type SubtitleSurface = 'portrait' | 'listening' | 'landscape';
 export type SubtitleLine = 'original' | 'translation';
