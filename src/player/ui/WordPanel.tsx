@@ -126,11 +126,7 @@ export function WordPanel(props: WordPanelProps) {
               <Text style={styles.sentenceText} maxFontSizeMultiplier={1.6}>
                 {parts.map((part, index) =>
                   part.hit ? (
-                    <Text
-                      key={index}
-                      style={styles.sentenceHit}
-                      testID="word-panel-sentence-hit"
-                    >
+                    <Text key={index} style={styles.sentenceHit} testID="word-panel-sentence-hit">
                       {part.text}
                     </Text>
                   ) : (
