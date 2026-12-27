@@ -35,6 +35,7 @@ import { ProgressRail } from '../ProgressRail';
 import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
+import { DEFAULT_PLAYER_THEME } from '../theme';
 import { usePlayerWordLookup } from '../useWordLookup';
 import { VideoStage } from '../VideoStage';
 import { WordPanel } from '../WordPanel';
@@ -486,6 +487,64 @@ describe('player captions UI', () => {
     );
     expect(screen.getByTestId('cue-tokens')).toBeTruthy();
     expect(screen.getByText('Hello')).toBeTruthy();
+  });
+
+  it('dims past words and colors the current word while karaoke is on', async () => {
+    const cue = {
+      start: 0,
+      end: 2,
+      text: 'Hello world',
+      tokens: [
+        { text: 'Hello', start: 0, end: 1 },
+        { text: ' world', start: 1, end: 2 },
+      ],
+    };
+    const base = {
+      cue,
+      karaokeHighlight: true,
+      vocabularyHighlight: false,
+      vocabularyWords: new Set<string>(),
+      fontSize: 20,
+      color: '#FFFFFF',
+      fontWeight: '500' as const,
+      currentTokenColor: '#84D0F8',
+    };
+    await render(<CueTokens {...base} currentTime={0.5} />);
+    expect(screen.getByText('Hello').props.style).toEqual(
+      expect.objectContaining({ color: '#84D0F8' }),
+    );
+    expect(screen.getByText('world').props.style).toEqual({});
+    await render(<CueTokens {...base} currentTime={1.5} />);
+    expect(screen.getByText('Hello').props.style).toEqual({ opacity: 0.6 });
+    expect(screen.getByText('world').props.style).toEqual(
+      expect.objectContaining({ color: '#84D0F8' }),
+    );
+  });
+
+  it('falls back to theme ink for the current word', async () => {
+    await render(
+      <CueTokens
+        cue={{
+          start: 0,
+          end: 2,
+          text: 'Hello world',
+          tokens: [
+            { text: 'Hello', start: 0, end: 1 },
+            { text: ' world', start: 1, end: 2 },
+          ],
+        }}
+        currentTime={0.5}
+        karaokeHighlight
+        vocabularyHighlight={false}
+        vocabularyWords={new Set()}
+        fontSize={20}
+        color="#FFFFFF"
+        fontWeight="500"
+      />,
+    );
+    expect(screen.getByText('Hello').props.style).toEqual(
+      expect.objectContaining({ color: DEFAULT_PLAYER_THEME.colors.text }),
+    );
   });
 
   it('searches captions and jumps to a match', async () => {
