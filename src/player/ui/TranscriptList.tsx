@@ -173,9 +173,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
               styles.translation,
               {
                 fontSize: props.translationStyle.fontSize,
-                color: active
-                  ? props.translationStyle.color
-                  : theme.colors.textMuted,
+                color: active ? props.translationStyle.color : theme.colors.textMuted,
                 fontFamily: props.translationStyle.fontFamily,
                 fontWeight: props.translationStyle.fontWeight,
               },

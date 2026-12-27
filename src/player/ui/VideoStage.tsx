@@ -80,7 +80,14 @@ export function VideoStage(props: {
 
   return (
     <PlayerThemeScope theme={theme}>
-      <View style={[styles.stage, !fullscreen && styles.stagePortraitCard, fullscreen && styles.stageFullscreen]} testID="video-stage">
+      <View
+        style={[
+          styles.stage,
+          !fullscreen && styles.stagePortraitCard,
+          fullscreen && styles.stageFullscreen,
+        ]}
+        testID="video-stage"
+      >
         <View style={[styles.webviewWrap, (hideVideo || errorKind !== null) && styles.hidden]}>
           <PlayerWebView
             key={`${uri}:${reloadTick}`}

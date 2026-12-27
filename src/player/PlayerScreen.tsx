@@ -131,9 +131,7 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
       ]}
       testID="player-screen"
     >
-      {fullscreen ? null : (
-        <AmbientBackdrop videoId={videoId} theme={theme} />
-      )}
+      {fullscreen ? null : <AmbientBackdrop videoId={videoId} theme={theme} />}
       {fullscreen ? null : (
         <PlayerHeader
           title={title}
