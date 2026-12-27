@@ -1,6 +1,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
+import { WATCH_CSS } from '../../src/player/bridge/constants';
+import { buildBridgeScript } from '../../src/player/bridge/script';
+
 const root = resolve(__dirname, '../..');
 
 function walk(dir: string): string[] {
@@ -17,15 +20,9 @@ function walk(dir: string): string[] {
   return out;
 }
 
-// Technical debt carried by legacy code until player (T5) and app-shell (T6)
-// rebuild these screens. No new file may import react-native-webview.
-const LEGACY_WEBVIEW_FILES = [
-  'src/app/screens/settings/YoutubeAccountScreen.tsx',
-  'src/hooks/useYoutubeLoginFlow.ts',
-  'src/ui/VideoStage.tsx',
-  'src/ui/playerRuntime.tsx',
-  'src/ui/youtube-login-probe.tsx',
-];
+// The YouTube account screen keeps its own login-probe WebView; every other
+// watch-page WebView import must go through the player bridge.
+const LEGACY_WEBVIEW_FILES = ['src/app/screens/settings/YoutubeAccountScreen.tsx'];
 
 // The rebuilt player owns the single watch WebView import point.
 const PLAYER_WEBVIEW_FILE = 'src/player/bridge/webview.tsx';
@@ -66,17 +63,26 @@ describe('architecture: single WebView instance', () => {
 });
 
 describe('architecture: bridge script safety invariants', () => {
-  const script = readFileSync(resolve(root, 'src/core/playerWebScript.ts'), 'utf8');
+  const script = buildBridgeScript({
+    v: 1,
+    startAt: 0,
+    startPaused: false,
+    startPreset: false,
+    qualityPref: 'auto',
+    gesturesEnabled: false,
+    watchCss: WATCH_CSS,
+    hostAllowlist: [],
+  });
 
   it('installs exactly one bridge with a re-injection guard', () => {
     expect(script).toContain('window.__kissBridge');
     expect(script).toContain('var previous = window.__kissBridge;');
-    expect(script).toContain('previous.alive = false;');
+    expect(script).toContain('previous.alive=false;');
   });
 
   it('keeps ad-playback awareness in the bridge protocol', () => {
     expect(script).toContain('function isAdShowing');
-    expect(script).toContain('ad: isAdShowing()');
+    expect(script).toContain('adPlaying: ad');
   });
 
   it('contains defensive error handling and no eval', () => {
