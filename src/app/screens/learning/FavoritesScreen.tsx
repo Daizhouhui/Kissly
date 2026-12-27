@@ -19,6 +19,7 @@ import {
   ErrorState,
   LoadingState,
   NavHeader,
+  UnderlineTabs,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
 
@@ -26,59 +27,6 @@ type FavoritesData = {
   videos: FavoriteItem[];
   sentences: SentenceFavorite[];
 };
-
-/** Trancy 生词本同款下划线 tab：文字 15/600，激活 accent 字 + 2.5dp 胶囊下划线，非激活灰。 */
-function UnderlineTabs({
-  tabs,
-  value,
-  onChange,
-  accessibilityLabel,
-}: {
-  tabs: ReadonlyArray<{ value: FavoritesTab; label: string }>;
-  value: FavoritesTab;
-  onChange: (value: FavoritesTab) => void;
-  accessibilityLabel: string;
-}) {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityRole="tablist"
-      accessibilityLabel={accessibilityLabel}
-      style={styles.tabsRow}
-    >
-      {tabs.map((tab) => {
-        const selected = tab.value === value;
-        return (
-          <Pressable
-            key={tab.value}
-            onPress={() => onChange(tab.value)}
-            accessibilityRole="tab"
-            accessibilityLabel={tab.label}
-            accessibilityState={{ selected }}
-            style={({ pressed }) => [styles.tabItem, { opacity: pressed ? 0.7 : 1 }]}
-          >
-            <View style={styles.tabStack}>
-              <Text
-                style={[
-                  styles.tabLabel,
-                  { color: selected ? theme.colors.primary : theme.colors.textSecondary },
-                ]}
-              >
-                {tab.label}
-              </Text>
-              <View
-                style={[
-                  styles.tabUnderline,
-                  { backgroundColor: selected ? theme.colors.primary : 'transparent' },
-                ]}
-              />
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 
 /** 工具行文字按钮（Trancy 灰字形态，触达 ≥44dp）。 */
 function HeaderTextButton({
@@ -436,11 +384,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   headerBlock: { paddingHorizontal: 20 },
-  tabsRow: { flexDirection: 'row', alignItems: 'center', gap: 28, minHeight: 44 },
-  tabItem: { minHeight: 44, justifyContent: 'center' },
-  tabStack: { alignItems: 'stretch' },
-  tabLabel: { fontSize: 15, fontWeight: '600' },
-  tabUnderline: { height: 2.5, borderRadius: 999, marginTop: 3 },
   toolRow: {
     flexDirection: 'row',
     alignItems: 'center',
