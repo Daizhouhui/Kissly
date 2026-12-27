@@ -31,8 +31,8 @@ import {
 describe('learning/vocabulary', () => {
   it('normalizes words and derives lemmas for common forms', () => {
     expect(normalizeWord('  Running! ')).toBe('running');
-    expect(normalizeWord('café')).toBe('cafe');
-    expect(normalizeWord('naïve')).toBe('naive');
+    expect(normalizeWord('café')).toBe('café');
+    expect(normalizeWord('naïve')).toBe('naïve');
     expect(deriveLemma('studies')).toBe('study');
     expect(deriveLemma('ran')).toBe('run');
     expect(deriveLemma('children')).toBe('child');

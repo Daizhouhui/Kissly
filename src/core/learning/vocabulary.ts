@@ -70,9 +70,7 @@ export function normalizeWord(word: string): string {
   return String(word ?? '')
     .trim()
     .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/^[^a-z]+|[^a-z]+$/g, '');
+    .replace(/^[^\p{L}\p{M}]+|[^\p{L}\p{M}]+$/gu, '');
 }
 
 export function vocabularyKey(word: string): string {
