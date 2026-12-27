@@ -64,7 +64,6 @@ export function MorePanel(props: { controller: PlayerController }) {
 
 const styles = StyleSheet.create({
   backRow: {
-    paddingHorizontal: PLAYER_SPACING.md,
     paddingVertical: PLAYER_SPACING.xs,
   },
 });

@@ -2,7 +2,7 @@ import { playerT } from '../i18n';
 import type { SubtitleMode } from '../../core/settings';
 import type { PlayerController } from '../state/controller';
 import { usePlayerSelector, usePlayerT } from './hooks';
-import { OptionRow, Sheet } from './primitives';
+import { OptionRow, RowGroup, Sheet } from './primitives';
 
 const MODES: {
   mode: SubtitleMode;
@@ -31,16 +31,18 @@ export function ModeMenu(props: { controller: PlayerController }) {
       onClose={() => controller.act({ kind: 'closeSheet', sheet: 'modeMenu' })}
       testID="mode-menu"
     >
-      {MODES.map((item) => (
-        <OptionRow
-          key={item.mode}
-          label={playerT(item.labelKey)}
-          description={playerT(item.descKey)}
-          selected={mode === item.mode}
-          onPress={() => controller.act({ kind: 'setSubtitleMode', mode: item.mode })}
-          testID={`mode-option-${item.mode}`}
-        />
-      ))}
+      <RowGroup>
+        {MODES.map((item) => (
+          <OptionRow
+            key={item.mode}
+            label={playerT(item.labelKey)}
+            description={playerT(item.descKey)}
+            selected={mode === item.mode}
+            onPress={() => controller.act({ kind: 'setSubtitleMode', mode: item.mode })}
+            testID={`mode-option-${item.mode}`}
+          />
+        ))}
+      </RowGroup>
     </Sheet>
   );
 }

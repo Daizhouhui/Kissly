@@ -1,17 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { usePlayerSelector, usePlayerT } from './hooks';
-import { OptionRow, SectionTitle, ToggleRow } from './primitives';
-import type { ReactNode } from 'react';
-import { PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
-import { usePlayerStyles } from './themeContext';
+import { OptionRow, RowGroup, SectionTitle, ToggleRow } from './primitives';
+import { usePlayerTheme } from './themeContext';
 
 export function MorePanelMain(props: { controller: PlayerController }) {
   const { controller } = props;
-  const { theme } = usePlayerStyles(createStyles);
+  const theme = usePlayerTheme();
   usePlayerT();
   const settings = usePlayerSelector(controller, (state) => state.settings);
   const favorite = usePlayerSelector(controller, (state) => state.favorite);
@@ -24,52 +22,52 @@ export function MorePanelMain(props: { controller: PlayerController }) {
   return (
     <View testID="more-panel-main">
       <SectionTitle title={playerT('more.title')} />
-      <GroupCard>
+      <RowGroup>
         <OptionRow
           label={playerT('more.scroll')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'scroll' })}
           testID="more-entry-scroll"
-          trailing={<Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />}
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.listening')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'listening' })}
           testID="more-entry-listening"
-          trailing={<Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />}
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.style')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'style' })}
           testID="more-entry-style"
-          trailing={<Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />}
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.searchCaptions')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'search' })}
           testID="more-entry-search"
-          trailing={<Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />}
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.exportCaptions')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'export' })}
           testID="more-entry-export"
-          trailing={<Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />}
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.sleepTimer')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'sleep' })}
           testID="more-entry-sleep"
-          trailing={<Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />}
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.record')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'record' })}
           testID="more-entry-record"
-          trailing={<Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />}
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
-      </GroupCard>
+      </RowGroup>
       <SectionTitle title={playerT('more.settingsMore')} />
-      <GroupCard>
+      <RowGroup>
         <ToggleRow
           label={playerT('more.showTranslation')}
           value={showTranslation}
@@ -122,9 +120,9 @@ export function MorePanelMain(props: { controller: PlayerController }) {
           }
           testID="more-toggle-hide-title"
         />
-      </GroupCard>
+      </RowGroup>
       <SectionTitle title={playerT('more.analysis')} />
-      <GroupCard>
+      <RowGroup>
         <OptionRow
           label={playerT('more.retranslate')}
           description={playerT('more.retranslateDesc')}
@@ -152,9 +150,9 @@ export function MorePanelMain(props: { controller: PlayerController }) {
           onPress={() => controller.act({ kind: 'openExternalSettings', target: 'youtubeAccount' })}
           testID="more-youtube-account"
         />
-      </GroupCard>
+      </RowGroup>
       <SectionTitle title={playerT('more.shareVideo')} />
-      <GroupCard>
+      <RowGroup>
         <OptionRow
           label={playerT(favorite ? 'more.unfavoriteVideo' : 'more.favoriteVideo')}
           onPress={() => controller.act({ kind: 'toggleFavorite' })}
@@ -176,22 +174,7 @@ export function MorePanelMain(props: { controller: PlayerController }) {
           onPress={() => controller.act({ kind: 'exportPdf' })}
           testID="more-export-pdf"
         />
-      </GroupCard>
+      </RowGroup>
     </View>
   );
 }
-
-function GroupCard(props: { children: ReactNode }) {
-  const { styles } = usePlayerStyles(createStyles);
-  return <View style={styles.groupCard}>{props.children}</View>;
-}
-
-const createStyles = (theme: PlayerTheme) =>
-  StyleSheet.create({
-    groupCard: {
-      backgroundColor: theme.colors.surfaceAlt,
-      borderRadius: PLAYER_RADIUS.card,
-      marginHorizontal: PLAYER_SPACING.md,
-      overflow: 'hidden',
-    },
-  });

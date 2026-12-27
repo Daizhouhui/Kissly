@@ -25,6 +25,10 @@ export type PlayerColors = AppThemeColors & {
   scrimStrong: string;
   controlBg: string;
   chipBg: string;
+  /** 弹层 sheet 底（Trancy 实测：浅 #EEF4FB / 深同 playerSurface #151D21） */
+  sheetBg: string;
+  /** sheet 内分组圆角卡底（浅白卡 / 深偏蓝灰 #242B30，比 sheet 底亮一档） */
+  groupBg: string;
   transparent: string;
 };
 
@@ -121,6 +125,8 @@ export function createPlayerTheme(
     scrimStrong: dark ? 'rgba(0,0,0,0.78)' : 'rgba(0,0,0,0.62)',
     controlBg: dark ? 'rgba(20,19,24,0.72)' : 'rgba(255,255,255,0.78)',
     chipBg: dark ? 'rgba(20,19,24,0.86)' : 'rgba(255,255,255,0.90)',
+    sheetBg: dark ? base.playerSurface : '#EEF4FB',
+    groupBg: base.card,
     transparent: 'transparent',
   };
   const onVideo: PlayerOnVideoColors = {
@@ -188,6 +194,8 @@ export function createOnVideoTheme(theme: PlayerTheme): PlayerTheme {
       scrimStrong: v.scrimStrong,
       controlBg: v.controlBg,
       chipBg: v.chipBg,
+      sheetBg: v.glassStrong,
+      groupBg: 'rgba(255,255,255,0.10)',
       transparent: 'transparent',
     },
     shadow: {

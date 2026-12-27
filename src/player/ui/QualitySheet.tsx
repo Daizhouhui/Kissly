@@ -9,7 +9,7 @@ import {
   qualityLabelForPref,
 } from '../state/quality';
 import { usePlayerSelector, usePlayerT } from './hooks';
-import { OptionRow, SectionTitle, Sheet } from './primitives';
+import { OptionRow, RowGroup, SectionTitle, Sheet } from './primitives';
 import { PLAYER_FONT_SIZE, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 
@@ -41,31 +41,35 @@ export function QualitySheet(props: { controller: PlayerController }) {
         </Text>
       </View>
       <SectionTitle title={playerT('quality.sheetTitle')} />
-      <OptionRow
-        label={playerT('quality.auto')}
-        selected={quality.manualPref === null}
-        onPress={() => controller.act({ kind: 'setQuality', pref: 'auto' })}
-        testID="quality-option-auto"
-      />
-      {options.map((option) => (
+      <RowGroup>
         <OptionRow
-          key={option.value}
-          label={option.label}
-          selected={quality.manualPref === option.value}
-          onPress={() => controller.act({ kind: 'setQuality', pref: option.value })}
-          testID={`quality-option-${option.value}`}
+          label={playerT('quality.auto')}
+          selected={quality.manualPref === null}
+          onPress={() => controller.act({ kind: 'setQuality', pref: 'auto' })}
+          testID="quality-option-auto"
         />
-      ))}
+        {options.map((option) => (
+          <OptionRow
+            key={option.value}
+            label={option.label}
+            selected={quality.manualPref === option.value}
+            onPress={() => controller.act({ kind: 'setQuality', pref: option.value })}
+            testID={`quality-option-${option.value}`}
+          />
+        ))}
+      </RowGroup>
       <SectionTitle title={playerT('quality.globalAuto')} subtitle={playerT('quality.hint')} />
-      {QUALITY_FIXED_OPTIONS.map((option) => (
-        <OptionRow
-          key={option.value}
-          label={playerT(option.labelKey)}
-          selected={quality.globalPref === option.value}
-          onPress={() => controller.act({ kind: 'setQualityGlobal', pref: option.value })}
-          testID={`quality-global-${option.value}`}
-        />
-      ))}
+      <RowGroup>
+        {QUALITY_FIXED_OPTIONS.map((option) => (
+          <OptionRow
+            key={option.value}
+            label={playerT(option.labelKey)}
+            selected={quality.globalPref === option.value}
+            onPress={() => controller.act({ kind: 'setQualityGlobal', pref: option.value })}
+            testID={`quality-global-${option.value}`}
+          />
+        ))}
+      </RowGroup>
     </Sheet>
   );
 }
@@ -73,8 +77,7 @@ export function QualitySheet(props: { controller: PlayerController }) {
 const createStyles = (theme: PlayerTheme) =>
   StyleSheet.create({
     current: {
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingVertical: PLAYER_SPACING.sm,
+      paddingVertical: PLAYER_SPACING.xs,
     },
     currentText: {
       color: theme.colors.textSecondary,
