@@ -7,7 +7,7 @@ import { normalizeWord, vocabularyKey } from './vocabulary';
  * types so the learning module depends on youtube-data types only.
  */
 
-const WORD_PATTERN = /[A-Za-z][A-Za-z'’-]*/g;
+const WORD_PATTERN = /[\p{Script=Latin}][\p{Script=Latin}'’-]*/gu;
 
 export function tokenizeText(
   text: string,

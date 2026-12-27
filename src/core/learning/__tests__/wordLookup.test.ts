@@ -69,9 +69,12 @@ describe('learning word lookup pure helpers', () => {
     expect(isEnglishWordToken('hello')).toBe(true);
     expect(isEnglishWordToken("don't")).toBe(true);
     expect(isEnglishWordToken('well-known')).toBe(true);
+    expect(isEnglishWordToken('café')).toBe(true);
+    expect(isEnglishWordToken('naïve')).toBe(true);
     expect(isEnglishWordToken('123')).toBe(false);
     expect(isEnglishWordToken('hello!')).toBe(false);
     expect(isEnglishWordToken('')).toBe(false);
+    expect(isEnglishWordToken('你好')).toBe(false);
     expect(cleanMeaning(' 你好 \n 世界 ', 'hello')).toBe('你好；世界');
     expect(cleanMeaning('   ', 'hello')).toBe('');
   });

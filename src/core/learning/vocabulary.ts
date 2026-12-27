@@ -70,7 +70,7 @@ export function normalizeWord(word: string): string {
   return String(word ?? '')
     .trim()
     .toLowerCase()
-    .replace(/^[^a-z]+|[^a-z]+$/g, '');
+    .replace(/^[^\p{L}\p{M}]+|[^\p{L}\p{M}]+$/gu, '');
 }
 
 export function vocabularyKey(word: string): string {
