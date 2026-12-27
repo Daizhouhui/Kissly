@@ -13,7 +13,7 @@ export type CueTokensProps = {
   vocabularyHighlight: boolean;
   vocabularyWords: ReadonlySet<string>;
   fontSize: number;
-  color: string;
+  color?: string;
   fontFamily?: string;
   fontWeight: TextStyle['fontWeight'];
   /** Color for the currently spoken token; defaults to the theme ink. */
@@ -31,7 +31,7 @@ function CueTokensImpl(props: CueTokensProps) {
     : tokens.map(() => 'future' as const);
   const base: TextStyle = {
     fontSize: props.fontSize,
-    color: props.color,
+    color: props.color ?? theme.colors.text,
     fontFamily: props.fontFamily,
     fontWeight: props.fontWeight,
   };

@@ -547,6 +547,30 @@ describe('player captions UI', () => {
     );
   });
 
+  it('shows the time only on the active row, as a line above the sentence', async () => {
+    const { controller } = await makeController();
+    await act(async () => {
+      controller.act({
+        kind: 'patchSettings',
+        patch: {
+          subtitle: { ...controller.getState().settings.subtitle, sentenceMode: 'whole' },
+        },
+      });
+    });
+    await render(
+      <Wrapper>
+        <TranscriptList controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-row-1')).toBeTruthy());
+    expect(screen.getByText('00:00')).toBeTruthy();
+    expect(screen.queryByText('00:02')).toBeNull();
+    expect(screen.getByText('Second line')).toBeTruthy();
+  });
+
   it('searches captions and jumps to a match', async () => {
     const { controller } = await makeController();
     const onJump = jest.fn();

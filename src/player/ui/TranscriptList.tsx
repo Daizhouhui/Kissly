@@ -30,7 +30,7 @@ import { usePlayerStyles } from './themeContext';
 
 type RowStyle = {
   fontSize: number;
-  color: string;
+  color?: string;
   fontFamily?: string;
   fontWeight: TextStyle['fontWeight'];
 };
@@ -132,17 +132,14 @@ const TranscriptRow = memo(function TranscriptRow(props: {
       accessibilityLabel={`${formatTime(segment.start)} ${segment.text}`}
       accessibilityState={{ selected: active }}
       onPress={() => props.onPress(segment)}
-      style={({ pressed }) => [
-        styles.row,
-        active && styles.rowActive,
-        pressed && styles.rowPressed,
-      ]}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       testID={`transcript-row-${segment.startIndex}`}
     >
-      <View style={[styles.accent, active && styles.accentActive]} />
-      <Text style={[styles.time, active && styles.timeActive]} maxFontSizeMultiplier={1.4}>
-        {formatTime(segment.start)}
-      </Text>
+      {active ? (
+        <Text style={styles.metaTime} maxFontSizeMultiplier={1.4}>
+          {formatTime(segment.start)}
+        </Text>
+      ) : null}
       <View style={styles.rowText}>
         {active ? (
           <ActiveSentenceText
@@ -173,9 +170,9 @@ const TranscriptRow = memo(function TranscriptRow(props: {
               styles.translation,
               {
                 fontSize: props.translationStyle.fontSize,
-                color: active
-                  ? props.translationStyle.color
-                  : theme.colors.textMuted,
+                color:
+                  props.translationStyle.color ??
+                  (active ? theme.colors.text : theme.colors.textMuted),
                 fontFamily: props.translationStyle.fontFamily,
                 fontWeight: props.translationStyle.fontWeight,
               },
@@ -348,7 +345,7 @@ export function TranscriptList(props: {
       fontSize: Math.max(12, subtitle.fontSize - 4),
       color:
         subtitle.translationColor === 'auto'
-          ? theme.colors.textMuted
+          ? undefined
           : subtitleColorInTranscript(subtitle.translationColor, theme.colors),
       fontFamily: SUBTITLE_FONT_FAMILY[subtitle.translationFont],
       fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.translationWeight],
@@ -401,9 +398,6 @@ export function TranscriptList(props: {
   return (
     <View style={styles.container} testID="transcript-list">
       <View style={styles.header}>
-        <Text style={styles.headerTitle} maxFontSizeMultiplier={1.4}>
-          {playerT('transcript.title')}
-        </Text>
         <View style={styles.headerRight}>
           {following ? (
             <View style={styles.followingChip}>
@@ -488,14 +482,10 @@ const createStyles = (theme: PlayerTheme) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      justifyContent: 'flex-end',
       paddingHorizontal: PLAYER_SPACING.lg,
       paddingTop: PLAYER_SPACING.sm,
       paddingBottom: PLAYER_SPACING.xs,
-    },
-    headerTitle: {
-      ...TYPE.section,
-      color: theme.colors.textMuted,
     },
     headerRight: {
       flexDirection: 'row',
@@ -525,45 +515,23 @@ const createStyles = (theme: PlayerTheme) =>
     content: {
       paddingHorizontal: PLAYER_SPACING.md,
       paddingBottom: PLAYER_SPACING.xxl,
-      gap: 2,
     },
     row: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: PLAYER_SPACING.sm,
-      paddingVertical: PLAYER_SPACING.sm,
-      paddingRight: PLAYER_SPACING.sm,
-      paddingLeft: PLAYER_SPACING.xs,
+      alignItems: 'stretch',
+      paddingVertical: 6,
       borderRadius: PLAYER_RADIUS.control,
-    },
-    rowActive: {
-      backgroundColor: theme.colors.elevated,
     },
     rowPressed: {
       opacity: 0.82,
     },
-    accent: {
-      width: 3,
-      alignSelf: 'stretch',
-      borderRadius: 2,
-      backgroundColor: theme.colors.transparent,
-    },
-    accentActive: {
-      backgroundColor: theme.colors.ai,
-    },
-    time: {
+    metaTime: {
       ...TYPE.caption,
+      fontSize: PLAYER_FONT_SIZE.body,
       color: theme.colors.textMuted,
       fontVariant: ['tabular-nums'],
-      marginTop: 3,
-      width: 48,
-    },
-    timeActive: {
-      color: theme.colors.ai,
     },
     rowText: {
-      flex: 1,
-      gap: 3,
+      gap: 4,
     },
     original: {
       color: theme.colors.textSecondary,
