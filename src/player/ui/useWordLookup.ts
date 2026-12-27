@@ -27,7 +27,7 @@ export type PlayerWordLookup = {
 };
 
 function displayWord(rawWord: string): string {
-  return String(rawWord ?? '').replace(/[^A-Za-z'’-]/g, '');
+  return String(rawWord ?? '').replace(/[^\p{Script=Latin}'’-]/gu, '');
 }
 
 function stripWordEdges(rawWord: string): string {

@@ -32,6 +32,20 @@ export type ThemeColors = {
   borderStrong: string;
   separator: string;
   inputBg: string;
+  /** 学习/字幕/AI 元素的次强调紫（Trancy 实测） */
+  accentLearning: string;
+  /** 淡紫软底：tag pill、AI 徽章底 */
+  accentLearningSoft: string;
+  /** 紫色实心底上的前景色 */
+  onAccentLearning: string;
+  /** 非激活 filter chip 的描边 */
+  chipBorder: string;
+  /** 底部 Tab 激活 pill 的底色 */
+  tabActivePill: string;
+  /** 闪卡三色计数：新卡/学习中/待复习 */
+  countBlue: string;
+  countOrange: string;
+  countGreen: string;
   danger: string;
   onDanger: string;
   dangerSoft: string;
@@ -235,15 +249,15 @@ const LIGHT_NEUTRAL: NeutralTokens = {
   surfaceAlt: '#EFEEF4',
   card: '#FFFFFF',
   bgElevated: '#FFFFFF',
-  text: '#17181C',
-  textSecondary: '#5B6069',
-  textTertiary: '#676C75',
+  text: '#111418',
+  textSecondary: '#5A5F68',
+  textTertiary: '#6C717B',
   border: 'rgba(17,16,28,0.08)',
   borderStrong: 'rgba(17,16,28,0.16)',
   overlay: 'rgba(16,18,22,0.56)',
-  playerBg: '#F7F6FB',
+  playerBg: '#F5F5FA',
   playerSurface: '#FFFFFF',
-  tabBar: '#F1F0F5',
+  tabBar: '#E8EFF6',
   danger: '#B42318',
   success: '#1F7A4D',
   warning: '#8A5510',
@@ -254,20 +268,44 @@ const DARK_NEUTRAL: NeutralTokens = {
   surface: '#242B30',
   surfaceAlt: '#1E2327',
   card: '#242B30',
-  bgElevated: '#2A3238',
-  text: '#F4F4F5',
-  textSecondary: '#A8AEB6',
-  textTertiary: '#959CA6',
+  bgElevated: '#151D21',
+  text: '#E8EAED',
+  textSecondary: '#9BA1A9',
+  textTertiary: '#8F97A0',
   border: 'rgba(255,255,255,0.09)',
   borderStrong: 'rgba(255,255,255,0.16)',
   overlay: 'rgba(0,0,0,0.70)',
-  playerBg: '#0B0F13',
+  playerBg: '#110F10',
   playerSurface: '#151D21',
   tabBar: '#1A2026',
   danger: '#FF8A80',
   success: '#5FD39A',
   warning: '#E8AD66',
 };
+
+/** Trancy 次强调紫与 chip/tab/count 语义色（明暗两套）。 */
+const LEARNING_ACCENT = {
+  light: {
+    accentLearning: '#7230D2',
+    accentLearningSoft: '#E5DCFA',
+    onAccentLearning: '#FFFFFF',
+    chipBorder: 'rgba(17,16,28,0.16)',
+    tabActivePill: '#D1E5F3',
+    countBlue: '#3B7CF0',
+    countOrange: '#E08A00',
+    countGreen: '#2FA26B',
+  },
+  dark: {
+    accentLearning: '#A78BFA',
+    accentLearningSoft: '#2A2340',
+    onAccentLearning: '#0B0B0D',
+    chipBorder: 'rgba(255,255,255,0.22)',
+    tabActivePill: '#2F363B',
+    countBlue: '#7FA9FF',
+    countOrange: '#F2AC5C',
+    countGreen: '#66D19A',
+  },
+} as const;
 
 /** 背景风格不再给整页混主题色，只控制首页顶部氛围光的强度。 */
 const AMBIENT_FACTORS: Record<BackgroundStyle, number> = {
@@ -363,6 +401,7 @@ export function getThemeColors(
     textSecondary: neutral.textSecondary,
     textTertiary: neutral.textTertiary,
     ...accentColors,
+    ...LEARNING_ACCENT[mode],
     border: neutral.border,
     borderStrong: neutral.borderStrong,
     separator: neutral.border,
@@ -403,14 +442,17 @@ export type AmbientGradient = {
 };
 
 /**
- * 根背景的顶部氛围光：按主题色相生成高亮度、低色度的大面积柔和渐变，
- * 最终在页面中段回到中性底色。浅色对齐 Trancy 的 #F7F6FB 基底，
- * 深色对齐 #0C0B11 基底；学习/我的等页面不启用氛围光。
+ * 根背景的顶部氛围光：按页面色相生成高亮度、低色度的大面积柔和渐变，
+ * 最终在页面中段回到中性底色。浅色对齐 Trancy 的 #F5F5FA 基底，
+ * 深色对齐 #110F10 基底；学习/我的等页面不启用氛围光。
+ * `hueOverrideDeg` 允许页面指定氛围色相（如视频/播客页的玫瑰调 ≈ 5deg），
+ * 动态封面取色落地后可由取色结果换算传入。
  */
 export function getAmbientGradient(
   mode: ThemeMode,
   accent: ThemeAccent = DEFAULT_THEME_ACCENT,
-  bgStyle: BackgroundStyle = 'soft'
+  bgStyle: BackgroundStyle = 'soft',
+  hueOverrideDeg?: number
 ): AmbientGradient {
   const resolvedAccent = normalizeThemeAccent(accent);
   const colors = getThemeColors(mode, resolvedAccent, bgStyle);
@@ -421,7 +463,7 @@ export function getAmbientGradient(
   const preset =
     THEME_ACCENTS.find((item) => item.id === resolvedAccent) ?? THEME_ACCENTS[0];
   const primary = mode === 'light' ? preset.light : preset.dark;
-  const hue = hexToOklch(primary).h;
+  const hue = hueOverrideDeg !== undefined ? (hueOverrideDeg * Math.PI) / 180 : hexToOklch(primary).h;
   const baseOklch = hexToOklch(base);
   const topLightness = mode === 'light' ? 0.92 : 0.215;
   const topChroma = (mode === 'light' ? 0.044 : 0.052) * intensity;

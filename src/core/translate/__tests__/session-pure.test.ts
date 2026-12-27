@@ -230,7 +230,12 @@ describe('quick-switch controller', () => {
   it('switches to fallback on timeout and rechecks after the recheck window', () => {
     const clock = createManualClock(1000);
     const controller = createQuickSwitchController(
-      { primaryProvider: 'google', fallbackProvider: 'system', googleWaitMs: 500, recheckMs: 60000 },
+      {
+        primaryProvider: 'google',
+        fallbackProvider: 'system',
+        googleWaitMs: 500,
+        recheckMs: 60000,
+      },
       clock,
     );
     expect(controller.primaryProvider).toBe('google');

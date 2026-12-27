@@ -30,7 +30,10 @@ type EngineImpl = (
   opts: TranslateOptions,
 ) => Promise<Result<string[]>> | Result<string[]>;
 
-function fakeEngine(id: ConcreteProviderId, impl: EngineImpl): TranslationEngine & { calls: string[][] } {
+function fakeEngine(
+  id: ConcreteProviderId,
+  impl: EngineImpl,
+): TranslationEngine & { calls: string[][] } {
   const calls: string[][] = [];
   return {
     id,
@@ -42,11 +45,13 @@ function fakeEngine(id: ConcreteProviderId, impl: EngineImpl): TranslationEngine
   };
 }
 
-function setupService(options: {
-  settings?: Partial<TranslationSettings>;
-  engines?: Partial<Record<ConcreteProviderId, TranslationEngine>>;
-  kv?: ReturnType<typeof createMemoryKeyValueStore>;
-} = {}) {
+function setupService(
+  options: {
+    settings?: Partial<TranslationSettings>;
+    engines?: Partial<Record<ConcreteProviderId, TranslationEngine>>;
+    kv?: ReturnType<typeof createMemoryKeyValueStore>;
+  } = {},
+) {
   const clock = createManualClock(1_000_000);
   const kv = options.kv ?? createMemoryKeyValueStore();
   const http = createFakeHttp(() => jsonResponse([]));
@@ -206,7 +211,10 @@ describe('translation service chain', () => {
         return true;
       },
     });
-    expect(confirmedResult).toEqual({ ok: true, value: { texts: ['D:hello'], provider: 'deepseek' } });
+    expect(confirmedResult).toEqual({
+      ok: true,
+      value: { texts: ['D:hello'], provider: 'deepseek' },
+    });
     expect(confirmPrompts).toBe(1);
   });
 
@@ -307,7 +315,10 @@ describe('translation service chain', () => {
       engines: { google },
     });
     expect(await service.translateOne('hello')).toEqual({ ok: true, value: 'G:hello' });
-    expect(await service.testTranslation('google')).toEqual({ ok: true, value: 'G:Hello, this is a subtitle translation test.' });
+    expect(await service.testTranslation('google')).toEqual({
+      ok: true,
+      value: 'G:Hello, this is a subtitle translation test.',
+    });
     expect(service.providerDisplayName('microsoft')).toBe('Microsoft');
     expect(service.providerDisplayName('google')).toBe('Google');
     expect(service.providerDisplayName('google2')).toBe('Google backup');
@@ -329,10 +340,7 @@ describe('translation service chain', () => {
       ok: true,
       value: { texts: ['G:a'], provider: 'google' },
     });
-    const unknown = await service.translateWithProvider(
-      'nonexistent' as ConcreteProviderId,
-      ['a'],
-    );
+    const unknown = await service.translateWithProvider('nonexistent' as ConcreteProviderId, ['a']);
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.error.code).toBe('UNKNOWN_ENGINE');
   });
@@ -592,12 +600,8 @@ describe('translation service cue list scheduler', () => {
     const progress: number[] = [];
     const secondResult = await runWithClock(
       second.clock,
-      second.service.translateCueList(
-        'video',
-        cues,
-        'en:manual',
-        { from: 'en' },
-        (partial) => progress.push(partial.filter((cue) => cue.translation).length),
+      second.service.translateCueList('video', cues, 'en:manual', { from: 'en' }, (partial) =>
+        progress.push(partial.filter((cue) => cue.translation).length),
       ),
     );
     expect(secondResult.ok).toBe(true);
@@ -629,12 +633,8 @@ describe('translation service cue list scheduler', () => {
     const progress: number[] = [];
     const result = await runWithClock(
       partial.clock,
-      partial.service.translateCueList(
-        'video',
-        cues,
-        'en:manual',
-        { from: 'en' },
-        (value) => progress.push(value.filter((cue) => cue.translation).length),
+      partial.service.translateCueList('video', cues, 'en:manual', { from: 'en' }, (value) =>
+        progress.push(value.filter((cue) => cue.translation).length),
       ),
     );
     expect(result.ok).toBe(true);
@@ -727,11 +727,17 @@ describe('translation service cue list scheduler', () => {
     const cues = makeCues(3);
     const kv = createMemoryKeyValueStore();
     const first = makeListService(async (texts) => ok(texts.map((text) => `旧:${text}`)), {}, kv);
-    await runWithClock(first.clock, first.service.translateCueList('video', cues, 'en:manual', { from: 'en' }));
+    await runWithClock(
+      first.clock,
+      first.service.translateCueList('video', cues, 'en:manual', { from: 'en' }),
+    );
     const second = makeListService(async (texts) => ok(texts.map((text) => `新:${text}`)), {}, kv);
     const result = await runWithClock(
       second.clock,
-      second.service.translateCueList('video', cues, 'en:manual', { from: 'en', ignoreCache: true }),
+      second.service.translateCueList('video', cues, 'en:manual', {
+        from: 'en',
+        ignoreCache: true,
+      }),
     );
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.cues[0].translation).toBe('新:line0');
@@ -748,7 +754,9 @@ describe('translation service cue list scheduler', () => {
   });
 
   it('uses the anchor getter fallback when it throws', async () => {
-    const { service, clock } = makeListService(async (texts) => ok(texts.map((text) => `译:${text}`)));
+    const { service, clock } = makeListService(async (texts) =>
+      ok(texts.map((text) => `译:${text}`)),
+    );
     const result = await runWithClock(
       clock,
       service.translateCueList('video', makeCues(6), 'en:manual', {

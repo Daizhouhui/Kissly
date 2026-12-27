@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LIGHT_COLORS } from '@/src/core/foundation';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { formatDuration, formatPercent, relativeTime } from '@/src/app/format';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -21,15 +20,42 @@ export type VideoCardData = {
 export type VideoCardProps = {
   video: VideoCardData;
   variant?: 'row' | 'grid' | 'large';
+  /** row 变体的缩略图形状：宽幅 16:9 或播客方形 */
+  thumbShape?: 'wide' | 'square';
   onPress: () => void;
   onMenu?: () => void;
   menuLabel?: string;
   subtitle?: string;
 };
 
+const YT_THUMB_BASE = 'https://i.ytimg.com/vi';
+
+function isYoutubeThumb(url: string | undefined): boolean {
+  return !!url && /^https?:\/\/(?:i\.ytimg\.com|img\.youtube\.com)/i.test(url);
+}
+
+/**
+ * 列表场景的封面按显示尺寸请求，不整图缩放：
+ * 行卡用 320×180 mqdefault，网格/大图用 480×360 hqdefault；
+ * 仅重写 YouTube 域名的封面，自定义封面保持原地址。
+ */
+function listThumbnail(
+  videoId: string,
+  thumbnail: string | undefined,
+  size: 'mq' | 'hq',
+): string | undefined {
+  if (!isYoutubeThumb(thumbnail) || !videoId) return thumbnail;
+  return `${YT_THUMB_BASE}/${videoId}/${size === 'mq' ? 'mqdefault' : 'hqdefault'}.jpg`;
+}
+
+/**
+ * 视频行卡（Trancy 形态）：行式无卡片底，左缩略图 + 右标题/频道/时长·时间；
+ * 网格/大图保留缩略图角标时长。观看进度以缩略图底部细条呈现。
+ */
 export function VideoCard({
   video,
   variant = 'row',
+  thumbShape = 'wide',
   onPress,
   onMenu,
   menuLabel,
@@ -39,8 +65,10 @@ export function VideoCard({
   const { t } = useI18n();
   const duration = formatDuration(video.duration);
   const percent = video.progress ? formatPercent(video.progress) : 0;
+  const showMetaDuration = variant === 'row';
   const meta = [
     video.channelTitle,
+    showMetaDuration && duration ? duration : '',
     video.published ? relativeTime(video.published, t) : '',
     subtitle ?? '',
   ]
@@ -54,27 +82,35 @@ export function VideoCard({
     .filter(Boolean)
     .join('，');
 
+  const progressTrack =
+    percent > 0 ? (
+      <View style={[styles.progressTrack, { backgroundColor: theme.colors.border }]}>
+        <View
+          style={[
+            styles.progressFill,
+            { width: `${percent}%`, backgroundColor: theme.colors.primary },
+          ]}
+        />
+      </View>
+    ) : null;
+
   const thumb =
     variant === 'row' ? (
-      <View style={[styles.thumbRow, { backgroundColor: theme.colors.skeleton }]}>
+      <View
+        style={[
+          thumbShape === 'square' ? styles.thumbSquare : styles.thumbRow,
+          { backgroundColor: theme.colors.skeleton },
+        ]}
+      >
         {video.thumbnail ? (
-          <Image source={{ uri: video.thumbnail }} style={styles.fill} contentFit="cover" />
+          <Image
+            source={{ uri: listThumbnail(video.videoId, video.thumbnail, 'mq') }}
+            style={styles.fill}
+            contentFit="cover"
+            recyclingKey={video.videoId}
+          />
         ) : null}
-        {duration ? (
-          <View style={[styles.duration, { backgroundColor: theme.colors.overlay }]}>
-            <Text style={[styles.durationText, { color: LIGHT_COLORS.onPrimary }]}>{duration}</Text>
-          </View>
-        ) : null}
-        {percent > 0 ? (
-          <View style={[styles.progressTrack, { backgroundColor: theme.colors.border }]}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${percent}%`, backgroundColor: theme.colors.primary },
-              ]}
-            />
-          </View>
-        ) : null}
+        {progressTrack}
       </View>
     ) : (
       <View
@@ -84,23 +120,19 @@ export function VideoCard({
         ]}
       >
         {video.thumbnail ? (
-          <Image source={{ uri: video.thumbnail }} style={styles.fill} contentFit="cover" />
+          <Image
+            source={{ uri: listThumbnail(video.videoId, video.thumbnail, 'hq') }}
+            style={styles.fill}
+            contentFit="cover"
+            recyclingKey={video.videoId}
+          />
         ) : null}
         {duration ? (
           <View style={[styles.duration, { backgroundColor: theme.colors.overlay }]}>
-            <Text style={[styles.durationText, { color: LIGHT_COLORS.onPrimary }]}>{duration}</Text>
+            <Text style={[styles.durationText, { color: '#FFFFFF' }]}>{duration}</Text>
           </View>
         ) : null}
-        {percent > 0 ? (
-          <View style={[styles.progressTrack, { backgroundColor: theme.colors.border }]}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${percent}%`, backgroundColor: theme.colors.primary },
-              ]}
-            />
-          </View>
-        ) : null}
+        {progressTrack}
       </View>
     );
 
@@ -144,17 +176,16 @@ export function VideoCard({
           onPress={onMenu}
           accessibilityRole="button"
           accessibilityLabel={menuLabel ?? t('a11y.more')}
-          hitSlop={4}
+          hitSlop={6}
           style={({ pressed }) => [
             styles.menu,
             {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.border,
-              opacity: pressed ? 0.75 : 1,
+              backgroundColor: pressed ? theme.colors.pressed : 'transparent',
+              opacity: pressed ? 0.85 : 1,
             },
           ]}
         >
-          <Ionicons name="ellipsis-vertical" size={16} color={theme.colors.textSecondary} />
+          <Ionicons name="ellipsis-vertical" size={18} color={theme.colors.textSecondary} />
         </Pressable>
       ) : null}
     </View>
@@ -162,27 +193,34 @@ export function VideoCard({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 8 },
+  row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 10 },
   column: { gap: 8 },
   gridCell: { width: '48.5%' },
   thumbRow: {
-    width: 128,
-    height: 72,
-    borderRadius: 12,
+    width: 168,
+    height: 94,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+  },
+  thumbSquare: {
+    width: 108,
+    height: 108,
+    borderRadius: 14,
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
   thumbGrid: {
     width: '100%',
     aspectRatio: 16 / 9,
-    borderRadius: 12,
+    borderRadius: 14,
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
   thumbLarge: {
     width: '100%',
     aspectRatio: 16 / 9,
-    borderRadius: 14,
+    borderRadius: 18,
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
@@ -198,20 +236,19 @@ const styles = StyleSheet.create({
   durationText: { fontSize: 10.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 },
   progressFill: { height: 3 },
-  bodyRow: { flex: 1, gap: 3 },
-  bodyColumn: { gap: 3 },
-  title: { fontSize: 14.5, fontWeight: '700', lineHeight: 19 },
+  bodyRow: { flex: 1, gap: 3, paddingRight: 40 },
+  bodyColumn: { gap: 3, paddingRight: 40 },
+  title: { fontSize: 16, fontWeight: '600', lineHeight: 21 },
   titleGrid: { fontSize: 13.5, lineHeight: 18 },
-  secondary: { fontSize: 12.5, lineHeight: 17 },
-  meta: { fontSize: 11.5, lineHeight: 16 },
+  secondary: { fontSize: 13, lineHeight: 17 },
+  meta: { fontSize: 13, lineHeight: 17 },
   menu: {
     position: 'absolute',
     right: 0,
-    top: 10,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
+    top: 8,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

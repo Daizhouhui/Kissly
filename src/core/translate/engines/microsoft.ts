@@ -28,17 +28,19 @@ export function parseMicrosoftResponse(text: string, expected: number): string[]
   try {
     data = JSON.parse(text);
   } catch (error) {
-    throw AppError.parse('Microsoft returned malformed JSON', { code: 'PARSE_ERROR', cause: error });
+    throw AppError.parse('Microsoft returned malformed JSON', {
+      code: 'PARSE_ERROR',
+      cause: error,
+    });
   }
   if (!Array.isArray(data)) {
     throw AppError.parse('Microsoft returned unexpected payload', { code: 'PARSE_ERROR' });
   }
   const translated = data.map(extractTranslation);
   if (translated.length !== expected) {
-    throw AppError.parse(
-      `Microsoft returned ${translated.length} items for ${expected} inputs`,
-      { code: 'COUNT_MISMATCH' },
-    );
+    throw AppError.parse(`Microsoft returned ${translated.length} items for ${expected} inputs`, {
+      code: 'COUNT_MISMATCH',
+    });
   }
   return translated;
 }

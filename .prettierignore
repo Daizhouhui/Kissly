@@ -1,48 +1,15 @@
 # Must stay aligned with config/quality/legacy-baseline.json (prettierIgnores).
-# New code (src/core/foundation, src/core/settings, test/, quality-infra
-# scripts and configs) must be formatted; legacy paths are exempt until their
-# module is rewritten.
+# Legacy survivors are exempt until the youtubeFacade pagination gap closes;
+# every other source file is formatted.
 node_modules
-app/player.tsx
-src/ui/*.ts
-src/ui/*.tsx
-src/ui/channel/
-src/ui/feed/
-src/ui/me/
-src/ui/player/
-src/ui/settings/
-src/ui/subscriptions/
-src/ui/youtube/
-src/hooks/
+src/themePalette.ts
 src/core/*.ts
-src/core/feed/
-src/core/subscriptions/
-src/core/sync/collection.ts
-src/core/sync/favorites.ts
-src/core/sync/index.ts
-src/core/sync/progress.ts
-src/core/sync/sentences.ts
-src/core/sync/subscriptions.ts
-src/core/sync/vocabulary.ts
-src/core/sync/webdav.ts
-src/core/translate/
-src/core/youtube/audioTrackSelection.ts
-src/core/youtube/captionCache.ts
+src/core/translate/autoOrder.ts
 src/core/youtube/channel.ts
-src/core/youtube/channelFeed.ts
-src/core/youtube/channelMetadata.ts
 src/core/youtube/channelVideos.ts
+src/core/youtube/channelMetadata.ts
 src/core/youtube/constants.ts
 src/core/youtube/continuation.ts
-src/core/youtube/homeFeed.ts
-src/core/youtube/innertube.ts
-src/core/youtube/loginProbeScript.ts
-src/core/youtube/parse.ts
-src/core/youtube/rss.ts
-src/core/youtube/search.ts
-src/core/youtube/takeout.ts
-src/core/youtube/videoInfo.ts
-src/core/youtube/videoInfoCache.ts
 modules/
 plugins/
 scripts/*.mjs
@@ -54,9 +21,6 @@ assets/
 package-lock.json
 coverage/
 .artifacts/
-src/theme.ts
-src/themePalette.ts
-src/tokens.ts
 test/support/
 test/fixtures/
 test/component/

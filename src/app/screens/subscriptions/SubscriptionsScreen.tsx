@@ -326,7 +326,7 @@ export default function SubscriptionsScreen() {
                 accessibilityLabel={t('a11y.openChannelButton', { title: item.title })}
                 style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.7 : 1 }]}
               >
-                <ChannelAvatar uri={item.avatar} name={item.title} size={40} />
+                <ChannelAvatar uri={item.avatar} name={item.title} size={44} />
                 <View style={styles.rowTexts}>
                   <Text numberOfLines={1} style={[styles.rowTitle, { color: theme.colors.text }]}>
                     {item.title}
@@ -410,7 +410,7 @@ export default function SubscriptionsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   headerBlock: { gap: 10, paddingTop: 8, paddingBottom: 8 },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -422,18 +422,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginBottom: 8,
-    minHeight: 60,
+    paddingVertical: 10,
+    marginBottom: 6,
+    minHeight: 64,
   },
   checkbox: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   rowTexts: { flex: 1 },
-  rowTitle: { fontSize: 14.5, fontWeight: '700' },
-  rowMeta: { fontSize: 12, marginTop: 2 },
+  rowTitle: { fontSize: 16, fontWeight: '600' },
+  rowMeta: { fontSize: 13, marginTop: 2 },
   rowActions: { flexDirection: 'row', alignItems: 'center' },
 });

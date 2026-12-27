@@ -25,7 +25,6 @@ export type AppThemeColors = ThemeColors & {
   pressed: string;
   accent: string;
   onDanger: string;
-  tabBar: string;
   skeleton: string;
   focusRing: string;
 };
@@ -87,7 +86,6 @@ export function buildAppTheme(
     pressed: withAlpha(base.colors.text, 0.06),
     accent: base.colors.primary,
     onDanger: base.colors.onPrimary,
-    tabBar: base.colors.surface,
     skeleton: withAlpha(base.colors.textMuted, 0.18),
     focusRing: base.colors.primary,
   };

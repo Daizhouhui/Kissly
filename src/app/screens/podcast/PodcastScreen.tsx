@@ -39,6 +39,7 @@ import {
   pressFeedback,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+import { AmbientGlow } from '@/src/ui/feed/AmbientGlow';
 
 type PodcastRowViewProps = {
   item: VideoItem;
@@ -56,6 +57,7 @@ const PodcastRowView = memo(function PodcastRowView({
   const title = displayTitle(item.title, translated);
   return (
     <VideoCard
+      thumbShape="square"
       video={{
         videoId: item.videoId,
         title: title.primary,
@@ -320,6 +322,7 @@ export default function PodcastScreen() {
         { backgroundColor: theme.colors.background, paddingTop: insets.top + 8 },
       ]}
     >
+      <AmbientGlow strength="strong" />
       <View style={styles.header}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
           {t('podcast.title')}
@@ -336,24 +339,23 @@ export default function PodcastScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: 4 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  header: { paddingHorizontal: 20, paddingBottom: 4 },
+  title: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
   subtitle: { fontSize: 13, marginTop: 2 },
   listContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingTop: 8,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
-  chips: { gap: 8, paddingVertical: 8 },
-  continueRow: { gap: 12, paddingBottom: 4 },
+  chips: { gap: 8, paddingVertical: 8, paddingHorizontal: 20 },
+  continueRow: { gap: 12, paddingBottom: 4, paddingHorizontal: 20 },
   continueCard: {
-    width: 200,
-    borderRadius: 14,
+    width: 220,
+    borderRadius: 18,
     borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
+    padding: 10,
     gap: 6,
   },
   continueTitle: { fontSize: 13.5, fontWeight: '700', lineHeight: 18 },

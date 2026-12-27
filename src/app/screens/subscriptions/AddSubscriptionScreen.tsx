@@ -317,7 +317,7 @@ export default function AddSubscriptionScreen() {
           accessibilityLabel={t('a11y.openChannelButton', { title: item.title })}
           style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.7 : 1 }]}
         >
-          <ChannelAvatar uri={item.avatar} name={item.title} size={42} />
+          <ChannelAvatar uri={item.avatar} name={item.title} size={44} />
           <View style={styles.rowTexts}>
             <Text numberOfLines={1} style={[styles.rowTitle, { color: theme.colors.text }]}>
               {item.title}

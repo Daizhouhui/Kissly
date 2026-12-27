@@ -1,8 +1,4 @@
-import {
-  AppError,
-  createManualClock,
-  createMemoryKeyValueStore,
-} from '../../foundation';
+import { AppError, createManualClock, createMemoryKeyValueStore } from '../../foundation';
 import { createProviderGate } from '../providerGate';
 import {
   AI_SEGMENTATION_CACHE_PREFIX,
@@ -60,18 +56,15 @@ function cuesOf(texts: string[]): RawCue[] {
 
 describe('translation AI segmentation parsing', () => {
   it('parses valid nested arrays and fenced JSON', () => {
-    const valid = parseSegmentationResponse(
-      '[["Hello there,","my friend."],["One sentence."]]',
-      ['Hello there, my friend.', 'One sentence.'],
-    );
+    const valid = parseSegmentationResponse('[["Hello there,","my friend."],["One sentence."]]', [
+      'Hello there, my friend.',
+      'One sentence.',
+    ]);
     expect(valid).toEqual({
       ok: true,
       value: [['Hello there,', 'my friend.'], ['One sentence.']],
     });
-    const fenced = parseSegmentationResponse(
-      '```json\n[["A b","c d"]]\n```',
-      ['A b c d'],
-    );
+    const fenced = parseSegmentationResponse('```json\n[["A b","c d"]]\n```', ['A b c d']);
     expect(fenced).toEqual({ ok: true, value: [['A b', 'c d']] });
   });
 

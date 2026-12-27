@@ -34,11 +34,16 @@ export default function MoreSettingsScreen() {
   const resetDefaults = async () => {
     setResetting(true);
     const result = await settingsStore.reset();
-    if (result.ok) await saveQualityPref(kv, 'auto');
+    const qualitySaved = result.ok ? await saveQualityPref(kv, 'auto') : false;
     setResetting(false);
     setResetOpen(false);
-    if (result.ok) toast.success(t('settings.resetDone'));
-    else toast.error(t('settings.resetFailed', { message: presentError(result.error, t).message }));
+    if (!result.ok) {
+      toast.error(t('settings.resetFailed', { message: presentError(result.error, t).message }));
+    } else if (!qualitySaved) {
+      toast.error(t('common.saveFailed', { message: t('common.unknownError') }));
+    } else {
+      toast.success(t('settings.resetDone'));
+    }
   };
 
   const shareApp = async () => {

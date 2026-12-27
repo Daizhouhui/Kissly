@@ -1,5 +1,14 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ok } from '@/src/core/foundation';
@@ -29,11 +38,12 @@ import {
   ChoiceSheet,
   EmptyState,
   ErrorState,
-  IconButton,
   LoadingState,
   SkeletonList,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+import { withAlpha } from '@/src/ui/theme/useTheme';
+import { AmbientGlow } from '@/src/ui/feed/AmbientGlow';
 import { FeedChannelChips } from './FeedChannelChips';
 import { FeedListHeader, type FeedCategory } from './FeedListHeader';
 
@@ -314,24 +324,25 @@ export default function FeedScreen() {
       <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
         {t('feed.title')}
       </Text>
-      <View style={styles.headerActions}>
-        <IconButton
-          icon="search-outline"
-          label={t('feed.search')}
-          onPress={() => router.push(asHref(addSubscriptionHref()))}
-        />
-        <IconButton
-          icon={
-            layout === 'grid'
-              ? 'grid-outline'
-              : layout === 'large'
-                ? 'albums-outline'
-                : 'list-outline'
-          }
-          label={`${t('feed.layoutSwitch')}：${t(layout === 'grid' ? 'feed.layoutGrid' : layout === 'large' ? 'feed.layoutLarge' : 'feed.layoutList')}`}
-          onPress={cycleLayout}
-        />
-      </View>
+      <Pressable
+        onPress={() => router.push(asHref(addSubscriptionHref()))}
+        accessibilityRole="button"
+        accessibilityLabel={t('feed.search')}
+        style={({ pressed }) => [
+          styles.searchPill,
+          {
+            backgroundColor: theme.dark
+              ? theme.colors.pressed
+              : withAlpha(theme.colors.text, 0.055),
+            opacity: pressed ? 0.92 : 1,
+          },
+        ]}
+      >
+        <Ionicons name="search" size={20} color={theme.colors.textTertiary} />
+        <Text style={[styles.searchPlaceholder, { color: theme.colors.textTertiary }]}>
+          {t('feed.search')}
+        </Text>
+      </Pressable>
     </View>
   );
 
@@ -341,6 +352,11 @@ export default function FeedScreen() {
       historyById={historyById}
       categories={categories}
       updatedAt={homeData?.updatedAt}
+      layoutIcon={
+        layout === 'grid' ? 'grid-outline' : layout === 'large' ? 'albums-outline' : 'list-outline'
+      }
+      layoutLabel={`${t('feed.layoutSwitch')}：${t(layout === 'grid' ? 'feed.layoutGrid' : layout === 'large' ? 'feed.layoutLarge' : 'feed.layoutList')}`}
+      onToggleLayout={cycleLayout}
       onOpenVideo={openVideo}
       onOpenCategory={(category: FeedCategory) =>
         router.push(asHref(addSubscriptionHref(category.queries[0] ?? category.label)))
@@ -460,11 +476,13 @@ export default function FeedScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+      <AmbientGlow />
       {header}
       <FeedChannelChips
         subscriptions={subsItems}
         selected={filterChannel}
         onSelect={setFilterChannel}
+        onAdd={() => router.push(asHref(addSubscriptionHref()))}
       />
       <View style={styles.flex}>{body()}</View>
       <ChoiceSheet
@@ -485,22 +503,28 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingBottom: 4,
   },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
-  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  title: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
+  searchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 52,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    marginTop: 16,
+  },
+  searchPlaceholder: { fontSize: 15, fontWeight: '500', flex: 1 },
   listContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingTop: 8,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
-  gridRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  gridRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',

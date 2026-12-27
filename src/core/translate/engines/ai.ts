@@ -2,7 +2,12 @@ import { AppError, ok, systemClock, type Result } from '../../foundation';
 import { activeOpenAiProfile, openaiBaseUrlError } from '../openaiEndpoints';
 import { getActiveOpenAiKey } from '../apiKeys';
 import { errorStatus, httpStatusError, isTimeoutError, toTranslationError } from '../errors';
-import type { AiProviderId, TranslateOptions, TranslationEngine, TranslationSettings } from '../types';
+import type {
+  AiProviderId,
+  TranslateOptions,
+  TranslationEngine,
+  TranslationSettings,
+} from '../types';
 import { resolveEngineTimeout, waitMs, type EngineDeps } from './shared';
 
 export type AiConfig = {
@@ -119,10 +124,9 @@ function timeoutError(id: string): AppError {
 }
 
 function countMismatchError(id: string, expected: number, received: number): AppError {
-  return AppError.parse(
-    `${id} returned ${received} items for ${expected} inputs`,
-    { code: 'AI_COUNT_MISMATCH' },
-  );
+  return AppError.parse(`${id} returned ${received} items for ${expected} inputs`, {
+    code: 'AI_COUNT_MISMATCH',
+  });
 }
 
 export function shouldRetryAiError(error: unknown): boolean {

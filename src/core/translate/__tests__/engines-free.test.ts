@@ -1,8 +1,17 @@
-import { AppError, createManualClock, createMemorySecretStore, createSecretsService } from '../../foundation';
+import {
+  AppError,
+  createManualClock,
+  createMemorySecretStore,
+  createSecretsService,
+} from '../../foundation';
 import { createGoogleEngine, googleTarget } from '../engines/google';
 import { GoogleShapeError, parseBatchResponse, splitBatches } from '../engines/googleBatch';
 import { createGoogle2Engine, decodeGoogle2Text, encodeGoogle2Text } from '../engines/google2';
-import { createMicrosoftEngine, microsoftTarget, parseMicrosoftResponse } from '../engines/microsoft';
+import {
+  createMicrosoftEngine,
+  microsoftTarget,
+  parseMicrosoftResponse,
+} from '../engines/microsoft';
 import {
   createSystemEngine,
   isSystemTranslationAvailable,
@@ -47,7 +56,10 @@ describe('Microsoft translation engine', () => {
     });
     const engine = createMicrosoftEngine(deps);
     const texts = Array.from({ length: 13 }, (_, index) => `line${index}`);
-    const result = await runWithClock(clock, engine.translate(texts, { from: 'auto', to: 'zh-CN' }));
+    const result = await runWithClock(
+      clock,
+      engine.translate(texts, { from: 'auto', to: 'zh-CN' }),
+    );
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value).toEqual(texts.map((text) => `译:${text}`));
     expect(http.calls).toHaveLength(2);
@@ -316,7 +328,10 @@ describe('Google backup (google2) engine', () => {
 
     const malformed = setup(() => jsonResponse('not json'));
     const malformedEngine = createGoogle2Engine({ ...malformed.deps, google2ApiKey: 'k' });
-    const malformedResult = await runWithClock(malformed.clock, malformedEngine.translate(['a'], {}));
+    const malformedResult = await runWithClock(
+      malformed.clock,
+      malformedEngine.translate(['a'], {}),
+    );
     expect(malformedResult.ok).toBe(false);
     if (!malformedResult.ok) expect(malformedResult.error.code).toBe('PARSE_ERROR');
 
@@ -338,7 +353,10 @@ describe('Google backup (google2) engine', () => {
 
 describe('system (on-device) translation engine', () => {
   function fakeBridge(overrides: Partial<SystemTranslateBridge> = {}) {
-    const calls: { prepare: Array<[string, string]>; translate: Array<[string[], string, string, number]> } = {
+    const calls: {
+      prepare: Array<[string, string]>;
+      translate: Array<[string[], string, string, number]>;
+    } = {
       prepare: [],
       translate: [],
     };
@@ -373,7 +391,10 @@ describe('system (on-device) translation engine', () => {
     const { bridge, calls } = fakeBridge();
     const { clock, deps } = setup(() => jsonResponse([]));
     const engine = createSystemEngine({ ...deps, systemBridge: bridge });
-    const result = await runWithClock(clock, engine.translate(['hello'], { from: 'yue', to: 'zh-CN' }));
+    const result = await runWithClock(
+      clock,
+      engine.translate(['hello'], { from: 'yue', to: 'zh-CN' }),
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('ERR_SYSTEM_LANGUAGE');
@@ -398,10 +419,7 @@ describe('system (on-device) translation engine', () => {
     });
     const { clock, deps } = setup(() => jsonResponse([]));
     const engine = createSystemEngine({ ...deps, systemBridge: bridge });
-    const result = await runWithClock(
-      clock,
-      engine.translate(['hello'], { timeoutMs: 1000 }),
-    );
+    const result = await runWithClock(clock, engine.translate(['hello'], { timeoutMs: 1000 }));
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('ETIMEDOUT');
@@ -437,7 +455,9 @@ describe('system (on-device) translation engine', () => {
         logger: deps.logger,
       }),
     ).toBe(false);
-    expect(await prepareSystemLanguagePack({ ...deps, systemBridge: bridge }, 'auto', 'zh-CN')).toEqual({
+    expect(
+      await prepareSystemLanguagePack({ ...deps, systemBridge: bridge }, 'auto', 'zh-CN'),
+    ).toEqual({
       ok: true,
       value: undefined,
     });

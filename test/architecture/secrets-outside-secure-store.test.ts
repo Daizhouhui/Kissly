@@ -25,14 +25,11 @@ function walk(dir: string): string[] {
 }
 
 describe('architecture: secrets stay inside SecureStore', () => {
-  const allowedLegacyImporters = new Set(['src/core/secrets.ts']);
-
-  it('only the allowlisted adapters import expo-secure-store', () => {
+  it('only the foundation adapter imports expo-secure-store', () => {
     const files = [...walk(resolve(root, 'src/core')), ...walk(resolve(root, 'app'))];
     const importers = files
       .filter((file) => readFileSync(file, 'utf8').includes("from 'expo-secure-store'"))
-      .map((file) => relative(root, file).replaceAll('\\', '/'))
-      .filter((path) => !allowedLegacyImporters.has(path));
+      .map((file) => relative(root, file).replaceAll('\\', '/'));
     expect(importers).toEqual(['src/core/foundation/secure-store-adapter.ts']);
   });
 

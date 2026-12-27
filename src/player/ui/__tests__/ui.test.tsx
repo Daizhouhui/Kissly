@@ -570,7 +570,7 @@ describe('player word lookup', () => {
     expect(screen.getByTestId('word-panel-save').props.accessibilityState.disabled).toBe(false);
   });
 
-  it('looks up tokens that carry punctuation and rejects accented words', async () => {
+  it('looks up tokens that carry punctuation and accented words', async () => {
     const { controller, platform } = await makeController();
     function OpenHarness() {
       const wordLookup = usePlayerWordLookup(controller);
@@ -595,11 +595,13 @@ describe('player word lookup', () => {
     }
     await render(<OpenHarness />);
     await fireEvent.press(screen.getByTestId('open-accented'));
-    expect(platform.lookupWord).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('word-panel-meaning')).toBeNull();
-    await fireEvent.press(screen.getByTestId('open-punctuated'));
     await waitFor(() => expect(screen.getByTestId('word-panel-meaning')).toBeTruthy());
-    expect(platform.lookupWord).toHaveBeenCalledWith('Hello!', 'Hello! world', 'zh-CN');
+    expect(platform.lookupWord).toHaveBeenCalledWith('café', 'café au lait', 'zh-CN');
+    expect(screen.getByTestId('word-panel-word').props.children).toBe('café');
+    await fireEvent.press(screen.getByTestId('open-punctuated'));
+    await waitFor(() =>
+      expect(platform.lookupWord).toHaveBeenCalledWith('Hello!', 'Hello! world', 'zh-CN'),
+    );
     expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
   });
 

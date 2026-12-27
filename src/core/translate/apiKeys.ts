@@ -32,7 +32,9 @@ export async function readTranslationSecrets(
     secrets.getSecret('siliconflow'),
     secrets.getSecret('openrouter'),
     Promise.all(
-      profiles.map(async (profile) => [profile.id, await getOpenAiProfileKey(secrets, profile.id)] as const),
+      profiles.map(
+        async (profile) => [profile.id, await getOpenAiProfileKey(secrets, profile.id)] as const,
+      ),
     ),
   ]);
   return {

@@ -68,12 +68,7 @@ export function resolveRequestTimeoutMs(settings: { requestTimeoutMs?: unknown }
   return normalizeRequestTimeoutMs(settings.requestTimeoutMs);
 }
 
-const AI_PROVIDERS: readonly ProviderId[] = [
-  'deepseek',
-  'siliconflow',
-  'openrouter',
-  'openai',
-];
+const AI_PROVIDERS: readonly ProviderId[] = ['deepseek', 'siliconflow', 'openrouter', 'openai'];
 
 export function isAiProvider(provider: ProviderId): provider is AiProviderId {
   return AI_PROVIDERS.includes(provider);

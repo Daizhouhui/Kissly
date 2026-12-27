@@ -40,7 +40,9 @@ function parseSingleResponse(text: string): string {
   const rows = Array.isArray(data) ? data : [];
   const segments = Array.isArray(rows[0]) ? rows[0] : [];
   const translated = segments
-    .map((segment: unknown) => (Array.isArray(segment) && typeof segment[0] === 'string' ? segment[0] : ''))
+    .map((segment: unknown) =>
+      Array.isArray(segment) && typeof segment[0] === 'string' ? segment[0] : '',
+    )
     .join('');
   if (!translated) {
     throw AppError.parse('Google returned an empty result', { code: 'EMPTY_RESULT' });

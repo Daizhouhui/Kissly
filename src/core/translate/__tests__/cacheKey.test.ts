@@ -1,4 +1,9 @@
-import { cueCacheKey, cueCacheKeyForProvider, providerCacheScope, titleCacheKey } from '../cache/cacheKey';
+import {
+  cueCacheKey,
+  cueCacheKeyForProvider,
+  providerCacheScope,
+  titleCacheKey,
+} from '../cache/cacheKey';
 
 const defaultProfile = {
   id: 'default',
@@ -125,7 +130,10 @@ describe('translation cache keys', () => {
     };
     const before = cueCacheKey('vid', 'en', 'auto', 'zh-CN', automatic);
     expect(
-      cueCacheKey('vid', 'en', 'auto', 'zh-CN', { ...automatic, deepseekModel: 'deepseek-reasoner' }),
+      cueCacheKey('vid', 'en', 'auto', 'zh-CN', {
+        ...automatic,
+        deepseekModel: 'deepseek-reasoner',
+      }),
     ).not.toBe(before);
     expect(
       cueCacheKey('vid', 'en', 'auto', 'zh-CN', {
