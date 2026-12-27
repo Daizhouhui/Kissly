@@ -45,12 +45,7 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: Run unit tests
-        run: |
-          set -e
-          for test in scripts/test-*.mjs; do
-            echo "== $test"
-            node --no-warnings "$test"
-          done
+        run: npm test
       - name: Generate native project
         run: npx expo prebuild --platform android --no-install
         env:
@@ -89,12 +84,7 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: Run unit tests
-        run: |
-          set -e
-          for test in scripts/test-*.mjs; do
-            echo "== $test"
-            node --no-warnings "$test"
-          done
+        run: npm test
       - name: Generate native project
         run: npx expo prebuild --platform ios --no-install
         env:

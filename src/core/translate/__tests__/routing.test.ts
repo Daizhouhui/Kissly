@@ -128,18 +128,18 @@ describe('translation routing / auto order', () => {
   });
 
   it('classifies paid fallback providers', () => {
-    expect(isPaidFallbackProvider({ provider: 'auto', autoFallbackDeepSeek: true }, 'deepseek')).toBe(
-      true,
-    );
-    expect(isPaidFallbackProvider({ provider: 'google', autoFallbackDeepSeek: true }, 'openai')).toBe(
-      true,
-    );
+    expect(
+      isPaidFallbackProvider({ provider: 'auto', autoFallbackDeepSeek: true }, 'deepseek'),
+    ).toBe(true);
+    expect(
+      isPaidFallbackProvider({ provider: 'google', autoFallbackDeepSeek: true }, 'openai'),
+    ).toBe(true);
     expect(
       isPaidFallbackProvider({ provider: 'deepseek', autoFallbackDeepSeek: true }, 'deepseek'),
     ).toBe(false);
-    expect(isPaidFallbackProvider({ provider: 'auto', autoFallbackDeepSeek: false }, 'deepseek')).toBe(
-      false,
-    );
+    expect(
+      isPaidFallbackProvider({ provider: 'auto', autoFallbackDeepSeek: false }, 'deepseek'),
+    ).toBe(false);
   });
 
   it('auto cache lookup covers every provider', () => {

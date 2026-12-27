@@ -54,9 +54,7 @@ export function parseBatchResponse(text: string, expected: number): string[] {
     return '';
   });
   if (translated.length !== expected) {
-    throw new GoogleShapeError(
-      `Google returned ${translated.length} items for ${expected} inputs`,
-    );
+    throw new GoogleShapeError(`Google returned ${translated.length} items for ${expected} inputs`);
   }
   return translated;
 }

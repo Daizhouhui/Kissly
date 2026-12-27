@@ -18,7 +18,11 @@ export type CueWindow = {
 
 /** Video end in seconds; falls back to the last cue when metadata is missing. */
 export function videoEndSeconds(cues: RawCue[], durationSeconds?: number): number {
-  if (typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0) {
+  if (
+    typeof durationSeconds === 'number' &&
+    Number.isFinite(durationSeconds) &&
+    durationSeconds > 0
+  ) {
     return durationSeconds;
   }
   let end = 0;
@@ -134,9 +138,7 @@ export function isSeekJump(
   anchorTime: number,
   jumpSeconds = SEEK_JUMP_SEC,
 ): boolean {
-  return (
-    anchorTime < window.startTime - jumpSeconds || anchorTime > window.endTime + jumpSeconds
-  );
+  return anchorTime < window.startTime - jumpSeconds || anchorTime > window.endTime + jumpSeconds;
 }
 
 /** Anchor moved outside the window bounds but not by a real seek. */

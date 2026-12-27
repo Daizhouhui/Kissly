@@ -1,4 +1,11 @@
-import { AppError, systemClock, type Clock, type HttpClient, type Logger, type SecretsService } from '../../foundation';
+import {
+  AppError,
+  systemClock,
+  type Clock,
+  type HttpClient,
+  type Logger,
+  type SecretsService,
+} from '../../foundation';
 import type { ProviderId } from '../../settings';
 import { resolveRequestTimeoutMs } from '../constants';
 import type { ProviderGate } from '../providerGate';
@@ -18,12 +25,7 @@ export type EngineDeps = {
 export type SystemTranslateBridge = {
   isAvailable(): Promise<boolean>;
   prepare(source: string, target: string): Promise<void>;
-  translate(
-    texts: string[],
-    source: string,
-    target: string,
-    timeoutMs: number,
-  ): Promise<string[]>;
+  translate(texts: string[], source: string, target: string, timeoutMs: number): Promise<string[]>;
 };
 
 export function resolveEngineTimeout(
@@ -41,11 +43,14 @@ export function withTimeout<T>(
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let settled = false;
-    const timer = clock.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(AppError.network(message, { code: 'ETIMEDOUT', retryable: true }));
-    }, Math.max(1, ms));
+    const timer = clock.setTimeout(
+      () => {
+        if (settled) return;
+        settled = true;
+        reject(AppError.network(message, { code: 'ETIMEDOUT', retryable: true }));
+      },
+      Math.max(1, ms),
+    );
     promise.then(
       (value) => {
         if (settled) return;

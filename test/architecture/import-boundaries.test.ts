@@ -94,20 +94,8 @@ describe('architecture: import boundaries', () => {
 
   it('sync only depends on foundation, settings and itself at runtime', () => {
     const dir = resolve(root, 'src/core/sync');
-    const legacy = new Set([
-      'collection.ts',
-      'favorites.ts',
-      'index.ts',
-      'progress.ts',
-      'sentences.ts',
-      'subscriptions.ts',
-      'vocabulary.ts',
-      'webdav.ts',
-    ]);
     const violations: string[] = [];
     for (const file of walk(dir)) {
-      const name = relative(dir, file);
-      if (legacy.has(name)) continue;
       const source = readFileSync(file, 'utf8');
       for (const specifier of importsOf(file)) {
         if (!specifier.startsWith('.')) {

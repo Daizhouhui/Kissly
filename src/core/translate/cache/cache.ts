@@ -6,10 +6,7 @@ export type LoadedCacheEntry<T> = { at: number; value: T };
 
 export type TranslationCache = {
   loadEntry<T>(key: string, ttlMs: number): Promise<LoadedCacheEntry<T> | null>;
-  loadEntriesMany<T>(
-    keys: string[],
-    ttlMs: number,
-  ): Promise<Array<LoadedCacheEntry<T> | null>>;
+  loadEntriesMany<T>(keys: string[], ttlMs: number): Promise<Array<LoadedCacheEntry<T> | null>>;
   save(key: string, value: unknown): Promise<void>;
   saveMany(keys: string[], value: unknown): Promise<void>;
   remove(key: string): Promise<void>;

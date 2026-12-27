@@ -65,9 +65,9 @@ describe('translation cache', () => {
     const cache = createTranslationCache({ kv, clock, logger });
     kv.failWrites(new Error('disk full'));
     await expect(cache.save('key', 'value')).resolves.toBeUndefined();
-    expect(buffer.entries().some((entry) => entry.message === 'translation cache write failed')).toBe(
-      true,
-    );
+    expect(
+      buffer.entries().some((entry) => entry.message === 'translation cache write failed'),
+    ).toBe(true);
     kv.clearFailures();
     await cache.save('key', 'value');
     const failingGet = {
@@ -78,9 +78,9 @@ describe('translation cache', () => {
     };
     const failingCache = createTranslationCache({ kv: failingGet, clock, logger });
     expect(await failingCache.loadEntry('key', 1000)).toBeNull();
-    expect(buffer.entries().some((entry) => entry.message === 'translation cache read failed')).toBe(
-      true,
-    );
+    expect(
+      buffer.entries().some((entry) => entry.message === 'translation cache read failed'),
+    ).toBe(true);
   });
 
   it('handles malformed stored entries and delete failures', async () => {
@@ -98,9 +98,9 @@ describe('translation cache', () => {
     const failingCache = createTranslationCache({ kv: failingDelete, clock, logger });
     await failingCache.remove('bad');
     expect(await failingCache.clearPrefix('bad')).toBe(0);
-    expect(buffer.entries().some((entry) => entry.message === 'translation cache delete failed')).toBe(
-      true,
-    );
+    expect(
+      buffer.entries().some((entry) => entry.message === 'translation cache delete failed'),
+    ).toBe(true);
   });
 });
 
@@ -208,10 +208,14 @@ describe('title cache', () => {
     };
     const cache = createTitleCache({ kv: failingKv, clock, logger, limit: 1, saveDelayMs: 10 });
     await cache.ensureLoaded();
-    expect(buffer.entries().some((entry) => entry.message === 'title cache load failed')).toBe(true);
+    expect(buffer.entries().some((entry) => entry.message === 'title cache load failed')).toBe(
+      true,
+    );
     cache.set('a', '1');
     cache.set('b', '2');
     await cache.flush();
-    expect(buffer.entries().some((entry) => entry.message === 'title cache write failed')).toBe(true);
+    expect(buffer.entries().some((entry) => entry.message === 'title cache write failed')).toBe(
+      true,
+    );
   });
 });

@@ -47,9 +47,10 @@ function safeId(value: unknown, index: number): string {
 
 function cleanProfile(value: unknown, index: number): OpenAiProfile {
   const raw =
-    value && typeof value === 'object' ? (value as Partial<OpenAiProfile>) : ({} as Partial<OpenAiProfile>);
-  const baseUrl =
-    typeof raw.baseUrl === 'string' ? raw.baseUrl.trim() : DEFAULT_OPENAI_BASE_URL;
+    value && typeof value === 'object'
+      ? (value as Partial<OpenAiProfile>)
+      : ({} as Partial<OpenAiProfile>);
+  const baseUrl = typeof raw.baseUrl === 'string' ? raw.baseUrl.trim() : DEFAULT_OPENAI_BASE_URL;
   const model = typeof raw.model === 'string' ? raw.model.trim() : DEFAULT_OPENAI_MODEL;
   const name =
     typeof raw.name === 'string'
