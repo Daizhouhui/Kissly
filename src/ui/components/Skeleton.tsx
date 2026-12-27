@@ -31,11 +31,11 @@ export function SkeletonList({ count = 4 }: { count?: number }) {
     <View style={styles.list}>
       {Array.from({ length: count }).map((_, index) => (
         <View key={index} style={styles.row}>
-          <Skeleton width={112} height={64} radius={12} />
+          <Skeleton width={168} height={94} radius={14} />
           <View style={styles.lines}>
-            <Skeleton width="92%" height={14} />
-            <Skeleton width="64%" height={12} />
-            <Skeleton width="40%" height={11} />
+            <Skeleton width="92%" height={15} />
+            <Skeleton width="64%" height={13} />
+            <Skeleton width="40%" height={12} />
           </View>
         </View>
       ))}
@@ -44,7 +44,7 @@ export function SkeletonList({ count = 4 }: { count?: number }) {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 16, paddingVertical: 8 },
-  row: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  lines: { flex: 1, gap: 8 },
+  list: { gap: 12, paddingVertical: 8 },
+  row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  lines: { flex: 1, gap: 9 },
 });

@@ -21,7 +21,7 @@ export function Chip({
   style,
 }: ChipProps) {
   const theme = useTheme();
-  const foreground = selected ? theme.colors.onPrimary : theme.colors.text;
+  const foreground = selected ? theme.colors.onPrimary : theme.colors.textSecondary;
   return (
     <Pressable
       onPress={onPress}
@@ -31,8 +31,8 @@ export function Chip({
       style={({ pressed }) => [
         styles.chip,
         {
-          backgroundColor: selected ? theme.colors.primary : theme.colors.surface,
-          borderColor: selected ? theme.colors.primary : theme.colors.border,
+          backgroundColor: selected ? theme.colors.primary : 'transparent',
+          borderColor: selected ? theme.colors.primary : theme.colors.chipBorder,
         },
         pressFeedback(pressed),
         style,
@@ -53,10 +53,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     maxWidth: 220,
   },
-  label: { fontSize: 13, fontWeight: '700' },
+  label: { fontSize: 14, fontWeight: '500' },
 });

@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 16,
   },
-  title: { fontSize: 17, fontWeight: '800', textAlign: 'center', letterSpacing: -0.2 },
+  title: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   body: {
     fontSize: 13.5,
     lineHeight: 20,

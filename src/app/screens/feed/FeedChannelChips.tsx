@@ -1,49 +1,191 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Subscription } from '@/src/core/library';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { Chip } from '@/src/ui/components/index';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
+const AVATAR_SIZE = 56;
+
+type AvatarStripItemProps = {
+  label: string;
+  accessibilityLabel: string;
+  selected: boolean;
+  onPress: () => void;
+  children: React.ReactNode;
+};
+
+function AvatarStripItem({
+  label,
+  accessibilityLabel,
+  selected,
+  onPress,
+  children,
+}: AvatarStripItemProps) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected }}
+      style={({ pressed }) => [styles.item, pressFeedback(pressed, 0.96)]}
+    >
+      <View
+        style={[
+          styles.avatarRing,
+          { borderColor: selected ? theme.colors.primary : 'transparent' },
+        ]}
+      >
+        {children}
+      </View>
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.nickname,
+          { color: selected ? theme.colors.text : theme.colors.textTertiary },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * 订阅频道头像横滑条（Trancy 形态）：56dp 圆头像 + 昵称小字，
+ * 头部为「全部频道」入口，尾部为搜索频道「+」方块。点击头像切换频道筛选。
+ */
 export function FeedChannelChips({
   subscriptions,
   selected,
   onSelect,
+  onAdd,
 }: {
   subscriptions: Subscription[];
   selected: string | null;
   onSelect: (channelId: string | null) => void;
+  onAdd: () => void;
 }) {
   const { t } = useI18n();
+  const theme = useTheme();
   if (subscriptions.length === 0) return null;
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      maintainVisibleContentPosition={undefined}
       style={styles.scroll}
-      contentContainerStyle={styles.chips}
+      contentContainerStyle={styles.row}
     >
-      <Chip
+      <AvatarStripItem
         label={t('feed.channelFilterAll')}
-        selected={selected === null}
         accessibilityLabel={t('a11y.channelChipAll')}
+        selected={selected === null}
         onPress={() => onSelect(null)}
-      />
+      >
+        <View
+          style={[
+            styles.allCircle,
+            {
+              backgroundColor: selected === null ? theme.colors.primary : theme.colors.surface,
+              borderColor: selected === null ? theme.colors.primary : theme.colors.chipBorder,
+            },
+          ]}
+        >
+          <Ionicons
+            name="albums-outline"
+            size={22}
+            color={selected === null ? theme.colors.onPrimary : theme.colors.textSecondary}
+          />
+        </View>
+      </AvatarStripItem>
       {subscriptions.map((item) => {
         const active = selected === item.channelId;
         return (
-          <Chip
+          <AvatarStripItem
             key={item.channelId}
             label={item.title}
-            selected={active}
             accessibilityLabel={t('a11y.channelChip', { title: item.title })}
+            selected={active}
             onPress={() => onSelect(active ? null : item.channelId)}
-          />
+          >
+            {item.avatar ? (
+              <Image source={{ uri: item.avatar }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View
+                style={[
+                  styles.avatar,
+                  styles.avatarFallback,
+                  { backgroundColor: theme.colors.pressed },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[styles.avatarInitial, { color: theme.colors.textSecondary }]}
+                >
+                  {item.title.slice(0, 1).toUpperCase()}
+                </Text>
+              </View>
+            )}
+          </AvatarStripItem>
         );
       })}
+      <Pressable
+        onPress={onAdd}
+        accessibilityRole="button"
+        accessibilityLabel={t('feed.emptyAction')}
+        style={({ pressed }) => [
+          styles.addButton,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.chipBorder,
+            opacity: pressed ? 0.85 : 1,
+          },
+          pressFeedback(pressed, 0.96),
+        ]}
+      >
+        <Ionicons name="add" size={24} color={theme.colors.textSecondary} />
+      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { flexGrow: 0, flexShrink: 0 },
-  chips: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, alignItems: 'center' },
+  row: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    gap: 16,
+    alignItems: 'flex-start',
+  },
+  item: { width: 64, alignItems: 'center', gap: 4 },
+  avatarRing: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: AVATAR_SIZE / 2,
+    borderWidth: 2,
+    overflow: 'hidden',
+  },
+  avatar: { width: AVATAR_SIZE - 4, height: AVATAR_SIZE - 4, borderRadius: (AVATAR_SIZE - 4) / 2 },
+  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
+  avatarInitial: { fontSize: 20, fontWeight: '600' },
+  allCircle: {
+    width: AVATAR_SIZE - 4,
+    height: AVATAR_SIZE - 4,
+    borderRadius: (AVATAR_SIZE - 4) / 2,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nickname: { fontSize: 10.5, lineHeight: 13, maxWidth: 64 },
+  addButton: {
+    width: AVATAR_SIZE - 4,
+    height: AVATAR_SIZE - 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

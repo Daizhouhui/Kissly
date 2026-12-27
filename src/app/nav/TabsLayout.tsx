@@ -82,12 +82,12 @@ function AppTabBar({ state, navigateToTab }: AppTabBarProps) {
               {selected ? (
                 <View
                   pointerEvents="none"
-                  style={[styles.iconPill, { backgroundColor: theme.colors.primarySoft }]}
+                  style={[styles.iconPill, { backgroundColor: theme.colors.tabActivePill }]}
                 />
               ) : null}
               <Ionicons
                 name={selected ? item.iconFocused : item.icon}
-                size={22}
+                size={24}
                 color={selected ? theme.colors.primary : theme.colors.textSecondary}
               />
             </View>
@@ -190,5 +190,5 @@ const styles = StyleSheet.create({
     bottom: 0,
     borderRadius: 16,
   },
-  label: { fontSize: 11.5, fontWeight: '700' },
+  label: { fontSize: 11, fontWeight: '500' },
 });
