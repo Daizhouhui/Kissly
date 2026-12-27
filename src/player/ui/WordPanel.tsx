@@ -10,6 +10,7 @@ export type WordPanelProps = {
   card: PlayerWordCardView | null;
   onClose: () => void;
   onToggleSave: () => void;
+  onRetry: () => void;
 };
 
 export function WordPanel(props: WordPanelProps) {
@@ -59,9 +60,16 @@ export function WordPanel(props: WordPanelProps) {
               </Text>
             </View>
           ) : card.error ? (
-            <Text style={styles.error} maxFontSizeMultiplier={1.6} testID="word-panel-error">
-              {card.error}
-            </Text>
+            <View style={styles.errorRow}>
+              <Text style={styles.error} maxFontSizeMultiplier={1.6} testID="word-panel-error">
+                {card.error}
+              </Text>
+              <TextButton
+                label={playerT('common.retry')}
+                onPress={props.onRetry}
+                testID="word-panel-retry"
+              />
+            </View>
           ) : (
             <Text style={styles.meaning} maxFontSizeMultiplier={1.6} testID="word-panel-meaning">
               {card.meaning}
@@ -127,7 +135,14 @@ const createStyles = (theme: PlayerTheme) =>
       lineHeight: 28,
       fontWeight: '600',
     },
+    errorRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: PLAYER_SPACING.sm,
+    },
     error: {
+      flex: 1,
       color: theme.colors.warning,
       fontSize: PLAYER_FONT_SIZE.body,
       lineHeight: 20,

@@ -170,6 +170,7 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
         card={wordLookup.card}
         onClose={wordLookup.close}
         onToggleSave={wordLookup.toggleSave}
+        onRetry={wordLookup.retry}
       />
       {notice ? (
         <NoticeToast

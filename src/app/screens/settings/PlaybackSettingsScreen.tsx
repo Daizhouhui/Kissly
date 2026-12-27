@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import type { Settings } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { kv, settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
 import {
   QUALITY_FIXED_OPTIONS,
+  loadQualityPref,
   saveQualityPref,
   type QualityPref,
 } from '@/src/app/facades/qualityFacade';
@@ -20,6 +22,21 @@ export default function PlaybackSettingsScreen() {
   const settings = useSettings((value) => value);
   const quality = settings.playerQualityPref;
   const [qualityOpen, setQualityOpen] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void loadQualityPref(kv).then((pref) => {
+        if (cancelled) return;
+        if (pref !== settingsStore.getSnapshot().settings.playerQualityPref) {
+          void settingsStore.patch({ playerQualityPref: pref });
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
 
   const patch = async (value: Partial<Settings>) => {
     const result = await settingsStore.patch(value);

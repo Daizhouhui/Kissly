@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { Pressable } from 'react-native';
 
 import { MemorySubtitleFileSystem } from '../../../core/captions';
 import { createManualClock, createMemoryKeyValueStore } from '../../../core/foundation';
@@ -511,6 +512,7 @@ describe('player word lookup', () => {
           card={wordLookup.card}
           onClose={wordLookup.close}
           onToggleSave={wordLookup.toggleSave}
+          onRetry={wordLookup.retry}
         />
       </>
     );
@@ -543,7 +545,7 @@ describe('player word lookup', () => {
     await waitFor(() => expect(screen.queryByTestId('word-panel-meaning')).toBeNull());
   });
 
-  it('shows a lookup error and ignores non-word tokens', async () => {
+  it('shows a lookup error, retries, and ignores non-word tokens', async () => {
     const { controller, platform } = await makeController();
     platform.lookupWord.mockResolvedValueOnce({
       ok: false,
@@ -559,6 +561,36 @@ describe('player word lookup', () => {
     expect(screen.getByTestId('word-panel-save').props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByTestId('word-panel-save'));
     expect(platform.toggleVocabularyWord).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('word-panel-retry'));
+    await waitFor(() => expect(screen.getByTestId('word-panel-meaning')).toBeTruthy());
+    expect(platform.lookupWord).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('word-panel-save').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('looks up tokens that carry punctuation', async () => {
+    const { controller, platform } = await makeController();
+    function OpenHarness() {
+      const wordLookup = usePlayerWordLookup(controller);
+      return (
+        <>
+          <Pressable
+            testID="open-punctuated"
+            onPress={() => wordLookup.open('Hello!', 'Hello! world')}
+          />
+          <WordPanel
+            card={wordLookup.card}
+            onClose={wordLookup.close}
+            onToggleSave={wordLookup.toggleSave}
+            onRetry={wordLookup.retry}
+          />
+        </>
+      );
+    }
+    await render(<OpenHarness />);
+    await fireEvent.press(screen.getByTestId('open-punctuated'));
+    await waitFor(() => expect(screen.getByTestId('word-panel-meaning')).toBeTruthy());
+    expect(platform.lookupWord).toHaveBeenCalledWith('Hello!', 'Hello! world', 'zh-CN');
+    expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
   });
 
   it('fires onWordLongPress from cue tokens', async () => {

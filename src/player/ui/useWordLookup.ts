@@ -21,6 +21,7 @@ export type PlayerWordCardView = PlayerWordCard & { saved: boolean };
 export type PlayerWordLookup = {
   card: PlayerWordCardView | null;
   open(rawWord: string, sentence: string): void;
+  retry(): void;
   close(): void;
   toggleSave(): void;
 };
@@ -39,9 +40,8 @@ export function usePlayerWordLookup(controller: PlayerController): PlayerWordLoo
     vocabulary.get,
   );
 
-  const open = useCallback(
+  const runLookup = useCallback(
     (rawWord: string, sentence: string) => {
-      if (!isEnglishWordToken(rawWord)) return;
       const word = displayWord(rawWord);
       if (!word) return;
       const seq = ++seqRef.current;
@@ -68,6 +68,19 @@ export function usePlayerWordLookup(controller: PlayerController): PlayerWordLoo
     },
     [controller],
   );
+
+  const open = useCallback(
+    (rawWord: string, sentence: string) => {
+      if (!isEnglishWordToken(normalizeWord(rawWord))) return;
+      runLookup(rawWord, sentence);
+    },
+    [runLookup],
+  );
+
+  const retry = useCallback(() => {
+    if (!card) return;
+    runLookup(card.word, card.sentence);
+  }, [card, runLookup]);
 
   const close = useCallback(() => {
     seqRef.current += 1;
@@ -96,5 +109,5 @@ export function usePlayerWordLookup(controller: PlayerController): PlayerWordLoo
   }, [card, controller]);
 
   const saved = card ? vocabularyWords.has(vocabularyKey(normalizeWord(card.word))) : false;
-  return { card: card ? { ...card, saved } : null, open, close, toggleSave };
+  return { card: card ? { ...card, saved } : null, open, retry, close, toggleSave };
 }
