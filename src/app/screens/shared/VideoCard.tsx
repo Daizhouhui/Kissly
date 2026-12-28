@@ -38,14 +38,21 @@ function isYoutubeThumb(url: string | undefined): boolean {
  * 列表场景的封面按显示尺寸请求，不整图缩放：
  * 行卡用 320×180 mqdefault，网格/大图用 480×360 hqdefault；
  * 仅重写 YouTube 域名的封面，自定义封面保持原地址。
+ * 历史记录等未存封面地址的条目按 YouTube 视频 ID 推导默认封面（仅展示层兜底）。
  */
 function listThumbnail(
   videoId: string,
   thumbnail: string | undefined,
   size: 'mq' | 'hq',
 ): string | undefined {
+  const file = size === 'mq' ? 'mqdefault' : 'hqdefault';
+  if (!thumbnail) {
+    return /^[A-Za-z0-9_-]{11}$/.test(videoId)
+      ? `${YT_THUMB_BASE}/${videoId}/${file}.jpg`
+      : undefined;
+  }
   if (!isYoutubeThumb(thumbnail) || !videoId) return thumbnail;
-  return `${YT_THUMB_BASE}/${videoId}/${size === 'mq' ? 'mqdefault' : 'hqdefault'}.jpg`;
+  return `${YT_THUMB_BASE}/${videoId}/${file}.jpg`;
 }
 
 /**
@@ -94,6 +101,8 @@ export function VideoCard({
       </View>
     ) : null;
 
+  const rowThumb = listThumbnail(video.videoId, video.thumbnail, 'mq');
+  const gridThumb = listThumbnail(video.videoId, video.thumbnail, 'hq');
   const thumb =
     variant === 'row' ? (
       <View
@@ -102,9 +111,9 @@ export function VideoCard({
           { backgroundColor: theme.colors.skeleton },
         ]}
       >
-        {video.thumbnail ? (
+        {rowThumb ? (
           <Image
-            source={{ uri: listThumbnail(video.videoId, video.thumbnail, 'mq') }}
+            source={{ uri: rowThumb }}
             style={styles.fill}
             contentFit="cover"
             recyclingKey={video.videoId}
@@ -119,9 +128,9 @@ export function VideoCard({
           { backgroundColor: theme.colors.skeleton },
         ]}
       >
-        {video.thumbnail ? (
+        {gridThumb ? (
           <Image
-            source={{ uri: listThumbnail(video.videoId, video.thumbnail, 'hq') }}
+            source={{ uri: gridThumb }}
             style={styles.fill}
             contentFit="cover"
             recyclingKey={video.videoId}
