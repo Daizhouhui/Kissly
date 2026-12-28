@@ -12,6 +12,7 @@ import {
   type SentenceSegment,
 } from '../state/segmentation';
 import { selectActiveCueIndex, selectShowTranslation } from '../state/selectors';
+import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import { CueTokens } from './CueTokens';
 import { formatTime } from './format';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
@@ -30,7 +31,8 @@ import { usePlayerStyles } from './themeContext';
 
 type RowStyle = {
   fontSize: number;
-  color: string;
+  lineHeight?: number;
+  color?: string;
   fontFamily?: string;
   fontWeight: TextStyle['fontWeight'];
 };
@@ -53,6 +55,7 @@ function SegmentTokens(props: {
         styles.original,
         {
           fontSize: style.fontSize,
+          lineHeight: style.lineHeight,
           color: style.color,
           fontFamily: style.fontFamily,
           fontWeight: style.fontWeight,
@@ -132,17 +135,14 @@ const TranscriptRow = memo(function TranscriptRow(props: {
       accessibilityLabel={`${formatTime(segment.start)} ${segment.text}`}
       accessibilityState={{ selected: active }}
       onPress={() => props.onPress(segment)}
-      style={({ pressed }) => [
-        styles.row,
-        active && styles.rowActive,
-        pressed && styles.rowPressed,
-      ]}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       testID={`transcript-row-${segment.startIndex}`}
     >
-      <View style={[styles.accent, active && styles.accentActive]} />
-      <Text style={[styles.time, active && styles.timeActive]} maxFontSizeMultiplier={1.4}>
-        {formatTime(segment.start)}
-      </Text>
+      {active ? (
+        <Text style={styles.metaTime} maxFontSizeMultiplier={1.4}>
+          {formatTime(segment.start)}
+        </Text>
+      ) : null}
       <View style={styles.rowText}>
         {active ? (
           <ActiveSentenceText
@@ -173,7 +173,10 @@ const TranscriptRow = memo(function TranscriptRow(props: {
               styles.translation,
               {
                 fontSize: props.translationStyle.fontSize,
-                color: active ? props.translationStyle.color : theme.colors.textMuted,
+                lineHeight: props.translationStyle.lineHeight,
+                color:
+                  props.translationStyle.color ??
+                  (active ? theme.colors.text : theme.colors.textMuted),
                 fontFamily: props.translationStyle.fontFamily,
                 fontWeight: props.translationStyle.fontWeight,
               },
@@ -299,9 +302,34 @@ export function TranscriptList(props: {
     [onWordLongPress],
   );
 
+  // 字幕字号呈现统一走 subtitleTextMetrics（锁定公式，行高随用户字号缩放）；
+  // Trancy 分层（当前句紫 700 / 邻句灰 500）只覆盖颜色与字重，不动字号体系。
+  const originalMetrics = useMemo(
+    () =>
+      subtitleTextMetrics({
+        surface: 'portrait',
+        line: 'original',
+        mode: 'bilingual',
+        baseSize: subtitle.fontSize,
+        weight: subtitle.originalWeight,
+      }),
+    [subtitle.fontSize, subtitle.originalWeight],
+  );
+  const translationMetrics = useMemo(
+    () =>
+      subtitleTextMetrics({
+        surface: 'portrait',
+        line: 'translation',
+        mode: 'bilingual',
+        baseSize: subtitle.fontSize,
+        weight: subtitle.translationWeight,
+      }),
+    [subtitle.fontSize, subtitle.translationWeight],
+  );
   const originalStyle: RowStyle = useMemo(
     () => ({
-      fontSize: subtitle.fontSize,
+      fontSize: originalMetrics.fontSize,
+      lineHeight: originalMetrics.lineHeight,
       color:
         subtitle.originalColor === 'auto'
           ? theme.colors.text
@@ -310,7 +338,7 @@ export function TranscriptList(props: {
       fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.originalWeight],
     }),
     [
-      subtitle.fontSize,
+      originalMetrics,
       subtitle.originalColor,
       subtitle.originalFont,
       subtitle.originalWeight,
@@ -343,16 +371,17 @@ export function TranscriptList(props: {
   );
   const translationStyle: RowStyle = useMemo(
     () => ({
-      fontSize: Math.max(12, subtitle.fontSize - 4),
+      fontSize: translationMetrics.fontSize,
+      lineHeight: translationMetrics.lineHeight,
       color:
         subtitle.translationColor === 'auto'
-          ? theme.colors.textMuted
+          ? undefined
           : subtitleColorInTranscript(subtitle.translationColor, theme.colors),
       fontFamily: SUBTITLE_FONT_FAMILY[subtitle.translationFont],
       fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.translationWeight],
     }),
     [
-      subtitle.fontSize,
+      translationMetrics,
       subtitle.translationColor,
       subtitle.translationFont,
       subtitle.translationWeight,
@@ -399,9 +428,6 @@ export function TranscriptList(props: {
   return (
     <View style={styles.container} testID="transcript-list">
       <View style={styles.header}>
-        <Text style={styles.headerTitle} maxFontSizeMultiplier={1.4}>
-          {playerT('transcript.title')}
-        </Text>
         <View style={styles.headerRight}>
           {following ? (
             <View style={styles.followingChip}>
@@ -486,14 +512,10 @@ const createStyles = (theme: PlayerTheme) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      justifyContent: 'flex-end',
       paddingHorizontal: PLAYER_SPACING.lg,
       paddingTop: PLAYER_SPACING.sm,
       paddingBottom: PLAYER_SPACING.xs,
-    },
-    headerTitle: {
-      ...TYPE.section,
-      color: theme.colors.textMuted,
     },
     headerRight: {
       flexDirection: 'row',
@@ -523,53 +545,29 @@ const createStyles = (theme: PlayerTheme) =>
     content: {
       paddingHorizontal: PLAYER_SPACING.md,
       paddingBottom: PLAYER_SPACING.xxl,
-      gap: 2,
     },
     row: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: PLAYER_SPACING.sm,
-      paddingVertical: PLAYER_SPACING.sm,
-      paddingRight: PLAYER_SPACING.sm,
-      paddingLeft: PLAYER_SPACING.xs,
+      alignItems: 'stretch',
+      paddingVertical: 6,
       borderRadius: PLAYER_RADIUS.control,
-    },
-    rowActive: {
-      backgroundColor: theme.colors.elevated,
     },
     rowPressed: {
       opacity: 0.82,
     },
-    accent: {
-      width: 3,
-      alignSelf: 'stretch',
-      borderRadius: 2,
-      backgroundColor: theme.colors.transparent,
-    },
-    accentActive: {
-      backgroundColor: theme.colors.ai,
-    },
-    time: {
+    metaTime: {
       ...TYPE.caption,
+      fontSize: PLAYER_FONT_SIZE.body,
       color: theme.colors.textMuted,
       fontVariant: ['tabular-nums'],
-      marginTop: 3,
-      width: 48,
-    },
-    timeActive: {
-      color: theme.colors.ai,
     },
     rowText: {
-      flex: 1,
-      gap: 3,
+      gap: 4,
     },
     original: {
       color: theme.colors.textSecondary,
-      lineHeight: 26,
     },
     translation: {
       color: theme.colors.textMuted,
-      lineHeight: 20,
     },
     empty: {
       flex: 1,
