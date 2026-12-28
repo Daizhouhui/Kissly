@@ -1,0 +1,60 @@
+{
+  "description": "Coverage gates with ratchet. Thresholds may only move up; raising or lowering requires an explicit edit recorded in the PR. foundation/settings start at 80% line coverage per spec section 8.",
+  "modules": {
+    "foundation": {
+      "pathPrefix": "src/core/foundation/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "settings": {
+      "pathPrefix": "src/core/settings/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "youtube": {
+      "pathPrefix": "src/core/youtube/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "captions": {
+      "pathPrefix": "src/core/captions/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "learning": {
+      "pathPrefix": "src/core/learning/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "sync": {
+      "pathPrefix": "src/core/sync/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "library": {
+      "pathPrefix": "src/core/library/",
+      "minCoverage": 80,
+      "ratchet": 80
+    },
+    "translation": {
+      "pathPrefix": "src/core/translate/",
+      "minCoverage": 85,
+      "ratchet": 85
+    },
+    "app-shell": {
+      "pathPrefix": "src/app/",
+      "minCoverage": 70,
+      "ratchet": 70
+    },
+    "player-bridge": {
+      "pathPrefix": "src/player/bridge/",
+      "minCoverage": 85,
+      "ratchet": 85
+    },
+    "player-state": {
+      "pathPrefix": "src/player/state/",
+      "minCoverage": 80,
+      "ratchet": 80
+    }
+  }
+}

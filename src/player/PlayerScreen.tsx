@@ -1,0 +1,370 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AppState,
+  BackHandler,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { createLogger } from '../core/foundation';
+import { parseStartAt } from '../core/learning';
+import type { Cue } from '../core/captions';
+import { playerT } from './i18n';
+import { createPlayerController, type PlayerController } from './state/controller';
+import { loadQualityPref } from './state/quality';
+import { selectIsFullscreenLayout } from './state/selectors';
+import { createPlayerSettingsStore } from './state/settings';
+import { createRemoteCaptionLoader } from './platform/captions';
+import { createExpoSubtitleFileSystem } from './platform/files';
+import { createPlayerPlatform } from './platform/index';
+import { readLegacySettings } from './platform/legacy';
+import { getPlayerRuntime } from './platform/runtime';
+import { createPlayerTranslationService } from './platform/translation';
+import { AmbientBackdrop } from './ui/AmbientBackdrop';
+import { BottomActions } from './ui/BottomActions';
+import { FullscreenChrome } from './ui/FullscreenChrome';
+import { usePlayerSelector } from './ui/hooks';
+import { ModeMenu } from './ui/ModeMenu';
+import { MorePanel } from './ui/MorePanel';
+import { PlayerHeader } from './ui/PlayerHeader';
+import { PrecisionCard } from './ui/PrecisionCard';
+import { NoticeToast, TextButton } from './ui/primitives';
+import { ProgressRail } from './ui/ProgressRail';
+import { QualitySheet } from './ui/QualitySheet';
+import { RateSheet } from './ui/RateSheet';
+import { TranscriptList } from './ui/TranscriptList';
+import { usePlayerWordLookup } from './ui/useWordLookup';
+import { VideoStage } from './ui/VideoStage';
+import { WordPanel } from './ui/WordPanel';
+import { createPlayerTheme, type PlayerTheme } from './ui/theme';
+import { PlayerThemeProvider, usePlayerTheme } from './ui/themeContext';
+
+export type PlayerRouteParams = {
+  videoId: string;
+  startAt?: string | number;
+  title?: string;
+  author?: string;
+};
+
+export type PlayerScreenProps = {
+  routeParams: PlayerRouteParams;
+  onBack: () => void;
+  themePreference?: 'system' | 'light' | 'dark';
+};
+
+type Session = {
+  controller: PlayerController;
+  reloadTick: number;
+  title: string;
+  author: string;
+  videoId: string;
+};
+
+function PlayerSessionView(props: { session: Session; onBack: () => void }) {
+  const { controller } = props.session;
+  const preference = usePlayerSelector(controller, (state) => state.settings.theme);
+  const accent = usePlayerSelector(controller, (state) => state.settings.themeAccent);
+  const systemScheme = useColorScheme();
+  const mode = preference === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : preference;
+  return (
+    <PlayerThemeProvider mode={mode} accent={accent}>
+      <PlayerSessionBody session={props.session} onBack={props.onBack} />
+    </PlayerThemeProvider>
+  );
+}
+
+function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
+  const { session, onBack } = props;
+  const { controller, reloadTick, title, author, videoId } = session;
+  const theme = usePlayerTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const insets = useSafeAreaInsets();
+  const [positionAdjusting, setPositionAdjusting] = useState(false);
+  const fullscreen = usePlayerSelector(controller, selectIsFullscreenLayout);
+  const favorite = usePlayerSelector(controller, (state) => state.favorite);
+  const rate = usePlayerSelector(controller, (state) => state.rate);
+  const hideTitle = usePlayerSelector(controller, (state) => state.settings.subtitle.hideTitle);
+  const showTranscriptSetting = usePlayerSelector(
+    controller,
+    (state) => state.settings.subtitle.transcript,
+  );
+  const notice = usePlayerSelector(controller, (state) => state.notice);
+  const wordLookup = usePlayerWordLookup(controller);
+  const openWordLookup = wordLookup.open;
+  const handleWordLongPress = useCallback(
+    (word: string, cue: Cue) => {
+      openWordLookup(word, cue.text);
+    },
+    [openWordLookup],
+  );
+
+  useEffect(() => {
+    if (!fullscreen) setPositionAdjusting(false);
+  }, [fullscreen]);
+
+  const handleBack = useCallback(() => {
+    controller.act({ kind: 'leave' });
+    onBack();
+  }, [controller, onBack]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (controller.getState().fullscreen !== 'portrait') {
+        controller.act({ kind: 'toggleFullscreen' });
+        return true;
+      }
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [controller, handleBack]);
+
+  return (
+    <View
+      style={[
+        styles.root,
+        { paddingTop: fullscreen ? 0 : insets.top, paddingBottom: fullscreen ? 0 : insets.bottom },
+      ]}
+      testID="player-screen"
+    >
+      {fullscreen ? null : <AmbientBackdrop videoId={videoId} theme={theme} />}
+      {fullscreen ? null : (
+        <PlayerHeader
+          title={title}
+          author={author}
+          favorite={favorite}
+          hideTitle={hideTitle}
+          rate={rate}
+          onBack={handleBack}
+          onShare={() => controller.act({ kind: 'share' })}
+          onToggleFavorite={() => controller.act({ kind: 'toggleFavorite' })}
+          onOpenMore={() => controller.act({ kind: 'openSheet', sheet: 'more' })}
+          onOpenRate={() => controller.act({ kind: 'openSheet', sheet: 'rate' })}
+        />
+      )}
+      <View style={fullscreen ? styles.stageFullscreen : styles.stagePortrait}>
+        <VideoStage controller={controller} fullscreen={fullscreen} reloadTick={reloadTick} />
+      </View>
+      {fullscreen ? (
+        <FullscreenChrome
+          controller={controller}
+          onBack={handleBack}
+          positionAdjusting={positionAdjusting}
+          onTogglePositionAdjusting={() => setPositionAdjusting((value) => !value)}
+        />
+      ) : (
+        <View style={styles.portraitBody}>
+          <PrecisionCard controller={controller} />
+          <ProgressRail controller={controller} />
+          <BottomActions controller={controller} />
+          {showTranscriptSetting ? (
+            <TranscriptList controller={controller} onWordLongPress={handleWordLongPress} />
+          ) : (
+            <View style={styles.spacer} />
+          )}
+        </View>
+      )}
+      <MorePanel controller={controller} />
+      <RateSheet controller={controller} />
+      <QualitySheet controller={controller} />
+      <ModeMenu controller={controller} />
+      <WordPanel
+        card={wordLookup.card}
+        onClose={wordLookup.close}
+        onToggleSave={wordLookup.toggleSave}
+        onRetry={wordLookup.retry}
+      />
+      {notice ? (
+        <NoticeToast
+          tone={notice.tone}
+          messageKey={notice.key}
+          vars={notice.vars}
+          onDismiss={() => controller.act({ kind: 'dismissNotice', id: notice.id })}
+          style={{ bottom: insets.bottom + 24 }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function PlayerScreen(props: PlayerScreenProps) {
+  const { routeParams, onBack, themePreference } = props;
+  const videoId = String(routeParams.videoId ?? '').trim();
+  const title = String(routeParams.title ?? '').trim();
+  const author = String(routeParams.author ?? '').trim();
+  const startAt = parseStartAt(routeParams.startAt);
+  const windowSize = useWindowDimensions();
+  const systemScheme = useColorScheme();
+  const bootTheme = useMemo(() => {
+    const mode =
+      themePreference === 'light' || themePreference === 'dark'
+        ? themePreference
+        : systemScheme === 'light'
+          ? 'light'
+          : 'dark';
+    return createPlayerTheme(mode, 'blue');
+  }, [systemScheme, themePreference]);
+  const bootStyles = useMemo(() => createStyles(bootTheme), [bootTheme]);
+  const [session, setSession] = useState<Session | null>(null);
+
+  useEffect(() => {
+    if (!videoId) return;
+    let cancelled = false;
+    const logger = createLogger({ scope: 'player' });
+    const runtime = getPlayerRuntime();
+    const settingsStore = createPlayerSettingsStore({
+      kv: runtime.kv,
+      logger,
+      loadLegacy: readLegacySettings,
+    });
+    const files = createExpoSubtitleFileSystem();
+    const translation = createPlayerTranslationService({
+      http: runtime.http,
+      kv: runtime.kv,
+      secrets: runtime.secrets,
+      getSettings: () => settingsStore.get(),
+      logger,
+    });
+    const platform = createPlayerPlatform({
+      videoId,
+      title,
+      author,
+      runtime,
+      settingsStore,
+      translation,
+      logger,
+    });
+    const loadRemote = createRemoteCaptionLoader({
+      videoId,
+      http: runtime.http,
+      getSettings: () => settingsStore.get(),
+      logger,
+    });
+    void (async () => {
+      const settings = await settingsStore.load();
+      const qualityPref = await loadQualityPref(runtime.kv, settings);
+      if (cancelled) return;
+      const controller = createPlayerController({
+        videoId,
+        title,
+        author,
+        startAt,
+        window: { width: windowSize.width, height: windowSize.height },
+        qualityPref,
+        settingsStore,
+        kv: runtime.kv,
+        files,
+        translation,
+        platform,
+        loadRemote,
+        logger,
+        initialSettings: settings,
+      });
+      controller.setOnReload(() => {
+        setSession((current) =>
+          current ? { ...current, reloadTick: current.reloadTick + 1 } : current,
+        );
+      });
+      setSession({ controller, reloadTick: 0, title, author, videoId });
+      void controller.start();
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // The controller is created once per video; window size changes are
+    // forwarded through handleWindowResized instead of recreating it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoId, title, author, startAt]);
+
+  useEffect(() => {
+    if (!session) return;
+    session.controller.handleWindowResized(windowSize.width, windowSize.height);
+  }, [session, windowSize.width, windowSize.height]);
+
+  useEffect(() => {
+    if (!session) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      session.controller.handleAppStateChanged(state === 'active');
+    });
+    return () => subscription.remove();
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    const { controller } = session;
+    return () => {
+      controller.leave();
+    };
+  }, [session]);
+
+  if (!videoId) {
+    return (
+      <View
+        style={[bootStyles.missingRoot, { backgroundColor: bootTheme.colors.background }]}
+        testID="player-missing-video"
+      >
+        <Text style={[bootStyles.missingTitle, { color: bootTheme.colors.text }]}>
+          {playerT('player.missingVideo')}
+        </Text>
+        <Text style={[bootStyles.missingHint, { color: bootTheme.colors.textMuted }]}>
+          {playerT('player.missingVideoHint')}
+        </Text>
+        <TextButton
+          label={playerT('player.goBack')}
+          onPress={onBack}
+          testID="player-missing-back"
+        />
+      </View>
+    );
+  }
+  if (!session) {
+    return (
+      <View
+        style={{ flex: 1, backgroundColor: bootTheme.colors.background }}
+        testID="player-boot"
+      />
+    );
+  }
+  return <PlayerSessionView session={session} onBack={onBack} />;
+}
+
+const createStyles = (theme: PlayerTheme) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    stagePortrait: {
+      width: '100%',
+    },
+    stageFullscreen: {
+      flex: 1,
+    },
+    portraitBody: {
+      flex: 1,
+    },
+    spacer: {
+      flex: 1,
+    },
+    missingRoot: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 32,
+      gap: 12,
+    },
+    missingTitle: {
+      fontSize: 20,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    missingHint: {
+      fontSize: 14,
+      lineHeight: 20,
+      textAlign: 'center',
+    },
+  });

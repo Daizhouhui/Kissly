@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "updatedAt": 1500,
+  "items": [
+    {
+      "videoId": "vA",
+      "title": "Remote A",
+      "author": "Author A",
+      "thumbnail": "",
+      "savedAt": 1000
+    },
+    {
+      "videoId": "vC",
+      "title": "Remote C",
+      "author": "Author C",
+      "savedAt": 400
+    },
+    {
+      "videoId": "vD",
+      "title": "Remote D",
+      "author": "Author D",
+      "thumbnail": "https://img/d.jpg",
+      "savedAt": 3000
+    }
+  ],
+  "deleted": { "vE": 700 }
+}

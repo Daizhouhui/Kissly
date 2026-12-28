@@ -1,0 +1,27 @@
+{
+  "wireMagic": "pb3",
+  "events": [
+    {
+      "tStartMs": 0,
+      "dDurationMs": 1200,
+      "segs": [
+        { "utf8": "The", "tOffsetMs": 0, "acAsrConf": 1 },
+        { "utf8": "quick", "tOffsetMs": 300, "acAsrConf": 1 },
+        { "utf8": "fox", "tOffsetMs": 700, "acAsrConf": 1 }
+      ]
+    },
+    {
+      "tStartMs": 1200,
+      "dDurationMs": 900,
+      "segs": [{ "utf8": "jumps.", "tOffsetMs": 0, "acAsrConf": 1 }]
+    },
+    {
+      "tStartMs": 2600,
+      "dDurationMs": 900,
+      "segs": [
+        { "utf8": "Second", "tOffsetMs": 0, "acAsrConf": 1 },
+        { "utf8": "sentence.", "tOffsetMs": 500, "acAsrConf": 1 }
+      ]
+    }
+  ]
+}

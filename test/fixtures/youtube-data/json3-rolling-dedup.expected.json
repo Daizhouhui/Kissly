@@ -1,0 +1,14 @@
+[
+  {
+    "start": 0,
+    "end": 3,
+    "text": "world again.",
+    "timingPrecision": "cue"
+  },
+  {
+    "start": 6,
+    "end": 7,
+    "text": "done",
+    "timingPrecision": "cue"
+  }
+]

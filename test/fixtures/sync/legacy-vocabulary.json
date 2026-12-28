@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "updatedAt": 450,
+  "items": [
+    {
+      "id": "w:apple",
+      "word": "apple",
+      "lemma": "apple",
+      "meaning": "苹果（远端）",
+      "sentence": "Remote apple.",
+      "videoId": "vid1",
+      "createdAt": 100,
+      "mastery": "new",
+      "reviewCount": 0,
+      "dueAt": 100,
+      "updatedAt": 150
+    },
+    {
+      "id": "w:cherry",
+      "word": "cherry",
+      "meaning": "樱桃",
+      "sentence": "Cherry.",
+      "videoId": "vid3",
+      "createdAt": 300,
+      "mastery": "new",
+      "reviewCount": 0,
+      "dueAt": 300,
+      "updatedAt": 300
+    },
+    {
+      "id": "w:date",
+      "word": "date",
+      "meaning": "枣",
+      "sentence": "Date.",
+      "videoId": "vid4",
+      "createdAt": 400,
+      "mastery": "known",
+      "reviewCount": 3,
+      "dueAt": 900,
+      "updatedAt": 400
+    }
+  ],
+  "deleted": { "w:elder": 380 }
+}

@@ -1,0 +1,37 @@
+# Must stay aligned with config/quality/legacy-baseline.json (prettierIgnores).
+# Legacy survivors are exempt until the youtubeFacade pagination gap closes;
+# every other source file is formatted.
+node_modules
+src/themePalette.ts
+src/core/*.ts
+src/core/translate/autoOrder.ts
+src/core/youtube/channel.ts
+src/core/youtube/channelVideos.ts
+src/core/youtube/channelMetadata.ts
+src/core/youtube/constants.ts
+src/core/youtube/continuation.ts
+modules/
+plugins/
+scripts/*.mjs
+scripts/*.py
+scripts/*.ps1
+scripts/dev/cdp.mjs
+docs/
+assets/
+package-lock.json
+coverage/
+.artifacts/
+test/support/
+test/fixtures/
+test/component/
+THIRD_PARTY_NOTICES.md
+.github/release-notes/
+.github/workflows/build.yml
+.github/workflows/ios-debug.yml
+AGENTS.md
+README.md
+app.config.ts
+app.json
+metro.config.js
+LICENSE
+.vscode/
