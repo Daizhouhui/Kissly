@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { playerT } from '../i18n';
+import { formatRate } from './format';
 import { IconButton } from './primitives';
 import { PLAYER_FONT_SIZE, PLAYER_SPACING, TYPE, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
@@ -10,10 +11,12 @@ export type PlayerHeaderProps = {
   author: string;
   favorite: boolean;
   hideTitle: boolean;
+  rate: number;
   onBack: () => void;
   onShare: () => void;
   onToggleFavorite: () => void;
   onOpenMore: () => void;
+  onOpenRate: () => void;
 };
 
 export function PlayerHeader(props: PlayerHeaderProps) {
@@ -42,6 +45,13 @@ export function PlayerHeader(props: PlayerHeaderProps) {
         </View>
       )}
       <View style={styles.actions}>
+        <IconButton
+          icon="speedometer-outline"
+          label={playerT('actions.rate', { rate: formatRate(props.rate) })}
+          onPress={props.onOpenRate}
+          style={styles.glassButton}
+          testID="action-rate"
+        />
         <IconButton
           icon={props.favorite ? 'heart' : 'heart-outline'}
           label={playerT(props.favorite ? 'actions.unfavorite' : 'actions.favorite')}

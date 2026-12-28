@@ -35,9 +35,10 @@ import { ProgressRail } from '../ProgressRail';
 import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
+import { DEFAULT_PLAYER_THEME } from '../theme';
 import { usePlayerWordLookup } from '../useWordLookup';
 import { VideoStage } from '../VideoStage';
-import { WordPanel } from '../WordPanel';
+import { splitSentenceHit, WordPanel } from '../WordPanel';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -260,6 +261,7 @@ describe('player header and chrome', () => {
   it('renders title, author and actions', async () => {
     const onBack = jest.fn();
     const onShare = jest.fn();
+    const onOpenRate = jest.fn();
     const onToggleFavorite = jest.fn();
     const onOpenMore = jest.fn();
     await render(
@@ -268,10 +270,12 @@ describe('player header and chrome', () => {
         author="Author"
         favorite={false}
         hideTitle={false}
+        rate={1}
         onBack={onBack}
         onShare={onShare}
         onToggleFavorite={onToggleFavorite}
         onOpenMore={onOpenMore}
+        onOpenRate={onOpenRate}
       />,
     );
     expect(screen.getByText('Video title')).toBeTruthy();
@@ -293,10 +297,12 @@ describe('player header and chrome', () => {
         author="Author"
         favorite
         hideTitle
+        rate={1}
         onBack={() => undefined}
         onShare={() => undefined}
         onToggleFavorite={() => undefined}
         onOpenMore={() => undefined}
+        onOpenRate={() => undefined}
       />,
     );
     expect(screen.queryByText('Hidden')).toBeNull();
@@ -367,8 +373,6 @@ describe('player stage components', () => {
     expect(screen.getByTestId('bottom-actions')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('action-play'));
     expect(controller.getState().playing).toBe(true);
-    await fireEvent.press(screen.getByTestId('action-rate'));
-    expect(controller.getState().sheets.rate).toBe(true);
     await fireEvent.press(screen.getByTestId('action-quality'));
     expect(controller.getState().sheets.quality).toBe(true);
     await fireEvent.press(screen.getByTestId('action-mode'));
@@ -485,6 +489,111 @@ describe('player captions UI', () => {
     expect(screen.getByText('Hello')).toBeTruthy();
   });
 
+  it('dims past words and colors the current word while karaoke is on', async () => {
+    const cue = {
+      start: 0,
+      end: 2,
+      text: 'Hello world',
+      tokens: [
+        { text: 'Hello', start: 0, end: 1 },
+        { text: ' world', start: 1, end: 2 },
+      ],
+    };
+    const base = {
+      cue,
+      karaokeHighlight: true,
+      vocabularyHighlight: false,
+      vocabularyWords: new Set<string>(),
+      fontSize: 20,
+      color: '#FFFFFF',
+      fontWeight: '500' as const,
+      currentTokenColor: '#84D0F8',
+    };
+    await render(<CueTokens {...base} currentTime={0.5} />);
+    expect(screen.getByText('Hello').props.style).toEqual(
+      expect.objectContaining({ color: '#84D0F8' }),
+    );
+    expect(screen.getByText('world').props.style).toEqual({});
+    await render(<CueTokens {...base} currentTime={1.5} />);
+    expect(screen.getByText('Hello').props.style).toEqual({ opacity: 0.6 });
+    expect(screen.getByText('world').props.style).toEqual(
+      expect.objectContaining({ color: '#84D0F8' }),
+    );
+  });
+
+  it('falls back to theme ink for the current word', async () => {
+    await render(
+      <CueTokens
+        cue={{
+          start: 0,
+          end: 2,
+          text: 'Hello world',
+          tokens: [
+            { text: 'Hello', start: 0, end: 1 },
+            { text: ' world', start: 1, end: 2 },
+          ],
+        }}
+        currentTime={0.5}
+        karaokeHighlight
+        vocabularyHighlight={false}
+        vocabularyWords={new Set()}
+        fontSize={20}
+        color="#FFFFFF"
+        fontWeight="500"
+      />,
+    );
+    expect(screen.getByText('Hello').props.style).toEqual(
+      expect.objectContaining({ color: DEFAULT_PLAYER_THEME.colors.text }),
+    );
+  });
+
+  it('sizes precision listening lines with the subtitle metrics system', async () => {
+    const { controller } = await makeController();
+    await render(
+      <Wrapper>
+        <PrecisionCard controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await act(async () => {
+      controller.act({ kind: 'precisionEnter', cueIndex: 0, range: { start: 0, end: 2 } });
+    });
+    await waitFor(() => expect(screen.getByTestId('precision-card')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('precision-reveal'));
+    expect(controller.getState().precision?.revealed).toBe(true);
+    await waitFor(() => expect(screen.getByTestId('precision-original')).toBeTruthy());
+    const raw = screen.getByTestId('precision-original').props.style;
+    const flat = Array.isArray(raw) ? Object.assign({}, ...raw) : raw;
+    expect(flat.fontSize).toBe(20);
+    expect(flat.lineHeight).toBe(28);
+  });
+
+  it('shows the time only on the active row, as a line above the sentence', async () => {
+    const { controller } = await makeController();
+    await act(async () => {
+      controller.act({
+        kind: 'patchSettings',
+        patch: {
+          subtitle: { ...controller.getState().settings.subtitle, sentenceMode: 'whole' },
+        },
+      });
+    });
+    await render(
+      <Wrapper>
+        <TranscriptList controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-row-1')).toBeTruthy());
+    expect(screen.getByText('00:00')).toBeTruthy();
+    expect(screen.queryByText('00:02')).toBeNull();
+    expect(screen.getByText('Second line')).toBeTruthy();
+  });
+
   it('searches captions and jumps to a match', async () => {
     const { controller } = await makeController();
     const onJump = jest.fn();
@@ -530,6 +639,7 @@ describe('player word lookup', () => {
     expect(platform.lookupWord).toHaveBeenCalledWith('Hello', 'Hello world', 'zh-CN');
     expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
     expect(screen.getByText('你好')).toBeTruthy();
+    expect(screen.getByTestId('word-panel-sentence-hit').props.children).toBe('Hello');
     await fireEvent.press(screen.getByTestId('word-panel-save'));
     await waitFor(() => expect(platform.toggleVocabularyWord).toHaveBeenCalled());
     expect(platform.toggleVocabularyWord).toHaveBeenCalledWith(
@@ -600,6 +710,29 @@ describe('player word lookup', () => {
       expect(platform.lookupWord).toHaveBeenCalledWith('Hello!', 'Hello! world', 'zh-CN'),
     );
     expect(screen.getByTestId('word-panel-word').props.children).toBe('Hello');
+  });
+
+  describe('splitSentenceHit', () => {
+    it('splits the sentence around the looked-up word, case-insensitively', () => {
+      expect(splitSentenceHit('Hello world', 'Hello')).toEqual([
+        { text: 'Hello', hit: true },
+        { text: ' world', hit: false },
+      ]);
+      expect(splitSentenceHit('Say HELLO twice', 'hello')).toEqual([
+        { text: 'Say ', hit: false },
+        { text: 'HELLO', hit: true },
+        { text: ' twice', hit: false },
+      ]);
+      expect(splitSentenceHit('Hello!', 'Hello')).toEqual([
+        { text: 'Hello', hit: true },
+        { text: '!', hit: false },
+      ]);
+      expect(splitSentenceHit('', 'word')).toEqual([{ text: '', hit: false }]);
+      expect(splitSentenceHit("don't stop", "don't")).toEqual([
+        { text: "don't", hit: true },
+        { text: ' stop', hit: false },
+      ]);
+    });
   });
 
   it('fires onWordLongPress from cue tokens', async () => {

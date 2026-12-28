@@ -13,9 +13,11 @@ export type CueTokensProps = {
   vocabularyHighlight: boolean;
   vocabularyWords: ReadonlySet<string>;
   fontSize: number;
-  color: string;
+  color?: string;
   fontFamily?: string;
   fontWeight: TextStyle['fontWeight'];
+  /** Color for the currently spoken token; defaults to the theme ink. */
+  currentTokenColor?: string;
   style?: TextStyle;
   maxFontSizeMultiplier?: number;
   onWordLongPress?: (word: string, cue: Cue) => void;
@@ -29,7 +31,7 @@ function CueTokensImpl(props: CueTokensProps) {
     : tokens.map(() => 'future' as const);
   const base: TextStyle = {
     fontSize: props.fontSize,
-    color: props.color,
+    color: props.color ?? theme.colors.text,
     fontFamily: props.fontFamily,
     fontWeight: props.fontWeight,
   };
@@ -46,16 +48,14 @@ function CueTokensImpl(props: CueTokensProps) {
           token.isWord &&
           props.vocabularyWords.has(vocabularyKey(normalizeWord(token.text)));
         const tokenStyle: TextStyle = {
-          ...(props.karaokeHighlight && token.isWord && state === 'past'
-            ? { opacity: 0.72 }
-            : null),
+          ...(props.karaokeHighlight && token.isWord && state === 'past' ? { opacity: 0.6 } : null),
           ...(props.karaokeHighlight && token.isWord && state === 'current'
-            ? { color: theme.colors.primary }
+            ? { color: props.currentTokenColor ?? theme.colors.text }
             : null),
           ...(isVocab
             ? {
                 textDecorationLine: 'underline' as const,
-                textDecorationColor: theme.colors.warning,
+                textDecorationColor: theme.colors.ai,
               }
             : null),
         };

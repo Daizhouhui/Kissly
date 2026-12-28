@@ -55,16 +55,14 @@ export function RateSheet(props: { controller: PlayerController }) {
 const createStyles = (theme: PlayerTheme) =>
   StyleSheet.create({
     current: {
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingVertical: PLAYER_SPACING.sm,
     },
     grid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: PLAYER_SPACING.xs,
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingVertical: PLAYER_SPACING.xs,
+      paddingVertical: PLAYER_SPACING.sm,
       borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
+      borderTopColor: theme.colors.hairline,
     },
   });

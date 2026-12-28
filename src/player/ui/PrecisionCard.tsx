@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { selectPrecisionRevealed } from '../state/selectors';
+import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import { usePlayerSelector, usePlayerT } from './hooks';
 import { IconButton, TextButton } from './primitives';
 import {
@@ -11,7 +12,6 @@ import {
   PLAYER_RADIUS,
   PLAYER_SPACING,
   SUBTITLE_FONT_FAMILY,
-  SUBTITLE_FONT_WEIGHT,
   TYPE,
   subtitleColorInTranscript,
   type PlayerTheme,
@@ -33,6 +33,21 @@ export function PrecisionCard(props: { controller: PlayerController }) {
   const translationColor = subtitleColorInTranscript(settings.translationColor, theme.colors);
   const showOriginal = revealed;
   const showTranslation = precision.translationVisible && Boolean(cue?.translation);
+  // 精听行高与译文缩放走锁定的 subtitleTextMetrics（listening 与竖屏同公式）。
+  const originalMetrics = subtitleTextMetrics({
+    surface: 'listening',
+    line: 'original',
+    mode: 'bilingual',
+    baseSize: settings.listeningFontSize,
+    weight: settings.originalWeight,
+  });
+  const translationMetrics = subtitleTextMetrics({
+    surface: 'listening',
+    line: 'translation',
+    mode: 'bilingual',
+    baseSize: settings.listeningFontSize,
+    weight: settings.translationWeight,
+  });
 
   return (
     <View style={styles.card} testID="precision-card" key={windowVersion}>
@@ -66,10 +81,11 @@ export function PrecisionCard(props: { controller: PlayerController }) {
             style={[
               styles.original,
               {
-                fontSize: settings.listeningFontSize,
+                fontSize: originalMetrics.fontSize,
+                lineHeight: originalMetrics.lineHeight,
                 color: originalColor,
                 fontFamily: SUBTITLE_FONT_FAMILY[settings.originalFont],
-                fontWeight: SUBTITLE_FONT_WEIGHT[settings.originalWeight],
+                fontWeight: originalMetrics.fontWeight,
               },
             ]}
             testID="precision-original"
@@ -93,9 +109,11 @@ export function PrecisionCard(props: { controller: PlayerController }) {
             style={[
               styles.translation,
               {
+                fontSize: translationMetrics.fontSize,
+                lineHeight: translationMetrics.lineHeight,
                 color: translationColor,
                 fontFamily: SUBTITLE_FONT_FAMILY[settings.translationFont],
-                fontWeight: SUBTITLE_FONT_WEIGHT[settings.translationWeight],
+                fontWeight: translationMetrics.fontWeight,
               },
             ]}
             testID="precision-translation"
@@ -191,8 +209,6 @@ const createStyles = (theme: PlayerTheme) =>
       textAlign: 'center',
     },
     translation: {
-      fontSize: PLAYER_FONT_SIZE.body,
-      lineHeight: 20,
       textAlign: 'center',
     },
     footer: {

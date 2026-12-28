@@ -1,7 +1,7 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { playerT } from '../i18n';
-import { Sheet, TextButton } from './primitives';
+import { IconButton, Sheet, TextButton } from './primitives';
 import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 import type { PlayerWordCardView } from './useWordLookup';
@@ -12,6 +12,29 @@ export type WordPanelProps = {
   onToggleSave: () => void;
   onRetry: () => void;
 };
+
+export type SentencePart = { text: string; hit: boolean };
+
+/** 把查词句拆成「命中词 + 其余」段，命中段用次强调紫高亮（纯展示，不动数据）。 */
+export function splitSentenceHit(sentence: string, word: string): SentencePart[] {
+  const text = String(sentence ?? '');
+  const target = String(word ?? '').trim();
+  if (!text || !target) return [{ text, hit: false }];
+  const parts: SentencePart[] = [];
+  const pattern = new RegExp(`(${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i');
+  let rest = text;
+  while (rest.length > 0) {
+    const match = pattern.exec(rest);
+    if (!match || match.index === undefined) {
+      parts.push({ text: rest, hit: false });
+      break;
+    }
+    if (match.index > 0) parts.push({ text: rest.slice(0, match.index), hit: false });
+    parts.push({ text: match[0], hit: true });
+    rest = rest.slice(match.index + match[0].length);
+  }
+  return parts.filter((part) => part.text.length > 0);
+}
 
 export function WordPanel(props: WordPanelProps) {
   const { theme, styles } = usePlayerStyles(createStyles);
@@ -29,11 +52,34 @@ export function WordPanel(props: WordPanelProps) {
     : card?.saved
       ? playerT('word.remove')
       : playerT('word.save');
+  const parts = card?.sentence ? splitSentenceHit(card.sentence, card.word) : [];
   return (
     <Sheet
       visible={card != null}
       title={playerT('word.title')}
       onClose={props.onClose}
+      closeAlign="left"
+      actions={
+        <>
+          <IconButton
+            size={36}
+            icon={card?.saved ? 'heart' : 'heart-outline'}
+            label={saveLabel}
+            onPress={props.onToggleSave}
+            active={card?.saved}
+            color={card?.saved ? theme.colors.danger : undefined}
+            disabled={card?.loading || !!card?.error || card?.saving}
+            testID="word-panel-save"
+          />
+          <IconButton
+            size={36}
+            icon="checkmark"
+            label={playerT('common.close')}
+            onPress={props.onClose}
+            testID="word-panel-confirm"
+          />
+        </>
+      }
       testID="word-panel"
     >
       {card ? (
@@ -75,22 +121,26 @@ export function WordPanel(props: WordPanelProps) {
               {card.meaning}
             </Text>
           )}
-          {card.sentence ? (
+          {parts.length > 0 ? (
             <View style={styles.sentenceBox}>
-              <Text style={styles.sentence} maxFontSizeMultiplier={1.6}>
-                {card.sentence}
+              <Text style={styles.sentenceText} maxFontSizeMultiplier={1.6}>
+                {parts.map((part, index) =>
+                  part.hit ? (
+                    <Text key={index} style={styles.sentenceHit} testID="word-panel-sentence-hit">
+                      {part.text}
+                    </Text>
+                  ) : (
+                    <Text key={index}>{part.text}</Text>
+                  ),
+                )}
               </Text>
             </View>
           ) : null}
-          <View style={styles.actions}>
-            <TextButton
-              label={saveLabel}
-              onPress={props.onToggleSave}
-              active={card.saved}
-              disabled={card.loading || !!card.error || card.saving}
-              testID="word-panel-save"
-            />
-          </View>
+          {card.saving ? (
+            <Text style={styles.savingHint} maxFontSizeMultiplier={1.4}>
+              {playerT('word.saving')}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </Sheet>
@@ -100,9 +150,8 @@ export function WordPanel(props: WordPanelProps) {
 const createStyles = (theme: PlayerTheme) =>
   StyleSheet.create({
     body: {
-      paddingHorizontal: PLAYER_SPACING.md,
       paddingTop: PLAYER_SPACING.xs,
-      gap: PLAYER_SPACING.sm,
+      gap: PLAYER_SPACING.md,
     },
     headRow: {
       flexDirection: 'row',
@@ -113,7 +162,8 @@ const createStyles = (theme: PlayerTheme) =>
     word: {
       color: theme.colors.text,
       fontSize: PLAYER_FONT_SIZE.hero,
-      fontWeight: '700',
+      fontWeight: '800',
+      letterSpacing: -0.5,
     },
     phonetic: {
       color: theme.colors.textMuted,
@@ -148,18 +198,22 @@ const createStyles = (theme: PlayerTheme) =>
       lineHeight: 20,
     },
     sentenceBox: {
-      backgroundColor: theme.colors.elevated,
-      borderRadius: PLAYER_RADIUS.control,
-      paddingHorizontal: PLAYER_SPACING.sm,
-      paddingVertical: PLAYER_SPACING.sm,
+      backgroundColor: theme.colors.surfaceAlt,
+      borderRadius: PLAYER_RADIUS.control + 1,
+      paddingHorizontal: PLAYER_SPACING.md,
+      paddingVertical: PLAYER_SPACING.md,
     },
-    sentence: {
+    sentenceText: {
       color: theme.colors.textSecondary,
       fontSize: PLAYER_FONT_SIZE.body,
-      lineHeight: 21,
+      lineHeight: 22,
     },
-    actions: {
-      flexDirection: 'row',
-      paddingTop: PLAYER_SPACING.xxs,
+    sentenceHit: {
+      color: theme.colors.ai,
+      fontWeight: '700',
+    },
+    savingHint: {
+      color: theme.colors.textMuted,
+      fontSize: PLAYER_FONT_SIZE.small,
     },
   });

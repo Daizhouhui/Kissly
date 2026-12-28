@@ -12,10 +12,11 @@ import {
   type SentenceSegment,
 } from '../state/segmentation';
 import { selectActiveCueIndex, selectShowTranslation } from '../state/selectors';
+import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import { CueTokens } from './CueTokens';
 import { formatTime } from './format';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
-import { TextButton } from './primitives';
+import { IconButton, TextButton } from './primitives';
 import {
   PLAYER_FONT_SIZE,
   PLAYER_RADIUS,
@@ -30,7 +31,8 @@ import { usePlayerStyles } from './themeContext';
 
 type RowStyle = {
   fontSize: number;
-  color: string;
+  lineHeight?: number;
+  color?: string;
   fontFamily?: string;
   fontWeight: TextStyle['fontWeight'];
 };
@@ -53,6 +55,7 @@ function SegmentTokens(props: {
         styles.original,
         {
           fontSize: style.fontSize,
+          lineHeight: style.lineHeight,
           color: style.color,
           fontFamily: style.fontFamily,
           fontWeight: style.fontWeight,
@@ -118,29 +121,28 @@ const TranscriptRow = memo(function TranscriptRow(props: {
   vocabularyHighlight: boolean;
   vocabularyWords: ReadonlySet<string>;
   originalStyle: RowStyle;
+  mutedStyle: RowStyle;
   translationStyle: RowStyle;
   onPress: (segment: SentenceSegment) => void;
   onWordLongPress?: (word: string, cue: Cue) => void;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createStyles);
   const { segment, active } = props;
+  const rowStyle = active ? props.originalStyle : props.mutedStyle;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${formatTime(segment.start)} ${segment.text}`}
       accessibilityState={{ selected: active }}
       onPress={() => props.onPress(segment)}
-      style={({ pressed }) => [
-        styles.row,
-        active && styles.rowActive,
-        pressed && styles.rowPressed,
-      ]}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       testID={`transcript-row-${segment.startIndex}`}
     >
-      <View style={[styles.accent, active && styles.accentActive]} />
-      <Text style={[styles.time, active && styles.timeActive]} maxFontSizeMultiplier={1.4}>
-        {formatTime(segment.start)}
-      </Text>
+      {active ? (
+        <Text style={styles.metaTime} maxFontSizeMultiplier={1.4}>
+          {formatTime(segment.start)}
+        </Text>
+      ) : null}
       <View style={styles.rowText}>
         {active ? (
           <ActiveSentenceText
@@ -150,7 +152,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
             karaokeHighlight={props.karaokeHighlight}
             vocabularyHighlight={props.vocabularyHighlight}
             vocabularyWords={props.vocabularyWords}
-            style={props.originalStyle}
+            style={rowStyle}
             onWordLongPress={props.onWordLongPress}
           />
         ) : (
@@ -160,7 +162,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
             karaokeHighlight={false}
             vocabularyHighlight={props.vocabularyHighlight}
             vocabularyWords={props.vocabularyWords}
-            style={props.originalStyle}
+            style={rowStyle}
             onWordLongPress={props.onWordLongPress}
           />
         )}
@@ -171,7 +173,10 @@ const TranscriptRow = memo(function TranscriptRow(props: {
               styles.translation,
               {
                 fontSize: props.translationStyle.fontSize,
-                color: props.translationStyle.color,
+                lineHeight: props.translationStyle.lineHeight,
+                color:
+                  props.translationStyle.color ??
+                  (active ? theme.colors.text : theme.colors.textMuted),
                 fontFamily: props.translationStyle.fontFamily,
                 fontWeight: props.translationStyle.fontWeight,
               },
@@ -210,6 +215,8 @@ export function TranscriptList(props: {
     (state) => state.settings.vocabularyHighlight,
   );
   const playing = usePlayerSelector(controller, (state) => state.playing);
+  const cueFavorite = usePlayerSelector(controller, (state) => state.cueFavorite);
+  const hasCue = usePlayerSelector(controller, (state) => state.cueCount > 0);
   const vocabulary = controller.getVocabulary();
   const vocabularyWords = useSyncExternalStore(
     vocabulary.subscribe,
@@ -295,9 +302,34 @@ export function TranscriptList(props: {
     [onWordLongPress],
   );
 
+  // 字幕字号呈现统一走 subtitleTextMetrics（锁定公式，行高随用户字号缩放）；
+  // Trancy 分层（当前句紫 700 / 邻句灰 500）只覆盖颜色与字重，不动字号体系。
+  const originalMetrics = useMemo(
+    () =>
+      subtitleTextMetrics({
+        surface: 'portrait',
+        line: 'original',
+        mode: 'bilingual',
+        baseSize: subtitle.fontSize,
+        weight: subtitle.originalWeight,
+      }),
+    [subtitle.fontSize, subtitle.originalWeight],
+  );
+  const translationMetrics = useMemo(
+    () =>
+      subtitleTextMetrics({
+        surface: 'portrait',
+        line: 'translation',
+        mode: 'bilingual',
+        baseSize: subtitle.fontSize,
+        weight: subtitle.translationWeight,
+      }),
+    [subtitle.fontSize, subtitle.translationWeight],
+  );
   const originalStyle: RowStyle = useMemo(
     () => ({
-      fontSize: subtitle.fontSize,
+      fontSize: originalMetrics.fontSize,
+      lineHeight: originalMetrics.lineHeight,
       color:
         subtitle.originalColor === 'auto'
           ? theme.colors.text
@@ -306,25 +338,50 @@ export function TranscriptList(props: {
       fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.originalWeight],
     }),
     [
-      subtitle.fontSize,
+      originalMetrics,
       subtitle.originalColor,
       subtitle.originalFont,
       subtitle.originalWeight,
       theme.colors,
     ],
   );
+  // Trancy 形态：当前句=次强调紫 700，邻句=弱化灰。auto 色才走该映射，
+  // 用户自定义字幕色时保持用户色值。
+  const activeOriginalStyle: RowStyle = useMemo(
+    () => ({
+      ...originalStyle,
+      color:
+        subtitle.originalColor === 'auto'
+          ? theme.colors.ai
+          : subtitleColorInTranscript(subtitle.originalColor, theme.colors),
+      fontWeight: '700',
+    }),
+    [originalStyle, subtitle.originalColor, theme.colors],
+  );
+  const mutedStyle: RowStyle = useMemo(
+    () => ({
+      ...originalStyle,
+      color:
+        subtitle.originalColor === 'auto'
+          ? theme.colors.textTertiary
+          : subtitleColorInTranscript(subtitle.originalColor, theme.colors),
+      fontWeight: '500',
+    }),
+    [originalStyle, subtitle.originalColor, theme.colors],
+  );
   const translationStyle: RowStyle = useMemo(
     () => ({
-      fontSize: Math.max(12, subtitle.fontSize - 4),
+      fontSize: translationMetrics.fontSize,
+      lineHeight: translationMetrics.lineHeight,
       color:
         subtitle.translationColor === 'auto'
-          ? theme.colors.textMuted
+          ? undefined
           : subtitleColorInTranscript(subtitle.translationColor, theme.colors),
       fontFamily: SUBTITLE_FONT_FAMILY[subtitle.translationFont],
       fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.translationWeight],
     }),
     [
-      subtitle.fontSize,
+      translationMetrics,
       subtitle.translationColor,
       subtitle.translationFont,
       subtitle.translationWeight,
@@ -371,23 +428,31 @@ export function TranscriptList(props: {
   return (
     <View style={styles.container} testID="transcript-list">
       <View style={styles.header}>
-        <Text style={styles.headerTitle} maxFontSizeMultiplier={1.4}>
-          {playerT('transcript.title')}
-        </Text>
-        {following ? (
-          <View style={styles.followingChip}>
-            <View style={styles.followingDot} />
-            <Text style={styles.following} maxFontSizeMultiplier={1.4}>
-              {playerT('transcript.following')}
-            </Text>
-          </View>
-        ) : (
-          <TextButton
-            label={playerT('transcript.backToCurrent')}
-            onPress={() => controller.act({ kind: 'followTranscript' })}
-            testID="transcript-follow"
+        <View style={styles.headerRight}>
+          {following ? (
+            <View style={styles.followingChip}>
+              <View style={styles.followingDot} />
+              <Text style={styles.following} maxFontSizeMultiplier={1.4}>
+                {playerT('transcript.following')}
+              </Text>
+            </View>
+          ) : (
+            <TextButton
+              label={playerT('transcript.backToCurrent')}
+              onPress={() => controller.act({ kind: 'followTranscript' })}
+              testID="transcript-follow"
+            />
+          )}
+          <IconButton
+            size={32}
+            icon={cueFavorite ? 'bookmark' : 'bookmark-outline'}
+            label={playerT('actions.favoriteCue')}
+            onPress={() => controller.act({ kind: 'toggleCueFavorite' })}
+            active={cueFavorite}
+            disabled={!hasCue}
+            testID="action-cue-favorite"
           />
-        )}
+        </View>
       </View>
       <FlatList
         ref={listRef}
@@ -403,7 +468,8 @@ export function TranscriptList(props: {
             karaokeHighlight={karaokeHighlight}
             vocabularyHighlight={vocabularyHighlight}
             vocabularyWords={vocabularyWords}
-            originalStyle={originalStyle}
+            originalStyle={activeOriginalStyle}
+            mutedStyle={mutedStyle}
             translationStyle={translationStyle}
             onPress={handlePress}
             onWordLongPress={handleWordLongPress}
@@ -446,14 +512,15 @@ const createStyles = (theme: PlayerTheme) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      justifyContent: 'flex-end',
       paddingHorizontal: PLAYER_SPACING.lg,
       paddingTop: PLAYER_SPACING.sm,
       paddingBottom: PLAYER_SPACING.xs,
     },
-    headerTitle: {
-      ...TYPE.section,
-      color: theme.colors.textMuted,
+    headerRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: PLAYER_SPACING.xxs,
     },
     followingChip: {
       flexDirection: 'row',
@@ -478,53 +545,29 @@ const createStyles = (theme: PlayerTheme) =>
     content: {
       paddingHorizontal: PLAYER_SPACING.md,
       paddingBottom: PLAYER_SPACING.xxl,
-      gap: 2,
     },
     row: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: PLAYER_SPACING.sm,
-      paddingVertical: PLAYER_SPACING.sm,
-      paddingRight: PLAYER_SPACING.sm,
-      paddingLeft: PLAYER_SPACING.xs,
+      alignItems: 'stretch',
+      paddingVertical: 6,
       borderRadius: PLAYER_RADIUS.control,
-    },
-    rowActive: {
-      backgroundColor: theme.colors.elevated,
     },
     rowPressed: {
       opacity: 0.82,
     },
-    accent: {
-      width: 3,
-      alignSelf: 'stretch',
-      borderRadius: 2,
-      backgroundColor: theme.colors.transparent,
-    },
-    accentActive: {
-      backgroundColor: theme.colors.primary,
-    },
-    time: {
+    metaTime: {
       ...TYPE.caption,
+      fontSize: PLAYER_FONT_SIZE.body,
       color: theme.colors.textMuted,
       fontVariant: ['tabular-nums'],
-      marginTop: 3,
-      width: 48,
-    },
-    timeActive: {
-      color: theme.colors.primary,
     },
     rowText: {
-      flex: 1,
-      gap: 3,
+      gap: 4,
     },
     original: {
       color: theme.colors.textSecondary,
-      lineHeight: 26,
     },
     translation: {
       color: theme.colors.textMuted,
-      lineHeight: 20,
     },
     empty: {
       flex: 1,

@@ -115,7 +115,6 @@ export function CaptionSearch(props: { controller: PlayerController; onJump?: ()
 const createStyles = (theme: PlayerTheme) =>
   StyleSheet.create({
     container: {
-      paddingHorizontal: PLAYER_SPACING.md,
       gap: PLAYER_SPACING.xs,
     },
     input: {

@@ -18,6 +18,10 @@ export type ThemeColors = {
   textSecondary: string;
   textTertiary: string;
   primary: string;
+  /** 次强调色（学习/AI 元素/当前字幕句/查词高亮词），不随主题色切换 */
+  ai: string;
+  /** 次强调色的淡底（tag / 徽章底色） */
+  aiSoft: string;
   primarySoft: string;
   primaryDeep: string;
   primaryPressed: string;
@@ -77,8 +81,8 @@ type AccentPreset = {
  * 深色主色对卡片 #141416 统一落在 6.6–7.3:1，避免某一主题过亮或过暗。
  */
 export const THEME_ACCENTS: AccentPreset[] = [
-  // 青蓝取 cyan 系：#0E7490 对白底 5.36:1，#3AABBF 对 #141416 6.8:1，
-  // 与原蓝值（5.17 / 6.84）基本同档，换成偏青的蓝而不牺牲对比度。
+  // 青蓝取 Trancy 实测 teal：#006689 对浅底 5.9:1；深色 #84D0F8 实心底配深字，
+  // onPrimary 自动取 #0B0B0D，对齐 Trancy 深色模式的实心浅蓝按钮。
   { id: 'blue', label: '青蓝', light: '#006689', dark: '#84D0F8' },
   { id: 'violet', label: '紫罗兰', light: '#6246D9', dark: '#A48BFF' },
   { id: 'red', label: '绯红', light: '#B83232', dark: '#F27C74' },
@@ -234,8 +238,9 @@ type NeutralTokens = Pick<
 >;
 
 /**
- * 全局中性底色参照 Trancy 实测：浅色 #F7F6FB、深色 #0C0B11；
- * 底部 Tab 栏单独用略深一级的 #F1F0F5 / #1A1720。
+ * 全局中性底色参照 Trancy 实测（handoffs/KISA-21 design-spec v1.1 §1.1）：
+ * 浅色 #F5F5FA、深色 #110F10；深色卡面偏蓝灰 #242B30；
+ * 底部 Tab 栏浅色保留 #F1F0F5、深色 #1A2026。
  * 页面主色由根背景统一承载，主题色只出现在强调元素与首页顶部氛围光里。
  */
 const LIGHT_NEUTRAL: NeutralTokens = {
@@ -390,6 +395,8 @@ export function getThemeColors(
     surfaceAlt: neutral.surfaceAlt,
     card: neutral.card,
     raised: neutral.bgElevated,
+    ai: mode === 'light' ? '#6420BE' : '#A78BFA',
+    aiSoft: mode === 'light' ? '#E5DCFA' : '#2A2340',
     text: neutral.text,
     textSecondary: neutral.textSecondary,
     textTertiary: neutral.textTertiary,
