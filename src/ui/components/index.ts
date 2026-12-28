@@ -33,3 +33,4 @@ export {
 } from './SettingsRow';
 export { Skeleton, SkeletonList } from './Skeleton';
 export { toAsyncState, type AsyncState } from './asyncState';
+export { UnderlineTabs, type UnderlineTabOption, type UnderlineTabsProps } from './UnderlineTabs';

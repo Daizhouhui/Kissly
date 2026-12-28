@@ -56,6 +56,9 @@ function AvatarStripItem({
 /**
  * 订阅频道头像横滑条（Trancy 形态）：56dp 圆头像 + 昵称小字，
  * 头部为「全部频道」入口，尾部为搜索频道「+」方块。点击头像切换频道筛选。
+ * 约束：外层 ScrollView 必须保持 flexGrow/flexShrink 为 0——水平 ScrollView
+ * 自带 flexGrow: 1，在 flex:1 列父容器里会抢占剩余高度，把整条撑成巨型竖条
+ * （波次4 前的线上故障）。
  */
 export function FeedChannelChips({
   subscriptions,
@@ -181,8 +184,8 @@ const styles = StyleSheet.create({
   },
   nickname: { fontSize: 10.5, lineHeight: 13, maxWidth: 64 },
   addButton: {
-    width: AVATAR_SIZE - 4,
-    height: AVATAR_SIZE - 4,
+    width: 56,
+    height: 56,
     borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',

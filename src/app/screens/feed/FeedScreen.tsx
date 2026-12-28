@@ -30,7 +30,14 @@ import {
   type TranslatedTitles,
 } from '@/src/app/hooks/useTranslatedTitles';
 import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
-import { addSubscriptionHref, asHref, channelHref, playerHref } from '@/src/app/nav/routes';
+import {
+  addSubscriptionHref,
+  asHref,
+  channelHref,
+  favoritesHref,
+  playerHref,
+  ROUTES,
+} from '@/src/app/nav/routes';
 import { presentError } from '@/src/app/errors/presentError';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -38,6 +45,7 @@ import {
   ChoiceSheet,
   EmptyState,
   ErrorState,
+  IconButton,
   LoadingState,
   SkeletonList,
 } from '@/src/ui/components/index';
@@ -321,9 +329,23 @@ export default function FeedScreen() {
 
   const header = (
     <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-      <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
-        {t('feed.title')}
-      </Text>
+      <View style={styles.headerRow}>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+          {t('feed.title')}
+        </Text>
+        <View style={styles.headerActions}>
+          <IconButton
+            icon="heart-outline"
+            label={t('a11y.openFavorites')}
+            onPress={() => router.push(asHref(favoritesHref()))}
+          />
+          <IconButton
+            icon="time-outline"
+            label={t('a11y.openHistory')}
+            onPress={() => router.push(asHref(ROUTES.history))}
+          />
+        </View>
+      </View>
       <Pressable
         onPress={() => router.push(asHref(addSubscriptionHref()))}
         accessibilityRole="button"
@@ -506,7 +528,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 4,
   },
-  title: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  title: {
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: -0.8,
+    flex: 1,
+  },
   searchPill: {
     flexDirection: 'row',
     alignItems: 'center',

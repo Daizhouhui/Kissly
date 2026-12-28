@@ -309,7 +309,7 @@ export default function ChannelScreen() {
               ? t('a11y.unsubscribeButton', { title })
               : t('a11y.subscribeButton', { title })
           }
-          style={styles.subscribeButton}
+          style={[styles.subscribeButton, styles.pillButton]}
         />
       </View>
       <SegmentedControl
@@ -428,11 +428,7 @@ export default function ChannelScreen() {
             accessibilityLabel={t('a11y.playlistButton', { title: item.title })}
             style={({ pressed }) => [
               styles.playlistRow,
-              {
-                backgroundColor: theme.colors.card,
-                borderColor: theme.colors.border,
-                opacity: pressed ? 0.8 : 1,
-              },
+              { borderBottomColor: theme.colors.divider, opacity: pressed ? 0.8 : 1 },
             ]}
           >
             <View style={styles.flex}>
@@ -549,31 +545,29 @@ export default function ChannelScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   profile: { alignItems: 'center', paddingTop: 8, paddingBottom: 18, gap: 6 },
   channelTitle: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
     textAlign: 'center',
     marginTop: 8,
-    letterSpacing: -0.3,
+    letterSpacing: -0.5,
   },
   channelMeta: { fontSize: 13, textAlign: 'center' },
-  subscribeButton: { marginTop: 10, minWidth: 150 },
+  subscribeButton: { marginTop: 12, minWidth: 150 },
+  pillButton: { borderRadius: 999 },
   footer: { alignItems: 'center', paddingVertical: 18, gap: 8 },
   footerText: { fontSize: 12.5 },
   playlistRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    marginBottom: 10,
-    minHeight: 64,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 14,
+    minHeight: 56,
   },
-  playlistTitle: { fontSize: 14.5, fontWeight: '700', lineHeight: 20 },
-  playlistMeta: { fontSize: 12, marginTop: 3 },
+  playlistTitle: { fontSize: 16, fontWeight: '600', lineHeight: 21 },
+  playlistMeta: { fontSize: 13, marginTop: 3 },
   modalRoot: { flex: 1 },
 });

@@ -298,12 +298,7 @@ export default function SubscriptionsScreen() {
           const realIndex = items.findIndex((entry) => entry.channelId === item.channelId);
           const checked = selected.has(item.channelId);
           return (
-            <View
-              style={[
-                styles.row,
-                { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
-              ]}
-            >
+            <View style={[styles.row, { borderBottomColor: theme.colors.divider }]}>
               {manage ? (
                 <Pressable
                   onPress={() => toggleSelected(item.channelId)}
@@ -326,7 +321,7 @@ export default function SubscriptionsScreen() {
                 accessibilityLabel={t('a11y.openChannelButton', { title: item.title })}
                 style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.7 : 1 }]}
               >
-                <ChannelAvatar uri={item.avatar} name={item.title} size={44} />
+                <ChannelAvatar uri={item.avatar} name={item.title} size={48} />
                 <View style={styles.rowTexts}>
                   <Text numberOfLines={1} style={[styles.rowTitle, { color: theme.colors.text }]}>
                     {item.title}
@@ -411,7 +406,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  headerBlock: { gap: 10, paddingTop: 8, paddingBottom: 8 },
+  headerBlock: { gap: 12, paddingTop: 8, paddingBottom: 8 },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   metaText: { fontSize: 13, flexShrink: 1, fontVariant: ['tabular-nums'] },
@@ -421,10 +416,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     paddingVertical: 10,
-    marginBottom: 6,
     minHeight: 64,
   },
   checkbox: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },

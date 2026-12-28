@@ -44,13 +44,13 @@ export function NavHeader({ title, subtitle, onBack, right }: NavHeaderProps) {
 
 const styles = StyleSheet.create({
   row: {
-    minHeight: 60,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
   titles: { flex: 1, paddingHorizontal: 8 },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-  subtitle: { fontSize: 13, marginTop: 2, lineHeight: 18 },
+  title: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6, lineHeight: 36 },
+  subtitle: { fontSize: 13.5, marginTop: 2, lineHeight: 18 },
   right: { flexDirection: 'row', alignItems: 'center' },
 });

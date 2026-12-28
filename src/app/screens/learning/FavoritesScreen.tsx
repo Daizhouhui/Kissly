@@ -19,7 +19,7 @@ import {
   ErrorState,
   LoadingState,
   NavHeader,
-  SegmentedControl,
+  UnderlineTabs,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
 
@@ -27,6 +27,30 @@ type FavoritesData = {
   videos: FavoriteItem[];
   sentences: SentenceFavorite[];
 };
+
+/** 工具行文字按钮（Trancy 灰字形态，触达 ≥44dp）。 */
+function HeaderTextButton({
+  label,
+  onPress,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Text style={[styles.textButtonLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
+    </Pressable>
+  );
+}
 
 export default function FavoritesScreen() {
   const router = useRouter();
@@ -138,68 +162,6 @@ export default function FavoritesScreen() {
     );
   };
 
-  const header = (
-    <View style={styles.headerBlock}>
-      <Text style={[styles.counts, { color: theme.colors.textSecondary }]}>
-        {t('favorites.counts', { videos: data.videos.length, sentences: data.sentences.length })}
-      </Text>
-      <SegmentedControl
-        options={[
-          { value: 'video', label: t('favorites.tabVideo') },
-          { value: 'sentence', label: t('favorites.tabSentence') },
-        ]}
-        value={tab}
-        onChange={(value) => switchTab(value as FavoritesTab)}
-        accessibilityLabel={t('favorites.title')}
-      />
-      {currentIds.length > 0 ? (
-        <View style={styles.manageRow}>
-          {manage ? (
-            <>
-              <Text style={[styles.selectedText, { color: theme.colors.textSecondary }]}>
-                {t('favorites.selected', { count: selected.size })}
-              </Text>
-              <View style={styles.manageActions}>
-                <AppButton
-                  label={allSelected ? t('common.deselectAll') : t('common.selectAll')}
-                  tone="ghost"
-                  compact
-                  onPress={toggleSelectAll}
-                  accessibilityLabel={
-                    allSelected ? t('a11y.deselectAllButton') : t('a11y.selectAllButton')
-                  }
-                />
-                <AppButton
-                  label={t('common.delete')}
-                  tone="danger"
-                  compact
-                  disabled={selected.size === 0}
-                  onPress={() => setConfirmOpen(true)}
-                  accessibilityLabel={t('a11y.batchDeleteButton')}
-                />
-                <AppButton
-                  label={t('favorites.done')}
-                  tone="secondary"
-                  compact
-                  onPress={exitManage}
-                  accessibilityLabel={t('a11y.doneButton')}
-                />
-              </View>
-            </>
-          ) : (
-            <AppButton
-              label={t('favorites.manage')}
-              tone="ghost"
-              compact
-              onPress={() => setManage(true)}
-              accessibilityLabel={t('a11y.manageButton')}
-            />
-          )}
-        </View>
-      ) : null}
-    </View>
-  );
-
   const renderVideo = (item: FavoriteItem) => {
     const checked = selected.has(item.videoId);
     return (
@@ -260,8 +222,9 @@ export default function FavoritesScreen() {
           styles.sentenceCard,
           {
             backgroundColor: theme.colors.card,
-            borderColor: checked ? theme.colors.primary : theme.colors.border,
-            opacity: pressed ? 0.8 : 1,
+            borderColor: checked ? theme.colors.primary : 'transparent',
+            opacity: pressed ? 0.9 : 1,
+            transform: [{ scale: pressed ? 0.98 : 1 }],
           },
         ]}
       >
@@ -289,6 +252,47 @@ export default function FavoritesScreen() {
     );
   };
 
+  const toolRow = manage ? (
+    <View style={styles.toolRow}>
+      <Text style={[styles.toolText, { color: theme.colors.textSecondary }]}>
+        {t('favorites.selected', { count: selected.size })}
+      </Text>
+      <View style={styles.toolActions}>
+        <HeaderTextButton
+          label={allSelected ? t('common.deselectAll') : t('common.selectAll')}
+          onPress={toggleSelectAll}
+          accessibilityLabel={allSelected ? t('a11y.deselectAllButton') : t('a11y.selectAllButton')}
+        />
+        <AppButton
+          label={t('common.delete')}
+          tone="danger"
+          compact
+          disabled={selected.size === 0}
+          onPress={() => setConfirmOpen(true)}
+          accessibilityLabel={t('a11y.batchDeleteButton')}
+        />
+        <HeaderTextButton
+          label={t('favorites.done')}
+          onPress={exitManage}
+          accessibilityLabel={t('a11y.doneButton')}
+        />
+      </View>
+    </View>
+  ) : (
+    <View style={styles.toolRow}>
+      <Text style={[styles.toolText, { color: theme.colors.textSecondary }]}>
+        {t('favorites.counts', { videos: data.videos.length, sentences: data.sentences.length })}
+      </Text>
+      {currentIds.length > 0 ? (
+        <HeaderTextButton
+          label={t('favorites.manage')}
+          onPress={() => setManage(true)}
+          accessibilityLabel={t('a11y.manageButton')}
+        />
+      ) : null}
+    </View>
+  );
+
   const body = () => {
     if (resource.state.status === 'loading') return <LoadingState />;
     if (resource.state.status === 'error') {
@@ -308,7 +312,6 @@ export default function FavoritesScreen() {
         <FlatList
           data={data.videos}
           keyExtractor={(item) => item.videoId}
-          ListHeaderComponent={header}
           renderItem={({ item }) => renderVideo(item)}
           contentContainerStyle={[styles.listContent, { paddingBottom: 40 + insets.bottom }]}
           showsVerticalScrollIndicator={false}
@@ -332,7 +335,6 @@ export default function FavoritesScreen() {
       <FlatList
         data={data.sentences}
         keyExtractor={(item) => item.id}
-        ListHeaderComponent={header}
         renderItem={({ item }) => renderSentence(item)}
         contentContainerStyle={[styles.listContent, { paddingBottom: 40 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
@@ -348,11 +350,19 @@ export default function FavoritesScreen() {
     <View
       style={[styles.root, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}
     >
-      <NavHeader
-        title={t('favorites.title')}
-        subtitle={t('favorites.subtitle')}
-        onBack={() => router.back()}
-      />
+      <NavHeader title={t('favorites.title')} onBack={() => router.back()} />
+      <View style={styles.headerBlock}>
+        <UnderlineTabs
+          accessibilityLabel={t('favorites.title')}
+          tabs={[
+            { value: 'video', label: t('favorites.tabVideo') },
+            { value: 'sentence', label: t('favorites.tabSentence') },
+          ]}
+          value={tab}
+          onChange={switchTab}
+        />
+        {toolRow}
+      </View>
       <View style={styles.flex}>{body()}</View>
       <ConfirmDialog
         visible={confirmOpen}
@@ -373,31 +383,39 @@ export default function FavoritesScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  headerBlock: { gap: 10, paddingTop: 8, paddingBottom: 10 },
-  counts: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  manageRow: {
+  headerBlock: { paddingHorizontal: 20 },
+  toolRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    flexWrap: 'wrap',
+    marginTop: 6,
+    marginBottom: 8,
   },
-  selectedText: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  manageActions: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  toolText: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  toolActions: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
+  textButton: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  textButtonLabel: { fontSize: 14, fontWeight: '500' },
+  listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   videoRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   checkbox: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   sentenceCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    borderRadius: 14,
+    borderRadius: 18,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
-    marginBottom: 10,
+    padding: 16,
+    marginBottom: 12,
   },
-  sentenceText: { fontSize: 14.5, fontWeight: '600', lineHeight: 21 },
-  sentenceTranslation: { fontSize: 13, lineHeight: 19, marginTop: 4 },
-  sentenceMeta: { fontSize: 11.5, marginTop: 6 },
+  sentenceText: { fontSize: 16, fontWeight: '600' },
+  sentenceTranslation: { fontSize: 14, marginTop: 6 },
+  sentenceMeta: { fontSize: 12.5, marginTop: 8 },
 });

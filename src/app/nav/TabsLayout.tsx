@@ -35,6 +35,10 @@ type AppTabBarProps = {
   navigateToTab: (routeKey: string) => void;
 };
 
+/**
+ * Trancy Tab 规格（KISA-21 §1.3）：图标 24dp 装在 ≈56×34dp pill（激活浅蓝/深色 #2F363B），
+ * 标签 11dp 在下；两端均为单色图标/标签（激活近主文字、非激活次文字），激活态以 pill+填充图标区分。
+ */
 function AppTabBar({ state, navigateToTab }: AppTabBarProps) {
   const { t } = useI18n();
   const theme = useTheme();
@@ -75,7 +79,7 @@ function AppTabBar({ state, navigateToTab }: AppTabBarProps) {
             accessibilityState={{ selected }}
             style={({ pressed }) => [
               styles.tab,
-              { opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] },
+              { opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
             ]}
           >
             <View style={styles.iconWrap}>
@@ -88,14 +92,14 @@ function AppTabBar({ state, navigateToTab }: AppTabBarProps) {
               <Ionicons
                 name={selected ? item.iconFocused : item.icon}
                 size={24}
-                color={selected ? theme.colors.primary : theme.colors.textSecondary}
+                color={selected ? theme.colors.text : theme.colors.textSecondary}
               />
             </View>
             <Text
               numberOfLines={1}
               style={[
                 styles.label,
-                { color: selected ? theme.colors.primary : theme.colors.textSecondary },
+                { color: selected ? theme.colors.text : theme.colors.textSecondary },
               ]}
             >
               {label}
@@ -128,8 +132,12 @@ export function TabsLayout() {
   if (Platform.OS === 'ios') {
     return (
       <NativeTabs
-        tintColor={theme.colors.primary}
-        iconColor={{ default: theme.colors.textSecondary, selected: theme.colors.primary }}
+        tintColor={theme.colors.text}
+        iconColor={{ default: theme.colors.textSecondary, selected: theme.colors.text }}
+        labelStyle={{
+          default: { fontSize: 11, fontWeight: '500', color: theme.colors.textSecondary },
+          selected: { color: theme.colors.text },
+        }}
         unstable_nativeProps={{ nativeContainerStyle: { backgroundColor: 'transparent' } }}
       >
         {TAB_ITEMS.map((item) => (
@@ -162,6 +170,8 @@ export function TabsLayout() {
   );
 }
 
+export { AppTabBar };
+
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
@@ -178,7 +188,7 @@ const styles = StyleSheet.create({
   },
   iconWrap: {
     width: 56,
-    height: 32,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -188,7 +198,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderRadius: 16,
+    borderRadius: 17,
   },
   label: { fontSize: 11, fontWeight: '500' },
 });

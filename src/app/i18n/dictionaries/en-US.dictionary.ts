@@ -885,6 +885,8 @@ const enUS: Record<AppKey, string> = {
   'a11y.alertLiveRegion': 'Dialog',
   'a11y.channelChip': 'Filter by channel {title}',
   'a11y.channelChipAll': 'Show all channels',
+  'a11y.openFavorites': 'Open my favorites',
+  'a11y.openHistory': 'Open watch history',
   'a11y.continueWatchingCard': 'Continue watching {title}, {percent}% watched',
   'a11y.recommendedChannel': 'Recommended channel {title}',
   'a11y.historyRow': '{title}, {percent}% watched',
