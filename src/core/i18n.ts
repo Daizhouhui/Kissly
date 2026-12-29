@@ -360,6 +360,9 @@ const DICTS: Record<InterfaceLang, Dict> = {
   'en-US': EN_US,
 };
 
+/** Snapshot of the three-language key dict, exposed for parity/consistency tests. */
+export const KEY_DICTS: Record<InterfaceLang, Dict> = DICTS;
+
 /**
  * 历史页面文案以简体中文原文作为 key，迁移时无需为每条临时发明语义 key。
  * 未收录的文案自动回退为简体中文，保证增量迁移期间界面不丢字。

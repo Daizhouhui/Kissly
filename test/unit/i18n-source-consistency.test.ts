@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SOURCE_EN } from '../../src/core/i18n-source-en';
 import { SOURCE_TW } from '../../src/core/i18n-source-tw';
+import { KEY_DICTS } from '../../src/core/i18n';
+import { CORE_MESSAGES } from '../../src/core/foundation/i18n';
 
 const coreDir = path.join(__dirname, '..', '..', 'src', 'core');
 
@@ -69,5 +71,45 @@ describe('legacy source-text dictionaries', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+});
+
+type StringCatalog = Record<string, Record<string, string>>;
+
+const KEY_LANGS = ['zh-CN', 'zh-TW', 'en-US'] as const;
+
+function assertCatalogParity(label: string, catalog: StringCatalog): void {
+  const base = Object.keys(catalog['zh-CN']).sort();
+  for (const lang of KEY_LANGS) {
+    expect({ catalog: label, lang, keys: Object.keys(catalog[lang]).sort() }).toEqual({
+      catalog: label,
+      lang,
+      keys: base,
+    });
+  }
+  for (const key of base) {
+    expect(catalog['zh-CN'][key].trim()).toBeTruthy();
+    expect(catalog['zh-TW'][key].trim()).toBeTruthy();
+    expect(catalog['en-US'][key].trim()).toBeTruthy();
+    expect({ catalog: label, key, placeholders: placeholders(catalog['zh-CN'][key]) }).toEqual({
+      catalog: label,
+      key,
+      placeholders: placeholders(catalog['zh-TW'][key]),
+    });
+    expect({ catalog: label, key, placeholders: placeholders(catalog['zh-TW'][key]) }).toEqual({
+      catalog: label,
+      key,
+      placeholders: placeholders(catalog['en-US'][key]),
+    });
+  }
+}
+
+describe('key catalogs three-language parity', () => {
+  it('core/i18n key dict keeps zh-CN/zh-TW/en-US aligned by key and placeholders', () => {
+    assertCatalogParity('core/i18n', KEY_DICTS);
+  });
+
+  it('foundation/i18n CORE_MESSAGES keeps zh-CN/zh-TW/en-US aligned by key and placeholders', () => {
+    assertCatalogParity('foundation/i18n', CORE_MESSAGES);
   });
 });

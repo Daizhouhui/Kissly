@@ -52,6 +52,7 @@ export default tseslint.config(
       'src/ui/**/*.{ts,tsx}',
       'src/app/**/*.{ts,tsx}',
       'src/player/**/*.{ts,tsx}',
+      'src/core/**/*.{ts,tsx}',
     ],
     ignores: ['**/i18n*.ts', '**/*dictionary*.ts', '**/__tests__/**'],
     rules: {
@@ -63,6 +64,39 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // W6-20 Q7 gate: pure generated data. ECDICT offline fallback dictionary
+    // entries (word/lemma/phonetic/translation/tags/senses); no business logic,
+    // no App UI copy, no log/error message. Produced by a generation script;
+    // hand edits are not allowed.
+    files: ['src/core/dictionary/data/core-entries.ts'],
+    rules: { 'no-restricted-syntax': 'off' },
+  },
+  {
+    // W6-20 Q7 gate: pure recommendation matching material. Language
+    // recognition tokens and category blueprint keywords (Latin + CJK/JP/KO
+    // match words); type-only import of TranslationKey, no runtime import, no
+    // React/network. Not UI copy, not log/error message.
+    files: ['src/core/library/recommendations.data.ts'],
+    rules: { 'no-restricted-syntax': 'off' },
+  },
+  {
+    // W6-20 Q7 gate: AI prompt construction template (NOT pure data). Builds
+    // the AI word-detail system/user prompts; CJK is instruction template
+    // wording, not shown to end users. The AI output contract (four sections,
+    // 220-char limit, JSON shape) stays guarded by existing unit tests; this
+    // exemption must not be used to change prompt behavior.
+    files: ['src/core/learning/wordDetail.prompts.ts'],
+    rules: { 'no-restricted-syntax': 'off' },
+  },
+  {
+    // W6-20 Q7 gate: WebDAV provider preset pure data. Remaining CJK are
+    // non-translatable brand names kept verbatim (connection URLs/helpUrls
+    // are not translated either); all UI copy already lives in the
+    // three-language catalog.
+    files: ['src/core/sync/webdav-providers.data.ts'],
+    rules: { 'no-restricted-syntax': 'off' },
   },
   prettier,
 );
