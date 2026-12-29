@@ -89,6 +89,8 @@ const PERMANENT_META_ERROR_CODES: ReadonlySet<string> = new Set([
   'login_required',
   'age_check_required',
   'video_unplayable',
+  'live_stream_offline',
+  'region_blocked',
 ]);
 
 export type InnertubeClientOptions = {

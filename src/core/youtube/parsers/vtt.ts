@@ -3,7 +3,7 @@ import type { RawCue } from '../types';
 import { cleanTimedText, groupCaptionSegments, isNonSpeech, type TimedSegment } from './segments';
 
 const TIMING_PATTERN =
-  /^(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})/;
+  /^(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{1,3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{1,3})/;
 
 function timingToSeconds(
   hours: string | undefined,
@@ -11,7 +11,10 @@ function timingToSeconds(
   seconds: string,
   millis: string,
 ): number {
-  return Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds) + Number(millis) / 1000;
+  // Milliseconds may carry 1–3 digits (e.g. `.5` or `.25`); pad to the right
+  // so `5` means 500 ms rather than 5 ms.
+  const milliseconds = Number(millis.padEnd(3, '0'));
+  return Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds) + milliseconds / 1000;
 }
 
 export function parseVtt(vtt: string, languageCode = 'auto'): Result<RawCue[], AppError> {
@@ -54,11 +57,11 @@ export function parseVtt(vtt: string, languageCode = 'auto'): Result<RawCue[], A
           previousLastLine.startsWith(`${firstLine} `));
       const taggedLine = [...textLines]
         .reverse()
-        .find((line) => /<(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})>/.test(line));
+        .find((line) => /<(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{1,3})>/.test(line));
       let produced = false;
       if (taggedLine) {
         sawInlineTags = true;
-        const tagRe = /<(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})>/g;
+        const tagRe = /<(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{1,3})>/g;
         let cursorTime = start;
         let cursorIndex = 0;
         let match: RegExpExecArray | null;

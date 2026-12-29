@@ -39,6 +39,10 @@ export function mapPlayabilityStatus(status: string): string | null {
     case 'UNPLAYABLE':
     case 'CONTENT_CHECK_REQUIRED':
       return 'video_unplayable';
+    case 'LIVE_STREAM_OFFLINE':
+      return 'live_stream_offline';
+    case 'BLOCKED':
+      return 'region_blocked';
     default:
       return null;
   }

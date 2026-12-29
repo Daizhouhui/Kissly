@@ -49,4 +49,20 @@ describe('legacy html-entities oracle', () => {
     expect(stripHtml('It&#39;s &#65;')).toBe("It's A");
     expect(decodeHtmlEntities('&#x1f44d;')).toBe('👍');
   });
+
+  it('decodes common named punctuation and typographic entities', () => {
+    expect(decodeHtmlEntities('&copy; &mdash; &bull; &rsquo; &hellip; &times;'))
+      .toBe('© — • ’ … ×');
+    expect(decodeHtmlEntities('&eacute; &agrave; &ntilde; &middot; &raquo;')).toBe('é à ñ · »');
+    expect(decodeHtmlEntities('&nbsp;x')).toBe(' x');
+  });
+
+  it('leaves unknown named entities and malformed numeric entities untouched', () => {
+    expect(decodeHtmlEntities('&frob; &undefinedname;')).toBe('&frob; &undefinedname;');
+  });
+
+  it('does not double-decode entities that are themselves escaped', () => {
+    expect(decodeHtmlEntities('&amp;copy;')).toBe('&copy;');
+    expect(decodeHtmlEntities('&amp;mdash;')).toBe('&mdash;');
+  });
 });

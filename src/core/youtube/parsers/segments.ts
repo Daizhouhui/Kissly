@@ -83,12 +83,32 @@ function eventKey(event: TimedEvent): string {
   return `${Number(event.tStartMs) || 0}|${Number(event.dDurationMs) || 0}|${text}`;
 }
 
-function nextEventStart(events: TimedEvent[], fromIndex: number, currentStartMs: number): number {
-  for (let index = fromIndex + 1; index < events.length; index += 1) {
-    const start = Number(events[index]?.tStartMs);
-    if (Number.isFinite(start) && start > currentStartMs) return start;
+function cueIdentityKey(cue: RawCue): string {
+  const tokens = (cue.tokens ?? [])
+    .map((token) => `${token.text}:${token.start}-${token.end}`)
+    .join(',');
+  return `${cue.start}|${cue.end}|${cue.text}|${tokens}`;
+}
+
+/**
+ * Sorts cues by start/end and removes fully identical duplicates. Applied at
+ * the json3/srv3 parser exit so a malformed or rolling payload that arrives
+ * out of order still yields a stable, deduplicated cue list.
+ */
+export function sortAndDedupeCues(cues: RawCue[]): RawCue[] {
+  if (cues.length <= 1) return [...cues];
+  const sorted = [...cues].sort(
+    (a, b) => a.start - b.start || a.end - b.end || a.text.localeCompare(b.text),
+  );
+  const seen = new Set<string>();
+  const result: RawCue[] = [];
+  for (const cue of sorted) {
+    const key = cueIdentityKey(cue);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(cue);
   }
-  return NaN;
+  return result;
 }
 
 function expandWords(text: string, startMs: number, endMs: number): TimedSegment[] | null {
@@ -121,6 +141,19 @@ export function flattenCaptionEvents(
   const segments: TimedSegment[] = [];
   let buffer: TimedSegment | null = null;
   let lastKey = '';
+  // Monotonic forward scan: events are consumed in payload order and the
+  // current segment start advances monotonically, so a single forward cursor
+  // avoids rescanning the tail from every event (the old O(n²) loop).
+  let nextEventCursor = 0;
+  const nextEventStart = (fromIndex: number, currentStartMs: number): number => {
+    if (nextEventCursor <= fromIndex) nextEventCursor = fromIndex + 1;
+    while (nextEventCursor < events.length) {
+      const start = Number(events[nextEventCursor]?.tStartMs);
+      if (Number.isFinite(start) && start > currentStartMs) return start;
+      nextEventCursor += 1;
+    }
+    return NaN;
+  };
 
   const flush = (endAtMs?: number) => {
     if (!buffer) return;
@@ -158,7 +191,7 @@ export function flattenCaptionEvents(
       const nextOffset =
         segIndex === segs.length - 1 ? dDurationMs : Number(segs[segIndex + 1]?.tOffsetMs) || 0;
       const declaredEnd = tStartMs + nextOffset;
-      const followingStart = nextEventStart(events, eventIndex, startMs);
+      const followingStart = nextEventStart(eventIndex, startMs);
       const effectiveEnd =
         segIndex === segs.length - 1 && Number.isFinite(followingStart) && followingStart > startMs
           ? Math.min(declaredEnd, followingStart)

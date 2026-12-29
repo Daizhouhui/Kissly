@@ -17,6 +17,7 @@ import { CaptionProviderError } from './types';
 import { InnertubeClient } from './client';
 import { createCaptionProvider, type CaptionProviderExtended } from './captionProvider';
 import { filterShorts, parseChannelRss } from './rssParse';
+import { createBoundedTtlCache } from './boundedCache';
 
 export const RSS_FEED_TTL_MS = 10 * 60 * 1000;
 export const RSS_REQUEST_TIMEOUT_MS = 15000;
@@ -83,6 +84,12 @@ type FeedCacheEntry = {
 };
 
 const FEED_CACHE_PREFIX = 'yt-feed:v1:';
+/**
+ * Bounds the per-source RSS feed memory cache: one resident entry per tracked
+ * channel. 100 entries covers a typical subscription list; expired entries
+ * are pruned on access/insert and the LRU tail is evicted at the ceiling.
+ */
+const FEED_MEMORY_MAX_ENTRIES = 100;
 
 function feedCacheKey(channelId: string): string {
   return `${FEED_CACHE_PREFIX}${channelId}`;
@@ -107,7 +114,11 @@ export function createChannelSource(deps: ChannelSourceDeps): ChannelSource {
   const clock = deps.clock ?? systemClock;
   const ttl = deps.feedTtlMs ?? RSS_FEED_TTL_MS;
   const timeoutMs = deps.requestTimeoutMs ?? RSS_REQUEST_TIMEOUT_MS;
-  const memory = new Map<string, FeedCacheEntry>();
+  const memory = createBoundedTtlCache<FeedCacheEntry>({
+    maxEntries: FEED_MEMORY_MAX_ENTRIES,
+    ttlMs: ttl,
+    clock,
+  });
 
   const loadFeed = async (
     channelId: string,
@@ -119,7 +130,7 @@ export function createChannelSource(deps: ChannelSourceDeps): ChannelSource {
     }
     const now = clock.now();
     const cached = memory.get(id);
-    if (!force && cached && now - cached.at < ttl) return ok(cached);
+    if (!force && cached) return ok(cached);
     if (!force && deps.kv) {
       const stored = asFeedCacheEntry(await deps.kv.get(feedCacheKey(id)));
       if (stored && now - stored.at < ttl) {

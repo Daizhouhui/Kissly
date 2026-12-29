@@ -3,6 +3,7 @@ import type { RawCue } from '../types';
 import {
   flattenCaptionEvents,
   groupCaptionSegments,
+  sortAndDedupeCues,
   type TimedEvent,
   type TimedSeg,
 } from './segments';
@@ -58,5 +59,9 @@ export function parseSrv3(xml: string, languageCode = 'auto'): Result<RawCue[], 
   }
   const events = parseParagraphs(xml);
   if (!events.length) return ok([]);
-  return ok(groupCaptionSegments(flattenCaptionEvents(events, languageCode), languageCode));
+  return ok(
+    sortAndDedupeCues(
+      groupCaptionSegments(flattenCaptionEvents(events, languageCode), languageCode),
+    ),
+  );
 }

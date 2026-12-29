@@ -125,6 +125,31 @@ describe('parsePlayerResponse', () => {
     if (!unplayable.ok) expect(unplayable.error.code).toBe('video_unplayable');
   });
 
+  it('maps live-offline and region-blocked statuses to distinct codes with reasons', () => {
+    const live = parsePlayerResponse({
+      playabilityStatus: { status: 'LIVE_STREAM_OFFLINE', reason: 'Live stream not started' },
+    });
+    expect(live.ok).toBe(false);
+    if (!live.ok) {
+      expect(live.error.code).toBe('live_stream_offline');
+      expect(live.error.details).toMatchObject({
+        playabilityStatus: 'LIVE_STREAM_OFFLINE',
+        reason: 'Live stream not started',
+      });
+    }
+    const blocked = parsePlayerResponse({
+      playabilityStatus: { status: 'BLOCKED', reason: 'Not available in this country' },
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe('region_blocked');
+      expect(blocked.error.details).toMatchObject({
+        playabilityStatus: 'BLOCKED',
+        reason: 'Not available in this country',
+      });
+    }
+  });
+
   it('maps innerTube error envelopes to AppErrors', () => {
     const login = parsePlayerResponse({
       error: { status: 'LOGIN_REQUIRED', code: 400, message: 'Sign in' },

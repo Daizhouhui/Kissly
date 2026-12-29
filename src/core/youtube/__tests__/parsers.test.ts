@@ -1,4 +1,10 @@
-import { parseCaptionText, parseJson3, parseSrv3, parseVtt } from '../parsers';
+import {
+  parseCaptionText,
+  parseJson3,
+  parseSrv3,
+  parseVtt,
+  sortAndDedupeCues,
+} from '../parsers';
 
 function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T {
   expect(result.ok).toBe(true);
@@ -385,5 +391,43 @@ describe('parser edge cases', () => {
       parseCaptionText('<transcript><text start="1.5" dur="2">Hello</text></transcript>', 'en'),
     );
     expect(cues).toEqual([]);
+  });
+
+  it('accepts VTT timestamps with 1-2 digit millisecond fractions', () => {
+    const cues = expectOk(
+      parseVtt(
+        '1\n00:00:01.5 --> 00:00:02.25\nShort ms\n\n2\n00:00:03,7 --> 00:00:04,85\nSecond\n',
+      ),
+    );
+    expect(cues[0].start).toBe(1.5);
+    expect(cues[0].end).toBe(2.25);
+    expect(cues[1].start).toBe(3.7);
+    expect(cues[1].end).toBe(4.85);
+  });
+
+  it('sorts cues by start/end time and drops fully identical duplicates at the exit', () => {
+    const cues = sortAndDedupeCues([
+      { start: 6, end: 7, text: 'late', timingPrecision: 'cue' },
+      { start: 0, end: 1, text: 'early', timingPrecision: 'cue' },
+      { start: 0, end: 1, text: 'early', timingPrecision: 'cue' },
+    ]);
+    expect(cues.map((cue) => cue.text)).toEqual(['early', 'late']);
+    expect(cues).toHaveLength(2);
+  });
+
+  it('removes fully identical duplicate cues at the json3 exit', () => {
+    const cues = expectOk(
+      parseJson3(
+        {
+          events: [
+            { tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: 'same' }] },
+            { tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: 'same' }] },
+          ],
+        },
+        'en',
+      ),
+    );
+    expect(cues).toHaveLength(1);
+    expect(cues[0].text).toBe('same');
   });
 });

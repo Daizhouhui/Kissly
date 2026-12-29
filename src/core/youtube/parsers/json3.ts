@@ -4,6 +4,7 @@ import { asArray, asFiniteNumber, asString, isRecord } from '../guards';
 import {
   flattenCaptionEvents,
   groupCaptionSegments,
+  sortAndDedupeCues,
   type TimedEvent,
   type TimedSeg,
 } from './segments';
@@ -68,5 +69,9 @@ export function parseJson3(payload: unknown, languageCode = 'auto'): Result<RawC
     );
   }
   if (!events.length) return ok([]);
-  return ok(groupCaptionSegments(flattenCaptionEvents(events, languageCode), languageCode));
+  return ok(
+    sortAndDedupeCues(
+      groupCaptionSegments(flattenCaptionEvents(events, languageCode), languageCode),
+    ),
+  );
 }
