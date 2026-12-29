@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useCallback, useMemo, useRef } from 'react';
 import {
   Pressable,
@@ -7,8 +8,10 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 import { err, ok } from '@/src/core/foundation';
 import { computeTodayProgress, dueWordCount, type DailyProgress } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
@@ -17,15 +20,21 @@ import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
 import { asHref, favoritesHref, playerHref, settingsHref } from '@/src/app/nav/routes';
 import { formatPercent, relativeTime } from '@/src/app/format';
-import { useTheme } from '@/src/ui/theme/useTheme';
+import { useTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import {
   AppButton,
   Card,
   ErrorState,
-  LoadingState,
+  IconButton,
+  IconTile,
   SectionTitle,
+  Skeleton,
   pressFeedback,
+  type IconTileTone,
 } from '@/src/ui/components/index';
+
+const RING_SIZE = 64;
+const RING_STROKE = 6;
 
 export default function LearningHomeScreen() {
   const router = useRouter();
@@ -90,6 +99,15 @@ export default function LearningHomeScreen() {
   ]
     .filter((item): item is string => Boolean(item))
     .join(t('learning.copySeparator'));
+  const doneTotal =
+    Math.min(progress.wordDone, progress.wordGoal) +
+    Math.min(progress.sentenceDone, progress.sentenceGoal);
+  const goalTotal = progress.wordGoal + progress.sentenceGoal;
+  const overallPercent = goalTotal > 0 ? Math.round((doneTotal / goalTotal) * 100) : 0;
+  const reminderText = progress.completed
+    ? t('learning.reminderDone')
+    : t('learning.reminderRemaining', { items: remainingItems });
+  const openStudyPlan = () => router.push(asHref(settingsHref('studyPlan')));
 
   const openVideo = (videoId: string, title: string, author: string, resumeAt?: number) => {
     router.push(
@@ -105,7 +123,9 @@ export default function LearningHomeScreen() {
   };
 
   const body = () => {
-    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'loading') {
+      return <LearningHomeSkeleton bottomInset={insets.bottom} />;
+    }
     if (resource.state.status === 'error') {
       return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
     }
@@ -116,10 +136,37 @@ export default function LearningHomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Card style={styles.goalCard}>
-          <Text accessibilityRole="header" style={[styles.goalTitle, { color: theme.colors.text }]}>
-            {t('learning.goalCard')}
-          </Text>
-          <Text style={[styles.goalCopy, { color: theme.colors.textSecondary }]}>{goalText}</Text>
+          <View style={styles.heroTop}>
+            <ProgressRing
+              percent={overallPercent}
+              color={theme.colors.primary}
+              trackColor={theme.colors.skeleton}
+              accessibilityLabel={t('learning.goalCard')}
+            >
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                minimumFontScale={0.5}
+                style={[styles.ringValue, { color: theme.colors.text }]}
+              >
+                {`${overallPercent}%`}
+              </Text>
+            </ProgressRing>
+            <View style={styles.heroTexts}>
+              <Text style={[styles.heroHeadline, { color: theme.colors.text }]}>
+                {reminderText}
+              </Text>
+              <Text style={[styles.heroCopy, { color: theme.colors.textSecondary }]}>
+                {goalText}
+              </Text>
+            </View>
+            <IconButton
+              icon="options-outline"
+              label={t('a11y.openStudyPlan')}
+              onPress={openStudyPlan}
+              style={[styles.heroSettings, { backgroundColor: withAlpha(theme.colors.text, 0.06) }]}
+            />
+          </View>
           <ProgressLine
             label={t('learning.vocabulary')}
             value={`${formatPercent(progress.wordPercent / 100)}%`}
@@ -138,30 +185,21 @@ export default function LearningHomeScreen() {
             textColor={theme.colors.text}
             subColor={theme.colors.textTertiary}
           />
-          <View style={styles.goalActions}>
-            <AppButton
-              label={t('learning.studyPlanLink')}
-              tone="secondary"
-              compact
-              onPress={() => router.push(asHref(settingsHref('studyPlan')))}
-            />
-            <Text style={[styles.reminderHint, { color: theme.colors.textTertiary }]}>
-              {progress.completed
-                ? t('learning.reminderDone')
-                : t('learning.reminderRemaining', { items: remainingItems })}
-            </Text>
-          </View>
         </Card>
 
         <SectionTitle title={t('learning.todayTitle')} />
         <View style={styles.statRow}>
           <StatCard
+            icon="layers-outline"
+            tone="learning"
             label={t('learning.dueWords', { count: due })}
             value={String(due)}
             onPress={() => router.push(asHref('/vocabulary'))}
             accessibilityLabel={t('a11y.openVocabulary')}
           />
           <StatCard
+            icon="chatbubble-ellipses-outline"
+            tone="primary"
             label={t('learning.sentenceCount', { count: data?.sentences.length ?? 0 })}
             value={String(data?.sentences.length ?? 0)}
             onPress={() => router.push(asHref(favoritesHref('sentence')))}
@@ -180,6 +218,37 @@ export default function LearningHomeScreen() {
             {t('learning.noTasks')}
           </Text>
         )}
+
+        <View style={styles.linkList}>
+          <LinkCard
+            icon="book-outline"
+            tone="learning"
+            title={t('learning.vocabulary')}
+            subtitle={t('learning.viewAll')}
+            onPress={() => router.push(asHref('/vocabulary'))}
+          />
+          <LinkCard
+            icon="chatbubble-ellipses-outline"
+            tone="primary"
+            title={t('learning.sentenceFavorites')}
+            subtitle={t('learning.viewSentences')}
+            onPress={() => router.push(asHref(favoritesHref('sentence')))}
+          />
+          <LinkCard
+            icon="heart-outline"
+            tone="danger"
+            title={t('learning.myFavorites')}
+            subtitle={t('learning.viewAllFavorites')}
+            onPress={() => router.push(asHref(favoritesHref('video')))}
+          />
+          <LinkCard
+            icon="stats-chart-outline"
+            tone="success"
+            title={t('learning.stats')}
+            subtitle={t('learning.statsSubtitle')}
+            onPress={() => router.push(asHref('/learning-stats'))}
+          />
+        </View>
 
         <SectionTitle
           title={
@@ -225,30 +294,6 @@ export default function LearningHomeScreen() {
             {t('learning.noLastWatched')}
           </Text>
         )}
-
-        <SectionTitle title={t('learning.title')} />
-        <View style={styles.linkGrid}>
-          <LinkCard
-            title={t('learning.vocabulary')}
-            subtitle={t('learning.viewAll')}
-            onPress={() => router.push(asHref('/vocabulary'))}
-          />
-          <LinkCard
-            title={t('learning.sentenceFavorites')}
-            subtitle={t('learning.viewSentences')}
-            onPress={() => router.push(asHref(favoritesHref('sentence')))}
-          />
-          <LinkCard
-            title={t('learning.myFavorites')}
-            subtitle={t('learning.viewAllFavorites')}
-            onPress={() => router.push(asHref(favoritesHref('video')))}
-          />
-          <LinkCard
-            title={t('learning.stats')}
-            subtitle={t('learning.statsSubtitle')}
-            onPress={() => router.push(asHref('/learning-stats'))}
-          />
-        </View>
 
         <SectionTitle title={t('learning.recentHistory')} />
         {(data?.history ?? []).slice(0, 4).map((item) => (
@@ -313,6 +358,101 @@ export default function LearningHomeScreen() {
   );
 }
 
+function LearningHomeSkeleton({ bottomInset }: { bottomInset: number }) {
+  return (
+    <ScrollView
+      testID="learning-home-skeleton"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      contentContainerStyle={[styles.content, { paddingBottom: 110 + bottomInset }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <Card style={styles.goalCard}>
+        <View style={styles.heroTop}>
+          <Skeleton width={RING_SIZE} height={RING_SIZE} radius={RING_SIZE / 2} />
+          <View style={styles.heroTexts}>
+            <Skeleton width="78%" height={24} radius={8} />
+            <Skeleton width="56%" height={14} radius={7} />
+          </View>
+        </View>
+        <Skeleton height={8} radius={999} />
+        <Skeleton height={8} radius={999} />
+      </Card>
+      <View style={styles.skeletonTitle}>
+        <Skeleton width={96} height={18} radius={8} />
+      </View>
+      <View style={styles.statRow}>
+        <View style={styles.flex}>
+          <Skeleton height={136} radius={18} />
+        </View>
+        <View style={styles.flex}>
+          <Skeleton height={136} radius={18} />
+        </View>
+      </View>
+      <View style={styles.linkList}>
+        {[0, 1, 2, 3].map((index) => (
+          <Skeleton key={index} height={84} radius={18} />
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+function ProgressRing({
+  percent,
+  color,
+  trackColor,
+  accessibilityLabel,
+  children,
+}: {
+  percent: number;
+  color: string;
+  trackColor: string;
+  accessibilityLabel: string;
+  children: ReactNode;
+}) {
+  const clamped = Math.max(0, Math.min(100, percent));
+  const radius = (RING_SIZE - RING_STROKE) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - clamped / 100);
+  const center = RING_SIZE / 2;
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ min: 0, max: 100, now: clamped }}
+      style={styles.ring}
+    >
+      <Svg width={RING_SIZE} height={RING_SIZE} style={StyleSheet.absoluteFill}>
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          stroke={trackColor}
+          strokeWidth={RING_STROKE}
+          fill="none"
+        />
+        {clamped > 0 ? (
+          <Circle
+            cx={center}
+            cy={center}
+            r={radius}
+            stroke={color}
+            strokeWidth={RING_STROKE}
+            strokeLinecap="round"
+            strokeDasharray={`${circumference} ${circumference}`}
+            strokeDashoffset={dashOffset}
+            fill="none"
+            transform={`rotate(-90 ${center} ${center})`}
+          />
+        ) : null}
+      </Svg>
+      <View style={styles.ringCenter}>{children}</View>
+    </View>
+  );
+}
+
 function ProgressLine(props: {
   label: string;
   value: string;
@@ -330,6 +470,7 @@ function ProgressLine(props: {
         <Text style={[styles.progressValue, { color: props.subColor }]}>{props.value}</Text>
       </View>
       <View
+        accessible
         accessibilityRole="progressbar"
         accessibilityValue={{ min: 0, max: 100, now: props.percent }}
         style={[styles.progressTrack, { backgroundColor: props.track }]}
@@ -343,6 +484,8 @@ function ProgressLine(props: {
 function StatCard(props: {
   label: string;
   value: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tone: IconTileTone;
   onPress: () => void;
   accessibilityLabel: string;
 }) {
@@ -358,13 +501,20 @@ function StatCard(props: {
         pressFeedback(pressed, 0.98),
       ]}
     >
+      <IconTile icon={props.icon} size={56} tone={props.tone} />
       <Text style={[styles.statValue, { color: theme.colors.text }]}>{props.value}</Text>
       <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{props.label}</Text>
     </Pressable>
   );
 }
 
-function LinkCard(props: { title: string; subtitle: string; onPress: () => void }) {
+function LinkCard(props: {
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tone: IconTileTone;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   return (
     <Pressable
@@ -377,10 +527,17 @@ function LinkCard(props: { title: string; subtitle: string; onPress: () => void 
         pressFeedback(pressed, 0.98),
       ]}
     >
-      <Text style={[styles.linkTitle, { color: theme.colors.text }]}>{props.title}</Text>
-      <Text numberOfLines={1} style={[styles.linkSubtitle, { color: theme.colors.textTertiary }]}>
-        {props.subtitle}
-      </Text>
+      <IconTile icon={props.icon} size={56} tone={props.tone} />
+      <View style={styles.linkTexts}>
+        <Text style={[styles.linkTitle, { color: theme.colors.text }]}>{props.title}</Text>
+        <Text
+          numberOfLines={2}
+          style={[styles.linkSubtitle, { color: theme.colors.textSecondary }]}
+        >
+          {props.subtitle}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={theme.colors.textTertiary} />
     </Pressable>
   );
 }
@@ -389,7 +546,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 4 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
   subtitle: { fontSize: 13, marginTop: 2 },
   content: {
     paddingHorizontal: 16,
@@ -398,11 +555,15 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  goalCard: { gap: 10 },
-  goalTitle: { fontSize: 16, fontWeight: '800' },
-  goalCopy: { fontSize: 13.5, lineHeight: 20 },
-  goalActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
-  reminderHint: { fontSize: 11.5, flex: 1 },
+  goalCard: { gap: 12 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroTexts: { flex: 1, gap: 4 },
+  heroHeadline: { fontSize: 24, fontWeight: '700', lineHeight: 30, letterSpacing: -0.3 },
+  heroCopy: { fontSize: 13, lineHeight: 18 },
+  heroSettings: { width: 44, height: 44, borderRadius: 22 },
+  ring: { width: RING_SIZE, height: RING_SIZE, alignItems: 'center', justifyContent: 'center' },
+  ringCenter: { paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  ringValue: { fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
   progressBlock: { gap: 6 },
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   progressLabel: { fontSize: 13, fontWeight: '700' },
@@ -412,16 +573,21 @@ const styles = StyleSheet.create({
   statRow: { flexDirection: 'row', gap: 12 },
   statCard: {
     flex: 1,
-    borderRadius: 16,
+    borderRadius: 18,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
     gap: 4,
-    minHeight: 80,
-    justifyContent: 'center',
+    minHeight: 132,
   },
-  statValue: { fontSize: 26, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 12.5 },
+  statValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    lineHeight: 30,
+    marginTop: 8,
+    fontVariant: ['tabular-nums'],
+  },
+  statLabel: { fontSize: 13, lineHeight: 18 },
   primaryAction: { marginTop: 12 },
   noTasks: { fontSize: 12.5, paddingVertical: 8 },
   lastCard: {
@@ -437,20 +603,20 @@ const styles = StyleSheet.create({
   lastTitle: { fontSize: 13.5, fontWeight: '700', lineHeight: 18 },
   lastMeta: { fontSize: 11.5, marginTop: 3 },
   chevron: { fontSize: 20 },
-  linkGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  linkList: { gap: 10, marginTop: 16 },
   linkCard: {
-    width: '48%',
-    flexGrow: 1,
-    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 18,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
-    minHeight: 68,
-    gap: 3,
-    justifyContent: 'center',
+    padding: 14,
+    minHeight: 84,
   },
-  linkTitle: { fontSize: 13.5, fontWeight: '700' },
-  linkSubtitle: { fontSize: 11.5 },
+  linkTexts: { flex: 1, gap: 2 },
+  linkTitle: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
+  linkSubtitle: { fontSize: 13, lineHeight: 18 },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -459,4 +625,5 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   historyTitle: { fontSize: 13.5, fontWeight: '600' },
+  skeletonTitle: { marginTop: 22, marginBottom: 10, paddingHorizontal: 4 },
 });
