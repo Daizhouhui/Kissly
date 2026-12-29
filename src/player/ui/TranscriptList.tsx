@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
-
 import type { Cue } from '../../core/captions';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
@@ -28,7 +27,6 @@ import {
   type PlayerTheme,
 } from './theme';
 import { usePlayerStyles } from './themeContext';
-
 type RowStyle = {
   fontSize: number;
   lineHeight?: number;
@@ -36,7 +34,6 @@ type RowStyle = {
   fontFamily?: string;
   fontWeight: TextStyle['fontWeight'];
 };
-
 function SegmentTokens(props: {
   segment: SentenceSegment;
   currentTime: number;
@@ -86,7 +83,6 @@ function SegmentTokens(props: {
     </Text>
   );
 }
-
 function ActiveSentenceText(props: {
   controller: PlayerController;
   segment: SentenceSegment;
@@ -110,7 +106,6 @@ function ActiveSentenceText(props: {
     />
   );
 }
-
 const TranscriptRow = memo(function TranscriptRow(props: {
   controller: PlayerController;
   segment: SentenceSegment;
@@ -189,7 +184,6 @@ const TranscriptRow = memo(function TranscriptRow(props: {
     </Pressable>
   );
 });
-
 export function TranscriptList(props: {
   controller: PlayerController;
   onWordLongPress?: (word: string, cue: Cue) => void;
@@ -236,13 +230,19 @@ export function TranscriptList(props: {
   );
   const activeRow = segmentIndexForCue(segments, activeIndex);
   const pinnedRow = pinnedCueIndex != null ? segmentIndexForCue(segments, pinnedCueIndex) : -1;
-
-  const scrollToRow = useCallback((index: number, viewPosition: number) => {
-    pendingScrollRef.current = { index, viewPosition };
-    scrollRetryRef.current = 0;
-    listRef.current?.scrollToIndex({ index, animated: true, viewPosition });
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = null;
   }, []);
-
+  const scrollToRow = useCallback(
+    (index: number, viewPosition: number) => {
+      clearRetryTimer();
+      pendingScrollRef.current = { index, viewPosition };
+      scrollRetryRef.current = 0;
+      listRef.current?.scrollToIndex({ index, animated: true, viewPosition });
+    },
+    [clearRetryTimer],
+  );
   useEffect(() => {
     if (!following || activeRow < 0 || activeRow >= segments.length) return;
     if (subtitle.scrollMode === 'page') {
@@ -253,12 +253,13 @@ export function TranscriptList(props: {
     }
     scrollToRow(activeRow, 0);
   }, [activeRow, following, segments.length, windowVersion, subtitle.scrollMode, scrollToRow]);
-
   useEffect(() => {
     if (pinnedRow < 0 || pinnedRow >= segments.length) return;
     scrollToRow(pinnedRow, 0.35);
   }, [pinnedRow, segments.length, windowVersion, scrollToRow]);
-
+  useEffect(() => {
+    clearRetryTimer();
+  }, [windowVersion, clearRetryTimer]);
   const handleScrollToIndexFailed = useCallback(
     (info: { index: number; averageItemLength: number }) => {
       if (scrollRetryRef.current >= 3) return;
@@ -269,14 +270,15 @@ export function TranscriptList(props: {
         offset: Math.max(0, estimate * info.index),
         animated: false,
       });
+      clearRetryTimer();
       retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
         listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition });
       }, 120 * scrollRetryRef.current);
     },
-    [],
+    [clearRetryTimer],
   );
-
-  useEffect(() => () => clearTimeout(retryTimerRef.current ?? undefined), []);
+  useEffect(() => () => clearRetryTimer(), [clearRetryTimer]);
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
@@ -490,6 +492,7 @@ export function TranscriptList(props: {
           userTouchingRef.current = false;
         }}
         onScrollBeginDrag={() => {
+          clearRetryTimer();
           if (!following || !userTouchingRef.current) return;
           controller.act({ kind: 'manualScroll' });
         }}
