@@ -1,6 +1,7 @@
 import type { KeyValueStore } from '../foundation/kv';
 import type { Logger } from '../foundation/log';
 import { err, ok, toAppError, type Result } from '../foundation/result';
+import { createSerialQueue, type SerialQueue } from '../foundation/serialQueue';
 import { normalizeTombstones } from './normalize';
 import type { CollectionSnapshot } from './types';
 
@@ -12,6 +13,16 @@ import type { CollectionSnapshot } from './types';
  */
 
 const generations = new Map<string, number>();
+const queues = new Map<string, SerialQueue>();
+
+function queueFor(key: string): SerialQueue {
+  let queue = queues.get(key);
+  if (!queue) {
+    queue = createSerialQueue(`learning-collection:${key}`);
+    queues.set(key, queue);
+  }
+  return queue;
+}
 
 /** Monotonic per-key write counter so sibling repository instances see fresh data. */
 export function collectionGeneration(key: string): number {
@@ -20,6 +31,12 @@ export function collectionGeneration(key: string): number {
 
 export type CollectionStorage<T> = {
   readonly key: string;
+  /**
+   * Serializes a read-modify-write operation for this collection key across
+   * every repository instance sharing the key. A failed task never blocks the
+   * tasks queued behind it.
+   */
+  exclusive<R>(task: () => Promise<R>): Promise<R>;
   load(): Promise<Result<CollectionSnapshot<T>>>;
   save(snapshot: CollectionSnapshot<T>): Promise<Result<void>>;
 };
@@ -30,8 +47,10 @@ export function createCollectionStorage<T>(options: {
   normalizeItems: (raw: unknown) => T[];
   logger?: Logger;
 }): CollectionStorage<T> {
+  const queue = queueFor(options.key);
   return {
     key: options.key,
+    exclusive: queue,
     async load() {
       try {
         const raw = await options.kv.get<unknown>(options.key);

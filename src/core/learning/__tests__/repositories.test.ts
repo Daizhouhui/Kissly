@@ -398,3 +398,104 @@ describe('learning/repositories factory', () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe('learning repository write serialization', () => {
+  it('serializes concurrent vocabulary adds across sibling instances', async () => {
+    const kv = createMemoryKeyValueStore();
+    const appRepo = createVocabularyRepository({ kv });
+    const playerRepo = createVocabularyRepository({ kv });
+    const results = await Promise.all([
+      appRepo.add(word('apple')),
+      playerRepo.add(word('banana')),
+      appRepo.add(word('cherry')),
+    ]);
+    expect(results.every((result) => result.ok)).toBe(true);
+    const listed = await appRepo.list();
+    expect(listed.ok && listed.value.map((item) => item.word).sort()).toEqual([
+      'apple',
+      'banana',
+      'cherry',
+    ]);
+    const stored = await kv.get<{ items?: unknown[] }>(VOCABULARY_STORAGE_KEY);
+    expect(stored?.items).toHaveLength(3);
+  });
+
+  it('serializes concurrent reviews on different vocabulary entries', async () => {
+    const kv = createMemoryKeyValueStore();
+    const repo = createVocabularyRepository({ kv, clock: createManualClock(10_000) });
+    await repo.add(word('apple'));
+    await repo.add(word('banana'));
+    const results = await Promise.all([
+      repo.review('w:apple', 'known', 20_000),
+      repo.review('w:banana', 'fuzzy', 20_000),
+    ]);
+    expect(results.every((result) => result.ok && result.value?.reviewCount === 1)).toBe(true);
+    const listed = await repo.list();
+    expect(listed.ok && listed.value.every((item) => item.reviewCount === 1)).toBe(true);
+  });
+
+  it('keeps prior state and keeps draining the queue after a failed write', async () => {
+    const kv = createMemoryKeyValueStore();
+    const repo = createVocabularyRepository({ kv });
+    await repo.add(word('apple'));
+    kv.failWrites(new Error('disk full'));
+    const failed = await repo.add(word('banana'));
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.error.kind).toBe('storage');
+    expect(await repo.list()).toEqual({
+      ok: true,
+      value: [expect.objectContaining({ word: 'apple' })],
+    });
+
+    kv.clearFailures();
+    const [second, third] = await Promise.all([repo.add(word('cherry')), repo.add(word('date'))]);
+    expect(second.ok && third.ok).toBe(true);
+    const listed = await repo.list();
+    expect(listed.ok && listed.value.map((item) => item.word).sort()).toEqual([
+      'apple',
+      'cherry',
+      'date',
+    ]);
+  });
+
+  it('serializes concurrent favorite toggles', async () => {
+    const kv = createMemoryKeyValueStore();
+    const repo = createFavoritesRepository({ kv, clock: createManualClock(1_000) });
+    const fav = (id: string) => ({ videoId: id, title: id, author: 'A', savedAt: 1 });
+    await Promise.all([repo.toggle(fav('v1')), repo.toggle(fav('v2')), repo.toggle(fav('v3'))]);
+    const listed = await repo.list();
+    expect(listed.ok && listed.value.map((item) => item.videoId).sort()).toEqual([
+      'v1',
+      'v2',
+      'v3',
+    ]);
+  });
+
+  it('serializes concurrent sentence favorite toggles', async () => {
+    const kv = createMemoryKeyValueStore();
+    const repo = createSentenceFavoritesRepository({ kv, clock: createManualClock(1_000) });
+    await Promise.all([
+      repo.toggle(sentence('s1')),
+      repo.toggle(sentence('s2')),
+      repo.toggle(sentence('s3')),
+    ]);
+    const listed = await repo.list();
+    expect(listed.ok && listed.value.map((item) => item.id).sort()).toEqual(['s1', 's2', 's3']);
+  });
+
+  it('serializes concurrent history records', async () => {
+    const kv = createMemoryKeyValueStore();
+    const repo = createHistoryRepository({ kv, clock: createManualClock(1_000) });
+    await Promise.all([
+      repo.record({ videoId: 'v1', title: 'One', progress: 0.2 }, 1_000),
+      repo.record({ videoId: 'v2', title: 'Two', progress: 0.3 }, 1_001),
+      repo.record({ videoId: 'v3', title: 'Three', progress: 0.4 }, 1_002),
+    ]);
+    const listed = await repo.list();
+    expect(listed.ok && listed.value.map((item) => item.videoId).sort()).toEqual([
+      'v1',
+      'v2',
+      'v3',
+    ]);
+  });
+});

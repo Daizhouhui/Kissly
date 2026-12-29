@@ -32,6 +32,19 @@ export function createSettingsStore(
   let snapshot: SettingsSnapshot = { settings: initial, hydrated: false };
   const listeners = new Set<() => void>();
   let hydrating: Promise<void> | null = null;
+  // Serializes hydrate/patch/reset/replace so each write reads the snapshot
+  // produced by the previous one. A failed write only rolls back its own
+  // mutation and never clobbers a later queued change.
+  let writeTail: Promise<void> = Promise.resolve();
+
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const result = writeTail.then(task, task);
+    writeTail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
 
   const emit = (next: SettingsSnapshot) => {
     snapshot = next;
@@ -63,7 +76,7 @@ export function createSettingsStore(
     async hydrate() {
       if (snapshot.hydrated) return;
       if (hydrating) return hydrating;
-      hydrating = (async () => {
+      const pending = enqueue(async () => {
         try {
           const loaded = await repository.load();
           if (loaded.ok) {
@@ -76,22 +89,29 @@ export function createSettingsStore(
         } finally {
           hydrating = null;
         }
-      })();
-      return hydrating;
+      });
+      hydrating = pending;
+      return pending;
     },
-    async patch(patch) {
-      const previous = snapshot;
-      const next = applySettingsPatch(previous.settings, patch);
-      return persist(previous, next);
+    patch(patch) {
+      return enqueue(async () => {
+        const previous = snapshot;
+        const next = applySettingsPatch(previous.settings, patch);
+        return persist(previous, next);
+      });
     },
-    async reset() {
-      const previous = snapshot;
-      const next = resetSettingsToDefaults(previous.settings);
-      return persist(previous, next);
+    reset() {
+      return enqueue(async () => {
+        const previous = snapshot;
+        const next = resetSettingsToDefaults(previous.settings);
+        return persist(previous, next);
+      });
     },
-    async replace(settings) {
-      const previous = snapshot;
-      return persist(previous, settings);
+    replace(settings) {
+      return enqueue(async () => {
+        const previous = snapshot;
+        return persist(previous, settings);
+      });
     },
     setForTest(settings) {
       emit({ settings, hydrated: true });

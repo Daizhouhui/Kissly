@@ -2,6 +2,7 @@ export * from './result';
 export * from './log';
 export * from './clock';
 export * from './kv';
+export * from './serialQueue';
 export * from './secrets';
 export * from './http';
 export * from './tokens';

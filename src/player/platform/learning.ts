@@ -86,7 +86,11 @@ export function createPlayerLearningStore(options: {
       vocabulary.importLegacy(legacy),
     ]);
     if (results.every((result) => result.ok)) {
-      await options.kv.set('legacyImported', true);
+      try {
+        await options.kv.set('legacyImported', true);
+      } catch (error) {
+        options.logger?.warn('legacy imported flag write failed', undefined, error);
+      }
     }
   })();
 

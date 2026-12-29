@@ -101,82 +101,92 @@ export function createVocabularyRepository(
         tombstones: { ...current.value.tombstones },
       });
     },
-    async add(entry) {
+    add(entry) {
       const normalized = normalizeVocabularyEntry(entry);
-      if (!normalized) return err(AppError.parse('Invalid vocabulary entry'));
-      const current = await ensure();
-      if (!current.ok) return current;
-      const tombstones = { ...current.value.tombstones };
-      delete tombstones[normalized.id];
-      const exists = current.value.items.some((item) => item.id === normalized.id);
-      const items = exists
-        ? current.value.items.map((item) =>
-            item.id === normalized.id ? mergeWordEntry(item, normalized) : item,
-          )
-        : [normalized, ...current.value.items].slice(0, VOCABULARY_LIMIT);
-      const next = await commit({ items, tombstones });
-      return next.ok ? ok(next.value.items) : next;
+      if (!normalized) return Promise.resolve(err(AppError.parse('Invalid vocabulary entry')));
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const tombstones = { ...current.value.tombstones };
+        delete tombstones[normalized.id];
+        const exists = current.value.items.some((item) => item.id === normalized.id);
+        const items = exists
+          ? current.value.items.map((item) =>
+              item.id === normalized.id ? mergeWordEntry(item, normalized) : item,
+            )
+          : [normalized, ...current.value.items].slice(0, VOCABULARY_LIMIT);
+        const next = await commit({ items, tombstones });
+        return next.ok ? ok(next.value.items) : next;
+      });
     },
-    async toggle(entry) {
+    toggle(entry) {
       const normalized = normalizeVocabularyEntry(entry);
-      if (!normalized) return err(AppError.parse('Invalid vocabulary entry'));
-      const current = await ensure();
-      if (!current.ok) return current;
-      const exists = current.value.items.some((item) => item.id === normalized.id);
-      if (exists) {
-        const deletedAt = clock.now();
+      if (!normalized) return Promise.resolve(err(AppError.parse('Invalid vocabulary entry')));
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const exists = current.value.items.some((item) => item.id === normalized.id);
+        if (exists) {
+          const deletedAt = clock.now();
+          const next = await commit({
+            items: current.value.items.filter((item) => item.id !== normalized.id),
+            tombstones: { ...current.value.tombstones, [normalized.id]: deletedAt },
+          });
+          return next.ok ? ok({ result: 'removed', items: next.value.items }) : next;
+        }
+        if (current.value.items.length >= VOCABULARY_LIMIT) {
+          return ok({ result: 'limit', items: current.value.items });
+        }
+        const tombstones = { ...current.value.tombstones };
+        delete tombstones[normalized.id];
         const next = await commit({
-          items: current.value.items.filter((item) => item.id !== normalized.id),
-          tombstones: { ...current.value.tombstones, [normalized.id]: deletedAt },
+          items: [normalized, ...current.value.items].slice(0, VOCABULARY_LIMIT),
+          tombstones,
         });
-        return next.ok ? ok({ result: 'removed', items: next.value.items }) : next;
-      }
-      if (current.value.items.length >= VOCABULARY_LIMIT) {
-        return ok({ result: 'limit', items: current.value.items });
-      }
-      const tombstones = { ...current.value.tombstones };
-      delete tombstones[normalized.id];
-      const next = await commit({
-        items: [normalized, ...current.value.items].slice(0, VOCABULARY_LIMIT),
-        tombstones,
+        return next.ok ? ok({ result: 'added', items: next.value.items }) : next;
       });
-      return next.ok ? ok({ result: 'added', items: next.value.items }) : next;
     },
-    async update(id, patch) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      if (!current.value.items.some((item) => item.id === id)) {
-        return ok(current.value.items);
-      }
-      const now = clock.now();
-      const items = current.value.items.map((item) =>
-        item.id === id ? { ...item, ...patch, updatedAt: patch.updatedAt ?? now } : item,
-      );
-      const next = await commit({ items, tombstones: current.value.tombstones });
-      return next.ok ? ok(next.value.items) : next;
-    },
-    async remove(id) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      if (!current.value.items.some((item) => item.id === id)) {
-        return ok(current.value.items);
-      }
-      const next = await commit({
-        items: current.value.items.filter((item) => item.id !== id),
-        tombstones: { ...current.value.tombstones, [id]: clock.now() },
+    update(id, patch) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        if (!current.value.items.some((item) => item.id === id)) {
+          return ok(current.value.items);
+        }
+        const now = clock.now();
+        const items = current.value.items.map((item) =>
+          item.id === id ? { ...item, ...patch, updatedAt: patch.updatedAt ?? now } : item,
+        );
+        const next = await commit({ items, tombstones: current.value.tombstones });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async review(id, grade, now = clock.now()) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      const existing = current.value.items.find((item) => item.id === id);
-      if (!existing) return ok(undefined);
-      const result = scheduler.schedule(existing, grade, now);
-      const reviewed: WordEntry = { ...existing, ...result, updatedAt: now };
-      const items = current.value.items.map((item) => (item.id === id ? reviewed : item));
-      const next = await commit({ items, tombstones: current.value.tombstones });
-      return next.ok ? ok(reviewed) : next;
+    remove(id) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        if (!current.value.items.some((item) => item.id === id)) {
+          return ok(current.value.items);
+        }
+        const next = await commit({
+          items: current.value.items.filter((item) => item.id !== id),
+          tombstones: { ...current.value.tombstones, [id]: clock.now() },
+        });
+        return next.ok ? ok(next.value.items) : next;
+      });
+    },
+    review(id, grade, now = clock.now()) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const existing = current.value.items.find((item) => item.id === id);
+        if (!existing) return ok(undefined);
+        const result = scheduler.schedule(existing, grade, now);
+        const reviewed: WordEntry = { ...existing, ...result, updatedAt: now };
+        const items = current.value.items.map((item) => (item.id === id ? reviewed : item));
+        const next = await commit({ items, tombstones: current.value.tombstones });
+        return next.ok ? ok(reviewed) : next;
+      });
     },
     async due(now = clock.now()) {
       const current = await ensure();
@@ -186,31 +196,35 @@ export function createVocabularyRepository(
       const current = await ensure();
       return current.ok ? ok(vocabularySummary(current.value.items, now)) : current;
     },
-    async replaceFromSync(items, tombstones) {
-      const next = await commit({
-        items: normalizeVocabularyList(items).slice(0, VOCABULARY_LIMIT),
-        tombstones: normalizeTombstones(tombstones),
+    replaceFromSync(items, tombstones) {
+      return storage.exclusive(async () => {
+        const next = await commit({
+          items: normalizeVocabularyList(items).slice(0, VOCABULARY_LIMIT),
+          tombstones: normalizeTombstones(tombstones),
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async importLegacy(raw) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      const record =
-        raw && typeof raw === 'object' && !Array.isArray(raw)
-          ? (raw as Record<string, unknown>)
-          : null;
-      const legacyItems = normalizeVocabularyList(Array.isArray(raw) ? raw : record?.vocabulary);
-      const legacyTombstones = normalizeTombstones(record?.vocabularyTombstones);
-      const byId = new Map<string, WordEntry>();
-      for (const item of legacyItems) byId.set(item.id, item);
-      for (const item of current.value.items) byId.set(item.id, item);
-      const items = Array.from(byId.values()).slice(0, VOCABULARY_LIMIT);
-      const next = await commit({
-        items,
-        tombstones: mergeTombstones(current.value.tombstones, legacyTombstones),
+    importLegacy(raw) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const record =
+          raw && typeof raw === 'object' && !Array.isArray(raw)
+            ? (raw as Record<string, unknown>)
+            : null;
+        const legacyItems = normalizeVocabularyList(Array.isArray(raw) ? raw : record?.vocabulary);
+        const legacyTombstones = normalizeTombstones(record?.vocabularyTombstones);
+        const byId = new Map<string, WordEntry>();
+        for (const item of legacyItems) byId.set(item.id, item);
+        for (const item of current.value.items) byId.set(item.id, item);
+        const items = Array.from(byId.values()).slice(0, VOCABULARY_LIMIT);
+        const next = await commit({
+          items,
+          tombstones: mergeTombstones(current.value.tombstones, legacyTombstones),
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
     async exportCsv() {
       const listed = await listResult();

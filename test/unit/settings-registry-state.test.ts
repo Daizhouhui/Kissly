@@ -237,4 +237,23 @@ describe('settings/state', () => {
     expect(changes).toContain('loading');
     expect(resolveSettings(DEFAULT_SETTINGS).theme).toBe('system');
   });
+
+  it('serializes concurrent controller patches so storage keeps both changes', async () => {
+    const kv = createMemoryKeyValueStore();
+    const repo = createKvSettingsRepository(kv, 'settings');
+    const controller = createSettingsPageController(repo);
+    await controller.load();
+
+    const results = await Promise.all([
+      controller.patch({ theme: 'dark' }),
+      controller.patch({ karaokeHighlight: false }),
+    ]);
+    expect(results.every((result) => result.ok)).toBe(true);
+    const state = controller.getState();
+    expect(state.status).toBe('data');
+    if (state.status !== 'data') throw new Error('expected data');
+    expect(state.settings.theme).toBe('dark');
+    expect(state.settings.karaokeHighlight).toBe(false);
+    expect(kv.snapshot().settings).toMatchObject({ theme: 'dark', karaokeHighlight: false });
+  });
 });

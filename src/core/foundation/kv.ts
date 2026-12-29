@@ -99,10 +99,15 @@ export function createAsyncKeyValueStore(options: AsyncKeyValueStoreOptions): Ke
     },
     async set(key: string, value: unknown): Promise<void> {
       try {
-        await options.backend.setItem(namespace + key, JSON.stringify(value));
+        const serialized = JSON.stringify(value);
+        if (serialized === undefined) {
+          throw AppError.storage('Unsupported storage value');
+        }
+        await options.backend.setItem(namespace + key, serialized);
       } catch (error) {
         options.onWriteFailure?.(key, error);
         options.logger?.warn('kv write failed', { key }, error);
+        throw toAppError(error, 'storage');
       }
     },
     async delete(key: string): Promise<void> {
@@ -110,6 +115,7 @@ export function createAsyncKeyValueStore(options: AsyncKeyValueStoreOptions): Ke
         await options.backend.removeItem(namespace + key);
       } catch (error) {
         options.logger?.warn('kv delete failed', { key }, error);
+        throw toAppError(error, 'storage');
       }
     },
     async keys(prefix?: string): Promise<string[]> {
@@ -163,6 +169,9 @@ export function createMemoryKeyValueStore(
       map.set(key, JSON.stringify(value));
     },
     async delete(key: string) {
+      if (writeError !== undefined) {
+        throw toAppError(writeError, 'storage');
+      }
       map.delete(key);
     },
     async keys(prefix?: string) {

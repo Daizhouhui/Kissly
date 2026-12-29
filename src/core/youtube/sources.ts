@@ -154,7 +154,13 @@ export function createChannelSource(deps: ChannelSourceDeps): ChannelSource {
     };
     memory.set(id, entry);
     if (deps.kv) {
-      await deps.kv.set(feedCacheKey(id), entry);
+      // RSS cache persistence is best effort: a storage write failure must not
+      // turn a successful network feed load into an error.
+      try {
+        await deps.kv.set(feedCacheKey(id), entry);
+      } catch {
+        // Ignore cache write failures; the in-memory entry is still valid.
+      }
     }
     return ok(entry);
   };
