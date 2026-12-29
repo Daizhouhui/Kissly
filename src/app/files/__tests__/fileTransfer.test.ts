@@ -25,11 +25,20 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(async () => undefined),
 }));
 
-// Test-local mocks for the Expo picker/FS modules; loose typing on purpose at the mock boundary.
-type ExpoMock = jest.Mock<(...args: any[]) => any>;
+// Test-local mocks for the Expo picker/FS modules; unknown-typed at the mock boundary.
+type ExpoMock = jest.Mock<(...args: unknown[]) => Promise<unknown>>;
 const mockedPicker = DocumentPicker.getDocumentAsync as unknown as ExpoMock;
 const mockedRead = FileSystem.readAsStringAsync as unknown as ExpoMock;
 const mockedInfo = FileSystem.getInfoAsync as unknown as ExpoMock;
+
+async function expectGuardRejection(
+  promise: Promise<unknown>,
+  reason: ImportGuardReason,
+): Promise<void> {
+  const caught = await promise.catch((error: unknown) => error);
+  expect(caught).toBeInstanceOf(ImportTransferError);
+  expect((caught as ImportTransferError).reason).toBe(reason);
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -105,10 +114,7 @@ describe('pickTextFile import guards', () => {
     });
     mockedInfo.mockResolvedValue({ exists: true, size: MAX_IMPORT_BYTES + 1 });
 
-    await expect(pickTextFile(['application/json'])).rejects.toMatchObject({
-      name: 'ImportTransferError',
-      reason: 'too-large',
-    });
+    await expectGuardRejection(pickTextFile(['application/json']), 'too-large');
     expect(mockedRead).not.toHaveBeenCalled();
   });
 
@@ -120,10 +126,7 @@ describe('pickTextFile import guards', () => {
     mockedInfo.mockResolvedValue({ exists: true, size: 10 });
     mockedRead.mockResolvedValue('\uFFFD\uFFFD');
 
-    await expect(pickTextFile(['text/csv'])).rejects.toMatchObject({
-      name: 'ImportTransferError',
-      reason: 'bad-encoding',
-    });
+    await expectGuardRejection(pickTextFile(['text/csv']), 'bad-encoding');
   });
 
   it('returns null when the user cancels the picker', async () => {
