@@ -1,42 +1,25 @@
-import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { err, ok, type Result } from '@/src/core/foundation';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import {
-  computeTodayProgress,
   formatReminderTime,
   isValidReminderTime,
   nextReminderAt,
   parseReminderTime,
-  type HistoryItem,
-  type SentenceFavorite,
-  type WordEntry,
 } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { learning, settingsStore, useSettings } from '@/src/app/runtime/services';
+import { settingsStore, useSettings } from '@/src/app/runtime/services';
 import {
   getDailyReminderScheduled,
   syncDailyReminder,
 } from '@/src/app/notifications/dailyReminder';
-import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { presentError } from '@/src/app/errors/presentError';
 import { formatDateTime } from '@/src/app/format';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
-import {
-  AppButton,
-  Card,
-  SettingCustomRow,
-  SettingSwitchRow,
-  Stepper,
-} from '@/src/ui/components/index';
+import { AppButton, Card, FormField, SettingSwitchRow } from '@/src/ui/components/index';
 import { SettingsScaffold } from './SettingsScaffold';
-
-type PlanData = {
-  vocabulary: WordEntry[];
-  sentences: SentenceFavorite[];
-  history: HistoryItem[];
-};
 
 export default function StudyPlanSettingsScreen() {
   const { t, lang } = useI18n();
@@ -47,42 +30,14 @@ export default function StudyPlanSettingsScreen() {
   const [scheduled, setScheduled] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const resource = useAsyncResource(async (): Promise<Result<PlanData>> => {
-    const [vocabulary, sentences, history] = await Promise.all([
-      learning.vocabulary.list(),
-      learning.sentences.list(),
-      learning.history.list(),
-    ]);
-    if (!vocabulary.ok) return err(vocabulary.error);
-    if (!sentences.ok) return err(sentences.error);
-    if (!history.ok) return err(history.error);
-    return ok({ vocabulary: vocabulary.value, sentences: sentences.value, history: history.value });
-  }, []);
-  const reload = resource.reload;
-
   useFocusEffect(
     useCallback(() => {
-      reload();
       void getDailyReminderScheduled().then(setScheduled);
-    }, [reload]),
-  );
-
-  const data = resource.state.status === 'data' ? resource.state.value : null;
-  const progress = useMemo(
-    () =>
-      computeTodayProgress({
-        vocabulary: data?.vocabulary ?? [],
-        sentenceFavorites: data?.sentences ?? [],
-        dailyWordGoal: settings.dailyWordGoal,
-        dailySentenceGoal: settings.dailySentenceGoal,
-      }),
-    [data, settings.dailyWordGoal, settings.dailySentenceGoal],
+    }, []),
   );
 
   const patch = async (
     value: Partial<{
-      dailyWordGoal: number;
-      dailySentenceGoal: number;
       dailyReminderEnabled: boolean;
       dailyReminderTime: string;
     }>,
@@ -140,56 +95,11 @@ export default function StudyPlanSettingsScreen() {
   const nextAt = settings.dailyReminderEnabled ? nextReminderAt(settings.dailyReminderTime) : 0;
 
   return (
-    <SettingsScaffold
-      title={t('settings.studyPlanTitle')}
-      subtitle={t('settings.studyPlanSubtitle')}
-    >
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
-        {t('settings.studyPlanToday')}
-      </Text>
-      <Card style={styles.card}>
-        <Text style={[styles.goalCopy, { color: theme.colors.text }]}>
-          {t('learning.goalProgress', {
-            words: progress.wordDone,
-            wordGoal: progress.wordGoal,
-            sentences: progress.sentenceDone,
-            sentenceGoal: progress.sentenceGoal,
-          })}
-        </Text>
-        <Text style={[styles.goalHint, { color: theme.colors.textSecondary }]}>
-          {progress.completed
-            ? t('settings.studyPlanCompleted')
-            : t('settings.studyPlanInProgress')}
-        </Text>
-      </Card>
-
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
-        {t('settings.studyPlanDailyGoals')}
-      </Text>
-      <Card style={styles.card}>
-        <SettingCustomRow label={t('settings.studyPlanDailyWords')}>
-          <Stepper
-            label={t('settings.studyPlanDailyWords')}
-            value={settings.dailyWordGoal}
-            min={1}
-            max={100}
-            step={1}
-            onChange={(value) => void patch({ dailyWordGoal: value })}
-          />
-        </SettingCustomRow>
-        <SettingCustomRow label={t('settings.studyPlanDailySentences')}>
-          <Stepper
-            label={t('settings.studyPlanDailySentences')}
-            value={settings.dailySentenceGoal}
-            min={1}
-            max={100}
-            step={1}
-            onChange={(value) => void patch({ dailySentenceGoal: value })}
-          />
-        </SettingCustomRow>
-      </Card>
-
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+    <SettingsScaffold title={t('settings.studyPlanTitle')}>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
         {t('settings.studyPlanReminderSection')}
       </Text>
       <Card style={styles.card}>
@@ -197,32 +107,26 @@ export default function StudyPlanSettingsScreen() {
           label={t('settings.studyPlanReminderTitle')}
           description={t('settings.studyPlanReminderHint')}
           value={settings.dailyReminderEnabled}
+          icon="notifications-outline"
+          iconTone="primary"
           onValueChange={(value) => void toggleReminder(value)}
         />
         <View style={styles.timeBlock}>
-          <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-            {t('settings.studyPlanReminderTime')}
-          </Text>
           <View style={styles.timeRow}>
-            <TextInput
+            <FormField
+              label={t('settings.studyPlanReminderTime')}
               value={timeInput}
               onChangeText={(value) => {
                 setTimeInput(value);
                 setTimeError('');
               }}
               placeholder="20:00"
-              placeholderTextColor={theme.colors.textTertiary}
               keyboardType="numbers-and-punctuation"
               maxLength={5}
               accessibilityLabel={t('a11y.timeField')}
-              style={[
-                styles.timeInput,
-                {
-                  color: theme.colors.text,
-                  borderColor: timeError ? theme.colors.danger : theme.colors.border,
-                  backgroundColor: theme.colors.surface,
-                },
-              ]}
+              error={timeError || undefined}
+              containerStyle={styles.timeField}
+              inputStyle={styles.timeInput}
             />
             <AppButton
               label={t('settings.studyPlanSaveTime')}
@@ -233,9 +137,6 @@ export default function StudyPlanSettingsScreen() {
               accessibilityLabel={t('a11y.saveTime')}
             />
           </View>
-          {timeError ? (
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>{timeError}</Text>
-          ) : null}
           <Text style={[styles.statusText, { color: theme.colors.textSecondary }]}>
             {settings.dailyReminderEnabled
               ? scheduled && nextAt > 0
@@ -251,31 +152,21 @@ export default function StudyPlanSettingsScreen() {
 
 const styles = StyleSheet.create({
   groupTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
     marginTop: 18,
     marginBottom: 8,
     paddingHorizontal: 4,
   },
   card: { paddingVertical: 2, marginBottom: 4 },
-  goalCopy: { fontSize: 14, fontWeight: '700', paddingTop: 10, lineHeight: 20 },
-  goalHint: { fontSize: 12.5, lineHeight: 18, paddingBottom: 10, paddingTop: 4 },
-  timeBlock: { paddingVertical: 10, gap: 8 },
-  fieldLabel: { fontSize: 12.5, fontWeight: '700' },
-  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  timeBlock: { paddingVertical: 10, paddingHorizontal: 4, gap: 8 },
+  timeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
+  timeField: { flex: 1, minWidth: 120, maxWidth: 180 },
   timeInput: {
-    width: 96,
-    minHeight: 48,
-    borderRadius: 11,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    fontWeight: '700',
     textAlign: 'center',
+    fontWeight: FONT_WEIGHT.semibold,
     fontVariant: ['tabular-nums'],
   },
-  errorText: { fontSize: 12.5, lineHeight: 18 },
-  statusText: { fontSize: 12.5, lineHeight: 18 },
+  statusText: TYPE_SCALE.fieldHelper,
 });
