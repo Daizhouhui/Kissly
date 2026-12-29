@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import type { Settings } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { kv, settingsStore, useSettings } from '@/src/app/runtime/services';
@@ -69,6 +70,8 @@ export default function PlaybackSettingsScreen() {
           label={t('settings.quality')}
           description={t('settings.qualityGroupPreferred')}
           valueLabel={t(qualityLabel)}
+          icon="film-outline"
+          iconTone="primary"
           onPress={() => setQualityOpen(true)}
           last
         />
@@ -82,18 +85,21 @@ export default function PlaybackSettingsScreen() {
           label={t('settings.playerGestures')}
           description={t('settings.playerGesturesDesc')}
           value={settings.playerGestures}
+          icon="hand-left-outline"
           onValueChange={(value) => void patch({ playerGestures: value })}
         />
         <SettingSwitchRow
           label={t('settings.keepAwake')}
           description={t('settings.keepAwakeDesc')}
           value={settings.keepAwake}
+          icon="sunny-outline"
           onValueChange={(value) => void patch({ keepAwake: value })}
         />
         <SettingSwitchRow
           label={t('settings.hideVideo')}
           description={t('settings.hideVideoDesc')}
           value={settings.subtitle.hideVideo}
+          icon="eye-off-outline"
           onValueChange={(value) =>
             void patch({ subtitle: { ...settings.subtitle, hideVideo: value } })
           }
@@ -102,6 +108,7 @@ export default function PlaybackSettingsScreen() {
           label={t('settings.hideTitle')}
           description={t('settings.hideTitleDesc')}
           value={settings.subtitle.hideTitle}
+          icon="text-outline"
           onValueChange={(value) =>
             void patch({ subtitle: { ...settings.subtitle, hideTitle: value } })
           }
@@ -127,8 +134,8 @@ export default function PlaybackSettingsScreen() {
 const styles = StyleSheet.create({
   card: { paddingVertical: 2 },
   groupTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
     marginTop: 18,
     marginBottom: 8,

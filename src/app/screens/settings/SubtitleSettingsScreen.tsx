@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import {
   MAX_CUSTOM_SUBTITLE_TEMPLATES,
   type Settings,
@@ -17,6 +18,7 @@ import {
   Card,
   ChoiceSheet,
   ConfirmDialog,
+  FormField,
   IconButton,
   SettingChoiceRow,
   SettingCustomRow,
@@ -202,20 +204,13 @@ export default function SubtitleSettingsScreen() {
           ))
         )}
         <View style={styles.templateForm}>
-          <TextInput
+          <FormField
+            label={t('settings.templateName')}
             value={templateName}
             onChangeText={setTemplateName}
             placeholder={t('settings.templateNamePlaceholder')}
-            placeholderTextColor={theme.colors.textTertiary}
             accessibilityLabel={t('settings.templateName')}
-            style={[
-              styles.input,
-              {
-                color: theme.colors.text,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surface,
-              },
-            ]}
+            hint={t('settings.templateLimit', { count: MAX_CUSTOM_SUBTITLE_TEMPLATES })}
           />
           <AppButton
             label={t('settings.templateSave')}
@@ -225,9 +220,6 @@ export default function SubtitleSettingsScreen() {
             accessibilityLabel={t('a11y.templateSave')}
           />
         </View>
-        <Text style={[styles.limitHint, { color: theme.colors.textTertiary }]}>
-          {t('settings.templateLimit', { count: MAX_CUSTOM_SUBTITLE_TEMPLATES })}
-        </Text>
       </Card>
 
       <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
@@ -454,8 +446,8 @@ export default function SubtitleSettingsScreen() {
 
 const styles = StyleSheet.create({
   groupTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
     marginTop: 18,
     marginBottom: 8,
@@ -473,27 +465,18 @@ const styles = StyleSheet.create({
     gap: 3,
     justifyContent: 'center',
   },
-  presetName: { fontSize: 14, fontWeight: '800' },
-  presetDesc: { fontSize: 12, lineHeight: 16 },
+  presetName: { fontSize: FONT_SIZE.body, fontWeight: FONT_WEIGHT.bold },
+  presetDesc: { fontSize: FONT_SIZE.small, fontWeight: FONT_WEIGHT.regular, lineHeight: 16 },
   card: { paddingVertical: 2, marginBottom: 4 },
-  emptyText: { fontSize: 13, paddingVertical: 10 },
+  emptyText: { ...TYPE_SCALE.rowDescription, paddingVertical: 10 },
   templateRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    minHeight: 48,
+    minHeight: 64,
   },
   templateMain: { flex: 1, minHeight: 44, justifyContent: 'center' },
-  templateName: { fontSize: 14.5, fontWeight: '700' },
-  templateForm: { alignItems: 'stretch', gap: 8, paddingTop: 10 },
-  input: {
-    minHeight: 48,
-    borderRadius: 11,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    fontSize: 14,
-  },
-  limitHint: { fontSize: 11.5, paddingTop: 8 },
+  templateName: TYPE_SCALE.rowTitle,
+  templateForm: { alignItems: 'stretch', gap: 8, paddingTop: 10, paddingBottom: 8 },
   previewCard: { padding: 16, gap: 2, marginBottom: 10 },
 });

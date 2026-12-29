@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import {
   REQUEST_TIMEOUT_OPTIONS,
   type AutoFreeProviderId,
@@ -14,8 +15,10 @@ import {
   Chip,
   ChoiceSheet,
   ConfirmDialog,
+  FormField,
   IconButton,
   SettingChoiceRow,
+  SettingCustomRow,
   SettingSwitchRow,
 } from '@/src/ui/components/index';
 import { SettingsScaffold } from './SettingsScaffold';
@@ -51,43 +54,35 @@ export default function TranslationSettingsScreen() {
     return t('settings.healthReady');
   };
 
-  const inputStyle = [
-    styles.input,
-    {
-      color: theme.colors.text,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-  ];
-
   const renderOrderRow = (
     id: AutoFreeProviderId | AutoPaidProviderId,
     index: number,
     total: number,
     onMove: (index: number, delta: -1 | 1) => void,
   ) => (
-    <View key={id} style={[styles.orderRow, { borderBottomColor: theme.colors.divider }]}>
-      <View style={styles.flex}>
-        <Text style={[styles.orderName, { color: theme.colors.text }]}>{providerLabel(id, t)}</Text>
-        <Text style={[styles.orderHealth, { color: theme.colors.textTertiary }]}>
-          {healthLabel(id)}
-        </Text>
+    <SettingCustomRow
+      key={id}
+      label={providerLabel(id, t)}
+      description={healthLabel(id)}
+      last={index === total - 1}
+    >
+      <View style={styles.orderActions}>
+        <IconButton
+          icon="chevron-up"
+          label={t('a11y.engineMoveUp', { name: providerLabel(id, t) })}
+          size={18}
+          disabled={index === 0}
+          onPress={() => onMove(index, -1)}
+        />
+        <IconButton
+          icon="chevron-down"
+          label={t('a11y.engineMoveDown', { name: providerLabel(id, t) })}
+          size={18}
+          disabled={index === total - 1}
+          onPress={() => onMove(index, 1)}
+        />
       </View>
-      <IconButton
-        icon="chevron-up"
-        label={t('a11y.engineMoveUp', { name: providerLabel(id, t) })}
-        size={18}
-        disabled={index === 0}
-        onPress={() => onMove(index, -1)}
-      />
-      <IconButton
-        icon="chevron-down"
-        label={t('a11y.engineMoveDown', { name: providerLabel(id, t) })}
-        size={18}
-        disabled={index === total - 1}
-        onPress={() => onMove(index, 1)}
-      />
-    </View>
+    </SettingCustomRow>
   );
 
   const renderKeyField = (
@@ -97,29 +92,22 @@ export default function TranslationSettingsScreen() {
     onClear: () => void,
   ) => (
     <View style={styles.keyBlock}>
-      <View style={styles.keyHeader}>
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.apiKey')}
-        </Text>
-        {saved ? (
+      <FormField
+        label={t('settings.apiKey')}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={saved ? t('settings.apiKeySaved') : t('settings.apiKeyPlaceholder')}
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel={t('settings.apiKey')}
+        hint={t('settings.apiKeyHint')}
+      />
+      {saved ? (
+        <View style={styles.keyFooter}>
           <Text style={[styles.savedBadge, { color: theme.colors.success }]}>
             {t('settings.apiKeySaved')}
           </Text>
-        ) : null}
-      </View>
-      <View style={styles.keyRow}>
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={saved ? t('settings.apiKeySaved') : t('settings.apiKeyPlaceholder')}
-          placeholderTextColor={theme.colors.textTertiary}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel={t('settings.apiKey')}
-          style={[...inputStyle, styles.flex]}
-        />
-        {saved ? (
           <AppButton
             label={t('settings.apiKeyClear')}
             tone="secondary"
@@ -127,11 +115,8 @@ export default function TranslationSettingsScreen() {
             onPress={onClear}
             accessibilityLabel={t('a11y.clearSavedKey')}
           />
-        ) : null}
-      </View>
-      <Text style={[styles.hint, { color: theme.colors.textTertiary }]}>
-        {t('settings.apiKeyHint')}
-      </Text>
+        </View>
+      ) : null}
     </View>
   );
 
@@ -156,18 +141,24 @@ export default function TranslationSettingsScreen() {
         <SettingChoiceRow
           label={t('settings.provider')}
           valueLabel={providerLabel(vm.provider, t)}
+          icon="language-outline"
+          iconTone="primary"
           onPress={() => setProviderOpen(true)}
         />
         <SettingChoiceRow
           label={t('settings.requestTimeout')}
           description={t('settings.requestTimeoutDesc')}
           valueLabel={t('settings.timeoutSeconds', { seconds: Math.round(vm.timeoutMs / 1000) })}
+          icon="timer-outline"
           onPress={() => setTimeoutOpen(true)}
           last
         />
       </Card>
 
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
         {t('settings.freeEngines')}
       </Text>
       <Card style={styles.card}>
@@ -186,7 +177,10 @@ export default function TranslationSettingsScreen() {
         </View>
       </Card>
 
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
         {t('settings.paidEngines')}
       </Text>
       <Card style={styles.card}>
@@ -201,30 +195,32 @@ export default function TranslationSettingsScreen() {
           last
         />
       </Card>
-      <Text style={[styles.hint, { color: theme.colors.textTertiary }]}>
+      <Text style={[styles.hint, { color: theme.colors.textSecondary }]}>
         {t('settings.engineOrderHint')}
       </Text>
 
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>DeepSeek</Text>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
+        DeepSeek
+      </Text>
       <Card style={styles.engineCard}>
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.model')}
-        </Text>
-        <TextInput
+        <FormField
+          label={t('settings.model')}
           value={vm.deepseekModel}
           onChangeText={vm.setDeepseekModel}
           placeholder="deepseek-chat"
-          placeholderTextColor={theme.colors.textTertiary}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('settings.model')}
-          style={inputStyle}
         />
         <SettingSwitchRow
           label={t('settings.thinkingMode')}
           description={t('settings.thinkingModeDesc')}
           value={vm.deepseekThinking}
           onValueChange={vm.setDeepseekThinking}
+          icon="bulb-outline"
         />
         {renderKeyField(
           vm.hasSavedKey('deepseek'),
@@ -235,20 +231,21 @@ export default function TranslationSettingsScreen() {
         {renderTestButton('deepseek')}
       </Card>
 
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>SiliconFlow</Text>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
+        SiliconFlow
+      </Text>
       <Card style={styles.engineCard}>
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.model')}
-        </Text>
-        <TextInput
+        <FormField
+          label={t('settings.model')}
           value={vm.siliconflowModel}
           onChangeText={vm.setSiliconflowModel}
           placeholder="Qwen/Qwen2.5-7B-Instruct"
-          placeholderTextColor={theme.colors.textTertiary}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('settings.model')}
-          style={inputStyle}
         />
         {renderKeyField(
           vm.hasSavedKey('siliconflow'),
@@ -259,20 +256,21 @@ export default function TranslationSettingsScreen() {
         {renderTestButton('siliconflow')}
       </Card>
 
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>OpenRouter</Text>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
+        OpenRouter
+      </Text>
       <Card style={styles.engineCard}>
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.model')}
-        </Text>
-        <TextInput
+        <FormField
+          label={t('settings.model')}
           value={vm.openrouterModel}
           onChangeText={vm.setOpenrouterModel}
           placeholder="openai/gpt-4o-mini"
-          placeholderTextColor={theme.colors.textTertiary}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('settings.model')}
-          style={inputStyle}
         />
         {renderKeyField(
           vm.hasSavedKey('openrouter'),
@@ -283,7 +281,10 @@ export default function TranslationSettingsScreen() {
         {renderTestButton('openrouter')}
       </Card>
 
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
         {t('settings.profiles')}
       </Text>
       <Card style={styles.engineCard}>
@@ -307,42 +308,30 @@ export default function TranslationSettingsScreen() {
         </View>
         {vm.activeProfile ? (
           <>
-            <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-              {t('settings.profileName')}
-            </Text>
-            <TextInput
+            <FormField
+              label={t('settings.profileName')}
               value={vm.activeProfile.name}
               onChangeText={(value) => vm.updateProfile(vm.activeProfile.id, { name: value })}
               placeholder={t('settings.profileNamePlaceholder')}
-              placeholderTextColor={theme.colors.textTertiary}
               accessibilityLabel={t('settings.profileName')}
-              style={inputStyle}
             />
-            <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-              {t('settings.baseUrl')}
-            </Text>
-            <TextInput
+            <FormField
+              label={t('settings.baseUrl')}
               value={vm.activeProfile.baseUrl}
               onChangeText={(value) => vm.updateProfile(vm.activeProfile.id, { baseUrl: value })}
               placeholder="https://api.openai.com/v1"
-              placeholderTextColor={theme.colors.textTertiary}
               autoCapitalize="none"
               autoCorrect={false}
               accessibilityLabel={t('settings.baseUrl')}
-              style={inputStyle}
             />
-            <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-              {t('settings.model')}
-            </Text>
-            <TextInput
+            <FormField
+              label={t('settings.model')}
               value={vm.activeProfile.model}
               onChangeText={(value) => vm.updateProfile(vm.activeProfile.id, { model: value })}
               placeholder="gpt-4o-mini"
-              placeholderTextColor={theme.colors.textTertiary}
               autoCapitalize="none"
               autoCorrect={false}
               accessibilityLabel={t('settings.model')}
-              style={inputStyle}
             />
             {renderKeyField(
               vm.hasSavedKey('openai', vm.activeProfile.id),
@@ -420,43 +409,29 @@ export default function TranslationSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   card: { paddingVertical: 2, marginBottom: 8 },
   groupTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
     marginTop: 18,
     marginBottom: 8,
     paddingHorizontal: 4,
   },
-  orderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    minHeight: 56,
-  },
-  orderName: { fontSize: 14.5, fontWeight: '700' },
-  orderHealth: { fontSize: 12, marginTop: 2 },
+  orderActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   testRow: { paddingVertical: 10 },
-  engineCard: { gap: 6, marginBottom: 8 },
-  fieldLabel: { fontSize: 12.5, fontWeight: '700', marginTop: 4 },
-  input: {
-    minHeight: 48,
-    borderRadius: 11,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    fontSize: 14,
+  engineCard: { gap: 12, marginBottom: 8, paddingVertical: 14 },
+  keyBlock: { gap: 8 },
+  keyFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  keyBlock: { gap: 6, marginTop: 4 },
-  keyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  savedBadge: { fontSize: 12, fontWeight: '700' },
-  keyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  hint: { fontSize: 12, lineHeight: 18, paddingHorizontal: 4 },
-  testButton: { alignSelf: 'flex-start', marginTop: 4 },
+  savedBadge: { ...TYPE_SCALE.fieldHelper, fontWeight: FONT_WEIGHT.bold },
+  hint: { ...TYPE_SCALE.fieldHelper, paddingHorizontal: 4 },
+  testButton: { alignSelf: 'flex-start' },
   profileChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
