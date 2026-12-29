@@ -413,6 +413,15 @@ describe('system (on-device) translation engine', () => {
     if (!result.ok) expect(result.error.code).toBe('SYSTEM_UNAVAILABLE');
   });
 
+  it('reports a present-but-unavailable bridge as not ready', async () => {
+    const { bridge } = fakeBridge({ isAvailable: async () => false });
+    const { clock, deps } = setup(() => jsonResponse([]));
+    const engine = createSystemEngine({ ...deps, systemBridge: bridge });
+    const result = await runWithClock(clock, engine.translate(['hello'], {}));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('SYSTEM_NOT_READY');
+  });
+
   it('times out a stalled model preparation', async () => {
     const { bridge } = fakeBridge({
       prepare: () => new Promise<void>(() => {}),

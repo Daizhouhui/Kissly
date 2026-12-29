@@ -42,7 +42,9 @@ export function createTitleCache(deps: {
   let loaded = false;
   let loadPromise: Promise<void> | null = null;
   let generation = 0;
-  let entries: Record<string, string> = {};
+  // Map insertion order is the LRU order: head is least recently used, tail is
+  // most recently used. A get/set refreshes an entry to the tail.
+  let entries = new Map<string, string>();
   let saveTimer: TimerHandle | null = null;
   let dirty = false;
   const dirtyKeys = new Set<string>();
@@ -56,7 +58,7 @@ export function createTitleCache(deps: {
     removedKeys.clear();
     await Promise.all([
       ...toWrite.map(async (key) => {
-        const value = entries[key];
+        const value = entries.get(key);
         if (typeof value !== 'string') return;
         try {
           await deps.kv.set(`${prefix}${key}`, value);
@@ -86,10 +88,11 @@ export function createTitleCache(deps: {
   };
 
   const trim = (): void => {
-    const keys = Object.keys(entries);
-    if (keys.length <= limit) return;
-    for (const key of keys.slice(0, keys.length - limit)) {
-      delete entries[key];
+    if (entries.size <= limit) return;
+    // Evict least-recently-used entries from the head of the map.
+    for (const key of entries.keys()) {
+      if (entries.size <= limit) break;
+      entries.delete(key);
       dirtyKeys.delete(key);
       removedKeys.add(key);
     }
@@ -103,11 +106,11 @@ export function createTitleCache(deps: {
         const load = (async () => {
           try {
             const keys = await deps.kv.keys(prefix);
-            const loadedEntries: Record<string, string> = {};
+            const loadedEntries = new Map<string, string>();
             for (const fullKey of keys) {
               const value = await deps.kv.get<unknown>(fullKey);
               if (typeof value === 'string') {
-                loadedEntries[fullKey.slice(prefix.length)] = value;
+                loadedEntries.set(fullKey.slice(prefix.length), value);
               }
             }
             if (currentGeneration !== generation) return;
@@ -125,10 +128,16 @@ export function createTitleCache(deps: {
       await loadPromise;
     },
     get(key) {
-      return entries[key];
+      if (!entries.has(key)) return undefined;
+      const value = entries.get(key);
+      // Refresh to the most-recently-used tail.
+      entries.delete(key);
+      entries.set(key, value as string);
+      return value;
     },
     set(key, value) {
-      entries[key] = value;
+      entries.delete(key);
+      entries.set(key, value);
       removedKeys.delete(key);
       dirtyKeys.add(key);
       trim();
@@ -143,7 +152,7 @@ export function createTitleCache(deps: {
       await persistChanges();
     },
     reset() {
-      entries = {};
+      entries = new Map();
       loaded = false;
       generation += 1;
       loadPromise = null;
@@ -156,7 +165,7 @@ export function createTitleCache(deps: {
       removedKeys.clear();
     },
     size() {
-      return Object.keys(entries).length;
+      return entries.size;
     },
   };
 }

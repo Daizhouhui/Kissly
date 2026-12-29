@@ -122,6 +122,10 @@ function cancelledError(): AppError {
   return AppError.cancelled('Translation stopped', { code: 'ABORTED' });
 }
 
+function isStopped(options: TranslateOptions): boolean {
+  return options.shouldStop?.() === true || options.signal?.aborted === true;
+}
+
 function wait(clock: Clock, ms: number, shouldStop?: () => boolean): Promise<void> {
   return new Promise<void>((resolve) => {
     const startedAt = clock.now();
@@ -195,7 +199,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     const to = options.to ?? settings.targetLang;
     const tryList = buildProviderChain(settings);
 
-    if (options.shouldStop?.()) return { ok: false, error: cancelledError() };
+    if (isStopped(options)) return { ok: false, error: cancelledError() };
 
     // If every candidate is cooling down, wait for the earliest one; otherwise
     // skip cooling engines and move on instead of queueing behind a cooldown.
@@ -205,7 +209,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     });
     if (plan.waitMs > 0) {
       await wait(clock, plan.waitMs, options.shouldStop);
-      if (options.shouldStop?.()) return { ok: false, error: cancelledError() };
+      if (isStopped(options)) return { ok: false, error: cancelledError() };
     }
 
     let lastError: AppError | null = null;
@@ -213,7 +217,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     let coolingSkipped: ProviderId | null = null;
     let failedProvider: ProviderId | null = null;
     for (const { provider } of plan.attempts) {
-      if (options.shouldStop?.()) return { ok: false, error: cancelledError() };
+      if (isStopped(options)) return { ok: false, error: cancelledError() };
       if (gate.isCoolingDown(provider)) {
         coolingSkipped ??= provider;
         lastError ??= AppError.network(`Translation engine ${provider} is cooling down`, {
@@ -228,7 +232,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
         options.confirmPaidFallback
       ) {
         const confirmed = await options.confirmPaidFallback(provider);
-        if (options.shouldStop?.()) return { ok: false, error: cancelledError() };
+        if (isStopped(options)) return { ok: false, error: cancelledError() };
         if (!confirmed) {
           return {
             ok: false,
@@ -427,7 +431,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
         options,
       );
       if (!result.ok) throw result.error;
-      if (options.shouldStop?.()) return;
+      if (isStopped(options)) return;
 
       // Results are always merged by the original cue index, never by request
       // order, so re-prioritized batches cannot scramble the subtitle list.
@@ -455,7 +459,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     let failedError: AppError | null = null;
     let retryBudget = 1;
     const worker = async (): Promise<void> => {
-      while (!failedError && !options.shouldStop?.()) {
+      while (!failedError && !isStopped(options)) {
         // Re-read the playback position before each pick. A seek therefore
         // reprioritizes every batch that has not started yet; in-flight
         // requests are left alone.
@@ -474,7 +478,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
           await translateBatch(batchIndex);
         } catch (error) {
           const appError = toTranslationError(error);
-          if (retryBudget > 0 && isRetryableBatchError(appError) && !options.shouldStop?.()) {
+          if (retryBudget > 0 && isRetryableBatchError(appError) && !isStopped(options)) {
             retryBudget -= 1;
             await wait(clock, TRANSLATE_RETRY_DELAY_MS, options.shouldStop);
             continue;
@@ -489,7 +493,7 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
     await Promise.all(Array.from({ length: TRANSLATE_CONCURRENCY }, () => worker()));
     await cacheWrite;
 
-    if (failedError && !options.shouldStop?.()) return { ok: false, error: failedError };
+    if (failedError && !isStopped(options)) return { ok: false, error: failedError };
 
     const complete = build(translations);
     const finalProvider = provider ?? settings.provider;

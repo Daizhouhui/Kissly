@@ -171,6 +171,22 @@ describe('title cache', () => {
     expect(kv.snapshot()).toEqual({ 'title-cache:b': '2', 'title-cache:c': '3' });
   });
 
+  it('evicts the least-recently-used entry instead of the first inserted', async () => {
+    const clock = createManualClock(1000);
+    const kv = createMemoryKeyValueStore();
+    const cache = createTitleCache({ kv, clock, limit: 2, saveDelayMs: 100 });
+    await cache.ensureLoaded();
+    cache.set('a', '1');
+    cache.set('b', '2');
+    // Touch b so it refreshes to the most-recently-used tail before c arrives.
+    cache.get('b');
+    cache.set('c', '3');
+    expect(cache.get('a')).toBeUndefined();
+    expect(cache.get('b')).toBe('2');
+    expect(cache.get('c')).toBe('3');
+    expect(cache.size()).toBe(2);
+  });
+
   it('resets memory and cancels pending writes', async () => {
     const clock = createManualClock(1000);
     const kv = createMemoryKeyValueStore();

@@ -221,4 +221,65 @@ describe('translation provider gate', () => {
     ]);
     expect(result).toEqual({ status: 200 });
   });
+
+  it('rejects a queued waiter when its signal aborts without occupying a slot', async () => {
+    const clock = createManualClock(1000);
+    const gate = createProviderGate({ clock });
+    const held: Array<() => void> = [];
+    const holders = [
+      gate.withProviderGate(
+        'system',
+        () =>
+          new Promise<void>((resolve) => {
+            held.push(resolve);
+          }),
+      ),
+      gate.withProviderGate(
+        'system',
+        () =>
+          new Promise<void>((resolve) => {
+            held.push(resolve);
+          }),
+      ),
+    ];
+    await flushMicrotasks();
+    expect(gate.snapshot('system').inFlight).toBe(2);
+
+    const controller = new AbortController();
+    const third = gate.withProviderGate('system', async () => ({ status: 200 }), controller.signal);
+    await flushMicrotasks();
+    expect(gate.snapshot('system').waiting).toBe(1);
+
+    controller.abort();
+    await expect(third).rejects.toMatchObject({
+      kind: 'cancelled',
+      code: 'GATE_CANCELLED',
+    });
+    expect(gate.snapshot('system').waiting).toBe(0);
+
+    held.forEach((release) => release());
+    await Promise.all(holders);
+
+    // The gate still hands out a slot after the aborted waiter was removed.
+    const next = await gate.withProviderGate('system', async () => ({ status: 200 }));
+    expect(next).toEqual({ status: 200 });
+  });
+
+  it('rejects an already-aborted signal immediately without running the callback', async () => {
+    const gate = createProviderGate();
+    const controller = new AbortController();
+    controller.abort();
+    let called = 0;
+    await expect(
+      gate.withProviderGate(
+        'system',
+        async () => {
+          called += 1;
+          return { status: 200 };
+        },
+        controller.signal,
+      ),
+    ).rejects.toMatchObject({ kind: 'cancelled', code: 'GATE_CANCELLED' });
+    expect(called).toBe(0);
+  });
 });

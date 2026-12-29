@@ -54,6 +54,12 @@ export type TranslateOptions = {
   confirmPaidFallback?: (provider: ProviderId) => Promise<boolean>;
   /** Overrides the request timeout resolved from settings. */
   timeoutMs?: number;
+  /**
+   * Optional abort signal for the in-flight request chain. Additive only:
+   * engines forward it to the HTTP layer; an aborted request settles as a
+   * cancelled result instead of backfilling a stopped/ switched session.
+   */
+  signal?: AbortSignal;
 };
 
 export type TranslatedBatch = {

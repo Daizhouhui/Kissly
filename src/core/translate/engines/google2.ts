@@ -34,22 +34,27 @@ export function createGoogle2Engine(deps: EngineDeps): TranslationEngine {
     to: string,
     timeoutMs: number,
     apiKey: string,
+    signal?: AbortSignal,
   ): Promise<string[]> => {
     const body = JSON.stringify([
       [texts.map(encodeGoogle2Text), from === 'auto' ? 'auto' : from, googleTarget(to)],
       'wt_lib',
     ]);
-    const response = await deps.gate.withProviderGate('google2', () =>
-      deps.http.request(GOOGLE2_URL, {
-        method: 'POST',
-        body,
-        timeoutMs,
-        headers: {
-          'Content-Type': 'application/json+protobuf',
-          'X-Goog-API-Key': apiKey,
-          Accept: '*/*',
-        },
-      }),
+    const response = await deps.gate.withProviderGate(
+      'google2',
+      () =>
+        deps.http.request(GOOGLE2_URL, {
+          method: 'POST',
+          body,
+          timeoutMs,
+          signal,
+          headers: {
+            'Content-Type': 'application/json+protobuf',
+            'X-Goog-API-Key': apiKey,
+            Accept: '*/*',
+          },
+        }),
+      signal,
     );
     if (response.status < 200 || response.status >= 300) {
       throw httpStatusError('Google backup', response.status, response.text);
@@ -90,13 +95,14 @@ export function createGoogle2Engine(deps: EngineDeps): TranslationEngine {
       const from = opts.from ?? settings.sourceLang;
       const to = opts.to ?? settings.targetLang;
       const timeoutMs = resolveEngineTimeout(settings, opts);
+      const signal = opts.signal;
       const batches: string[][] = [];
       for (let index = 0; index < texts.length; index += GOOGLE2_BATCH_SIZE) {
         batches.push(texts.slice(index, index + GOOGLE2_BATCH_SIZE));
       }
       try {
         const results = await mapLimit(batches, 2, (batch) =>
-          translateBatch(batch, from, to, timeoutMs, apiKey),
+          translateBatch(batch, from, to, timeoutMs, apiKey, signal),
         );
         return ok(results.flat());
       } catch (error) {

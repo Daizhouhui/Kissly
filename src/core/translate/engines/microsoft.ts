@@ -56,6 +56,7 @@ export function createMicrosoftEngine(deps: EngineDeps): TranslationEngine {
       const from = opts.from ?? settings.sourceLang;
       const to = opts.to ?? settings.targetLang;
       const timeoutMs = resolveEngineTimeout(settings, opts);
+      const signal = opts.signal;
       const target = microsoftTarget(to);
       const source = from === 'auto' ? '' : from;
       const batches = splitByBudget(
@@ -73,20 +74,24 @@ export function createMicrosoftEngine(deps: EngineDeps): TranslationEngine {
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
-              const response: HttpResponse = await deps.gate.withProviderGate('microsoft', () =>
-                deps.http.request(url, {
-                  method: 'POST',
-                  timeoutMs,
-                  body: JSON.stringify(batch),
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    Origin: 'https://edge.microsoft.com',
-                    Referer: 'https://edge.microsoft.com/',
-                    'User-Agent':
-                      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
-                  },
-                }),
+              const response: HttpResponse = await deps.gate.withProviderGate(
+                'microsoft',
+                () =>
+                  deps.http.request(url, {
+                    method: 'POST',
+                    timeoutMs,
+                    signal,
+                    body: JSON.stringify(batch),
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Accept: 'application/json',
+                      Origin: 'https://edge.microsoft.com',
+                      Referer: 'https://edge.microsoft.com/',
+                      'User-Agent':
+                        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+                    },
+                  }),
+                signal,
               );
               if (response.status < 200 || response.status >= 300) {
                 throw httpStatusError('Microsoft', response.status, response.text);

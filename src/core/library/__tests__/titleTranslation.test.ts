@@ -234,6 +234,34 @@ describe('library/TitleTranslationService', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('logs a warning with error code and kind when the translator fails', async () => {
+    const entries: Array<{ message: string; data?: Record<string, unknown> }> = [];
+    const logger = createLogger({
+      scope: 'title-test',
+      minLevel: 'debug',
+      sink: (entry) => entries.push(entry),
+    });
+    const failing = makeTranslator(async () =>
+      err(AppError.network('upstream down', { code: 'UPSTREAM_DOWN' })),
+    );
+    const service = createTitleTranslationService({
+      kv: createMemoryKeyValueStore(),
+      translator: failing.translator,
+      clock: createManualClock(),
+      logger,
+    });
+    const result = await service.translateTitles(['Hello'], baseSettings);
+    expect(result.ok).toBe(false);
+    expect(
+      entries.some(
+        (entry) =>
+          entry.message === 'title translation batch failed' &&
+          entry.data?.code === 'UPSTREAM_DOWN' &&
+          entry.data?.kind === 'network',
+      ),
+    ).toBe(true);
+  });
+
   it('falls back to the original text when the translator returns fewer entries', async () => {
     const { translator } = makeTranslator(async () => ok(['only-one']));
     const service = createTitleTranslationService({

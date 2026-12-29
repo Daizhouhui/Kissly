@@ -81,8 +81,10 @@ export function createTitleTranslationService(
   const saveDelayMs = options.saveDelayMs ?? TITLE_CACHE_SAVE_DELAY_MS;
   const cacheLimit = options.cacheLimit ?? TITLE_CACHE_LIMIT;
 
+  // Both Maps are LRU-ordered: head = least recently used, tail = most
+  // recently used. A get refreshes the entry to the tail; trim evicts the head.
   const memoryTitles = new Map<string, string>();
-  let titleCache: Record<string, string> = {};
+  let titleCache = new Map<string, string>();
   let loaded = false;
   let loadPromise: Promise<void> | null = null;
   let generation = 0;
@@ -100,13 +102,13 @@ export function createTitleTranslationService(
     removedKeys.clear();
     try {
       for (const key of dirty) {
-        const value = titleCache[key];
+        const value = titleCache.get(key);
         if (typeof value === 'string') {
           await options.kv.set(`${TITLE_CACHE_ENTRY_PREFIX}${key}`, value);
         }
       }
       for (const key of removed) {
-        if (!(key in titleCache)) {
+        if (!titleCache.has(key)) {
           await options.kv.delete(`${TITLE_CACHE_ENTRY_PREFIX}${key}`);
         }
       }
@@ -135,11 +137,11 @@ export function createTitleTranslationService(
       const load = (async () => {
         try {
           const keys = await options.kv.keys(TITLE_CACHE_ENTRY_PREFIX);
-          const next: Record<string, string> = {};
+          const next = new Map<string, string>();
           for (const key of keys) {
             const value = await options.kv.get<unknown>(key);
             if (typeof value === 'string') {
-              next[key.slice(TITLE_CACHE_ENTRY_PREFIX.length)] = value;
+              next.set(key.slice(TITLE_CACHE_ENTRY_PREFIX.length), value);
             }
           }
           if (currentGeneration !== generation) return;
@@ -147,7 +149,7 @@ export function createTitleTranslationService(
         } catch (error) {
           logger?.warn('title cache load failed', undefined, toAppError(error, 'storage'));
           if (currentGeneration !== generation) return;
-          titleCache = {};
+          titleCache = new Map();
         }
         if (currentGeneration === generation) loaded = true;
       })().finally(() => {
@@ -158,18 +160,21 @@ export function createTitleTranslationService(
     await loadPromise;
   };
 
+  const evictLru = (cache: Map<string, string>): void => {
+    for (const key of cache.keys()) {
+      if (cache.size <= cacheLimit) break;
+      cache.delete(key);
+    }
+  };
+
   const trimTitleCache = () => {
-    const keys = Object.keys(titleCache);
-    if (keys.length <= cacheLimit) return;
-    for (const key of keys.slice(0, keys.length - cacheLimit)) {
-      delete titleCache[key];
+    for (const key of titleCache.keys()) {
+      if (titleCache.size <= cacheLimit) break;
+      titleCache.delete(key);
       dirtyKeys.delete(key);
       removedKeys.add(key);
     }
-    const memoryKeys = Array.from(memoryTitles.keys());
-    for (const key of memoryKeys.slice(0, Math.max(0, memoryKeys.length - cacheLimit))) {
-      memoryTitles.delete(key);
-    }
+    evictLru(memoryTitles);
   };
 
   return {
@@ -191,11 +196,25 @@ export function createTitleTranslationService(
       const waiters: Array<{ index: number; promise: Promise<string> }> = [];
       const newPromises = new Map<string, Promise<string>>();
 
+      const refreshLru = (cache: Map<string, string>, key: string): void => {
+        if (!cache.has(key)) return;
+        const value = cache.get(key) as string;
+        cache.delete(key);
+        cache.set(key, value);
+      };
+
       texts.forEach((text, index) => {
         const key = titleCacheKey(hashString(text), target, scope);
-        const hit = memoryTitles.get(key) ?? titleCache[key];
-        if (hit) {
-          output[index] = hit;
+        const memoryHit = memoryTitles.get(key);
+        if (memoryHit !== undefined) {
+          refreshLru(memoryTitles, key);
+          output[index] = memoryHit;
+          return;
+        }
+        const persistedHit = titleCache.get(key);
+        if (persistedHit !== undefined) {
+          refreshLru(titleCache, key);
+          output[index] = persistedHit;
           return;
         }
         const pending = inflight.get(key) ?? newPromises.get(key);
@@ -228,6 +247,11 @@ export function createTitleTranslationService(
           { sourceLang: settings.sourceLang, targetLang: target },
         );
         if (!result.ok) {
+          logger?.warn(
+            'title translation batch failed',
+            { count: missing.length, code: result.error.code, kind: result.error.kind },
+            result.error,
+          );
           missing.forEach((item) => {
             inflight.delete(item.key);
             item.reject(result.error);
@@ -238,7 +262,7 @@ export function createTitleTranslationService(
           const translated = result.value[index] ?? item.text;
           output[item.index] = translated;
           memoryTitles.set(item.key, translated);
-          titleCache[item.key] = translated;
+          titleCache.set(item.key, translated);
           removedKeys.delete(item.key);
           dirtyKeys.add(item.key);
           inflight.delete(item.key);
@@ -266,7 +290,7 @@ export function createTitleTranslationService(
     },
     resetMemory() {
       memoryTitles.clear();
-      titleCache = {};
+      titleCache = new Map();
       loaded = false;
       generation += 1;
       loadPromise = null;
@@ -278,6 +302,6 @@ export function createTitleTranslationService(
       dirtyKeys.clear();
       removedKeys.clear();
     },
-    getCacheSize: () => Object.keys(titleCache).length,
+    getCacheSize: () => titleCache.size,
   };
 }
