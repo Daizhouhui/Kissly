@@ -245,6 +245,11 @@ export default function YoutubeAccountScreen() {
             </View>
 
             <ScrollView style={styles.reviewList} contentContainerStyle={styles.reviewListContent}>
+              {flow.reviewItems.length === 0 ? (
+                <Text style={[styles.reviewName, { color: theme.colors.textSecondary }]}>
+                  {t('youtube.noValidChannels')}
+                </Text>
+              ) : null}
               {flow.reviewItems.map((item) => {
                 const existing = flow.existingIds.has(item.channelId);
                 const checked = flow.selectedIds.has(item.channelId);
@@ -299,6 +304,7 @@ export default function YoutubeAccountScreen() {
             <AppButton
               label={t('youtube.importAction', { count: flow.selectedIds.size })}
               disabled={flow.selectedIds.size === 0}
+              busy={flow.importing}
               onPress={() => void flow.importSelectedChannels()}
               accessibilityLabel={t('a11y.importSelectedButton')}
             />
