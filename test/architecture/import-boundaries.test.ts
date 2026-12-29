@@ -28,6 +28,12 @@ function importsOf(file: string): string[] {
 
 const FOUNDATION_ADAPTER_ALLOWLIST = new Set(['secure-store-adapter.ts']);
 const FORBIDDEN_RUNTIME = /^(react|react-native|expo|expo-|@react-native|@expo)/;
+const CORE_I18N_FACADE = resolve(root, 'src/core/i18n.ts');
+
+/** Shared core i18n facade (source-key translator). Exact path only; do not open src/core root. */
+function isCoreI18nFacade(target: string): boolean {
+  return target === CORE_I18N_FACADE || target === CORE_I18N_FACADE.replace(/\.ts$/, '');
+}
 
 describe('architecture: import boundaries', () => {
   it('L0 foundation stays free of platform runtime imports', () => {
@@ -86,7 +92,8 @@ describe('architecture: import boundaries', () => {
           target.startsWith(resolve(root, 'src/core/learning')) ||
           target.startsWith(resolve(root, 'src/core/foundation')) ||
           target.startsWith(resolve(root, 'src/core/settings')) ||
-          target.startsWith(resolve(root, 'src/core/dictionary'));
+          target.startsWith(resolve(root, 'src/core/dictionary')) ||
+          isCoreI18nFacade(target);
         if (!allowed) violations.push(`${relative(root, file)} -> ${specifier}`);
       }
     }
@@ -127,7 +134,8 @@ describe('architecture: import boundaries', () => {
           target.startsWith(resolve(root, 'src/core/sync')) ||
           target.startsWith(resolve(root, 'src/core/foundation')) ||
           target.startsWith(resolve(root, 'src/core/settings')) ||
-          target.startsWith(resolve(root, 'src/core/learning'));
+          target.startsWith(resolve(root, 'src/core/learning')) ||
+          isCoreI18nFacade(target);
         if (!allowed) violations.push(`${relative(root, file)} -> ${specifier}`);
       }
       if (/import\s+(?!type\b)[^;]*from\s+['"]\.\.\/learning['"]/.test(source)) {
@@ -181,6 +189,40 @@ describe('architecture: import boundaries', () => {
         if (!target.startsWith(dir)) {
           violations.push(`${relative(root, file)} -> ${specifier}`);
         }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('core i18n facade only depends on foundation and source dictionaries', () => {
+    const facade = CORE_I18N_FACADE;
+    const sourceFiles = [
+      resolve(root, 'src/core/i18n-source-en.ts'),
+      resolve(root, 'src/core/i18n-source-tw.ts'),
+    ];
+    const violations: string[] = [];
+    for (const specifier of importsOf(facade)) {
+      if (!specifier.startsWith('.')) {
+        violations.push(`src/core/i18n.ts -> ${specifier}`);
+        continue;
+      }
+      const target = resolve(facade, '..', specifier);
+      const allowed =
+        target.startsWith(resolve(root, 'src/core/foundation')) ||
+        sourceFiles.some((source) => target === source || target === source.replace(/\.ts$/, ''));
+      if (!allowed) violations.push(`src/core/i18n.ts -> ${specifier}`);
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('i18n source dictionaries are pure data with no imports', () => {
+    const violations: string[] = [];
+    for (const source of [
+      resolve(root, 'src/core/i18n-source-en.ts'),
+      resolve(root, 'src/core/i18n-source-tw.ts'),
+    ]) {
+      for (const specifier of importsOf(source)) {
+        violations.push(`${relative(root, source)} -> ${specifier}`);
       }
     }
     expect(violations).toEqual([]);
