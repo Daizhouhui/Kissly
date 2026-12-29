@@ -1,5 +1,10 @@
 import { INTERFACE_LANGUAGES } from '@/src/core/foundation';
-import { DEFAULT_SETTINGS, TARGET_LANGUAGES, type Settings } from '@/src/core/settings';
+import {
+  DEFAULT_SETTINGS,
+  TARGET_LANGUAGES,
+  targetLanguageLabel,
+  type Settings,
+} from '@/src/core/settings';
 import {
   formatSettingValue,
   interfaceLanguageLabel,
@@ -33,14 +38,14 @@ describe('formatSettingValue', () => {
   };
 
   it('formats language values', () => {
-    const japanese = TARGET_LANGUAGES.find((item) => item.code === 'ja')?.label ?? '';
+    const japaneseKey = TARGET_LANGUAGES.find((item) => item.code === 'ja')?.labelKey ?? '';
     const english = INTERFACE_LANGUAGES.find((item) => item.code === 'en-US')?.label ?? '';
-    expect(japanese).not.toBe('');
+    expect(japaneseKey).toBe('lang.native.ja');
     expect(english).not.toBe('');
-    expect(languageLabel('ja')).toBe(japanese);
+    expect(languageLabel('ja')).toBe(targetLanguageLabel('ja'));
     expect(languageLabel('xx')).toBe('xx');
     expect(interfaceLanguageLabel('en-US')).toBe(english);
-    expect(formatSettingValue('learningLang', settings, t)).toBe(japanese);
+    expect(formatSettingValue('learningLang', settings, t)).toBe(targetLanguageLabel('ja'));
     expect(formatSettingValue('interfaceLang', settings, t)).toBe(english);
   });
 

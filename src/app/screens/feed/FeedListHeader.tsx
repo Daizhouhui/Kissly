@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { VideoItem } from '@/src/core/library';
+import type { AppKey } from '@/src/app/i18n/i18nFacade';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { categoryLabel } from '@/src/app/format';
 import { formatPercent, relativeTime } from '@/src/app/format';
@@ -9,7 +10,7 @@ import { useTheme } from '@/src/ui/theme/useTheme';
 import { withAlpha } from '@/src/ui/theme/useTheme';
 import { Chip, SectionTitle, IconButton, pressFeedback } from '@/src/ui/components/index';
 
-export type FeedCategory = { id: string; label: string; queries: string[] };
+export type FeedCategory = { id: string; labelKey: AppKey; queries: string[] };
 
 export function FeedListHeader({
   watching,
@@ -134,9 +135,9 @@ export function FeedListHeader({
             {categories.map((category) => (
               <Chip
                 key={category.id}
-                label={categoryLabel(category.id, category.label, t)}
+                label={categoryLabel(category.id, category.labelKey, t)}
                 accessibilityLabel={t('a11y.recommendedChannel', {
-                  title: categoryLabel(category.id, category.label, t),
+                  title: categoryLabel(category.id, category.labelKey, t),
                 })}
                 onPress={() => onOpenCategory(category)}
               />

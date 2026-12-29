@@ -305,15 +305,6 @@ export type CacheCategoryStats = {
   estimatedSavedCalls: number;
 };
 
-const CACHE_LABEL_KEYS: Record<string, string> = {
-  captions: 'settings.cacheCategoryCaptions',
-  'ai-seg': 'settings.cacheCategoryAiSeg',
-  feed: 'settings.cacheCategoryFeed',
-  'title-cache': 'settings.cacheCategoryTitleCache',
-  'video-meta': 'settings.cacheCategoryVideoMeta',
-  words: 'settings.cacheCategoryWords',
-};
-
 function estimateBytes(value: unknown): number {
   try {
     return JSON.stringify(value).length * 2;
@@ -345,7 +336,7 @@ export async function getCacheStats(): Promise<{
 }> {
   const categories: CacheCategoryStats[] = CACHE_CATEGORIES.map((category) => ({
     id: category.id,
-    labelKey: CACHE_LABEL_KEYS[category.id] ?? category.label,
+    labelKey: category.labelKey,
     keys: 0,
     bytes: 0,
     cachedCueLines: 0,

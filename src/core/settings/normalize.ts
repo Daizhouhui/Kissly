@@ -1,4 +1,4 @@
-import { normalizeInterfaceLang } from '../foundation/i18n';
+import { i18n, normalizeInterfaceLang } from '../foundation/i18n';
 import { normalizeThemeAccent } from '../foundation/theme-base';
 import {
   AUTO_FREE_PROVIDERS,
@@ -121,8 +121,8 @@ function cleanProfile(value: unknown, index: number): OpenAiProfile {
     typeof raw.name === 'string' && raw.name.trim()
       ? raw.name.trim()
       : index === 0
-        ? 'OpenAI 兼容'
-        : `OpenAI 兼容 ${index + 1}`;
+        ? i18n.t('settings.openaiProfile.default')
+        : i18n.t('settings.openaiProfile.numbered', { index: index + 1 });
   return {
     id: safeProfileId(raw.id, index),
     name,
@@ -140,7 +140,7 @@ export function normalizeOpenAiProfiles(value: unknown): OpenAiProfile[] {
     return [
       {
         id: DEFAULT_OPENAI_PROFILE_ID,
-        name: 'OpenAI 兼容',
+        name: i18n.t('settings.openaiProfile.default'),
         baseUrl: DEFAULT_OPENAI_BASE_URL,
         model: DEFAULT_OPENAI_MODEL,
       },
@@ -245,7 +245,7 @@ export function normalizeCustomSubtitleTemplates(value: unknown): SubtitleCustom
     }
     seenIds.add(id);
     let name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 24) : '';
-    if (!name) name = `自定义模板 ${result.length + 1}`;
+    if (!name) name = i18n.t('settings.subtitleTemplate.custom', { index: result.length + 1 });
     result.push({
       id,
       name,

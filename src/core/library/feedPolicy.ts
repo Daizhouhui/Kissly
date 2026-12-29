@@ -21,7 +21,7 @@ export function resolveTitleTranslationState(settings: {
 }): TitleTranslationState {
   const mode = normalizeTitleTranslationMode(settings.titleTranslationMode);
   const effective = settings.translateTitles === true && mode !== 'none';
-  const labelKey = !effective ? '不翻译' : mode === 'bilingual' ? '双语对照' : '仅显示译文';
+  const labelKey: TitleTranslationMode = !effective ? 'none' : mode;
   return { effective, mode, labelKey };
 }
 

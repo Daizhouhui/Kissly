@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { INTERFACE_LANGUAGES } from '@/src/core/foundation';
-import { TARGET_LANGUAGES } from '@/src/core/settings';
+import { TARGET_LANGUAGES, targetLanguageLabel } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
@@ -28,7 +28,10 @@ export default function LanguageSettingsScreen() {
     }
   };
 
-  const languageOptions = TARGET_LANGUAGES.map((item) => ({ value: item.code, label: item.label }));
+  const languageOptions = TARGET_LANGUAGES.map((item) => ({
+    value: item.code,
+    label: targetLanguageLabel(item.code),
+  }));
   const interfaceOptions = INTERFACE_LANGUAGES.map((item) => ({
     value: item.code,
     label: item.label,

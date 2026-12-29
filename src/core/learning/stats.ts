@@ -1,9 +1,18 @@
+import { i18n, type TranslationKey } from '../foundation/i18n';
 import type { HistoryItem, SentenceFavorite, WordEntry } from './types';
 
 /** Learning statistics: streak, today/week vocabulary and sentences, weekly watch time. */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'] as const;
+const WEEKDAY_LABEL_KEYS: readonly TranslationKey[] = [
+  'stats.weekday0',
+  'stats.weekday1',
+  'stats.weekday2',
+  'stats.weekday3',
+  'stats.weekday4',
+  'stats.weekday5',
+  'stats.weekday6',
+];
 
 export type LearningStats = {
   streakDays: number;
@@ -96,7 +105,7 @@ export function computeLearningStats(input: {
     daily.push({
       dayKey: key,
       weekday,
-      label: WEEKDAY_LABELS[weekday],
+      label: i18n.t(WEEKDAY_LABEL_KEYS[weekday]),
       count,
     });
   }

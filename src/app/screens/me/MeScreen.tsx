@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { err, ok } from '@/src/core/foundation';
 import { computeLearningStats, type LearningStats } from '@/src/core/learning';
-import { TARGET_LANGUAGES, type DefaultTab, type TitleTranslationMode } from '@/src/core/settings';
+import { targetLanguageLabel, type DefaultTab, type TitleTranslationMode } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import {
   learning,
@@ -51,7 +51,7 @@ import {
 import { upgradeYoutubeAvatarUrl } from '@/src/app/facades/youtubeProbe';
 
 function languageLabel(code: string): string {
-  return TARGET_LANGUAGES.find((item) => item.code === code)?.label ?? code;
+  return targetLanguageLabel(code);
 }
 
 export default function MeScreen() {
