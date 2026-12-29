@@ -8,6 +8,7 @@ import {
   reviewQueue,
   vocabularySummary,
   type ReviewGrade,
+  type VocabularyMastery,
   type WordBook,
   type WordEntry,
 } from '@/src/core/learning';
@@ -35,7 +36,7 @@ import {
   UnderlineTabs,
 } from '@/src/ui/components/index';
 
-type FilterId = 'all' | 'due' | 'learning' | 'known';
+type FilterId = 'all' | 'due' | 'learning' | 'reviewing' | 'familiar' | 'known';
 
 export default function VocabularyScreen() {
   const router = useRouter();
@@ -56,6 +57,7 @@ export default function VocabularyScreen() {
   const [books, setBooks] = useState<WordBook[]>([]);
   const [selectedBookId, setSelectedBookId] = useState<string | undefined>(undefined);
   const [moveTarget, setMoveTarget] = useState<WordEntry | null>(null);
+  const [masteryTarget, setMasteryTarget] = useState<WordEntry | null>(null);
   const [creatingBook, setCreatingBook] = useState(false);
   const [newBookName, setNewBookName] = useState('');
   const [newBookError, setNewBookError] = useState('');
@@ -105,6 +107,8 @@ export default function VocabularyScreen() {
       if (selectedBookId !== undefined && entry.bookId !== selectedBookId) return false;
       if (filter === 'due' && entry.dueAt > now) return false;
       if (filter === 'learning' && entry.mastery !== 'learning') return false;
+      if (filter === 'reviewing' && entry.mastery !== 'reviewing') return false;
+      if (filter === 'familiar' && entry.mastery !== 'familiar') return false;
       if (filter === 'known' && entry.mastery !== 'known') return false;
       if (!needle) return true;
       return (
@@ -189,6 +193,34 @@ export default function VocabularyScreen() {
     resource.setData(result.value);
     await loadBooks();
     toast.success(t('vocabulary.bookMoved'));
+  };
+
+  const onChangeMastery = async (value: string) => {
+    if (!masteryTarget) return;
+    const mastery = value as VocabularyMastery;
+    const result = await learning.vocabulary.update(masteryTarget.id, { mastery });
+    setMasteryTarget(null);
+    if (!result.ok) {
+      toast.error(t('common.failed', { message: result.error.message }));
+      return;
+    }
+    resource.setData(result.value);
+    toast.success(t('vocabulary.masteryChanged'));
+  };
+
+  const masteryLabel = (mastery: VocabularyMastery) => {
+    switch (mastery) {
+      case 'known':
+        return t('vocabulary.masteryKnown');
+      case 'familiar':
+        return t('vocabulary.masteryFamiliar');
+      case 'reviewing':
+        return t('vocabulary.masteryReviewing');
+      case 'learning':
+        return t('vocabulary.masteryLearning');
+      default:
+        return t('vocabulary.masteryNew');
+    }
   };
 
   const saveNewBook = async () => {
@@ -428,9 +460,9 @@ export default function VocabularyScreen() {
               styles.masteryBadge,
               {
                 backgroundColor:
-                  entry.mastery === 'known'
+                  entry.mastery === 'known' || entry.mastery === 'familiar'
                     ? theme.colors.successSoft
-                    : entry.mastery === 'learning'
+                    : entry.mastery === 'learning' || entry.mastery === 'reviewing'
                       ? theme.colors.warningSoft
                       : theme.colors.primarySoft,
               },
@@ -441,19 +473,15 @@ export default function VocabularyScreen() {
                 styles.masteryText,
                 {
                   color:
-                    entry.mastery === 'known'
+                    entry.mastery === 'known' || entry.mastery === 'familiar'
                       ? theme.colors.success
-                      : entry.mastery === 'learning'
+                      : entry.mastery === 'learning' || entry.mastery === 'reviewing'
                         ? theme.colors.warning
                         : theme.colors.primary,
                 },
               ]}
             >
-              {entry.mastery === 'known'
-                ? t('vocabulary.masteryKnown')
-                : entry.mastery === 'learning'
-                  ? t('vocabulary.masteryLearning')
-                  : t('vocabulary.masteryNew')}
+              {masteryLabel(entry.mastery)}
             </Text>
           </View>
         </View>
@@ -486,6 +514,13 @@ export default function VocabularyScreen() {
           size={18}
           color={theme.colors.textSecondary}
           onPress={() => setMoveTarget(entry)}
+        />
+        <IconButton
+          icon="flag-outline"
+          label={t('vocabulary.masteryChangeLabel', { word: entry.word })}
+          size={18}
+          color={theme.colors.textSecondary}
+          onPress={() => setMasteryTarget(entry)}
         />
         <IconButton
           icon="trash-outline"
@@ -572,6 +607,8 @@ export default function VocabularyScreen() {
               { value: 'all', label: t('vocabulary.filterAll') },
               { value: 'due', label: t('vocabulary.filterDue') },
               { value: 'learning', label: t('vocabulary.filterLearning') },
+              { value: 'reviewing', label: t('vocabulary.filterReviewing') },
+              { value: 'familiar', label: t('vocabulary.filterFamiliar') },
               { value: 'known', label: t('vocabulary.filterKnown') },
             ]}
             value={filter}
@@ -633,6 +670,20 @@ export default function VocabularyScreen() {
         ]}
         onSelect={(value) => void onMoveSelect(value)}
         onClose={() => setMoveTarget(null)}
+      />
+      <ChoiceSheet
+        visible={masteryTarget !== null}
+        title={t('vocabulary.masteryChangeTitle')}
+        value={masteryTarget?.mastery ?? 'new'}
+        options={[
+          { value: 'new', label: t('vocabulary.masteryNew') },
+          { value: 'learning', label: t('vocabulary.masteryLearning') },
+          { value: 'reviewing', label: t('vocabulary.masteryReviewing') },
+          { value: 'familiar', label: t('vocabulary.masteryFamiliar') },
+          { value: 'known', label: t('vocabulary.masteryKnown') },
+        ]}
+        onSelect={(value) => void onChangeMastery(value)}
+        onClose={() => setMasteryTarget(null)}
       />
       <Modal
         transparent

@@ -6,7 +6,7 @@
  * readable (data compatibility is a hard constraint of the refactor).
  */
 
-export type VocabularyMastery = 'new' | 'learning' | 'known';
+export type VocabularyMastery = 'new' | 'learning' | 'reviewing' | 'familiar' | 'known';
 
 /** System default book id; the default book is never persisted as an entry. */
 export const DEFAULT_BOOK_ID = 'default' as const;
@@ -110,6 +110,8 @@ export type VocabularySummary = {
   learning: number;
   known: number;
   new: number;
+  reviewing?: number;
+  familiar?: number;
 };
 
 /** Structural subset of the youtube-data `CueToken` type. */

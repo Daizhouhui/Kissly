@@ -5,8 +5,18 @@ import type { CollectionTombstones, VocabularyFile } from './types';
 
 export const VOCABULARY_SYNC_LIMIT = 2000;
 
+const MASTERY_VALUES = new Set<VocabularyMastery>([
+  'new',
+  'learning',
+  'reviewing',
+  'familiar',
+  'known',
+]);
+
 function validMastery(value: unknown): VocabularyMastery {
-  return value === 'learning' || value === 'known' ? value : 'new';
+  return typeof value === 'string' && MASTERY_VALUES.has(value as VocabularyMastery)
+    ? (value as VocabularyMastery)
+    : 'new';
 }
 
 export function normalizeVocabularyEntry(value: unknown): WordEntry | null {

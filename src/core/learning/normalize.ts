@@ -80,8 +80,20 @@ export function tombstonesChanged(a: Tombstones = {}, b: Tombstones = {}): boole
   return JSON.stringify(sortEntries(a)) !== JSON.stringify(sortEntries(b));
 }
 
+const MASTERY_VALUES = new Set<VocabularyMastery>([
+  'new',
+  'learning',
+  'reviewing',
+  'familiar',
+  'known',
+]);
+
+export function isValidMastery(value: unknown): value is VocabularyMastery {
+  return typeof value === 'string' && MASTERY_VALUES.has(value as VocabularyMastery);
+}
+
 function validMastery(value: unknown): VocabularyMastery {
-  return value === 'learning' || value === 'known' ? value : 'new';
+  return isValidMastery(value) ? value : 'new';
 }
 
 export function normalizeVocabularyEntry(value: unknown): WordEntry | null {

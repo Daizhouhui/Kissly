@@ -4,6 +4,7 @@ import type { Logger } from '../foundation/log';
 import { AppError, err, ok, type Result } from '../foundation/result';
 import { collectionGeneration, createCollectionStorage } from './collectionStorage';
 import {
+  isValidMastery,
   mergeTombstones,
   normalizeTombstones,
   normalizeVocabularyEntry,
@@ -232,6 +233,9 @@ export function createVocabularyRepository(
           return ok(current.value.items);
         }
         let nextPatch = patch;
+        if (patch.mastery !== undefined && !isValidMastery(patch.mastery)) {
+          return err(AppError.parse('Invalid mastery'));
+        }
         if (patch.bookId !== undefined) {
           const books = await ensureBooks();
           if (!books.ok) return books;

@@ -116,6 +116,20 @@ const knownWord: WordEntry = {
   mastery: 'known',
   dueAt: now + 86_400_000,
 };
+const reviewingWord: WordEntry = {
+  ...base,
+  id: 'w-reviewing',
+  word: 'echo',
+  mastery: 'reviewing',
+  dueAt: now + 86_400_000,
+};
+const familiarWord: WordEntry = {
+  ...base,
+  id: 'w-familiar',
+  word: 'foxtrot',
+  mastery: 'familiar',
+  dueAt: now + 86_400_000,
+};
 
 async function renderVocabulary(words: WordEntry[]) {
   vocabulary.vocabulary.list.mockResolvedValue(ok(words));
@@ -136,6 +150,8 @@ describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
     expect(screen.getByRole('tab', { name: t('vocabulary.filterAll') })).toBeTruthy();
     expect(screen.getByRole('tab', { name: t('vocabulary.filterDue') })).toBeTruthy();
     expect(screen.getByRole('tab', { name: t('vocabulary.filterLearning') })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t('vocabulary.filterReviewing') })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t('vocabulary.filterFamiliar') })).toBeTruthy();
     expect(screen.getByRole('tab', { name: t('vocabulary.filterKnown') })).toBeTruthy();
     expect(screen.getByText(t('vocabulary.listTitle', { count: 4 }))).toBeTruthy();
     expect(screen.getByText('alpha')).toBeTruthy();
@@ -227,5 +243,44 @@ describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
       fireEvent.press(screen.getByText(t('vocabulary.bookDefault')));
     });
     expect(vocabulary.vocabulary.update).toHaveBeenCalledWith('w-new', { bookId: undefined });
+  });
+
+  it('切换到「复习中」「熟练」仅保留对应 mastery 的词', async () => {
+    await renderVocabulary([learningWord, reviewingWord, familiarWord, knownWord]);
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('vocabulary.filterReviewing') }));
+    });
+    expect(screen.getByText('echo')).toBeTruthy();
+    expect(screen.queryByText('foxtrot')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('vocabulary.filterFamiliar') }));
+    });
+    expect(screen.getByText('foxtrot')).toBeTruthy();
+    expect(screen.queryByText('echo')).toBeNull();
+  });
+
+  it('新态徽章显示对应掌握度文案', async () => {
+    await renderVocabulary([reviewingWord, familiarWord]);
+    expect(screen.getAllByText(t('vocabulary.masteryReviewing')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(t('vocabulary.masteryFamiliar')).length).toBeGreaterThan(0);
+  });
+
+  it('通过掌握度弹层把词条改为熟练并调用 update', async () => {
+    vocabulary.vocabulary.update.mockResolvedValue(ok([reviewingWord]));
+    await renderVocabulary([reviewingWord]);
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(t('vocabulary.masteryChangeLabel', { word: 'echo' })),
+      ).toBeTruthy(),
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('vocabulary.masteryChangeLabel', { word: 'echo' })));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByRole('radio', { name: t('vocabulary.masteryFamiliar') }));
+    });
+    expect(vocabulary.vocabulary.update).toHaveBeenCalledWith('w-reviewing', {
+      mastery: 'familiar',
+    });
   });
 });
