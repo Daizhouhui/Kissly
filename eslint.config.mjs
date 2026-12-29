@@ -52,6 +52,7 @@ export default tseslint.config(
       'src/ui/**/*.{ts,tsx}',
       'src/app/**/*.{ts,tsx}',
       'src/player/**/*.{ts,tsx}',
+      'src/core/**/*.{ts,tsx}',
     ],
     ignores: ['**/i18n*.ts', '**/*dictionary*.ts', '**/__tests__/**'],
     rules: {
