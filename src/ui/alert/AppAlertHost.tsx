@@ -36,7 +36,7 @@ export function AppAlertHost() {
       <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
         <View
           accessibilityViewIsModal
-          accessibilityLiveRegion="polite"
+          accessibilityLiveRegion="assertive"
           accessibilityRole={A11Y_ROLES.alert}
           style={[
             styles.card,
