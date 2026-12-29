@@ -1,0 +1,215 @@
+import { render, screen, fireEvent } from '@testing-library/react-native';
+import { ok } from '@/src/core/foundation';
+import type {
+  HistoryItem,
+  SentenceFavorite,
+  VocabularyMastery,
+  WordEntry,
+} from '@/src/core/learning';
+import { translateApp } from '@/src/app/i18n/i18nFacade';
+
+const mockPush = jest.fn();
+
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    useRouter: () => ({ back: jest.fn(), push: mockPush, replace: jest.fn() }),
+    useLocalSearchParams: () => ({}),
+    useFocusEffect: (callback: () => void) => {
+      useEffect(() => {
+        callback();
+      }, [callback]);
+    },
+  };
+});
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('@/src/ui/theme/useTheme', () => {
+  const actual = jest.requireActual('@/src/ui/theme/useTheme');
+  return {
+    ...actual,
+    useTheme: () => actual.buildAppTheme('light', 'blue', 'subtle'),
+  };
+});
+
+jest.mock('@/src/app/i18n/useI18n', () => {
+  const { translateApp } = jest.requireActual('@/src/app/i18n/i18nFacade');
+  return {
+    useI18n: () => ({
+      lang: 'zh-CN',
+      t: (key: string, vars?: Record<string, unknown>) =>
+        translateApp('zh-CN', key as never, vars as never),
+    }),
+  };
+});
+
+jest.mock('@/src/app/runtime/services', () => ({
+  learning: {
+    vocabulary: { list: jest.fn() },
+    sentences: { list: jest.fn() },
+    history: { list: jest.fn() },
+  },
+}));
+
+import { learning } from '@/src/app/runtime/services';
+import LearningHomeScreen from '@/src/app/screens/learning/LearningHomeScreen';
+
+const repositories = learning as unknown as {
+  vocabulary: { list: jest.Mock };
+  sentences: { list: jest.Mock };
+  history: { list: jest.Mock };
+};
+
+const t = (key: string, vars?: Record<string, unknown>) =>
+  translateApp('zh-CN', key as never, vars as never);
+
+const now = Date.now();
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function word(id: string, mastery: VocabularyMastery, dueAt: number): WordEntry {
+  return {
+    id,
+    word: `word-${id}`,
+    meaning: '释义',
+    sentence: 'example sentence',
+    videoId: 'vid-1',
+    createdAt: now,
+    mastery,
+    reviewCount: 1,
+    dueAt,
+    updatedAt: now,
+  } as WordEntry;
+}
+
+const sentence: SentenceFavorite = {
+  id: 's1',
+  videoId: 'vid-1',
+  videoTitle: '示例视频',
+  videoAuthor: '频道',
+  start: 0,
+  end: 2,
+  text: 'example sentence',
+  savedAt: now,
+};
+
+const historyItem: HistoryItem = {
+  videoId: 'vid-1',
+  title: '看过的视频',
+  author: '频道 A',
+  thumbnail: 'https://example.com/h.jpg',
+  savedAt: now - 60_000,
+  lastWatchedAt: now,
+  duration: 600,
+  progress: 0.5,
+  resumeAt: 300,
+};
+
+function mockData(words: WordEntry[], sentences: SentenceFavorite[], history: HistoryItem[]) {
+  repositories.vocabulary.list.mockResolvedValue(ok(words));
+  repositories.sentences.list.mockResolvedValue(ok(sentences));
+  repositories.history.list.mockResolvedValue(ok(history));
+}
+
+async function renderLoaded(
+  words: WordEntry[],
+  sentences: SentenceFavorite[],
+  history: HistoryItem[],
+) {
+  mockData(words, sentences, history);
+  await render(<LearningHomeScreen />);
+}
+
+describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('首屏加载渲染骨架屏，不使用整页转圈', async () => {
+    repositories.vocabulary.list.mockImplementation(() => new Promise(() => {}));
+    repositories.sentences.list.mockImplementation(() => new Promise(() => {}));
+    repositories.history.list.mockImplementation(() => new Promise(() => {}));
+
+    await render(<LearningHomeScreen />);
+    expect(
+      screen.getByTestId('learning-home-skeleton', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(screen.queryByText(t('learning.queueTitle'))).toBeNull();
+    expect(screen.queryByText(t('common.loading'))).toBeNull();
+  });
+
+  it('due>0 时展示真实 SRS 计数、开始复习 CTA 与 7 天活动条', async () => {
+    await renderLoaded(
+      [
+        word('w-due', 'new', now - 60_000),
+        word('w-learning', 'learning', now + DAY_MS),
+        word('w-known', 'known', now + 2 * DAY_MS),
+      ],
+      [sentence],
+      [historyItem],
+    );
+
+    expect(screen.getByText(t('learning.queueTitle'))).toBeTruthy();
+    expect(screen.getByText('待复习 1 个词')).toBeTruthy();
+    expect(screen.getByLabelText(`${t('vocabulary.summaryDue')} 1`)).toBeTruthy();
+    expect(screen.getByLabelText(`${t('vocabulary.summaryLearning')} 1`)).toBeTruthy();
+    expect(screen.getByLabelText(`${t('vocabulary.summaryKnown')} 1`)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText(t('vocabulary.startReview')));
+    expect(mockPush).toHaveBeenCalledWith('/vocabulary');
+
+    await fireEvent.press(screen.getByLabelText(t('a11y.openStudyPlan')));
+    expect(mockPush).toHaveBeenCalledWith('/settings/study-plan');
+
+    // 7 天活动条 + 连续天数（来自 computeLearningStats 真实数据）
+    expect(screen.getByText('连续 1 天')).toBeTruthy();
+    expect(screen.getAllByLabelText(/学习 \d+ 项/)).toHaveLength(7);
+
+    // 旧「今日目标」UI 与文案不再出现
+    expect(screen.queryByText('今日目标')).toBeNull();
+    expect(screen.queryByText(t('learning.goalCard'))).toBeNull();
+    expect(screen.queryByText(t('learning.studyPlanLink'))).toBeNull();
+    expect(screen.queryByText(/还差/)).toBeNull();
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(0);
+    expect(screen.queryByText(/每日目标/)).toBeNull();
+  });
+
+  it('due=0 时展示今日复习已完成空态，不出现开始复习按钮', async () => {
+    await renderLoaded(
+      [word('w-learning', 'learning', now + DAY_MS), word('w-known', 'known', now + 2 * DAY_MS)],
+      [],
+      [],
+    );
+
+    expect(screen.getByText('今日复习已完成')).toBeTruthy();
+    expect(screen.getByText(t('vocabulary.noDue'))).toBeTruthy();
+    expect(screen.queryByText(t('vocabulary.startReview'))).toBeNull();
+    expect(screen.getByLabelText(`${t('vocabulary.summaryDue')} 0`)).toBeTruthy();
+    expect(screen.getByLabelText(`${t('vocabulary.summaryLearning')} 1`)).toBeTruthy();
+    expect(screen.getByLabelText(`${t('vocabulary.summaryKnown')} 1`)).toBeTruthy();
+    expect(screen.queryByText(t('learning.goalCard'))).toBeNull();
+    expect(screen.queryByText(/还差/)).toBeNull();
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(0);
+  });
+
+  it('保留四个入口 tile、最近观看卡与 44dp 学习计划圆钮，不新增 AI Talk/跟读假入口', async () => {
+    await renderLoaded([word('w-learning', 'learning', now + DAY_MS)], [], [historyItem]);
+
+    expect(screen.getByLabelText(t('learning.vocabulary'))).toBeTruthy();
+    expect(screen.getByLabelText(t('learning.sentenceFavorites'))).toBeTruthy();
+    expect(screen.getByLabelText(t('learning.myFavorites'))).toBeTruthy();
+    expect(screen.getByLabelText(t('learning.stats'))).toBeTruthy();
+    expect(screen.getByLabelText(t('a11y.openStudyPlan'))).toBeTruthy();
+    expect(
+      screen.getByLabelText(
+        t('a11y.continueWatchingCard', { title: historyItem.title, percent: 50 }),
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/AI Talk/)).toBeNull();
+    expect(screen.queryByText('跟读')).toBeNull();
+    // 页面标题「学习」只出现一次：不保留重复的旧分区标题
+    expect(screen.getAllByText(t('learning.title'))).toHaveLength(1);
+  });
+});

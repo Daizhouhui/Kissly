@@ -7,24 +7,28 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { err, ok } from '@/src/core/foundation';
-import { computeTodayProgress, dueWordCount, type DailyProgress } from '@/src/core/learning';
+import { computeLearningStats, vocabularySummary } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { learning, useSetting } from '@/src/app/runtime/services';
+import { learning } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
 import { asHref, favoritesHref, playerHref, settingsHref } from '@/src/app/nav/routes';
 import { formatPercent, relativeTime } from '@/src/app/format';
-import { useTheme } from '@/src/ui/theme/useTheme';
+import { useTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import {
   AppButton,
   Card,
   ErrorState,
-  LoadingState,
+  IconButton,
+  IconTile,
   SectionTitle,
+  Skeleton,
   pressFeedback,
+  type IconTileTone,
 } from '@/src/ui/components/index';
 
 export default function LearningHomeScreen() {
@@ -32,8 +36,6 @@ export default function LearningHomeScreen() {
   const { t } = useI18n();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const dailyWordGoal = useSetting('dailyWordGoal');
-  const dailySentenceGoal = useSetting('dailySentenceGoal');
 
   const resource = useAsyncResource(async () => {
     const [vocabulary, sentences, history] = await Promise.all([
@@ -62,34 +64,23 @@ export default function LearningHomeScreen() {
   useScrollToTopEvent('learning', () => scrollRef.current?.scrollTo({ y: 0, animated: true }));
 
   const data = resource.state.status === 'data' ? resource.state.value : null;
-  const progress: DailyProgress = useMemo(
+  const vocabulary = data?.vocabulary;
+  const summary = useMemo(() => vocabularySummary(vocabulary ?? []), [vocabulary]);
+  const stats = useMemo(
     () =>
-      computeTodayProgress({
-        vocabulary: data?.vocabulary ?? [],
+      computeLearningStats({
+        history: data?.history ?? [],
+        vocabulary: vocabulary ?? [],
         sentenceFavorites: data?.sentences ?? [],
-        dailyWordGoal,
-        dailySentenceGoal,
       }),
-    [data, dailyWordGoal, dailySentenceGoal],
+    [data, vocabulary],
   );
-  const due = useMemo(() => dueWordCount(data?.vocabulary ?? []), [data]);
+  const due = summary.due;
   const lastWatched = data?.history[0];
-  const goalText = t('learning.goalProgress', {
-    words: progress.wordDone,
-    wordGoal: progress.wordGoal,
-    sentences: progress.sentenceDone,
-    sentenceGoal: progress.sentenceGoal,
-  });
-  const remainingItems = [
-    progress.wordDone < progress.wordGoal
-      ? t('learning.needWords', { count: progress.wordGoal - progress.wordDone })
-      : null,
-    progress.sentenceDone < progress.sentenceGoal
-      ? t('learning.needSentences', { count: progress.sentenceGoal - progress.sentenceDone })
-      : null,
-  ]
-    .filter((item): item is string => Boolean(item))
-    .join(t('learning.copySeparator'));
+  const headline =
+    due > 0 ? t('learning.queueReviewHeadline', { count: due }) : t('learning.queueAllDone');
+  const doneCopy = summary.total === 0 ? t('vocabulary.emptyTitle') : t('vocabulary.noDue');
+  const openStudyPlan = () => router.push(asHref(settingsHref('studyPlan')));
 
   const openVideo = (videoId: string, title: string, author: string, resumeAt?: number) => {
     router.push(
@@ -105,7 +96,9 @@ export default function LearningHomeScreen() {
   };
 
   const body = () => {
-    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'loading') {
+      return <LearningHomeSkeleton bottomInset={insets.bottom} />;
+    }
     if (resource.state.status === 'error') {
       return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
     }
@@ -115,71 +108,145 @@ export default function LearningHomeScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
-        <Card style={styles.goalCard}>
-          <Text accessibilityRole="header" style={[styles.goalTitle, { color: theme.colors.text }]}>
-            {t('learning.goalCard')}
-          </Text>
-          <Text style={[styles.goalCopy, { color: theme.colors.textSecondary }]}>{goalText}</Text>
-          <ProgressLine
-            label={t('learning.vocabulary')}
-            value={`${formatPercent(progress.wordPercent / 100)}%`}
-            percent={progress.wordPercent}
-            color={theme.colors.primary}
-            track={theme.colors.skeleton}
-            textColor={theme.colors.text}
-            subColor={theme.colors.textTertiary}
-          />
-          <ProgressLine
-            label={t('learning.sentenceFavorites')}
-            value={`${formatPercent(progress.sentencePercent / 100)}%`}
-            percent={progress.sentencePercent}
-            color={theme.colors.success}
-            track={theme.colors.skeleton}
-            textColor={theme.colors.text}
-            subColor={theme.colors.textTertiary}
-          />
-          <View style={styles.goalActions}>
-            <AppButton
-              label={t('learning.studyPlanLink')}
-              tone="secondary"
-              compact
-              onPress={() => router.push(asHref(settingsHref('studyPlan')))}
+        <Card style={styles.heroCard}>
+          <View style={styles.heroHeader}>
+            <View style={styles.flex}>
+              <Text style={[styles.eyebrow, { color: theme.colors.textSecondary }]}>
+                {t('learning.queueTitle')}
+              </Text>
+              <Text
+                accessibilityRole="header"
+                style={[styles.heroHeadline, { color: theme.colors.text }]}
+              >
+                {headline}
+              </Text>
+            </View>
+            <IconButton
+              icon="options-outline"
+              label={t('a11y.openStudyPlan')}
+              onPress={openStudyPlan}
+              style={[styles.heroSettings, { backgroundColor: withAlpha(theme.colors.text, 0.06) }]}
             />
-            <Text style={[styles.reminderHint, { color: theme.colors.textTertiary }]}>
-              {progress.completed
-                ? t('learning.reminderDone')
-                : t('learning.reminderRemaining', { items: remainingItems })}
+          </View>
+
+          <View style={styles.summaryRow}>
+            <SummaryStat
+              label={t('vocabulary.summaryDue')}
+              value={summary.due}
+              color={theme.colors.primary}
+              accessibilityLabel={`${t('vocabulary.summaryDue')} ${summary.due}`}
+            />
+            <SummaryStat
+              label={t('vocabulary.summaryLearning')}
+              value={summary.learning}
+              color={theme.colors.accentLearning}
+              accessibilityLabel={`${t('vocabulary.summaryLearning')} ${summary.learning}`}
+            />
+            <SummaryStat
+              label={t('vocabulary.summaryKnown')}
+              value={summary.known}
+              color={theme.colors.success}
+              accessibilityLabel={`${t('vocabulary.summaryKnown')} ${summary.known}`}
+            />
+          </View>
+
+          {due > 0 ? (
+            <AppButton
+              label={t('vocabulary.startReview')}
+              onPress={() => router.push(asHref('/vocabulary'))}
+            />
+          ) : (
+            <View
+              style={[styles.doneBox, { backgroundColor: withAlpha(theme.colors.success, 0.12) }]}
+            >
+              <Ionicons name="checkmark-circle" size={20} color={theme.colors.success} />
+              <Text style={[styles.doneText, { color: theme.colors.text }]}>{doneCopy}</Text>
+            </View>
+          )}
+
+          <View style={styles.weekHeader}>
+            <Text style={[styles.weekTitle, { color: theme.colors.textSecondary }]}>
+              {t('learning.statsSubtitle')}
             </Text>
+            <Text style={[styles.weekStreak, { color: theme.colors.text }]}>
+              {t('learning.streakDays', { count: stats.streakDays })}
+            </Text>
+          </View>
+          <View style={styles.weekStrip}>
+            {stats.daily.map((day) => {
+              const active = day.count > 0;
+              return (
+                <View
+                  key={day.dayKey}
+                  accessible
+                  accessibilityLabel={t('stats.dayActivity', {
+                    day: day.label,
+                    count: day.count,
+                  })}
+                  style={[
+                    styles.dayPill,
+                    {
+                      backgroundColor: active
+                        ? theme.colors.primarySoft
+                        : withAlpha(theme.colors.text, 0.04),
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayLabel,
+                      { color: active ? theme.colors.primary : theme.colors.textTertiary },
+                    ]}
+                  >
+                    {day.label}
+                  </Text>
+                  <View
+                    style={[
+                      styles.dayDot,
+                      active
+                        ? {
+                            backgroundColor: theme.colors.primary,
+                            borderColor: theme.colors.primary,
+                          }
+                        : { borderColor: theme.colors.border },
+                    ]}
+                  />
+                </View>
+              );
+            })}
           </View>
         </Card>
 
-        <SectionTitle title={t('learning.todayTitle')} />
-        <View style={styles.statRow}>
-          <StatCard
-            label={t('learning.dueWords', { count: due })}
-            value={String(due)}
+        <View style={styles.linkList}>
+          <LinkCard
+            icon="book-outline"
+            tone="learning"
+            title={t('learning.vocabulary')}
+            subtitle={t('learning.viewAll')}
             onPress={() => router.push(asHref('/vocabulary'))}
-            accessibilityLabel={t('a11y.openVocabulary')}
           />
-          <StatCard
-            label={t('learning.sentenceCount', { count: data?.sentences.length ?? 0 })}
-            value={String(data?.sentences.length ?? 0)}
+          <LinkCard
+            icon="chatbubble-ellipses-outline"
+            tone="primary"
+            title={t('learning.sentenceFavorites')}
+            subtitle={t('learning.viewSentences')}
             onPress={() => router.push(asHref(favoritesHref('sentence')))}
-            accessibilityLabel={t('a11y.openSentences')}
+          />
+          <LinkCard
+            icon="heart-outline"
+            tone="danger"
+            title={t('learning.myFavorites')}
+            subtitle={t('learning.viewAllFavorites')}
+            onPress={() => router.push(asHref(favoritesHref('video')))}
+          />
+          <LinkCard
+            icon="stats-chart-outline"
+            tone="success"
+            title={t('learning.stats')}
+            subtitle={t('learning.statsSubtitle')}
+            onPress={() => router.push(asHref('/learning-stats'))}
           />
         </View>
-
-        {due > 0 ? (
-          <AppButton
-            label={t('learning.goReview')}
-            onPress={() => router.push(asHref('/vocabulary'))}
-            style={styles.primaryAction}
-          />
-        ) : (
-          <Text style={[styles.noTasks, { color: theme.colors.textSecondary }]}>
-            {t('learning.noTasks')}
-          </Text>
-        )}
 
         <SectionTitle
           title={
@@ -225,30 +292,6 @@ export default function LearningHomeScreen() {
             {t('learning.noLastWatched')}
           </Text>
         )}
-
-        <SectionTitle title={t('learning.title')} />
-        <View style={styles.linkGrid}>
-          <LinkCard
-            title={t('learning.vocabulary')}
-            subtitle={t('learning.viewAll')}
-            onPress={() => router.push(asHref('/vocabulary'))}
-          />
-          <LinkCard
-            title={t('learning.sentenceFavorites')}
-            subtitle={t('learning.viewSentences')}
-            onPress={() => router.push(asHref(favoritesHref('sentence')))}
-          />
-          <LinkCard
-            title={t('learning.myFavorites')}
-            subtitle={t('learning.viewAllFavorites')}
-            onPress={() => router.push(asHref(favoritesHref('video')))}
-          />
-          <LinkCard
-            title={t('learning.stats')}
-            subtitle={t('learning.statsSubtitle')}
-            onPress={() => router.push(asHref('/learning-stats'))}
-          />
-        </View>
 
         <SectionTitle title={t('learning.recentHistory')} />
         {(data?.history ?? []).slice(0, 4).map((item) => (
@@ -313,58 +356,89 @@ export default function LearningHomeScreen() {
   );
 }
 
-function ProgressLine(props: {
-  label: string;
-  value: string;
-  percent: number;
-  color: string;
-  track: string;
-  textColor: string;
-  subColor: string;
-}) {
-  const width = `${Math.max(0, Math.min(100, props.percent))}%` as const;
+function LearningHomeSkeleton({ bottomInset }: { bottomInset: number }) {
   return (
-    <View style={styles.progressBlock}>
-      <View style={styles.progressHeader}>
-        <Text style={[styles.progressLabel, { color: props.textColor }]}>{props.label}</Text>
-        <Text style={[styles.progressValue, { color: props.subColor }]}>{props.value}</Text>
+    <ScrollView
+      testID="learning-home-skeleton"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      contentContainerStyle={[styles.content, { paddingBottom: 110 + bottomInset }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <Card style={styles.heroCard}>
+        <View style={styles.heroHeader}>
+          <View style={styles.flex}>
+            <Skeleton width={64} height={14} radius={7} />
+            <View style={styles.skeletonGap}>
+              <Skeleton width="72%" height={26} radius={8} />
+            </View>
+          </View>
+          <Skeleton width={44} height={44} radius={22} />
+        </View>
+        <View style={styles.summaryRow}>
+          <View style={styles.flex}>
+            <Skeleton height={58} radius={14} />
+          </View>
+          <View style={styles.flex}>
+            <Skeleton height={58} radius={14} />
+          </View>
+          <View style={styles.flex}>
+            <Skeleton height={58} radius={14} />
+          </View>
+        </View>
+        <Skeleton height={44} radius={13} />
+        <View style={styles.weekHeader}>
+          <Skeleton width={56} height={12} radius={6} />
+          <Skeleton width={78} height={12} radius={6} />
+        </View>
+        <View style={styles.weekStrip}>
+          {[0, 1, 2, 3, 4, 5, 6].map((index) => (
+            <View key={index} style={styles.flex}>
+              <Skeleton height={56} radius={14} />
+            </View>
+          ))}
+        </View>
+      </Card>
+      <View style={styles.linkList}>
+        {[0, 1, 2, 3].map((index) => (
+          <Skeleton key={index} height={84} radius={18} />
+        ))}
       </View>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: props.percent }}
-        style={[styles.progressTrack, { backgroundColor: props.track }]}
-      >
-        <View style={[styles.progressFill, { width, backgroundColor: props.color }]} />
-      </View>
-    </View>
+    </ScrollView>
   );
 }
 
-function StatCard(props: {
+function SummaryStat({
+  label,
+  value,
+  color,
+  accessibilityLabel,
+}: {
   label: string;
-  value: string;
-  onPress: () => void;
+  value: number;
+  color: string;
   accessibilityLabel: string;
 }) {
   const theme = useTheme();
   return (
-    <Pressable
-      onPress={props.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel}
-      style={({ pressed }) => [
-        styles.statCard,
-        { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
-        pressFeedback(pressed, 0.98),
-      ]}
+    <View
+      accessible
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.summaryCell, { backgroundColor: withAlpha(theme.colors.text, 0.04) }]}
     >
-      <Text style={[styles.statValue, { color: theme.colors.text }]}>{props.value}</Text>
-      <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{props.label}</Text>
-    </Pressable>
+      <Text style={[styles.summaryValue, { color }]}>{value}</Text>
+      <Text style={[styles.summaryLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
+    </View>
   );
 }
 
-function LinkCard(props: { title: string; subtitle: string; onPress: () => void }) {
+function LinkCard(props: {
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tone: IconTileTone;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   return (
     <Pressable
@@ -377,10 +451,17 @@ function LinkCard(props: { title: string; subtitle: string; onPress: () => void 
         pressFeedback(pressed, 0.98),
       ]}
     >
-      <Text style={[styles.linkTitle, { color: theme.colors.text }]}>{props.title}</Text>
-      <Text numberOfLines={1} style={[styles.linkSubtitle, { color: theme.colors.textTertiary }]}>
-        {props.subtitle}
-      </Text>
+      <IconTile icon={props.icon} size={56} tone={props.tone} />
+      <View style={styles.linkTexts}>
+        <Text style={[styles.linkTitle, { color: theme.colors.text }]}>{props.title}</Text>
+        <Text
+          numberOfLines={2}
+          style={[styles.linkSubtitle, { color: theme.colors.textSecondary }]}
+        >
+          {props.subtitle}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={theme.colors.textTertiary} />
     </Pressable>
   );
 }
@@ -389,7 +470,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 4 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
   subtitle: { fontSize: 13, marginTop: 2 },
   content: {
     paddingHorizontal: 16,
@@ -398,32 +479,71 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  goalCard: { gap: 10 },
-  goalTitle: { fontSize: 16, fontWeight: '800' },
-  goalCopy: { fontSize: 13.5, lineHeight: 20 },
-  goalActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
-  reminderHint: { fontSize: 11.5, flex: 1 },
-  progressBlock: { gap: 6 },
-  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progressLabel: { fontSize: 13, fontWeight: '700' },
-  progressValue: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  progressTrack: { height: 8, borderRadius: 999, overflow: 'hidden' },
-  progressFill: { height: 8, borderRadius: 999 },
-  statRow: { flexDirection: 'row', gap: 12 },
-  statCard: {
+  heroCard: { gap: 14 },
+  heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroSettings: { width: 44, height: 44, borderRadius: 22 },
+  eyebrow: { fontSize: 13, fontWeight: '700' },
+  heroHeadline: {
+    fontSize: 24,
+    fontWeight: '700',
+    lineHeight: 30,
+    letterSpacing: -0.3,
+    marginTop: 2,
+  },
+  summaryRow: { flexDirection: 'row', gap: 10 },
+  summaryCell: {
     flex: 1,
-    borderRadius: 16,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 60,
+  },
+  summaryValue: { fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  summaryLabel: { fontSize: 12.5, textAlign: 'center' },
+  doneBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    minHeight: 44,
+  },
+  doneText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  weekHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  weekTitle: { fontSize: 12.5, fontWeight: '600' },
+  weekStreak: { fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  weekStrip: { flexDirection: 'row', gap: 6 },
+  dayPill: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    paddingVertical: 8,
+    minHeight: 54,
+  },
+  dayLabel: { fontSize: 12, fontWeight: '600' },
+  dayDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
+  skeletonGap: { marginTop: 8 },
+  linkList: { gap: 10, marginTop: 16 },
+  linkCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 18,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
-    gap: 4,
-    minHeight: 80,
-    justifyContent: 'center',
+    minHeight: 84,
   },
-  statValue: { fontSize: 26, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 12.5 },
-  primaryAction: { marginTop: 12 },
-  noTasks: { fontSize: 12.5, paddingVertical: 8 },
+  linkTexts: { flex: 1, gap: 2 },
+  linkTitle: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
+  linkSubtitle: { fontSize: 13, lineHeight: 18 },
   lastCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -437,20 +557,7 @@ const styles = StyleSheet.create({
   lastTitle: { fontSize: 13.5, fontWeight: '700', lineHeight: 18 },
   lastMeta: { fontSize: 11.5, marginTop: 3 },
   chevron: { fontSize: 20 },
-  linkGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  linkCard: {
-    width: '48%',
-    flexGrow: 1,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
-    minHeight: 68,
-    gap: 3,
-    justifyContent: 'center',
-  },
-  linkTitle: { fontSize: 13.5, fontWeight: '700' },
-  linkSubtitle: { fontSize: 11.5 },
+  noTasks: { fontSize: 12.5, paddingVertical: 8 },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
