@@ -266,6 +266,7 @@ export default function VocabularyScreen() {
               tone="danger"
               compact
               disabled={grading || busy}
+              busy={grading}
               onPress={() => void grade('unknown')}
               style={styles.gradeButton}
             />
@@ -274,6 +275,7 @@ export default function VocabularyScreen() {
               tone="secondary"
               compact
               disabled={grading || busy}
+              busy={grading}
               onPress={() => void grade('fuzzy')}
               style={styles.gradeButton}
             />
@@ -282,6 +284,7 @@ export default function VocabularyScreen() {
               tone="primary"
               compact
               disabled={grading || busy}
+              busy={grading}
               onPress={() => void grade('known')}
               style={styles.gradeButton}
             />
