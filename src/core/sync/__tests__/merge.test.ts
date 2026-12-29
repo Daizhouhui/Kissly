@@ -249,6 +249,19 @@ describe('sync/vocabulary merge', () => {
       }),
     ).toBe(false);
   });
+
+  it('keeps reviewing/familiar from remote and normalizes unknown mastery to new', () => {
+    const remote = [
+      { word: 'alpha', mastery: 'reviewing', updatedAt: 10 },
+      { word: 'bravo', mastery: 'familiar', updatedAt: 10 },
+      { word: 'charlie', mastery: 'mystery', updatedAt: 10 },
+    ];
+    const merged = mergeVocabulary([], remote);
+    const byWord = Object.fromEntries(merged.items.map((item) => [item.word, item.mastery]));
+    expect(byWord.alpha).toBe('reviewing');
+    expect(byWord.bravo).toBe('familiar');
+    expect(byWord.charlie).toBe('new');
+  });
 });
 
 describe('sync/vocabulary books merge', () => {

@@ -93,6 +93,24 @@ describe('learning/vocabulary', () => {
     expect(sanitizeFilename('a/b:c?')).toBe('a_b_c_');
     expect(sanitizeFilename('')).toBe('vocabulary');
   });
+
+  it('keeps the CSV header unchanged and carries the new mastery values in CSV and Anki tags', () => {
+    const reviewing = {
+      ...createWordEntry({ word: 'alpha', meaning: 'a', videoId: 'v', now: 1 }),
+      mastery: 'reviewing' as const,
+    };
+    const familiar = {
+      ...createWordEntry({ word: 'beta', meaning: 'b', videoId: 'v', now: 1 }),
+      mastery: 'familiar' as const,
+    };
+    const csv = vocabularyToCsv([reviewing, familiar]);
+    expect(csv).toContain('word,lemma,meaning,sentence,sentenceTranslation,mastery,createdAt');
+    expect(csv).toContain('reviewing');
+    expect(csv).toContain('familiar');
+    const tsv = vocabularyToAnkiTsv([reviewing, familiar]);
+    expect(tsv).toContain('Kissly reviewing');
+    expect(tsv).toContain('Kissly familiar');
+  });
 });
 
 describe('learning/srs', () => {
@@ -153,7 +171,32 @@ describe('learning/srs', () => {
     const queue = reviewQueue([later, due], now);
     expect(queue.map((item) => item.word)).toEqual(['due']);
     const summary = vocabularySummary([due, later], now);
-    expect(summary).toEqual({ total: 2, due: 1, learning: 0, known: 1, new: 1 });
+    expect(summary).toEqual({
+      total: 2,
+      due: 1,
+      learning: 0,
+      known: 1,
+      new: 1,
+      reviewing: 0,
+      familiar: 0,
+    });
+  });
+
+  it('counts reviewing and familiar entries in the summary separately', () => {
+    const future = 10_000;
+    const entries: WordEntry[] = [
+      { ...base, word: 'r', id: 'w:r', mastery: 'reviewing', dueAt: future + 1000 },
+      { ...base, word: 'f', id: 'w:f', mastery: 'familiar', dueAt: future + 1000 },
+    ];
+    expect(vocabularySummary(entries, future)).toEqual({
+      total: 2,
+      due: 0,
+      learning: 0,
+      known: 0,
+      new: 0,
+      reviewing: 1,
+      familiar: 1,
+    });
   });
 });
 

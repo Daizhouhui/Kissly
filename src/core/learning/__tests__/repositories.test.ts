@@ -16,6 +16,7 @@ import {
   normalizeHistoryList,
   normalizeSentenceList,
   normalizeTombstones,
+  normalizeVocabularyEntry,
   normalizeVocabularyList,
   SENTENCE_FAVORITE_LIMIT,
   SENTENCE_FAVORITES_STORAGE_KEY,
@@ -23,6 +24,7 @@ import {
   VOCABULARY_LIMIT,
   VOCABULARY_STORAGE_KEY,
   type SentenceFavorite,
+  type VocabularyMastery,
   type WordEntry,
 } from '../index';
 
@@ -86,6 +88,20 @@ describe('learning/normalize', () => {
     expect(tombstonesChanged({ a: 1 }, { a: 1 })).toBe(false);
     expect(tombstonesChanged({ a: 1 }, { a: 2 })).toBe(true);
   });
+
+  it('keeps all five mastery values and falls back to new for unknown mastery', () => {
+    const masteryOf = (raw: unknown) =>
+      normalizeVocabularyEntry({ word: 'x', mastery: raw })?.mastery ?? 'new';
+    expect(masteryOf('new')).toBe('new');
+    expect(masteryOf('learning')).toBe('learning');
+    expect(masteryOf('reviewing')).toBe('reviewing');
+    expect(masteryOf('familiar')).toBe('familiar');
+    expect(masteryOf('known')).toBe('known');
+    expect(masteryOf('bogus')).toBe('new');
+    expect(masteryOf(undefined)).toBe('new');
+    const first = normalizeVocabularyEntry({ word: 'x', mastery: 'reviewing' });
+    expect(normalizeVocabularyEntry(first)?.mastery).toBe('reviewing');
+  });
 });
 
 describe('learning/vocabularyRepository', () => {
@@ -140,7 +156,23 @@ describe('learning/vocabularyRepository', () => {
       learning: 0,
       known: 1,
       new: 0,
+      reviewing: 0,
+      familiar: 0,
     });
+  });
+
+  it('allows manual mastery changes to reviewing/familiar and rejects invalid mastery', async () => {
+    const kv = createMemoryKeyValueStore();
+    const repo = createVocabularyRepository({ kv });
+    await repo.add(word('apple'));
+    const reviewing = await repo.update('w:apple', { mastery: 'reviewing' });
+    expect(reviewing.ok && reviewing.value[0].mastery).toBe('reviewing');
+    const familiar = await repo.update('w:apple', { mastery: 'familiar' });
+    expect(familiar.ok && familiar.value[0].mastery).toBe('familiar');
+    const invalid = await repo.update('w:apple', { mastery: 'bogus' as VocabularyMastery });
+    expect(invalid.ok).toBe(false);
+    const persisted = await repo.list();
+    expect(persisted.ok && persisted.value[0].mastery).toBe('familiar');
   });
 
   it('enforces the vocabulary limit and exports CSV/Anki', async () => {

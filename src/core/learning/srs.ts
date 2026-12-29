@@ -71,14 +71,18 @@ export function vocabularySummary(entries: WordEntry[], now = Date.now()): Vocab
   let due = 0;
   let learning = 0;
   let known = 0;
+  let reviewing = 0;
+  let familiar = 0;
   let fresh = 0;
   for (const entry of entries) {
     if (isWordDue(entry, now)) due += 1;
     if (entry.mastery === 'known') known += 1;
     else if (entry.mastery === 'learning') learning += 1;
+    else if (entry.mastery === 'reviewing') reviewing += 1;
+    else if (entry.mastery === 'familiar') familiar += 1;
     else fresh += 1;
   }
-  return { total: entries.length, due, learning, known, new: fresh };
+  return { total: entries.length, due, learning, known, new: fresh, reviewing, familiar };
 }
 
 /** Due first, then most recently updated, for the review queue. */
