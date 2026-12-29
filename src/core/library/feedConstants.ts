@@ -16,3 +16,14 @@ export const FEED_STORE_TTL = 7 * 24 * 60 * 60 * 1000;
 
 export const HOME_POOL_CACHE_KEY = 'feed:home-pool';
 export const CHANNEL_FIRST_CACHE_PREFIX = 'channel:first:';
+
+/**
+ * Deterministic signature of the subscription channel set (order and duplicates
+ * independent). The home pool is derived per subscription set, so the cache key
+ * must reflect that set: adding/removing a channel must not keep the previous
+ * pool's videos fresh.
+ */
+export function homePoolCacheKey(channelIds: readonly string[]): string {
+  const signature = [...new Set(channelIds.filter(Boolean))].sort().join('+');
+  return signature ? `${HOME_POOL_CACHE_KEY}:${signature}` : HOME_POOL_CACHE_KEY;
+}

@@ -15,6 +15,7 @@ import {
   HOME_FIRST_BATCH,
   HOME_POOL_CACHE_KEY,
   HOME_POOL_LIMIT,
+  homePoolCacheKey,
 } from './feedConstants';
 import { feedFooterState, hasMoreFeed, shouldStopAutoPagination } from './feedPolicy';
 import {
@@ -199,11 +200,27 @@ export function createFeedRepository(options: FeedRepositoryOptions): FeedReposi
     status = 'loading';
     lastError = undefined;
     const now = clock.now();
+    // The home pool is derived from the subscription set. If the set changed
+    // since the last load, drop the stale in-memory pool before reading the
+    // per-set cache, so videos from a just-unsubscribed channel cannot linger.
+    const setChanged =
+      lastChannelIds.length > 0 &&
+      homePoolCacheKey(lastChannelIds) !== homePoolCacheKey(channelIds);
+    if (setChanged) {
+      pool = [];
+      visibleCount = 0;
+      updatedAt = 0;
+      exhausted = false;
+      moreIssue = false;
+      attempts = 0;
+      failures = 0;
+    }
     lastChannelIds = [...channelIds];
     hasLiveChannel = channelIds.length > 0;
+    const cacheKey = homePoolCacheKey(channelIds);
 
     if (!force) {
-      const cached = await readCache<FeedCacheEntry>(HOME_POOL_CACHE_KEY);
+      const cached = await readCache<FeedCacheEntry>(cacheKey);
       if (cached && cached.items.length > 0 && now - cached.updatedAt < freshTtlMs) {
         pool = cached.items;
         updatedAt = cached.updatedAt;
@@ -236,7 +253,7 @@ export function createFeedRepository(options: FeedRepositoryOptions): FeedReposi
     attempts = 0;
     failures = 0;
     status = 'ready';
-    await writeCache(HOME_POOL_CACHE_KEY, { updatedAt, items: pool });
+    await writeCache(cacheKey, { updatedAt, items: pool });
     return ok(buildHomeResult(false));
   };
 
@@ -276,7 +293,7 @@ export function createFeedRepository(options: FeedRepositoryOptions): FeedReposi
       moreIssue = false;
       failures = 0;
       exhausted = false;
-      await writeCache(HOME_POOL_CACHE_KEY, { updatedAt, items: pool });
+      await writeCache(homePoolCacheKey(lastChannelIds), { updatedAt, items: pool });
       return ok(buildHomeResult(false));
     }
     // The source has no continuation cursor: a successful refetch that adds
@@ -423,7 +440,8 @@ export function createFeedRepository(options: FeedRepositoryOptions): FeedReposi
     },
     async clearCache() {
       try {
-        await options.kv.delete(HOME_POOL_CACHE_KEY);
+        const homeKeys = await options.kv.keys(HOME_POOL_CACHE_KEY);
+        for (const key of homeKeys) await options.kv.delete(key);
         const keys = await options.kv.keys(CHANNEL_FIRST_CACHE_PREFIX);
         for (const key of keys) await options.kv.delete(key);
         pool = [];

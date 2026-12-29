@@ -93,6 +93,9 @@ export default function PodcastScreen() {
   );
   const [channelFilter, setChannelFilter] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Refreshing re-entry guard: a second pull-to-refresh must not stack on the
+  // in-flight podcast load.
+  const refreshingRef = useRef(false);
 
   const subs = useAsyncResource(() => subscriptions.list(), []);
   const history = useAsyncResource(() => learning.history.list(), []);
@@ -178,9 +181,11 @@ export default function PodcastScreen() {
   );
 
   const onRefresh = async () => {
-    if (!channelIds.length) return;
+    if (!channelIds.length || refreshingRef.current) return;
+    refreshingRef.current = true;
     setRefreshing(true);
     const result = await feed.loadPodcastFeed({ channelIds, force: true });
+    refreshingRef.current = false;
     setRefreshing(false);
     if (result.ok) podcast.setData(result.value);
     else toast.error(t('podcast.errorTitle'));

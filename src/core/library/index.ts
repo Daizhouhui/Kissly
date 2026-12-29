@@ -35,6 +35,7 @@ export {
   HOME_REFRESH_BUDGET_MS,
   HOME_REFRESH_TIMEOUT_MS,
   HOME_REQUEST_TIMEOUT_MS,
+  homePoolCacheKey,
 } from './feedConstants';
 
 export {

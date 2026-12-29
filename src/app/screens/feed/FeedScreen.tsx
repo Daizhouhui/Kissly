@@ -47,6 +47,7 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
+  InlineError,
   LoadingState,
   SkeletonList,
 } from '@/src/ui/components/index';
@@ -153,7 +154,11 @@ export default function FeedScreen() {
   const [filterChannel, setFilterChannel] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<unknown>(null);
   const [menuVideo, setMenuVideo] = useState<VideoItem | null>(null);
+  // Mutex between pull-to-refresh and load-more: the two must not run concurrently
+  // and neither may re-enter while an in-flight request is already pending.
+  const busyRef = useRef({ refresh: false, more: false });
 
   const subs = useAsyncResource(() => subscriptions.list(), []);
   const history = useAsyncResource(() => learning.history.list(), []);
@@ -254,10 +259,13 @@ export default function FeedScreen() {
   };
 
   const onRefresh = async () => {
-    if (!channelIds.length) return;
+    if (!channelIds.length || busyRef.current.refresh || busyRef.current.more) return;
+    busyRef.current.refresh = true;
     setRefreshing(true);
+    setMoreError(null);
     const previous = homeData?.pool.length ?? 0;
     const result = await feed.loadHomeFeed({ channelIds, force: true });
+    busyRef.current.refresh = false;
     setRefreshing(false);
     if (result.ok) {
       home.setData(result.value);
@@ -270,11 +278,18 @@ export default function FeedScreen() {
   };
 
   const onLoadMore = async () => {
-    if (loadingMore || !homeData?.hasMore) return;
+    if (busyRef.current.refresh || busyRef.current.more || !homeData?.hasMore) return;
+    busyRef.current.more = true;
     setLoadingMore(true);
     const result = await feed.loadMoreHome();
+    busyRef.current.more = false;
     setLoadingMore(false);
-    if (result.ok) home.setData(result.value);
+    if (result.ok) {
+      setMoreError(null);
+      home.setData(result.value);
+    } else {
+      setMoreError(result.error);
+    }
   };
 
   const openVideo = useCallback(
@@ -440,6 +455,13 @@ export default function FeedScreen() {
       );
     }
     if (!homeData || visibleItems.length === 0) return null;
+    if (moreError) {
+      return (
+        <View style={styles.footer}>
+          <InlineError error={moreError} onRetry={() => void onLoadMore()} />
+        </View>
+      );
+    }
     if (homeData.footer === 'page-failed') {
       return (
         <Text style={[styles.footerText, { color: theme.colors.danger }]}>
