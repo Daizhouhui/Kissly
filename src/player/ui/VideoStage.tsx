@@ -23,6 +23,7 @@ import { usePlayerSelector, usePlayerT } from './hooks';
 import { OverlaySubtitle } from './OverlaySubtitle';
 import { TextButton } from './primitives';
 import {
+  DEFAULT_PLAYER_THEME,
   PLAYER_FONT_SIZE,
   PLAYER_RADIUS,
   PLAYER_SPACING,
@@ -40,7 +41,9 @@ export function VideoStage(props: {
   const { controller, fullscreen } = props;
   const reloadTick = props.reloadTick ?? 0;
   const baseTheme = usePlayerTheme();
-  const theme = useMemo(() => createOnVideoTheme(baseTheme), [baseTheme]);
+  // 主题未解析（缺 Provider / Scope 传入空主题）时回退既有默认 token，避免 onVideo 取空崩溃。
+  const resolvedTheme = baseTheme && baseTheme.onVideo ? baseTheme : DEFAULT_PLAYER_THEME;
+  const theme = useMemo(() => createOnVideoTheme(resolvedTheme), [resolvedTheme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
   usePlayerT();
   const webRef = useRef<PlayerWebViewHandle>(null);

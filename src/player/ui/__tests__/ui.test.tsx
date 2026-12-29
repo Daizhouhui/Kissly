@@ -36,6 +36,7 @@ import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
 import { DEFAULT_PLAYER_THEME } from '../theme';
+import { PlayerThemeScope } from '../themeContext';
 import { usePlayerWordLookup } from '../useWordLookup';
 import { VideoStage } from '../VideoStage';
 import { splitSentenceHit, WordPanel } from '../WordPanel';
@@ -1070,5 +1071,45 @@ describe('player sheets and panels', () => {
     await fireEvent.press(screen.getByTestId('more-export-pdf'));
     await fireEvent.press(screen.getByTestId('more-favorite'));
     expect(controller.getState().sheets.main).toBe(true);
+  });
+});
+
+describe('player UI robustness (C-20 / C-26 / C-30)', () => {
+  it('releases retry timer state when the transcript list unmounts', async () => {
+    const { controller } = await makeController();
+    const { unmount } = await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+    unmount();
+    await flush();
+  });
+
+  it('survives a captions reload and unmount without scheduling state updates', async () => {
+    const { controller } = await makeController();
+    const { unmount } = await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+    await act(async () => {
+      controller.dispatch({
+        type: 'captions',
+        event: { type: 'window', cueCount: 2, hasWordTiming: false },
+      });
+    });
+    unmount();
+    await flush();
+  });
+
+  it('VideoStage falls back to default tokens when the theme is unresolved', async () => {
+    const { controller } = await makeController();
+    await render(
+      <PlayerThemeScope theme={null as never}>
+        <VideoStage controller={controller} fullscreen={false} />
+      </PlayerThemeScope>,
+    );
+    expect(await screen.findByTestId('video-stage')).toBeTruthy();
   });
 });
