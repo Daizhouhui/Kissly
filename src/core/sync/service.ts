@@ -628,9 +628,18 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
                 : null;
 
       if (firstFailure) {
-        logger?.warn('sync completed with channel failures', { failures }, firstFailure);
+        // Keep the per-category breakdown reachable: only the first failure is
+        // surfaced as the error, but the rest stay on `error.details.failures`
+        // instead of being discarded, so callers can tell which channels failed.
+        const errorWithFailures = new AppError(firstFailure.kind, firstFailure.message, {
+          code: firstFailure.code,
+          retryable: firstFailure.retryable,
+          details: { failures: { ...failures } },
+          cause: firstFailure.cause,
+        });
+        logger?.warn('sync completed with channel failures', { failures }, errorWithFailures);
         options.onStatus?.({ state: 'error', message: firstFailure.message, at: clock.now() });
-        return err(firstFailure);
+        return err(errorWithFailures);
       }
 
       options.onStatus?.({

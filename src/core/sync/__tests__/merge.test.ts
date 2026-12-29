@@ -14,6 +14,9 @@ import {
 } from '../progressMerge';
 import { mergeSentences, sentencesPayloadChanged, sentencesPayload } from '../sentencesMerge';
 import {
+  normalizeSettingsMeta,
+  readSettingsSyncMeta,
+  writeSettingsSyncMeta,
   changedSettingKeys,
   mergeSettings,
   pickSyncedSettings,
@@ -21,6 +24,7 @@ import {
   stampsForAllKeys,
   SYNCED_SETTING_KEYS,
 } from '../settingsMerge';
+import { createMemoryKeyValueStore } from '../../foundation';
 import { parseSettingsImport } from '../settingsImport';
 import {
   localSubscriptionChanged,
@@ -826,5 +830,68 @@ describe('sync/webdav profiles', () => {
     expect(webdavProfileNameFor('https://app.koofr.net/dav/Koofr')).toBe('Koofr');
     expect(webdavProfileNameFor('https://www.example.com/dav')).toBe('example.com');
     expect(webdavProfileNameFor('not a url')).toBe('自定义 WebDAV');
+  });
+});
+
+describe('settings sync metadata persistence', () => {
+  const metaKey = 'appShell.settingsSyncMeta.v1';
+  const legacyStampsKey = 'appShell.settingsSyncStamps.v1';
+  const legacyUpdatedKey = 'appShell.settingsSyncUpdatedAt.v1';
+
+  it('drops invalid stamps and derives updatedAt from the newest stamp', () => {
+    const meta = normalizeSettingsMeta({ sourceLang: 500, targetLang: NaN, learningLang: 0 }, 200);
+    expect(meta.stamps).toEqual({ sourceLang: 500 });
+    expect(meta.updatedAt).toBe(500);
+  });
+
+  it('keeps a newer legacy file timestamp when it outruns the stamps', () => {
+    const meta = normalizeSettingsMeta({ sourceLang: 100 }, 800);
+    expect(meta.updatedAt).toBe(800);
+  });
+
+  it('reads empty defaults when no metadata exists', async () => {
+    const kv = createMemoryKeyValueStore();
+    await expect(readSettingsSyncMeta(kv)).resolves.toEqual({ stamps: {}, updatedAt: 0 });
+  });
+
+  it('falls back to the legacy two keys', async () => {
+    const kv = createMemoryKeyValueStore({
+      [legacyStampsKey]: { sourceLang: 120, targetLang: 90, learningLang: 90 },
+      [legacyUpdatedKey]: 120,
+    });
+    const meta = await readSettingsSyncMeta(kv);
+    expect(meta.stamps).toEqual({ sourceLang: 120, targetLang: 90, learningLang: 90 });
+    expect(meta.updatedAt).toBe(120);
+  });
+
+  it('prefers the combined record over stale legacy keys', async () => {
+    const kv = createMemoryKeyValueStore({
+      [metaKey]: {
+        stamps: { sourceLang: 300, targetLang: 100, learningLang: 100 },
+        updatedAt: 300,
+      },
+      [legacyStampsKey]: { sourceLang: 10 },
+      [legacyUpdatedKey]: 10,
+    });
+    const meta = await readSettingsSyncMeta(kv);
+    expect(meta.stamps.sourceLang).toBe(300);
+    expect(meta.updatedAt).toBe(300);
+  });
+
+  it('writes a single combined record and rejects on storage failure', async () => {
+    const kv = createMemoryKeyValueStore();
+    await writeSettingsSyncMeta(kv, {
+      stamps: { sourceLang: 220, targetLang: 180, learningLang: 180 },
+      updatedAt: 220,
+    });
+    const snapshot = kv.snapshot();
+    expect(Object.keys(snapshot)).toEqual([metaKey]);
+    expect(snapshot[metaKey]).toEqual({
+      stamps: { sourceLang: 220, targetLang: 180, learningLang: 180 },
+      updatedAt: 220,
+    });
+
+    kv.failWrites(new Error('disk full'));
+    await expect(writeSettingsSyncMeta(kv, { stamps: {}, updatedAt: 1 })).rejects.toBeTruthy();
   });
 });
