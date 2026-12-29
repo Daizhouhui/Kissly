@@ -96,7 +96,10 @@ export default function AddSubscriptionScreen() {
   }, []);
 
   useEffect(() => {
-    if (historyLoadedRef.current) void kv.set(SEARCH_HISTORY_KEY, history);
+    if (historyLoadedRef.current) {
+      // Search history persistence is best effort; failures are tracked by the kv store.
+      void kv.set(SEARCH_HISTORY_KEY, history).catch(() => undefined);
+    }
   }, [history]);
 
   const rememberSearch = useCallback((value: string) => {

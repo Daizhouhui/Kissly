@@ -112,7 +112,11 @@ export class SubtitleCache {
     });
     const reopened = await store.reopen(videoId, meta.fileKey);
     if (!reopened) {
-      await this.kv.delete(cacheMetaKey(videoId, languageCode));
+      try {
+        await this.kv.delete(cacheMetaKey(videoId, languageCode));
+      } catch (error) {
+        this.lastCleanupError = error;
+      }
       return null;
     }
     return { meta, store };
@@ -128,7 +132,11 @@ export class SubtitleCache {
         this.lastCleanupError = error;
       }
     }
-    await this.kv.delete(key);
+    try {
+      await this.kv.delete(key);
+    } catch (error) {
+      this.lastCleanupError = error;
+    }
   }
 
   lastCleanupFailure(): unknown {
@@ -146,7 +154,11 @@ export class SubtitleCache {
           this.lastCleanupError = error;
         }
       }
-      await this.kv.delete(key);
+      try {
+        await this.kv.delete(key);
+      } catch (error) {
+        this.lastCleanupError = error;
+      }
     }
   }
 }

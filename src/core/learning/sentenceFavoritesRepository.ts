@@ -87,82 +87,92 @@ export function createSentenceFavoritesRepository(
         tombstones: { ...current.value.tombstones },
       });
     },
-    async toggle(item) {
+    toggle(item) {
       const normalized = normalizeSentence(item);
-      if (!normalized) return err(AppError.parse('Invalid sentence favorite'));
-      const current = await ensure();
-      if (!current.ok) return current;
-      const exists = current.value.items.some((entry) => entry.id === normalized.id);
-      if (exists) {
+      if (!normalized) return Promise.resolve(err(AppError.parse('Invalid sentence favorite')));
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const exists = current.value.items.some((entry) => entry.id === normalized.id);
+        if (exists) {
+          const next = await commit({
+            items: current.value.items.filter((entry) => entry.id !== normalized.id),
+            tombstones: { ...current.value.tombstones, [normalized.id]: clock.now() },
+          });
+          return next.ok ? ok({ result: 'removed', items: next.value.items }) : next;
+        }
+        if (current.value.items.length >= SENTENCE_FAVORITE_LIMIT) {
+          return ok({ result: 'limit', items: current.value.items });
+        }
+        const tombstones = { ...current.value.tombstones };
+        delete tombstones[normalized.id];
         const next = await commit({
-          items: current.value.items.filter((entry) => entry.id !== normalized.id),
-          tombstones: { ...current.value.tombstones, [normalized.id]: clock.now() },
+          items: [normalized, ...current.value.items].slice(0, SENTENCE_FAVORITE_LIMIT),
+          tombstones,
         });
-        return next.ok ? ok({ result: 'removed', items: next.value.items }) : next;
-      }
-      if (current.value.items.length >= SENTENCE_FAVORITE_LIMIT) {
-        return ok({ result: 'limit', items: current.value.items });
-      }
-      const tombstones = { ...current.value.tombstones };
-      delete tombstones[normalized.id];
-      const next = await commit({
-        items: [normalized, ...current.value.items].slice(0, SENTENCE_FAVORITE_LIMIT),
-        tombstones,
+        return next.ok ? ok({ result: 'added', items: next.value.items }) : next;
       });
-      return next.ok ? ok({ result: 'added', items: next.value.items }) : next;
     },
-    async remove(id) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      if (!current.value.items.some((entry) => entry.id === id)) {
-        return ok(current.value.items);
-      }
-      const next = await commit({
-        items: current.value.items.filter((entry) => entry.id !== id),
-        tombstones: { ...current.value.tombstones, [id]: clock.now() },
+    remove(id) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        if (!current.value.items.some((entry) => entry.id === id)) {
+          return ok(current.value.items);
+        }
+        const next = await commit({
+          items: current.value.items.filter((entry) => entry.id !== id),
+          tombstones: { ...current.value.tombstones, [id]: clock.now() },
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async removeMany(ids) {
-      const targets = new Set(ids);
-      const current = await ensure();
-      if (!current.ok) return current;
-      const deletedAt = clock.now();
-      const tombstones = { ...current.value.tombstones };
-      for (const id of targets) tombstones[id] = deletedAt;
-      const next = await commit({
-        items: current.value.items.filter((entry) => !targets.has(entry.id)),
-        tombstones,
+    removeMany(ids) {
+      return storage.exclusive(async () => {
+        const targets = new Set(ids);
+        const current = await ensure();
+        if (!current.ok) return current;
+        const deletedAt = clock.now();
+        const tombstones = { ...current.value.tombstones };
+        for (const id of targets) tombstones[id] = deletedAt;
+        const next = await commit({
+          items: current.value.items.filter((entry) => !targets.has(entry.id)),
+          tombstones,
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async replaceFromSync(items, tombstones) {
-      const next = await commit({
-        items: normalizeSentenceList(items).slice(0, SENTENCE_FAVORITE_LIMIT),
-        tombstones: normalizeTombstones(tombstones),
+    replaceFromSync(items, tombstones) {
+      return storage.exclusive(async () => {
+        const next = await commit({
+          items: normalizeSentenceList(items).slice(0, SENTENCE_FAVORITE_LIMIT),
+          tombstones: normalizeTombstones(tombstones),
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async importLegacy(raw) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      const record =
-        raw && typeof raw === 'object' && !Array.isArray(raw)
-          ? (raw as Record<string, unknown>)
-          : null;
-      const legacyItems = normalizeSentenceList(
-        Array.isArray(raw) ? raw : record?.sentenceFavorites,
-      );
-      const legacyTombstones = normalizeTombstones(record?.sentenceTombstones);
-      const byId = new Map<string, SentenceFavorite>();
-      for (const item of legacyItems) byId.set(item.id, item);
-      for (const item of current.value.items) byId.set(item.id, item);
-      const items = Array.from(byId.values()).slice(0, SENTENCE_FAVORITE_LIMIT);
-      const next = await commit({
-        items,
-        tombstones: mergeTombstones(current.value.tombstones, legacyTombstones),
+    importLegacy(raw) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const record =
+          raw && typeof raw === 'object' && !Array.isArray(raw)
+            ? (raw as Record<string, unknown>)
+            : null;
+        const legacyItems = normalizeSentenceList(
+          Array.isArray(raw) ? raw : record?.sentenceFavorites,
+        );
+        const legacyTombstones = normalizeTombstones(record?.sentenceTombstones);
+        const byId = new Map<string, SentenceFavorite>();
+        for (const item of legacyItems) byId.set(item.id, item);
+        for (const item of current.value.items) byId.set(item.id, item);
+        const items = Array.from(byId.values()).slice(0, SENTENCE_FAVORITE_LIMIT);
+        const next = await commit({
+          items,
+          tombstones: mergeTombstones(current.value.tombstones, legacyTombstones),
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
   };
 }

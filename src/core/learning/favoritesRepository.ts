@@ -80,76 +80,86 @@ export function createFavoritesRepository(
         tombstones: { ...current.value.tombstones },
       });
     },
-    async toggle(item) {
+    toggle(item) {
       const normalized = normalizeFavorite(item);
-      if (!normalized) return err(AppError.parse('Invalid favorite item'));
-      const current = await ensure();
-      if (!current.ok) return current;
-      const exists = current.value.items.some((entry) => entry.videoId === normalized.videoId);
-      if (exists) {
+      if (!normalized) return Promise.resolve(err(AppError.parse('Invalid favorite item')));
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const exists = current.value.items.some((entry) => entry.videoId === normalized.videoId);
+        if (exists) {
+          const next = await commit({
+            items: current.value.items.filter((entry) => entry.videoId !== normalized.videoId),
+            tombstones: { ...current.value.tombstones, [normalized.videoId]: clock.now() },
+          });
+          return next.ok ? ok({ added: false, items: next.value.items }) : next;
+        }
+        const tombstones = { ...current.value.tombstones };
+        delete tombstones[normalized.videoId];
         const next = await commit({
-          items: current.value.items.filter((entry) => entry.videoId !== normalized.videoId),
-          tombstones: { ...current.value.tombstones, [normalized.videoId]: clock.now() },
+          items: [normalized, ...current.value.items],
+          tombstones,
         });
-        return next.ok ? ok({ added: false, items: next.value.items }) : next;
-      }
-      const tombstones = { ...current.value.tombstones };
-      delete tombstones[normalized.videoId];
-      const next = await commit({
-        items: [normalized, ...current.value.items],
-        tombstones,
+        return next.ok ? ok({ added: true, items: next.value.items }) : next;
       });
-      return next.ok ? ok({ added: true, items: next.value.items }) : next;
     },
-    async remove(videoId) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      if (!current.value.items.some((entry) => entry.videoId === videoId)) {
-        return ok(current.value.items);
-      }
-      const next = await commit({
-        items: current.value.items.filter((entry) => entry.videoId !== videoId),
-        tombstones: { ...current.value.tombstones, [videoId]: clock.now() },
+    remove(videoId) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        if (!current.value.items.some((entry) => entry.videoId === videoId)) {
+          return ok(current.value.items);
+        }
+        const next = await commit({
+          items: current.value.items.filter((entry) => entry.videoId !== videoId),
+          tombstones: { ...current.value.tombstones, [videoId]: clock.now() },
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async removeMany(videoIds) {
-      const targets = new Set(videoIds);
-      const current = await ensure();
-      if (!current.ok) return current;
-      const deletedAt = clock.now();
-      const tombstones = { ...current.value.tombstones };
-      for (const videoId of targets) tombstones[videoId] = deletedAt;
-      const next = await commit({
-        items: current.value.items.filter((entry) => !targets.has(entry.videoId)),
-        tombstones,
+    removeMany(videoIds) {
+      return storage.exclusive(async () => {
+        const targets = new Set(videoIds);
+        const current = await ensure();
+        if (!current.ok) return current;
+        const deletedAt = clock.now();
+        const tombstones = { ...current.value.tombstones };
+        for (const videoId of targets) tombstones[videoId] = deletedAt;
+        const next = await commit({
+          items: current.value.items.filter((entry) => !targets.has(entry.videoId)),
+          tombstones,
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async replaceFromSync(items, tombstones) {
-      const next = await commit({
-        items: normalizeFavoriteList(items),
-        tombstones: normalizeTombstones(tombstones),
+    replaceFromSync(items, tombstones) {
+      return storage.exclusive(async () => {
+        const next = await commit({
+          items: normalizeFavoriteList(items),
+          tombstones: normalizeTombstones(tombstones),
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
-    async importLegacy(raw) {
-      const current = await ensure();
-      if (!current.ok) return current;
-      const record =
-        raw && typeof raw === 'object' && !Array.isArray(raw)
-          ? (raw as Record<string, unknown>)
-          : null;
-      const legacyItems = normalizeFavoriteList(Array.isArray(raw) ? raw : record?.favorites);
-      const legacyTombstones = normalizeTombstones(record?.favoriteTombstones);
-      const byId = new Map<string, FavoriteItem>();
-      for (const item of legacyItems) byId.set(item.videoId, item);
-      for (const item of current.value.items) byId.set(item.videoId, item);
-      const next = await commit({
-        items: Array.from(byId.values()),
-        tombstones: mergeTombstones(current.value.tombstones, legacyTombstones),
+    importLegacy(raw) {
+      return storage.exclusive(async () => {
+        const current = await ensure();
+        if (!current.ok) return current;
+        const record =
+          raw && typeof raw === 'object' && !Array.isArray(raw)
+            ? (raw as Record<string, unknown>)
+            : null;
+        const legacyItems = normalizeFavoriteList(Array.isArray(raw) ? raw : record?.favorites);
+        const legacyTombstones = normalizeTombstones(record?.favoriteTombstones);
+        const byId = new Map<string, FavoriteItem>();
+        for (const item of legacyItems) byId.set(item.videoId, item);
+        for (const item of current.value.items) byId.set(item.videoId, item);
+        const next = await commit({
+          items: Array.from(byId.values()),
+          tombstones: mergeTombstones(current.value.tombstones, legacyTombstones),
+        });
+        return next.ok ? ok(next.value.items) : next;
       });
-      return next.ok ? ok(next.value.items) : next;
     },
   };
 }

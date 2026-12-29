@@ -11,6 +11,7 @@ import {
   err,
   ok,
   systemClock,
+  toAppError,
   type KeyValueStore,
   type Logger,
   type Result,
@@ -176,7 +177,9 @@ function handleSyncStatus(status: SyncStatus): void {
   const lastSyncAt = status.state === 'ok' && status.at ? status.at : syncStatus.lastSyncAt;
   emitSyncStatus({ ...status, lastSyncAt });
   if (status.state === 'ok' && status.at) {
-    void kv.set(SYNC_STATUS_KEY, { lastSyncAt: status.at });
+    // Persisting the last-sync badge is best effort; the write failure is
+    // already tracked by the kv store's onWriteFailure hook.
+    void kv.set(SYNC_STATUS_KEY, { lastSyncAt: status.at }).catch(() => undefined);
   }
 }
 
@@ -257,8 +260,14 @@ const syncAdapter: SyncAdapter = {
     async save(nextSettings, stamps, updatedAt) {
       const saved = await settingsStore.replace(nextSettings);
       if (!saved.ok) return saved;
-      await kv.set('appShell.settingsSyncStamps.v1', stamps);
-      await kv.set('appShell.settingsSyncUpdatedAt.v1', updatedAt);
+      try {
+        await kv.set('appShell.settingsSyncStamps.v1', stamps);
+        await kv.set('appShell.settingsSyncUpdatedAt.v1', updatedAt);
+      } catch (error) {
+        const appError = toAppError(error, 'storage');
+        logger.warn('settings sync metadata save failed', undefined, appError);
+        return err(appError);
+      }
       return ok(undefined);
     },
   },

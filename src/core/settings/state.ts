@@ -235,6 +235,17 @@ export function createSettingsPageController(
   onChange?: (state: SettingsPageState) => void,
 ): SettingsPageController {
   let state = initial;
+  // Serializes read-modify-write saves so concurrent patch/reset calls apply on
+  // top of the previous result instead of overwriting each other.
+  let writeTail: Promise<void> = Promise.resolve();
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const result = writeTail.then(task, task);
+    writeTail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
   const setState = (next: SettingsPageState) => {
     state = next;
     onChange?.(state);
@@ -251,31 +262,35 @@ export function createSettingsPageController(
       if (!result.ok) return setState({ status: 'error', error: result.error });
       return dispatch({ type: 'load-success', settings: result.value });
     },
-    async patch(patch) {
-      if (state.status !== 'data') {
-        return err(AppError.unknown('Settings are not loaded'));
-      }
-      const next = applySettingsPatch(state.settings, patch);
-      const saved = await repository.save(next);
-      if (!saved.ok) {
-        setState({ status: 'error', error: saved.error });
-        return saved;
-      }
-      dispatch({ type: 'patch', patch });
-      return ok(next);
+    patch(patch) {
+      return enqueue(async () => {
+        if (state.status !== 'data') {
+          return err(AppError.unknown('Settings are not loaded'));
+        }
+        const next = applySettingsPatch(state.settings, patch);
+        const saved = await repository.save(next);
+        if (!saved.ok) {
+          setState({ status: 'error', error: saved.error });
+          return saved;
+        }
+        dispatch({ type: 'patch', patch });
+        return ok(next);
+      });
     },
-    async reset() {
-      if (state.status !== 'data') {
-        return err(AppError.unknown('Settings are not loaded'));
-      }
-      const next = resetSettingsToDefaults(state.settings);
-      const saved = await repository.save(next);
-      if (!saved.ok) {
-        setState({ status: 'error', error: saved.error });
-        return saved;
-      }
-      dispatch({ type: 'reset' });
-      return ok(next);
+    reset() {
+      return enqueue(async () => {
+        if (state.status !== 'data') {
+          return err(AppError.unknown('Settings are not loaded'));
+        }
+        const next = resetSettingsToDefaults(state.settings);
+        const saved = await repository.save(next);
+        if (!saved.ok) {
+          setState({ status: 'error', error: saved.error });
+          return saved;
+        }
+        dispatch({ type: 'reset' });
+        return ok(next);
+      });
     },
   };
 }

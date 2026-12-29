@@ -35,7 +35,8 @@ export function useYoutubeStatus(): YoutubeStatusSnapshot {
 export function setYoutubeStatus(patch: Partial<YoutubeStatusSnapshot>): void {
   const next = { ...snapshot, ...patch };
   emit(next);
-  void kv.set(STORAGE_KEY, next);
+  // Login status persistence is best effort; the kv store already tracks the failure.
+  void kv.set(STORAGE_KEY, next).catch(() => undefined);
 }
 
 export async function hydrateYoutubeStatus(): Promise<void> {

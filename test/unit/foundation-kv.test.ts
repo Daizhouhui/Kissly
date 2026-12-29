@@ -53,8 +53,11 @@ describe('foundation/kv', () => {
     expect(await store.keys()).toEqual(['seeded']);
     store.failWrites(new Error('nope'));
     await expect(store.set('c', 1)).rejects.toMatchObject({ kind: 'storage' });
+    await expect(store.delete('seeded')).rejects.toMatchObject({ kind: 'storage' });
+    expect((await store.keys()).sort()).toEqual(['seeded']);
     store.clearFailures();
     await expect(store.set('c', 1)).resolves.toBeUndefined();
+    await expect(store.delete('c')).resolves.toBeUndefined();
   });
 
   it('memory store returns undefined for malformed entries', async () => {
@@ -89,13 +92,36 @@ describe('foundation/kv', () => {
     expect(warnings.some((line) => line.includes('kv read failed'))).toBe(true);
 
     harness.setFail(true);
-    await store.set('beta', 1);
+    await expect(store.set('beta', 1)).rejects.toMatchObject({ kind: 'storage' });
     expect(onWriteFailure).toHaveBeenCalledWith('beta', expect.any(Error));
-    await store.delete('alpha');
+    await expect(store.delete('alpha')).rejects.toMatchObject({ kind: 'storage' });
+    expect(harness.map.has(`${LEGACY_STORAGE_NAMESPACE}beta`)).toBe(false);
+    expect(harness.map.has(`${LEGACY_STORAGE_NAMESPACE}alpha`)).toBe(true);
+    warnings.push(...buffer.entries().map((entry) => entry.message));
+    expect(warnings.some((line) => line.includes('kv write failed'))).toBe(true);
+    expect(warnings.some((line) => line.includes('kv delete failed'))).toBe(true);
     harness.setThrowKeys(true);
     expect(await store.keys()).toEqual([]);
-    expect(warnings.some((line) => line.includes('kv keys failed'))).toBe(false);
+    warnings.push(...buffer.entries().map((entry) => entry.message));
+    expect(warnings.some((line) => line.includes('kv keys failed'))).toBe(true);
     expect(onWriteFailure).toHaveBeenCalledTimes(1);
+
+    harness.setFail(false);
+    await expect(store.delete('alpha')).resolves.toBeUndefined();
+    expect(harness.map.has(`${LEGACY_STORAGE_NAMESPACE}alpha`)).toBe(false);
+
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    await expect(store.set('cyclic', cyclic)).rejects.toMatchObject({ kind: 'storage' });
+    expect(onWriteFailure).toHaveBeenCalledWith('cyclic', expect.any(Error));
+  });
+
+  it('namespaced store propagates write failures', async () => {
+    const base = createMemoryKeyValueStore();
+    const scoped = createNamespacedKeyValueStore(base, 'ns');
+    base.failWrites(new Error('disk full'));
+    await expect(scoped.set('a', 1)).rejects.toMatchObject({ kind: 'storage' });
+    await expect(scoped.delete('a')).rejects.toMatchObject({ kind: 'storage' });
   });
 
   it('namespaced store isolates keys', async () => {

@@ -7,6 +7,7 @@ import {
   type InterpolationVars,
   type TranslationKey,
 } from '@/src/core/foundation';
+import { setRuntimeLang } from '@/src/core/i18n';
 import zhCN, { type AppKey as AppDictionaryKey } from './dictionaries/zh-CN.dictionary';
 import zhTW from './dictionaries/zh-TW.dictionary';
 import enUS from './dictionaries/en-US.dictionary';
@@ -24,6 +25,10 @@ let activeLang: InterfaceLang = 'zh-CN';
 export function setActiveLanguage(value: unknown): InterfaceLang {
   activeLang = normalizeInterfaceLang(value);
   i18n.setLanguage(activeLang);
+  // Legacy core modules (relative time, http errors, channel copy) read the
+  // source-text translator; keep its runtime language in lockstep with the
+  // app/foundation catalogs.
+  setRuntimeLang(activeLang);
   return activeLang;
 }
 
