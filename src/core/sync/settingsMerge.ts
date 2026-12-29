@@ -1,3 +1,4 @@
+import type { KeyValueStore } from '../foundation';
 import { SETTINGS_SYNCED_KEYS, type Settings } from '../settings';
 import type { SettingsFile, SettingsStamps, SyncSettings } from './types';
 
@@ -170,4 +171,70 @@ export function settingsFileChanged(
   return SYNCED_SETTING_KEYS.some(
     (key) => (Number(payloadStamps[key]) || 0) !== (Number(remoteNormalized[key]) || 0),
   );
+}
+
+/**
+ * Local-only persistence seam for the settings sync metadata. The WebDAV
+ * `settings.json` format and key names are unchanged.
+ */
+export const SETTINGS_SYNC_META_KEY = 'appShell.settingsSyncMeta.v1';
+const LEGACY_SETTINGS_STAMPS_KEY = 'appShell.settingsSyncStamps.v1';
+const LEGACY_SETTINGS_UPDATED_AT_KEY = 'appShell.settingsSyncUpdatedAt.v1';
+
+export type SettingsSyncMeta = {
+  stamps: SettingsStamps;
+  updatedAt: number;
+};
+
+/**
+ * Normalize the per-key stamps and the file-level timestamp together. The
+ * persisted `updatedAt` is always the newest stamp (or a newer legacy file
+ * timestamp), so the two can never drift apart after a partial write, which
+ * otherwise breaks the LWW comparison on the next sync.
+ */
+export function normalizeSettingsMeta(
+  stamps: SettingsStamps | undefined,
+  updatedAt: number,
+): SettingsSyncMeta {
+  const normalizedStamps: SettingsStamps = {};
+  let maxStamp = 0;
+  for (const key of SYNCED_SETTING_KEYS) {
+    const stamp = Number(stamps?.[key]);
+    if (!Number.isFinite(stamp) || stamp <= 0) continue;
+    normalizedStamps[key] = stamp;
+    maxStamp = Math.max(maxStamp, stamp);
+  }
+  const legacyUpdatedAt = Number(updatedAt);
+  const normalizedUpdatedAt =
+    Number.isFinite(legacyUpdatedAt) && legacyUpdatedAt > 0
+      ? Math.max(maxStamp, legacyUpdatedAt)
+      : maxStamp;
+  return { stamps: normalizedStamps, updatedAt: normalizedUpdatedAt };
+}
+
+/**
+ * Read the merged settings snapshot metadata. The combined record wins; it
+ * falls back to the two legacy keys for installs that ran an older migration.
+ */
+export async function readSettingsSyncMeta(kv: KeyValueStore): Promise<SettingsSyncMeta> {
+  const combined = await kv.get<SettingsSyncMeta>(SETTINGS_SYNC_META_KEY);
+  if (combined && typeof combined === 'object' && !Array.isArray(combined)) {
+    return normalizeSettingsMeta(combined.stamps, combined.updatedAt ?? 0);
+  }
+  const legacyStamps = await kv.get<SettingsStamps>(LEGACY_SETTINGS_STAMPS_KEY);
+  const legacyUpdatedAt = await kv.get<number>(LEGACY_SETTINGS_UPDATED_AT_KEY);
+  return normalizeSettingsMeta(legacyStamps, legacyUpdatedAt ?? 0);
+}
+
+/**
+ * Persist stamps and `updatedAt` as a single KV record. AsyncStorage has no
+ * multi-key batch write, so one record keeps the metadata internally atomic:
+ * either the whole metadata lands or the caller sees the storage error and can
+ * retry on the next sync instead of leaving a split stamps/updatedAt pair.
+ */
+export async function writeSettingsSyncMeta(
+  kv: KeyValueStore,
+  meta: SettingsSyncMeta,
+): Promise<void> {
+  await kv.set(SETTINGS_SYNC_META_KEY, normalizeSettingsMeta(meta.stamps, meta.updatedAt));
 }

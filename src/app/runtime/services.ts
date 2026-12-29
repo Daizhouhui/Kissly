@@ -43,12 +43,12 @@ import {
   createWebdavProfileRepository,
   resolveWebdavConfig,
   validateWebdavConfig,
-  type SettingsStamps,
   type SyncAdapter,
   type SyncStatus,
   type SyncTransport,
   type WebDavTransport,
 } from '@/src/app/facades/syncFacade';
+import { readSettingsSyncMeta, writeSettingsSyncMeta } from '@/src/core/sync/settingsMerge';
 import { createSettingsStore } from './settingsStore';
 
 export const logBuffer = createLogBuffer(500);
@@ -253,16 +253,14 @@ const syncAdapter: SyncAdapter = {
   settings: {
     async load() {
       const current = settingsStore.getSnapshot().settings;
-      const stamps = (await kv.get<SettingsStamps>('appShell.settingsSyncStamps.v1')) ?? {};
-      const updatedAt = (await kv.get<number>('appShell.settingsSyncUpdatedAt.v1')) ?? 0;
-      return ok({ settings: current, stamps, updatedAt });
+      const meta = await readSettingsSyncMeta(kv);
+      return ok({ settings: current, stamps: meta.stamps, updatedAt: meta.updatedAt });
     },
     async save(nextSettings, stamps, updatedAt) {
       const saved = await settingsStore.replace(nextSettings);
       if (!saved.ok) return saved;
       try {
-        await kv.set('appShell.settingsSyncStamps.v1', stamps);
-        await kv.set('appShell.settingsSyncUpdatedAt.v1', updatedAt);
+        await writeSettingsSyncMeta(kv, { stamps, updatedAt });
       } catch (error) {
         const appError = toAppError(error, 'storage');
         logger.warn('settings sync metadata save failed', undefined, appError);

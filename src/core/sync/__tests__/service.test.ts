@@ -398,6 +398,64 @@ describe('sync/service', () => {
     expect(transport.readJson(SYNC_FILES.settings)).not.toBeNull();
   });
 
+  it('records only the failed categories in error details and keeps the others', async () => {
+    const clock = createManualClock(1000);
+    const transport = createMemoryWebDavTransport();
+    const device = createMemorySyncAdapter({ clock });
+    const failingTransport = {
+      ...transport,
+      async get(path: string) {
+        if (path === SYNC_FILES.favorites || path === SYNC_FILES.sentences) {
+          return err(AppError.network('offline'));
+        }
+        return transport.get(path);
+      },
+    };
+    const service = createSyncService({
+      transport: failingTransport,
+      adapter: device.adapter,
+      clock,
+    });
+    const result = await service.syncNow();
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const failures = (result.error.details?.failures ?? {}) as Record<string, string>;
+      expect(Object.keys(failures).sort()).toEqual(['favorites', 'sentences']);
+      expect(failures.favorites).toBeTruthy();
+      expect(failures.sentences).toBeTruthy();
+    }
+    // The other channels and the independent settings merge still run and upload.
+    expect(transport.readJson(SYNC_FILES.settings)).not.toBeNull();
+    const uploadedPaths = transport.putCalls.map((call) => call.path);
+    expect(uploadedPaths).toContain(SYNC_FILES.subscriptions);
+    expect(uploadedPaths).toContain(SYNC_FILES.vocabulary);
+  });
+
+  it('records the settings channel as its own failure while other channels still run', async () => {
+    const clock = createManualClock(1000);
+    const transport = createMemoryWebDavTransport();
+    const device = createMemorySyncAdapter({ clock });
+    const failingAdapter = {
+      ...device.adapter,
+      settings: {
+        ...device.adapter.settings,
+        async save(_settings: unknown, _stamps: unknown, _updatedAt: number) {
+          return err(AppError.storage('settings disk full'));
+        },
+      },
+    };
+    const service = createSyncService({ transport, adapter: failingAdapter, clock });
+    const result = await service.syncNow();
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const failures = (result.error.details?.failures ?? {}) as Record<string, string>;
+      expect(Object.keys(failures)).toEqual(['settings']);
+    }
+    const uploadedPaths = transport.putCalls.map((call) => call.path);
+    expect(uploadedPaths).toContain(SYNC_FILES.favorites);
+    expect(uploadedPaths).toContain(SYNC_FILES.subscriptions);
+  });
+
   it('retries a 412 conflict through three rounds before surfacing it', async () => {
     const clock = createManualClock(1000);
     const transport = createMemoryWebDavTransport({
