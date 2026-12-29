@@ -438,7 +438,7 @@ export default function FeedScreen() {
       onToggleLayout={cycleLayout}
       onOpenVideo={openVideo}
       onOpenCategory={(category: FeedCategory) =>
-        router.push(asHref(addSubscriptionHref(category.queries[0] ?? category.label)))
+        router.push(asHref(addSubscriptionHref(category.queries[0] ?? category.id)))
       }
     />
   );

@@ -1,3 +1,4 @@
+import { i18n, type TranslationKey } from '../foundation/i18n';
 import type { Settings } from './types';
 
 export const KOOFIR_WEBDAV_URL = 'https://app.koofr.net/dav/Koofr';
@@ -78,7 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openaiProfiles: [
     {
       id: 'default',
-      name: 'OpenAI 兼容',
+      name: i18n.t('settings.openaiProfile.default'),
       baseUrl: 'https://api.openai.com/v1',
       model: 'gpt-4o-mini',
     },
@@ -89,16 +90,27 @@ export const DEFAULT_SETTINGS: Settings = {
   paidFallbackConfirmed: false,
 };
 
-export const TARGET_LANGUAGES = [
-  { code: 'zh-CN', label: '简体中文', microsoft: 'zh-Hans', google: 'zh-CN' },
-  { code: 'zh-TW', label: '繁體中文', microsoft: 'zh-Hant', google: 'zh-TW' },
-  { code: 'en', label: 'English', microsoft: 'en', google: 'en' },
-  { code: 'ja', label: '日本語', microsoft: 'ja', google: 'ja' },
-  { code: 'ko', label: '한국어', microsoft: 'ko', google: 'ko' },
-  { code: 'es', label: 'Español', microsoft: 'es', google: 'es' },
-  { code: 'fr', label: 'Français', microsoft: 'fr', google: 'fr' },
-  { code: 'de', label: 'Deutsch', microsoft: 'de', google: 'de' },
-] as const;
+export const TARGET_LANGUAGES: ReadonlyArray<{
+  code: string;
+  labelKey: TranslationKey;
+  microsoft: string;
+  google: string;
+}> = [
+  { code: 'zh-CN', labelKey: 'lang.native.zh-CN', microsoft: 'zh-Hans', google: 'zh-CN' },
+  { code: 'zh-TW', labelKey: 'lang.native.zh-TW', microsoft: 'zh-Hant', google: 'zh-TW' },
+  { code: 'en', labelKey: 'lang.native.en', microsoft: 'en', google: 'en' },
+  { code: 'ja', labelKey: 'lang.native.ja', microsoft: 'ja', google: 'ja' },
+  { code: 'ko', labelKey: 'lang.native.ko', microsoft: 'ko', google: 'ko' },
+  { code: 'es', labelKey: 'lang.native.es', microsoft: 'es', google: 'es' },
+  { code: 'fr', labelKey: 'lang.native.fr', microsoft: 'fr', google: 'fr' },
+  { code: 'de', labelKey: 'lang.native.de', microsoft: 'de', google: 'de' },
+];
+
+/** Resolve a target-language native name through the active interface-language catalog. */
+export function targetLanguageLabel(code: string): string {
+  const entry = TARGET_LANGUAGES.find((item) => item.code === code);
+  return entry ? i18n.t(entry.labelKey) : code;
+}
 
 export const AUTO_FREE_PROVIDERS = ['microsoft', 'google', 'google2'] as const;
 

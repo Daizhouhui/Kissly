@@ -1,6 +1,6 @@
 import { INTERFACE_LANGUAGES } from '@/src/core/foundation';
 import {
-  TARGET_LANGUAGES,
+  targetLanguageLabel,
   type ProviderId,
   type Settings,
   type SettingsKey,
@@ -52,7 +52,7 @@ const QUALITY_KEYS: Record<Settings['playerQualityPref'], AppKey> = {
 };
 
 export function languageLabel(code: string): string {
-  return TARGET_LANGUAGES.find((item) => item.code === code)?.label ?? code;
+  return targetLanguageLabel(code);
 }
 
 export function interfaceLanguageLabel(code: string): string {

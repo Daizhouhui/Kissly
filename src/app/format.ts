@@ -27,9 +27,8 @@ const CATEGORY_KEYS: Record<string, AppKey> = {
   gaming: 'category.gaming',
 };
 
-export function categoryLabel(id: string, fallback: string, t: Translate): string {
-  const key = CATEGORY_KEYS[id];
-  return key ? t(key) : fallback;
+export function categoryLabel(id: string, fallback: AppKey, t: Translate): string {
+  return t(CATEGORY_KEYS[id] ?? fallback);
 }
 
 export function relativeTime(timestamp: number, t: Translate, now = Date.now()): string {

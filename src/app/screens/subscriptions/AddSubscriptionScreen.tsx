@@ -291,7 +291,7 @@ export default function AddSubscriptionScreen() {
             {categories.map((item) => (
               <Chip
                 key={item.id}
-                label={categoryLabel(item.id, item.label, t)}
+                label={categoryLabel(item.id, item.labelKey, t)}
                 selected={item.id === category}
                 onPress={() => selectCategory(item.id)}
               />

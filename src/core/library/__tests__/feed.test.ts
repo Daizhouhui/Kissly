@@ -88,19 +88,19 @@ describe('library/feedPolicy', () => {
   it('resolves title translation state from switch and mode', () => {
     expect(
       resolveTitleTranslationState({ translateTitles: true, titleTranslationMode: 'bilingual' }),
-    ).toEqual({ effective: true, mode: 'bilingual', labelKey: '双语对照' });
+    ).toEqual({ effective: true, mode: 'bilingual', labelKey: 'bilingual' });
     expect(
       resolveTitleTranslationState({ translateTitles: true, titleTranslationMode: 'translation' }),
-    ).toEqual({ effective: true, mode: 'translation', labelKey: '仅显示译文' });
+    ).toEqual({ effective: true, mode: 'translation', labelKey: 'translation' });
     expect(
       resolveTitleTranslationState({ translateTitles: false, titleTranslationMode: 'bilingual' }),
-    ).toEqual({ effective: false, mode: 'bilingual', labelKey: '不翻译' });
+    ).toEqual({ effective: false, mode: 'bilingual', labelKey: 'none' });
     expect(
       resolveTitleTranslationState({ translateTitles: true, titleTranslationMode: 'none' }),
-    ).toEqual({ effective: false, mode: 'none', labelKey: '不翻译' });
+    ).toEqual({ effective: false, mode: 'none', labelKey: 'none' });
     expect(
       resolveTitleTranslationState({ translateTitles: true, titleTranslationMode: 'weird' }),
-    ).toEqual({ effective: true, mode: 'bilingual', labelKey: '双语对照' });
+    ).toEqual({ effective: true, mode: 'bilingual', labelKey: 'bilingual' });
     expect(
       shouldTranslateTitles({ translateTitles: false, titleTranslationMode: 'bilingual' }),
     ).toBe(false);
@@ -434,6 +434,9 @@ describe('library/videoAdapters & thumbnails & cacheKeys', () => {
   it('derives global cache prefixes from categories and never targets user data', () => {
     const derived = [...new Set(CACHE_CATEGORIES.flatMap((category) => category.prefixes))];
     expect([...GLOBAL_CACHE_PREFIXES]).toEqual(derived);
+    for (const category of CACHE_CATEGORIES) {
+      expect(category.labelKey).toMatch(/^cache\.cat\./);
+    }
     for (const prefix of [
       'captions:',
       'cues:',

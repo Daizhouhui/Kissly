@@ -128,6 +128,7 @@ describe('learning/stats', () => {
     expect(result.streakDays).toBeGreaterThanOrEqual(2);
     expect(result.weeklyWatchSeconds).toBeGreaterThan(0);
     expect(result.daily.length).toBe(7);
+    expect(result.daily.every((entry) => entry.label.length > 0)).toBe(true);
     expect(result.daily[6].dayKey).toBe(dayKeyOf(now));
     expect(result.totalWords).toBe(2);
     expect(result.totalSentences).toBe(1);

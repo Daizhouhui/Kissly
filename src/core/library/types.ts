@@ -94,7 +94,7 @@ export type TitleTranslationMode = 'none' | 'bilingual' | 'translation';
 export type TitleTranslationState = {
   effective: boolean;
   mode: TitleTranslationMode;
-  labelKey: '不翻译' | '双语对照' | '仅显示译文';
+  labelKey: TitleTranslationMode;
 };
 
 export type PodcastChannelOption = {

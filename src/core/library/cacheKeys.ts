@@ -3,14 +3,20 @@
  * (settings, history, favorites, subscriptions) uses different keys and is
  * deliberately excluded.
  */
-export const CACHE_CATEGORIES = [
-  { id: 'captions', label: '字幕与翻译', prefixes: ['captions:', 'cues:'] },
-  { id: 'ai-seg', label: 'AI 断句', prefixes: ['ai-seg:'] },
-  { id: 'feed', label: '首页与订阅流', prefixes: ['feed:', 'channel:first:'] },
-  { id: 'title-cache', label: '标题翻译', prefixes: ['title-cache'] },
-  { id: 'video-meta', label: '视频信息', prefixes: ['video-meta:'] },
-  { id: 'words', label: '查词缓存', prefixes: ['words:v1:', 'word-ai:v1:'] },
-] as const;
+import type { TranslationKey } from '../foundation/i18n';
+
+export const CACHE_CATEGORIES: ReadonlyArray<{
+  id: string;
+  labelKey: TranslationKey;
+  prefixes: readonly string[];
+}> = [
+  { id: 'captions', labelKey: 'cache.cat.captions', prefixes: ['captions:', 'cues:'] },
+  { id: 'ai-seg', labelKey: 'cache.cat.ai-seg', prefixes: ['ai-seg:'] },
+  { id: 'feed', labelKey: 'cache.cat.feed', prefixes: ['feed:', 'channel:first:'] },
+  { id: 'title-cache', labelKey: 'cache.cat.title-cache', prefixes: ['title-cache'] },
+  { id: 'video-meta', labelKey: 'cache.cat.video-meta', prefixes: ['video-meta:'] },
+  { id: 'words', labelKey: 'cache.cat.words', prefixes: ['words:v1:', 'word-ai:v1:'] },
+];
 
 /** Single source: global cache prefixes derived from the category table. */
 export const GLOBAL_CACHE_PREFIXES: readonly string[] = CACHE_CATEGORIES.flatMap(
