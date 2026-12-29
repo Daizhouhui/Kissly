@@ -11,6 +11,12 @@ export {
   createFakeAsrAdapter,
   createManualCancelSignal,
   createMemoryAsrAdapter,
+  createUnavailableAsrAdapter,
+  asrUnavailableError,
+  isAsrAdapter,
+  ASR_ADAPTER_UNAVAILABLE_CODE,
+  ASR_INVALID_RESULT_CODE,
+  ASR_TIMEOUT_CODE,
   type FakeAsrBehavior,
   type MemoryAsrEntry,
 } from './asrAdapter';
