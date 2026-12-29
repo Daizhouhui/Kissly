@@ -11,7 +11,9 @@ export { ChoiceSheet, type ChoiceOption, type ChoiceSheetProps } from './ChoiceS
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { ErrorState, InlineError, type ErrorStateProps } from './ErrorState';
+export { FormField, type FormFieldProps } from './FormField';
 export { IconButton, type IconButtonProps } from './IconButton';
+export { IconTile, type IconTileProps, type IconTileTone, type IconTileVariant } from './IconTile';
 export { LoadingState } from './LoadingState';
 export { NavHeader, type NavHeaderProps } from './NavHeader';
 export { pressFeedback } from './pressFeedback';

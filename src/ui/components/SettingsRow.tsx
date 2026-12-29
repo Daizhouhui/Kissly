@@ -2,8 +2,25 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { IconButton } from './IconButton';
+import { IconTile, type IconTileTone } from './IconTile';
+
+const CHEVRON_SIZE = 20;
+
+type RowIconProps = {
+  /** 行内 36dp 淡色圆角方块图标（Trancy 行卡语言） */
+  icon?: keyof typeof Ionicons.glyphMap;
+  /** 图标方块语义色系，默认 neutral（淡色中性底 + textSecondary） */
+  iconTone?: IconTileTone;
+};
+
+function RowLeading({ leading, icon, iconTone }: { leading?: ReactNode } & RowIconProps) {
+  if (leading) return <>{leading}</>;
+  if (icon) return <IconTile icon={icon} size={36} tone={iconTone ?? 'neutral'} />;
+  return null;
+}
 
 function RowShell({
   children,
@@ -63,6 +80,8 @@ export function SettingSwitchRow({
   onValueChange,
   disabled,
   last,
+  icon,
+  iconTone,
 }: {
   label: string;
   description?: string;
@@ -70,7 +89,7 @@ export function SettingSwitchRow({
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
   last?: boolean;
-}) {
+} & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const state = value ? t('a11y.switchOn') : t('a11y.switchOff');
@@ -83,6 +102,7 @@ export function SettingSwitchRow({
       accessibilityLabel={t('a11y.switchRow', { label, state })}
       accessibilityState={{ checked: value, disabled }}
     >
+      <RowLeading icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
         <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
         {description ? (
@@ -111,6 +131,8 @@ export function SettingChoiceRow({
   disabled,
   last,
   leading,
+  icon,
+  iconTone,
 }: {
   label: string;
   description?: string;
@@ -119,7 +141,7 @@ export function SettingChoiceRow({
   disabled?: boolean;
   last?: boolean;
   leading?: ReactNode;
-}) {
+} & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
   return (
@@ -130,7 +152,7 @@ export function SettingChoiceRow({
       accessibilityLabel={t('a11y.choiceRow', { label, value: valueLabel })}
       accessibilityState={{ disabled }}
     >
-      {leading}
+      <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
         <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
         {description ? (
@@ -140,7 +162,7 @@ export function SettingChoiceRow({
       <Text style={[styles.value, { color: theme.colors.textSecondary }]} numberOfLines={1}>
         {valueLabel}
       </Text>
-      <Ionicons name="chevron-forward" size={17} color={theme.colors.textTertiary} />
+      <Ionicons name="chevron-forward" size={CHEVRON_SIZE} color={theme.colors.textTertiary} />
     </RowShell>
   );
 }
@@ -150,12 +172,14 @@ export function SettingValueRow({
   value,
   onPress,
   last,
+  icon,
+  iconTone,
 }: {
   label: string;
   value: string;
   onPress?: () => void;
   last?: boolean;
-}) {
+} & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
   return (
@@ -164,12 +188,13 @@ export function SettingValueRow({
       onPress={onPress}
       accessibilityLabel={t('a11y.valueRow', { label, value })}
     >
+      <RowLeading icon={icon} iconTone={iconTone} />
       <Text style={[styles.label, styles.flex, { color: theme.colors.text }]}>{label}</Text>
       <Text style={[styles.value, { color: theme.colors.textSecondary }]} numberOfLines={2}>
         {value}
       </Text>
       {onPress ? (
-        <Ionicons name="chevron-forward" size={17} color={theme.colors.textTertiary} />
+        <Ionicons name="chevron-forward" size={CHEVRON_SIZE} color={theme.colors.textTertiary} />
       ) : null}
     </RowShell>
   );
@@ -184,6 +209,8 @@ export function SettingActionRow({
   disabled = false,
   last,
   leading,
+  icon,
+  iconTone,
 }: {
   label: string;
   description?: string;
@@ -193,7 +220,7 @@ export function SettingActionRow({
   disabled?: boolean;
   last?: boolean;
   leading?: ReactNode;
-}) {
+} & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
   return (
@@ -204,7 +231,7 @@ export function SettingActionRow({
       accessibilityLabel={t('a11y.actionRow', { label })}
       accessibilityState={{ disabled: disabled || busy, busy }}
     >
-      {leading}
+      <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
         <Text
           style={[styles.label, { color: destructive ? theme.colors.danger : theme.colors.text }]}
@@ -217,7 +244,7 @@ export function SettingActionRow({
       </View>
       <Ionicons
         name={busy ? 'hourglass-outline' : 'chevron-forward'}
-        size={17}
+        size={CHEVRON_SIZE}
         color={destructive ? theme.colors.danger : theme.colors.textTertiary}
       />
     </RowShell>
@@ -229,15 +256,18 @@ export function SettingCustomRow({
   description,
   children,
   last,
+  icon,
+  iconTone,
 }: {
   label: string;
   description?: string;
   children: ReactNode;
   last?: boolean;
-}) {
+} & RowIconProps) {
   const theme = useTheme();
   return (
     <RowShell last={last}>
+      <RowLeading icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
         <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
         {description ? (
@@ -305,16 +335,21 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 56,
-    paddingVertical: 10,
+    gap: 12,
+    minHeight: 64,
+    paddingVertical: 12,
     paddingHorizontal: 4,
   },
   texts: { flex: 1 },
   flex: { flex: 1 },
-  label: { fontSize: 14.5, fontWeight: '600', lineHeight: 20 },
-  desc: { fontSize: 12.5, lineHeight: 18, marginTop: 2 },
-  value: { fontSize: 13, maxWidth: '46%', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  label: TYPE_SCALE.rowTitle,
+  desc: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
+  value: {
+    ...TYPE_SCALE.rowValue,
+    maxWidth: '46%',
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
+  },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
