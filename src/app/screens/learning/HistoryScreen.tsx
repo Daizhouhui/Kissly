@@ -16,8 +16,8 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
-  LoadingState,
   NavHeader,
+  SkeletonList,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
 
@@ -157,7 +157,18 @@ export default function HistoryScreen() {
   );
 
   const body = () => {
-    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'loading') {
+      return (
+        <View
+          style={styles.skeletonWrap}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t('common.loading')}
+        >
+          <SkeletonList count={4} />
+        </View>
+      );
+    }
     if (resource.state.status === 'error') {
       return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
     }
@@ -273,10 +284,17 @@ const styles = StyleSheet.create({
   },
   textButtonLabel: { fontSize: 14, fontWeight: '500' },
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  skeletonWrap: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+  },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   checkbox: {
     width: 36,
-    height: 44,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 34,
