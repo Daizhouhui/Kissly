@@ -19,6 +19,7 @@ export {
   newWebdavProfileId,
   normalizeServerUrl,
   normalizeWebdavProfiles,
+  providerCopy,
   upsertWebdavProfile,
   webdavProfileNameFor,
   type WebdavProfileRepository,

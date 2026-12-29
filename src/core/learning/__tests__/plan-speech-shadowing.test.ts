@@ -67,6 +67,29 @@ describe('learning/plan', () => {
     expect(studyPlanCopy('xx').reminderTitle).toBe('Kissly 每日学习');
   });
 
+  it('resolves study plan copy across zh-CN, zh-TW and en-US catalog keys', () => {
+    const zh = studyPlanCopy('zh-CN');
+    const tw = studyPlanCopy('zh-TW');
+    const en = studyPlanCopy('en-US');
+
+    expect(zh.reminderTitle).toBe('Kissly 每日学习');
+    expect(tw.reminderTitle).toBe('Kissly 每日學習');
+    expect(en.reminderTitle).toBe('Kissly daily study');
+
+    expect(zh.reminderBody).toBe('打开 Kissly，完成今日新增生词与句子收藏目标吧');
+    expect(tw.reminderBody).toBe('開啟 Kissly，完成今日新增生詞與句子收藏目標吧');
+    expect(en.reminderBody).toBe("Open Kissly and reach today's new-word and saved-sentence goals");
+
+    for (const copy of [zh, tw, en]) {
+      expect(copy.goalProgress).toContain('{words}');
+      expect(copy.goalProgress).toContain('{wordGoal}');
+      expect(copy.goalProgress).toContain('{sentences}');
+      expect(copy.goalProgress).toContain('{sentenceGoal}');
+      expect(copy.needWords).toContain('{count}');
+      expect(copy.needSentences).toContain('{count}');
+    }
+  });
+
   it('counts only today additions for the daily goal', () => {
     const now = new Date(2026, 11, 20, 12, 0, 0).getTime();
     const dayStart = new Date(2026, 11, 20, 0, 0, 0).getTime();

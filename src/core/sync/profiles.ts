@@ -1,6 +1,19 @@
 import type { KeyValueStore } from '../foundation/kv';
 import type { Logger } from '../foundation/log';
 import { err, ok, toAppError, type Result } from '../foundation/result';
+import { t, tk } from '../i18n';
+import { WEBDAV_PROVIDERS, type WebdavProvider } from './webdav-providers.data';
+
+export { WEBDAV_PROVIDERS, type WebdavProvider } from './webdav-providers.data';
+
+/**
+ * Resolve a provider catalog key (held on the preset descriptor) against the
+ * given language. Provider preset labels live in the core i18n catalog; this
+ * keeps the preset table free of translated UI copy.
+ */
+export function providerCopy(key: string, lang?: string): string {
+  return t(lang ?? 'zh-CN', key);
+}
 
 /** WebDAV URL validation, saved profiles and provider presets. */
 
@@ -39,19 +52,19 @@ function isLoopbackHost(hostname: string): boolean {
  */
 export function webdavServerUrlError(value: string): string | null {
   const normalized = normalizeWebdavServerUrl(value);
-  if (!normalized) return '请填写 WebDAV 服务器地址';
+  if (!normalized) return tk('webdav.error.serverUrlRequired');
   let parsed: URL;
   try {
     parsed = new URL(normalized);
   } catch {
-    return 'WebDAV 地址格式不正确，请输入以 https:// 开头的完整地址';
+    return tk('webdav.error.urlInvalid');
   }
   if (parsed.protocol === 'https:') return null;
   if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) return null;
   if (parsed.protocol === 'http:') {
-    return 'WebDAV 地址必须使用 https://（明文 http 会暴露账号密码，仅本机回环地址可豁免）';
+    return tk('webdav.error.httpsRequiredStrict');
   }
-  return 'WebDAV 地址必须使用 https://';
+  return tk('webdav.error.httpsRequired');
 }
 
 function normalizeFolder(value: unknown): string {
@@ -112,85 +125,6 @@ export function newWebdavProfileId(): string {
   return `webdav-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export type WebdavProvider = {
-  id: string;
-  name: string;
-  url: string;
-  usernamePlaceholder: string;
-  passwordLabel: string;
-  passwordPlaceholder: string;
-  helpUrl: string;
-  helpLabel: string;
-  note?: string;
-};
-
-export const WEBDAV_PROVIDERS: WebdavProvider[] = [
-  {
-    id: 'jianguoyun',
-    name: '坚果云',
-    url: 'https://dav.jianguoyun.com/dav/',
-    usernamePlaceholder: '坚果云注册邮箱',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '第三方应用密码',
-    helpUrl: 'https://www.jianguoyun.com/#/safety',
-    helpLabel: '打开坚果云生成应用密码',
-  },
-  {
-    id: '123pan',
-    name: '123云盘',
-    url: 'https://webdav.123pan.cn/webdav',
-    usernamePlaceholder: '123云盘账号',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '第三方挂载应用密码',
-    helpUrl: 'https://www.123pan.com/thirdPartyMount',
-    helpLabel: '打开 123 云盘生成挂载密码',
-    note: '在「第三方挂载」里生成应用密码，服务器地址保持 /webdav 路径。',
-  },
-  {
-    id: 'ctfile',
-    name: '城通网盘',
-    url: 'https://webdav.ctfile.com/',
-    usernamePlaceholder: '城通网盘账号',
-    passwordLabel: '账号密码',
-    passwordPlaceholder: '城通网盘登录密码',
-    helpUrl: 'https://www.ctfile.com/',
-    helpLabel: '打开城通网盘获取 WebDAV 信息',
-    note: '城通 WebDAV 条款不支持同步/备份，地址也可能需要补全个人专属路径。',
-  },
-  {
-    id: 'koofr',
-    name: 'Koofr',
-    url: 'https://app.koofr.net/dav/Koofr',
-    usernamePlaceholder: 'Koofr 登录邮箱',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '应用专用密码',
-    helpUrl: 'https://app.koofr.net',
-    helpLabel: '打开 Koofr 生成应用密码',
-  },
-  {
-    id: 'pcloud',
-    name: 'pCloud',
-    url: 'https://webdav.pcloud.com',
-    usernamePlaceholder: 'pCloud 登录邮箱',
-    passwordLabel: '账号密码',
-    passwordPlaceholder: 'pCloud 登录密码',
-    helpUrl: 'https://help.pcloud.com/article/webdav',
-    helpLabel: '查看 pCloud WebDAV 设置',
-    note: '欧洲区账号请把地址改为 https://ewebdav.pcloud.com。',
-  },
-  {
-    id: 'infinicloud',
-    name: 'InfiniCLOUD',
-    url: 'https://你的节点.infini-cloud.net/dav/',
-    usernamePlaceholder: 'InfiniCLOUD 用户 ID',
-    passwordLabel: '应用密码',
-    passwordPlaceholder: '外部应用连接密码',
-    helpUrl: 'https://infini-cloud.net/en/support_service_aboutwebdav.html',
-    helpLabel: '查看 InfiniCLOUD WebDAV 设置',
-    note: '每个账号的节点地址不同，请把「你的节点」替换为 My Page 显示的地址。',
-  },
-];
-
 export function normalizeServerUrl(value: string): string {
   return value.trim().replace(/\/+$/, '');
 }
@@ -207,9 +141,9 @@ export function webdavProfileNameFor(url: string): string {
   const provider = findWebdavProvider(url);
   if (provider) return provider.name;
   try {
-    return new URL(url).hostname.replace(/^www\./, '') || '自定义 WebDAV';
+    return new URL(url).hostname.replace(/^www\./, '') || tk('webdav.profile.defaultName');
   } catch {
-    return '自定义 WebDAV';
+    return tk('webdav.profile.defaultName');
   }
 }
 
