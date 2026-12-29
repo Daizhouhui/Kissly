@@ -43,11 +43,12 @@ function RootBootstrap({ children }: { children: ReactNode }) {
   );
 }
 
-export function RootProviders({ children }: { children: ReactNode }) {
+export function RootProviders({ children, resetKey }: { children: ReactNode; resetKey?: unknown }) {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <ErrorBoundary
+          resetKey={resetKey}
           onError={(error, info) => {
             logger.error('ui.root', { componentStack: info.componentStack ?? '' }, error);
           }}

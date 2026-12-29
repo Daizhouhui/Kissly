@@ -1,6 +1,6 @@
 import { createManualClock } from '../../foundation/clock';
 import { RequestBudget } from '../budget';
-import { InnertubeClient, type InnertubeClientConfig } from '../client';
+import { InnertubeClient, isInnertubeErrorPayload, type InnertubeClientConfig } from '../client';
 import { createFakeHttp, response } from '../../../../test/support/fakeHttp';
 
 const fastClient: InnertubeClientConfig = {
@@ -221,5 +221,45 @@ describe('InnertubeClient', () => {
     if (result.ok) return;
     expect(result.error.code).toBe('video_meta_unavailable');
     expect(calls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('detects innerTube error envelopes in both object and string forms', () => {
+    expect(isInnertubeErrorPayload({ error: { status: 'UNAVAILABLE', code: 404 } })).toBe(true);
+    expect(isInnertubeErrorPayload({ error: { message: 'quota exceeded' } })).toBe(true);
+    expect(isInnertubeErrorPayload({ error: 'bad request' })).toBe(true);
+    expect(isInnertubeErrorPayload({ error: '' })).toBe(false);
+    expect(isInnertubeErrorPayload({ error: {} })).toBe(false);
+    expect(isInnertubeErrorPayload({ videoDetails: {} })).toBe(false);
+    expect(isInnertubeErrorPayload(null)).toBe(false);
+  });
+
+  it('preserves a permanent innerTube error instead of flattening it to video_meta_unavailable', async () => {
+    const { http, calls } = createFakeHttp(({ url }) => {
+      if (url.includes('/youtubei/v1/player')) {
+        return response(
+          200,
+          JSON.stringify({ error: { status: 'LOGIN_REQUIRED', code: 400, message: 'Sign in' } }),
+        );
+      }
+      return response(404, 'missing');
+    });
+    const client = new InnertubeClient({
+      http,
+      clients: [fastClient],
+      totalTimeoutMs: 500,
+      clientTimeoutMs: 100,
+    });
+    const result = await client.getVideoMeta('v1');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe('login_required');
+    expect(result.error.details).toMatchObject({ status: 'LOGIN_REQUIRED', httpStatus: 400 });
+    expect(calls.some((call) => call.url.includes('/watch?'))).toBe(false);
+  });
+});
+
+describe('isInnertubeErrorPayload', () => {
+  it('exposes the guard used by the player request path', () => {
+    expect(typeof isInnertubeErrorPayload).toBe('function');
   });
 });

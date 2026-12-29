@@ -30,6 +30,52 @@ export function normalizeTrack(value: unknown): Track | null {
   };
 }
 
+export function mapPlayabilityStatus(status: string): string | null {
+  switch (status) {
+    case 'LOGIN_REQUIRED':
+      return 'login_required';
+    case 'AGE_CHECK_REQUIRED':
+      return 'age_check_required';
+    case 'UNPLAYABLE':
+    case 'CONTENT_CHECK_REQUIRED':
+      return 'video_unplayable';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Converts an innerTube `error` envelope (`{ error: { status, code, message } }`
+ * or `{ error: "..." }`) into an `AppError`, keeping the raw status/code in
+ * `details` so callers can still tell login/age/unplayable failures apart.
+ */
+export function innertubeErrorFromPayload(payload: unknown): AppError | null {
+  if (!isRecord(payload)) return null;
+  const raw = payload.error;
+  if (typeof raw === 'string') {
+    if (!raw) return null;
+    return AppError.parse('innertube player request returned an error', {
+      code: 'innertube_error',
+      details: { message: raw.slice(0, 120) },
+    });
+  }
+  const node = asRecord(raw);
+  if (!node) return null;
+  const status = asString(node.status);
+  const message = asString(node.message);
+  const httpStatus = asFiniteNumber(node.code, 0);
+  if (!status && !message && httpStatus <= 0) return null;
+  const code = mapPlayabilityStatus(status) ?? 'innertube_error';
+  return AppError.parse('innertube player request returned an error', {
+    code,
+    details: {
+      status,
+      httpStatus,
+      ...(message ? { message: message.slice(0, 120) } : {}),
+    },
+  });
+}
+
 export function parsePlayerResponse(payload: unknown): Result<VideoMeta, AppError> {
   if (!isRecord(payload)) {
     return err(
@@ -41,11 +87,28 @@ export function parsePlayerResponse(payload: unknown): Result<VideoMeta, AppErro
   const details = asRecord(payload.videoDetails);
   const videoId = asString(details?.videoId);
   if (!details || !videoId) {
+    const playability = asRecord(payload.playabilityStatus);
+    const status = asString(playability?.status);
+    const reason = asString(playability?.reason);
+    const mapped = mapPlayabilityStatus(status);
+    if (mapped) {
+      return err(
+        AppError.parse('video is not playable', {
+          code: mapped,
+          details: {
+            playabilityStatus: status,
+            ...(reason ? { reason: reason.slice(0, 160) } : {}),
+          },
+        }),
+      );
+    }
+    const innertubeError = innertubeErrorFromPayload(payload);
+    if (innertubeError) return err(innertubeError);
     return err(
       AppError.parse('player response has no videoDetails.videoId', {
         code: 'missing_video_details',
         details: {
-          playabilityStatus: asString(asRecord(payload.playabilityStatus)?.status),
+          playabilityStatus: status,
         },
       }),
     );

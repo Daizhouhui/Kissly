@@ -10,6 +10,7 @@ import { PlayerWebView, type PlayerWebViewHandle } from '../bridge/webview';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import {
+  selectCanRetryError,
   selectCaptionIssueKey,
   selectErrorKind,
   selectProblemMessageKey,
@@ -45,6 +46,7 @@ export function VideoStage(props: {
   const webRef = useRef<PlayerWebViewHandle>(null);
   const lifecycle = usePlayerSelector(controller, (state) => state.lifecycle.phase);
   const errorKind = usePlayerSelector(controller, selectErrorKind);
+  const canRetryError = usePlayerSelector(controller, selectCanRetryError);
   const adPlaying = usePlayerSelector(controller, (state) => state.adPlaying);
   const ended = usePlayerSelector(controller, (state) => state.lifecycle.phase === 'ended');
   const buffering = usePlayerSelector(controller, selectShowBufferingSpinner);
@@ -78,6 +80,14 @@ export function VideoStage(props: {
     [controller],
   );
 
+  const handleContentProcessTerminated = useCallback(() => {
+    controller.handleWebViewTerminated('content-process');
+  }, [controller]);
+
+  const handleRenderProcessGone = useCallback(() => {
+    controller.handleWebViewTerminated('render-process');
+  }, [controller]);
+
   return (
     <PlayerThemeScope theme={theme}>
       <View
@@ -101,6 +111,8 @@ export function VideoStage(props: {
             onLoadStart={() => controller.handleLoadStart()}
             onLoadEnd={() => controller.handleLoadEnd()}
             onError={(description) => controller.handleWebViewError(description)}
+            onContentProcessDidTerminate={handleContentProcessTerminated}
+            onRenderProcessGone={handleRenderProcessGone}
             onShouldStartLoadWithRequest={handleShouldStart}
           />
         </View>
@@ -122,12 +134,14 @@ export function VideoStage(props: {
               </View>
               <Text style={styles.errorTitle}>{playerT(selectProblemTitleKey(errorKind))}</Text>
               <Text style={styles.overlayText}>{playerT(selectProblemMessageKey(errorKind))}</Text>
-              <TextButton
-                label={playerT('video.retry')}
-                onPress={() => controller.act({ kind: 'retry' })}
-                active
-                testID="stage-retry"
-              />
+              {canRetryError ? (
+                <TextButton
+                  label={playerT('video.retry')}
+                  onPress={() => controller.act({ kind: 'retry' })}
+                  active
+                  testID="stage-retry"
+                />
+              ) : null}
             </View>
           </View>
         ) : null}

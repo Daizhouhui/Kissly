@@ -410,6 +410,8 @@ function reduceMiscAction(
         reloadPaused: false,
         translationOffline: false,
         controlsVisible: true,
+        webviewCrash: { count: 0, lastAt: 0, reason: null },
+        bridgeErrorStreak: { code: null, count: 0, lastAt: 0 },
       };
     case 'toggleFullscreen':
       if (state.fullscreen === 'portrait') {

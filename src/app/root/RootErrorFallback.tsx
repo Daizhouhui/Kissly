@@ -1,11 +1,16 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LIGHT_COLORS } from '@/src/core/foundation';
-import { t } from '@/src/app/i18n/i18nFacade';
+import { useI18n } from '@/src/app/i18n/useI18n';
+import { useTheme } from '@/src/ui/theme/useTheme';
 
 export function RootErrorFallback({ reset }: { reset: () => void }) {
-  const colors = LIGHT_COLORS;
+  const theme = useTheme();
+  const { t } = useI18n();
+  const colors = theme.colors;
   return (
-    <View style={[styles.wrap, { backgroundColor: colors.background }]}>
+    <View
+      style={[styles.wrap, { backgroundColor: colors.background }]}
+      testID="root-error-fallback"
+    >
       <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         {t('errors.renderTitle')}
       </Text>
@@ -16,6 +21,7 @@ export function RootErrorFallback({ reset }: { reset: () => void }) {
         onPress={reset}
         accessibilityRole="button"
         accessibilityLabel={t('common.retry')}
+        testID="root-error-retry"
         style={({ pressed }) => [
           styles.button,
           {

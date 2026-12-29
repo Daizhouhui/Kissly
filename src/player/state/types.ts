@@ -1,13 +1,36 @@
 import type { InterpolationVars, LogLevel } from '../../core/foundation';
 import type { Settings, SettingsPatch, SubtitleMode } from '../../core/settings';
 import type { HistoryPatch } from '../../core/learning';
-import type { BridgeCommand, BridgeEvent, QualityPref } from '../bridge/types';
+import type { BridgeCommand, BridgeErrorCode, BridgeEvent, QualityPref } from '../bridge/types';
 import type { PlayerMessageKey } from '../i18n';
 
-export type LoadErrorKind = 'offline' | 'blocked' | 'slow' | 'unavailable' | 'probe';
+export type LoadErrorKind =
+  | 'offline'
+  | 'blocked'
+  | 'slow'
+  | 'unavailable'
+  | 'probe'
+  | 'restricted'
+  | 'playback-error'
+  | 'crashed'
+  | 'bridge-error';
+
+export type CaptionIssueKind =
+  LoadErrorKind | 'no-captions' | 'video-unavailable' | 'login-required' | 'age-restricted';
 
 export type CaptionLoadFailure =
-  'offline' | 'blocked' | 'slow' | 'no-captions' | 'timeout' | 'parse' | 'unknown';
+  | 'offline'
+  | 'blocked'
+  | 'slow'
+  | 'no-captions'
+  | 'timeout'
+  | 'parse'
+  | 'unknown'
+  | 'video-unavailable'
+  | 'login-required'
+  | 'age-restricted';
+
+export type WebViewTerminationReason = 'content-process' | 'render-process';
 
 export type PlayerLifecycle =
   | { phase: 'loading' }
@@ -15,7 +38,12 @@ export type PlayerLifecycle =
   | { phase: 'buffering' }
   | { phase: 'ad' }
   | { phase: 'blocked' }
-  | { phase: 'error'; kind: LoadErrorKind; canRetry: true }
+  | {
+      phase: 'error';
+      kind: LoadErrorKind;
+      canRetry: boolean;
+      code?: number | string;
+    }
   | { phase: 'ended' };
 
 export type SeekState = 'idle' | 'previewing' | 'committing' | 'stalled' | 'recovering';
@@ -38,7 +66,7 @@ export type CaptionsState =
   | { phase: 'ready'; trackKey: string; origin: 'cached' | 'browser' | 'provider' }
   | { phase: 'translating'; pending: number }
   | { phase: 'partial'; reason: string }
-  | { phase: 'error'; reason: CaptionLoadFailure; canRetry: true };
+  | { phase: 'error'; reason: CaptionLoadFailure; canRetry: true; code?: string };
 
 export type MorePanel =
   'main' | 'scroll' | 'listening' | 'style' | 'search' | 'export' | 'sleep' | 'record' | null;
@@ -99,8 +127,19 @@ export type PlayerState = {
   sheets: { main: boolean; more: MorePanel; rate: boolean; quality: boolean; modeMenu: boolean };
   controlsVisible: boolean;
   controlsActivity: number;
-  problem: { kind: LoadErrorKind; retryable: true } | null;
-  captionIssue: LoadErrorKind | null;
+  problem: {
+    kind: LoadErrorKind;
+    retryable: boolean;
+    code?: number | string;
+    detail?: string;
+  } | null;
+  captionIssue: CaptionIssueKind | null;
+  webviewCrash: {
+    count: number;
+    lastAt: number;
+    reason: WebViewTerminationReason | null;
+  };
+  bridgeErrorStreak: { code: BridgeErrorCode | null; count: number; lastAt: number };
   audioTracks: { id: string; name: string; lang?: string }[];
   currentAudioTrackId: string | null;
   audioTracksAttempts: number;
@@ -201,7 +240,7 @@ export type CaptionsEvent =
     }
   | { type: 'translating'; pending: number }
   | { type: 'partial'; reason: string }
-  | { type: 'error'; reason: CaptionLoadFailure }
+  | { type: 'error'; reason: CaptionLoadFailure; code?: string }
   | { type: 'activeCue'; index: number }
   | { type: 'window'; cueCount: number; hasWordTiming: boolean };
 
@@ -215,6 +254,13 @@ export type PlayerEvent =
       nextCueIndex?: number | null;
     }
   | { type: 'appStateChanged'; active: boolean }
+  | {
+      type: 'webviewTerminated';
+      now: number;
+      reason: WebViewTerminationReason;
+      timeSec: number;
+      playing: boolean;
+    }
   | { type: 'windowResized'; width: number; height: number }
   | { type: 'orientationLockSettled'; ok: boolean; orientation: 'portrait' | 'landscape' }
   | { type: 'user'; action: UserAction; now: number }

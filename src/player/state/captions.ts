@@ -21,7 +21,7 @@ import { precisionRangeForCue } from './precision';
 
 export type RemoteCaptionResult =
   | { ok: true; cues: RawCue[]; trackKey: string; origin: 'browser' | 'provider' }
-  | { ok: false; reason: CaptionLoadFailure };
+  | { ok: false; reason: CaptionLoadFailure; code?: string };
 
 export type TranslationProgressSummary = {
   pending: number;
@@ -183,7 +183,11 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
       const remote = await loadRemote();
       if (current !== generation) return;
       if (!remote.ok) {
-        events.onCaptions({ type: 'error', reason: remote.reason });
+        events.onCaptions({
+          type: 'error',
+          reason: remote.reason,
+          ...(remote.code ? { code: remote.code } : {}),
+        });
         return;
       }
       if (!remote.cues.length) {

@@ -484,20 +484,170 @@ describe('bridge events', () => {
     expect(findEffects(effects, 'orientationLock')[0].orientation).toBe('portrait');
   });
 
-  it('handles blocked, error and caption bridge events', () => {
+  it('handles blocked bridge events', () => {
     const [blocked, blockedEffects] = bridge(makeState(), { v: 1, kind: 'blocked', host: 'x' });
     expect(blocked.lifecycle).toEqual({ phase: 'blocked' });
     expect(blocked.problem).toEqual({ kind: 'blocked', retryable: true });
     expect(findEffects(blockedEffects, 'clearTimer').map((effect) => effect.id)).toContain(
       'loadTimeout',
     );
-    const state = makeState();
+  });
+
+  it('maps fatal bridge errors to a retryable error state and logs every error', () => {
+    const state = makeState({ playing: true, ready: true });
     const [errored, errorEffects] = bridge(state, { v: 1, kind: 'error', code: 'script-throw' });
-    expect(errored).toBe(state);
+    expect(errored.lifecycle).toEqual({
+      phase: 'error',
+      kind: 'bridge-error',
+      canRetry: true,
+      code: 'script-throw',
+    });
+    expect(errored.problem).toEqual({
+      kind: 'bridge-error',
+      retryable: true,
+      code: 'script-throw',
+    });
+    expect(errored.playing).toBe(false);
     expect(findEffects(errorEffects, 'log')[0].level).toBe('warn');
+    expect(hasEffect(errorEffects, 'clearTimer')).toBe(true);
+    const [rejected] = bridge(makeState(), {
+      v: 1,
+      kind: 'error',
+      code: 'source-rejected',
+      detail: 'refused',
+    });
+    expect(rejected.lifecycle).toMatchObject({ phase: 'error', kind: 'bridge-error' });
+    expect(rejected.problem).toMatchObject({ code: 'source-rejected', detail: 'refused' });
     expect(bridge(state, { v: 1, kind: 'caption-error', reason: 'x' })[0]).toBe(state);
     expect(bridge(state, { v: 1, kind: 'caption-payload', videoId: 'v', source: 's' })[0]).toBe(
       state,
     );
+  });
+
+  it('keeps transient bridge errors silent and escalates repeated control rejections', () => {
+    const state = makeState({ playing: true });
+    const [quiet, quietEffects] = bridge(state, {
+      v: 1,
+      kind: 'error',
+      code: 'caption-fetch-failed',
+      detail: 'timeout',
+    });
+    expect(quiet.lifecycle).toEqual(state.lifecycle);
+    expect(quiet.bridgeErrorStreak).toEqual({
+      code: 'caption-fetch-failed',
+      count: 1,
+      lastAt: 1000,
+    });
+    expect(findEffects(quietEffects, 'log')).toHaveLength(1);
+    const [audio] = bridge(quiet, { v: 1, kind: 'error', code: 'audio-track-failed' });
+    expect(audio.lifecycle).toEqual(state.lifecycle);
+    const [firstReject] = bridge(state, { v: 1, kind: 'error', code: 'command-rejected' });
+    const [secondReject, secondEffects] = bridge(firstReject, {
+      v: 1,
+      kind: 'error',
+      code: 'command-rejected',
+    });
+    expect(secondReject.bridgeErrorStreak.count).toBe(2);
+    expect(secondReject.lifecycle).toEqual(state.lifecycle);
+    expect(hasEffect(secondEffects, 'clearTimer')).toBe(false);
+    const [thirdReject] = bridge(secondReject, { v: 1, kind: 'error', code: 'command-rejected' });
+    expect(thirdReject.lifecycle).toEqual({
+      phase: 'error',
+      kind: 'bridge-error',
+      canRetry: true,
+      code: 'command-rejected',
+    });
+    const [laterReject] = bridge(
+      firstReject,
+      { v: 1, kind: 'error', code: 'command-rejected' },
+      {
+        now: 12000,
+      },
+    );
+    expect(laterReject.bridgeErrorStreak.count).toBe(1);
+    expect(laterReject.lifecycle).toEqual(state.lifecycle);
+  });
+
+  it('does not overwrite an existing error with later bridge errors', () => {
+    const errored = makeState({
+      lifecycle: { phase: 'error', kind: 'restricted', canRetry: false, code: 150 },
+      problem: { kind: 'restricted', retryable: false, code: 150 },
+    });
+    const [next] = bridge(errored, { v: 1, kind: 'error', code: 'script-throw' });
+    expect(next).toBe(errored);
+  });
+
+  it('classifies media error codes and preserves the raw code', () => {
+    const restricted = bridge(makeState({ fullscreen: 'landscape' }), {
+      v: 1,
+      kind: 'problem',
+      reason: 'video-error',
+      code: 150,
+    });
+    expect(restricted[0].lifecycle).toEqual({
+      phase: 'error',
+      kind: 'restricted',
+      canRetry: false,
+      code: 150,
+    });
+    expect(restricted[0].problem).toEqual({ kind: 'restricted', retryable: false, code: 150 });
+    expect(restricted[0].fullscreen).toBe('exiting');
+    expect(hasEffect(restricted[1], 'probeNetwork')).toBe(false);
+    for (const code of [2, 101, 153]) {
+      expect(
+        bridge(makeState(), { v: 1, kind: 'problem', reason: 'video-error', code })[0].lifecycle,
+      ).toEqual({ phase: 'error', kind: 'restricted', canRetry: false, code });
+    }
+    const removed = bridge(makeState(), {
+      v: 1,
+      kind: 'problem',
+      reason: 'video-error',
+      code: 100,
+    });
+    expect(removed[0].lifecycle).toEqual({
+      phase: 'error',
+      kind: 'unavailable',
+      canRetry: false,
+      code: 100,
+    });
+    for (const code of [5, 152]) {
+      const transient = bridge(makeState(), {
+        v: 1,
+        kind: 'problem',
+        reason: 'video-error',
+        code,
+      });
+      expect(transient[0].lifecycle).toEqual({
+        phase: 'error',
+        kind: 'playback-error',
+        canRetry: true,
+        code,
+      });
+      expect(transient[0].problem).toEqual({ kind: 'playback-error', retryable: true, code });
+    }
+    const textEmbed = bridge(makeState(), {
+      v: 1,
+      kind: 'problem',
+      reason: 'unavailable-text',
+      code: 150,
+    });
+    expect(textEmbed[0].lifecycle).toEqual({
+      phase: 'error',
+      kind: 'restricted',
+      canRetry: false,
+      code: 150,
+    });
+    const unknownCode = bridge(makeState(), {
+      v: 1,
+      kind: 'problem',
+      reason: 'video-error',
+      code: 999,
+    });
+    expect(unknownCode[0].lifecycle).toEqual({
+      phase: 'error',
+      kind: 'playback-error',
+      canRetry: true,
+      code: 999,
+    });
   });
 });

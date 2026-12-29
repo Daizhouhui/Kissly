@@ -80,6 +80,10 @@ export const GESTURE_LONG_PRESS_MS = 520;
 export const GESTURE_DOUBLE_WINDOW_MS = 300;
 export const GESTURE_SEEK_STEP_SEC = 10;
 export const GESTURE_MOVE_CANCEL_PX = 14;
+export const WEBVIEW_CRASH_WINDOW_MS = 60000;
+export const WEBVIEW_CRASH_MAX_AUTO_RELOADS = 1;
+export const BRIDGE_ERROR_ESCALATE_COUNT = 3;
+export const BRIDGE_ERROR_WINDOW_MS = 10000;
 
 export const QUALITY_HEIGHTS: Record<QualityPref, number> = {
   auto: 0,

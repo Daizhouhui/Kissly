@@ -90,12 +90,62 @@ describe('parsePlayerResponse', () => {
     expect(result.value.captionTracks).toEqual([]);
   });
 
-  it('returns a parse error when videoDetails are missing', () => {
+  it('returns a parse error for unrecognized playability statuses without videoDetails', () => {
     const result = parsePlayerResponse({ playabilityStatus: { status: 'ERROR' } });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.kind).toBe('parse');
     expect(result.error.code).toBe('missing_video_details');
+    expect(result.error.details).toMatchObject({ playabilityStatus: 'ERROR' });
+  });
+
+  it('maps playability statuses to distinct codes with reasons preserved', () => {
+    const fallback = parsePlayerResponse({ playabilityStatus: { status: 'ERROR' } });
+    expect(fallback.ok).toBe(false);
+    if (!fallback.ok) expect(fallback.error.code).toBe('missing_video_details');
+    const empty = parsePlayerResponse({});
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.error.code).toBe('missing_video_details');
+    const login = parsePlayerResponse({
+      playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm' },
+    });
+    expect(login.ok).toBe(false);
+    if (!login.ok) {
+      expect(login.error.code).toBe('login_required');
+      expect(login.error.details).toMatchObject({
+        playabilityStatus: 'LOGIN_REQUIRED',
+        reason: 'Sign in to confirm',
+      });
+    }
+    const age = parsePlayerResponse({ playabilityStatus: { status: 'AGE_CHECK_REQUIRED' } });
+    expect(age.ok).toBe(false);
+    if (!age.ok) expect(age.error.code).toBe('age_check_required');
+    const unplayable = parsePlayerResponse({ playabilityStatus: { status: 'UNPLAYABLE' } });
+    expect(unplayable.ok).toBe(false);
+    if (!unplayable.ok) expect(unplayable.error.code).toBe('video_unplayable');
+  });
+
+  it('maps innerTube error envelopes to AppErrors', () => {
+    const login = parsePlayerResponse({
+      error: { status: 'LOGIN_REQUIRED', code: 400, message: 'Sign in' },
+    });
+    expect(login.ok).toBe(false);
+    if (!login.ok) {
+      expect(login.error.code).toBe('login_required');
+      expect(login.error.details).toMatchObject({ status: 'LOGIN_REQUIRED', httpStatus: 400 });
+    }
+    const unavailable = parsePlayerResponse({
+      error: { status: 'UNAVAILABLE', code: 404, message: 'Video unavailable' },
+    });
+    expect(unavailable.ok).toBe(false);
+    if (!unavailable.ok) {
+      expect(unavailable.error.code).toBe('innertube_error');
+      expect(unavailable.error.details).toMatchObject({
+        status: 'UNAVAILABLE',
+        httpStatus: 404,
+        message: 'Video unavailable',
+      });
+    }
   });
 
   it('returns a parse error for non-object payloads', () => {

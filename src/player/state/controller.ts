@@ -91,6 +91,7 @@ export type PlayerController = {
   setBridge(sender: BridgeSender | null): void;
   handleBridgeMessage(raw: string, url: string): void;
   handleWebViewError(description: string): void;
+  handleWebViewTerminated(reason: 'content-process' | 'render-process'): void;
   handleLoadStart(): void;
   handleLoadEnd(): void;
   handleAppStateChanged(active: boolean): void;
@@ -519,6 +520,16 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
         type: 'bridge',
         event: { v: 1, kind: 'problem', reason: 'bridge', text: description },
         now: clock.now(),
+      });
+    },
+    handleWebViewTerminated(reason) {
+      logger.warn('webview terminated', { reason, videoId: state.videoId });
+      dispatch({
+        type: 'webviewTerminated',
+        now: clock.now(),
+        reason,
+        timeSec: clockStore.get(),
+        playing: state.playing,
       });
     },
     handleLoadStart() {

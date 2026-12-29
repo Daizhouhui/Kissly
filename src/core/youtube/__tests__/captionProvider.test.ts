@@ -94,6 +94,66 @@ describe('legacy caption-fetch oracle', () => {
     if (result.ok) return;
     expect(result.error.kind).toBe('parse');
     expect(result.error.code).toBe('no_caption_data');
+    expect(result.error.details).toMatchObject({
+      attempts: 7,
+      failures: { http: 7, network: 0, timeout: 0 },
+      lastCode: 'http_404',
+      lastStatus: 404,
+    });
+  });
+
+  it('reports a network failure instead of no_caption_data when all variants are unreachable', async () => {
+    const { provider, calls } = providerFor(() => {
+      throw new Error('offline');
+    });
+    const result = await provider.fetchCuesResult(track);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.kind).toBe('network');
+    expect(result.error.code).toBe('caption_network_failed');
+    expect(result.error.retryable).toBe(true);
+    expect(result.error.details).toMatchObject({
+      attempts: 7,
+      failures: { network: 7, timeout: 0 },
+      lastCode: 'network',
+    });
+    expect(calls).toHaveLength(7);
+  });
+
+  it('reports a network failure when every variant times out', async () => {
+    const { provider } = providerFor(() => {
+      throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' });
+    });
+    const result = await provider.fetchCuesResult(track);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.kind).toBe('network');
+    expect(result.error.code).toBe('caption_network_failed');
+    expect(result.error.details).toMatchObject({
+      attempts: 7,
+      failures: { timeout: 7, network: 0 },
+      lastCode: 'ETIMEDOUT',
+    });
+  });
+
+  it('keeps no_caption_data when the endpoint answered for some variants', async () => {
+    let seen = 0;
+    const { provider } = providerFor(() => {
+      seen += 1;
+      if (seen <= 2) throw new Error('offline');
+      if (seen === 3) return response(200, '   ');
+      return response(404, 'not found');
+    });
+    const result = await provider.fetchCuesResult(track);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.kind).toBe('parse');
+    expect(result.error.code).toBe('no_caption_data');
+    expect(result.error.details).toMatchObject({
+      attempts: 7,
+      failures: { network: 2, http: 4, empty: 1 },
+      lastCode: 'http_404',
+    });
   });
 
   it('throws CaptionProviderError from the promise-shaped interface', async () => {

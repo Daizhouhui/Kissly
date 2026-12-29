@@ -802,3 +802,62 @@ describe('player controller platform actions', () => {
     controller.dispose();
   });
 });
+
+describe('player controller webview crash recovery', () => {
+  it('auto reloads once at the last position, then enters a retryable crash error', async () => {
+    const { controller, clock } = setup();
+    const reloads: string[] = [];
+    controller.setOnReload((uri) => reloads.push(uri));
+    await controller.start();
+    await flush();
+    sendBridge(controller, { v: 1, kind: 'ready' });
+    sendBridge(controller, tickEvent({ timeSec: 42.5, playing: true }));
+    expect(controller.getState().lifecycle.phase).toBe('ready');
+    controller.handleWebViewTerminated('content-process');
+    const reloaded = controller.getState();
+    expect(reloaded.webviewCrash).toEqual({
+      count: 1,
+      lastAt: clock.now(),
+      reason: 'content-process',
+    });
+    expect(reloaded.lifecycle).toEqual({ phase: 'loading' });
+    expect(reloaded.reloadNonce).toBe(1);
+    expect(reloads).toHaveLength(1);
+    expect(reloads[0]).toContain('watch?v=vid');
+    expect(controller.getBridgeInit().startAt).toBe(42.5);
+    expect(controller.getBridgeInit().startPaused).toBe(false);
+    clock.advance(1000);
+    controller.handleWebViewTerminated('render-process');
+    expect(controller.getState().lifecycle).toEqual({
+      phase: 'error',
+      kind: 'crashed',
+      canRetry: true,
+      code: 'render-process',
+    });
+    expect(controller.getState().problem).toEqual({
+      kind: 'crashed',
+      retryable: true,
+      code: 'render-process',
+    });
+    expect(reloads).toHaveLength(1);
+    controller.act({ kind: 'retry' });
+    expect(controller.getState().lifecycle).toEqual({ phase: 'loading' });
+    expect(controller.getState().webviewCrash.count).toBe(0);
+    expect(controller.getState().reloadTarget).toBeNull();
+    expect(controller.getState().reloadNonce).toBe(2);
+    expect(reloads).toHaveLength(2);
+    controller.dispose();
+  });
+
+  it('auto reloads while paused and preserves the paused position', async () => {
+    const { controller } = setup();
+    await controller.start();
+    await flush();
+    sendBridge(controller, { v: 1, kind: 'ready' });
+    controller.handleWebViewTerminated('content-process');
+    const init = controller.getBridgeInit();
+    expect(init.startPaused).toBe(true);
+    expect(init.startPreset).toBe(true);
+    controller.dispose();
+  });
+});

@@ -61,11 +61,13 @@ jest.mock('expo-audio', () => ({
 
 jest.mock('../../bridge/webview', () => {
   const React = jest.requireActual<typeof import('react')>('react');
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const { Pressable, View } = jest.requireActual<typeof import('react-native')>('react-native');
   const MockWebView = React.forwardRef(function MockWebView(
     props: {
       uri: string;
       onMessage?: (event: { nativeEvent: { data: string; url: string } }) => void;
+      onContentProcessDidTerminate?: () => void;
+      onRenderProcessGone?: () => void;
     },
     ref: React.Ref<{ injectJavaScript: (script: string) => void; reload: () => void }>,
   ) {
@@ -73,7 +75,18 @@ jest.mock('../../bridge/webview', () => {
       injectJavaScript: () => undefined,
       reload: () => undefined,
     }));
-    return React.createElement(View, { testID: 'mock-webview', accessibilityLabel: props.uri });
+    return React.createElement(
+      View,
+      { testID: 'mock-webview', accessibilityLabel: props.uri },
+      React.createElement(Pressable, {
+        testID: 'mock-webview-terminate',
+        onPress: props.onContentProcessDidTerminate,
+      }),
+      React.createElement(Pressable, {
+        testID: 'mock-webview-render-gone',
+        onPress: props.onRenderProcessGone,
+      }),
+    );
   });
   return { PlayerWebView: MockWebView };
 });
@@ -326,6 +339,63 @@ describe('player stage components', () => {
     expect(screen.getByTestId('stage-error')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('stage-retry'));
     expect(controller.getState().lifecycle).toEqual({ phase: 'loading' });
+  });
+
+  it('recovers from webview process termination by reloading once then offering retry', async () => {
+    const { controller, clock } = await makeController();
+    const reloads: string[] = [];
+    controller.setOnReload((uri) => reloads.push(uri));
+    await render(<VideoStage controller={controller} fullscreen={false} />);
+    await act(async () => {
+      send(controller, { v: 1, kind: 'ready' });
+    });
+    await fireEvent.press(screen.getByTestId('mock-webview-terminate'));
+    expect(controller.getState().webviewCrash).toEqual({
+      count: 1,
+      lastAt: clock.now(),
+      reason: 'content-process',
+    });
+    expect(controller.getState().lifecycle).toEqual({ phase: 'loading' });
+    expect(reloads).toHaveLength(1);
+    clock.advance(1000);
+    await fireEvent.press(screen.getByTestId('mock-webview-terminate'));
+    expect(screen.getByTestId('stage-error')).toBeTruthy();
+    expect(controller.getState().problem).toEqual({
+      kind: 'crashed',
+      retryable: true,
+      code: 'content-process',
+    });
+    expect(reloads).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('stage-retry'));
+    expect(controller.getState().lifecycle).toEqual({ phase: 'loading' });
+    expect(controller.getState().webviewCrash.count).toBe(0);
+    expect(reloads).toHaveLength(2);
+  });
+
+  it('wires Android renderProcessGone and hides retry for non-retryable media errors', async () => {
+    const { controller, clock } = await makeController();
+    await render(<VideoStage controller={controller} fullscreen={false} />);
+    await act(async () => {
+      send(controller, { v: 1, kind: 'ready' });
+    });
+    await fireEvent.press(screen.getByTestId('mock-webview-render-gone'));
+    expect(controller.getState().webviewCrash).toEqual({
+      count: 1,
+      lastAt: clock.now(),
+      reason: 'render-process',
+    });
+    clock.advance(1000);
+    await act(async () => {
+      send(controller, { v: 1, kind: 'problem', reason: 'video-error', code: 150 });
+    });
+    expect(screen.getByTestId('stage-error')).toBeTruthy();
+    expect(controller.getState().lifecycle).toEqual({
+      phase: 'error',
+      kind: 'restricted',
+      canRetry: false,
+      code: 150,
+    });
+    expect(screen.queryByTestId('stage-retry')).toBeNull();
   });
 
   it('renders gesture layer and fullscreen chrome', async () => {
