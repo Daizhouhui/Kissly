@@ -3,7 +3,12 @@ import type { FavoriteItem, HistoryItem, SentenceFavorite } from '@/src/core/lea
 const BOM = '\uFEFF';
 
 function cell(value: unknown): string {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  // RFC 4180: double quotes are doubled; embedded CRLF/CR/LF collapse to <br>
+  // so a field never breaks its physical row (consistent with the vocabulary CSV).
+  const normalized = String(value ?? '')
+    .replace(/\r\n|\r|\n/g, '<br>')
+    .replace(/"/g, '""');
+  return `"${normalized}"`;
 }
 
 function toCsv(header: string[], rows: unknown[][]): string {

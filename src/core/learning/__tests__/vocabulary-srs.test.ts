@@ -93,6 +93,44 @@ describe('learning/vocabulary', () => {
     expect(sanitizeFilename('a/b:c?')).toBe('a_b_c_');
     expect(sanitizeFilename('')).toBe('vocabulary');
   });
+
+  it('CSV fields escape commas, quotes and CR/CRLF/LF newlines without breaking rows', () => {
+    const entry = createWordEntry({
+      word: 'comma, word',
+      meaning: 'line1\r\nline2\ronly-cr',
+      sentence: 'He said "hi"',
+      videoId: 'v3',
+      now: 1,
+    });
+    const csv = vocabularyToCsv([entry]);
+    // Embedded newlines collapse to <br> so the row stays on one physical line.
+    expect(csv).toContain('line1<br>line2<br>only-cr');
+    // Comma lives inside a quoted field; doubled quotes stay RFC 4180 compliant.
+    expect(csv).toContain('"comma, word"');
+    expect(csv).toContain('"He said ""hi"""');
+    // Body rows are CRLF-separated; no extra physical line breaks inside fields.
+    const bodyRows = csv.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+    expect(bodyRows).toHaveLength(2);
+    for (const row of bodyRows) {
+      expect(row).not.toContain('\n');
+      expect(row).not.toContain('\r');
+    }
+  });
+
+  it('Anki TSV normalizes CR-only newlines and keeps tabs as delimiters', () => {
+    const entry = createWordEntry({
+      word: 'cr case',
+      meaning: '第一行\r第二行',
+      sentence: 'Example sentence.',
+      videoId: 'v4',
+      now: 1,
+    });
+    const tsv = vocabularyToAnkiTsv([entry]);
+    expect(tsv).toContain('第一行<br>第二行');
+    expect(tsv).not.toContain('\r');
+    expect(tsv).not.toContain('\n');
+    expect(tsv.split('\t')).toHaveLength(3);
+  });
 });
 
 describe('learning/srs', () => {

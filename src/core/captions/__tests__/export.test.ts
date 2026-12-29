@@ -56,6 +56,18 @@ describe('subtitle export', () => {
     expect(srt).toContain('a <b>c</b> & d');
   });
 
+  it('escapes standalone angle brackets in VTT and preserves apostrophes/quotes', () => {
+    const vtt = toVtt(
+      [{ start: 0, end: 1, text: 'a > b < c & d', translation: 'it\'s "quoted"' }],
+      'bilingual',
+    );
+    expect(vtt).toContain('a &gt; b &lt; c &amp; d');
+    expect(vtt).toContain('it\'s "quoted"');
+    // Ampersand is escaped first so a literal "&lt;" is not double-mangled.
+    const entity = toVtt([{ start: 0, end: 1, text: 'Tom & Jerry', translation: '' }], 'original');
+    expect(entity).toContain('Tom &amp; Jerry');
+  });
+
   it('uses minimum cue duration when end equals start', () => {
     const srt = toSrt([{ start: 1, end: 1, text: 'x' }], 'original');
     expect(srt).toContain('00:00:01,000 --> 00:00:01,001');
