@@ -383,6 +383,7 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
   const handleCueEnded = async (event: Extract<BridgeEvent, { kind: 'cue-ended' }>) => {
     const anchor = captions.getActiveIndex();
     const resolved = await resolveCueEnded(captions, anchor, logger);
+    if (disposed) return;
     dispatch({
       type: 'bridge',
       event,
@@ -430,8 +431,7 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
   const leave = (): void => {
     if (disposed) return;
     persister.flush();
-    void captions.stopTranslation();
-    void captions.dispose();
+    dispose();
     void deps.platform.lockOrientation('portrait').catch((error: unknown) => {
       logger.warn('orientation restore failed', undefined, error);
     });
@@ -441,7 +441,6 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
     void deps.platform.setKeepAwake(false).catch((error: unknown) => {
       logger.warn('keep awake restore failed', undefined, error);
     });
-    dispose();
   };
 
   const dispose = (): void => {
@@ -453,9 +452,13 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
     unsubscribeSettings = null;
     settleCaptionRequest({ ok: false, reason: 'unknown' });
     persister.reset();
+    void captions.dispose();
     bridge = null;
     listeners.clear();
     cueFavoriteCache.clear();
+    onReload = null;
+    onClearPreview = null;
+    onCancelDrag = null;
   };
 
   const start = async (): Promise<void> => {
@@ -560,7 +563,7 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
     async shareSubtitles(format, mode) {
       try {
         const content = await captions.exportSubtitles(format, mode);
-        if (!content.trim()) return false;
+        if (disposed || !content.trim()) return false;
         const safeTitle = (state.title || state.videoId)
           .replace(/[\\/:*?"<>|]+/g, '_')
           .slice(0, 60);

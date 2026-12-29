@@ -861,3 +861,86 @@ describe('player controller webview crash recovery', () => {
     controller.dispose();
   });
 });
+
+describe('player controller lifecycle cleanup (W6-14a)', () => {
+  it('starts a fresh session with every retry counter reset', () => {
+    const { controller } = setup();
+    const state = controller.getState();
+    expect(state.seekRecovery).toEqual({ target: -1, count: 0, at: 0 });
+    expect(state.webviewCrash).toEqual({ count: 0, lastAt: 0, reason: null });
+    expect(state.bridgeErrorStreak).toEqual({ code: null, count: 0, lastAt: 0 });
+    expect(state.audioTracksAttempts).toBe(0);
+  });
+
+  it('leave() is idempotent and detaches reload / preview / drag callbacks', () => {
+    const { controller } = setup();
+    const onReload = jest.fn();
+    const clearPreview = jest.fn();
+    const cancelDrag = jest.fn();
+    controller.setOnReload(onReload);
+    controller.setOnClearPreview(clearPreview);
+    controller.setOnCancelDrag(cancelDrag);
+    controller.act({ kind: 'seekCancel' });
+    expect(clearPreview).toHaveBeenCalledTimes(1);
+    controller.leave();
+    expect(() => controller.leave()).not.toThrow();
+    controller.act({ kind: 'seekCancel' });
+    sendBridge(controller, tickEvent({ adPlaying: true }));
+    expect(clearPreview).toHaveBeenCalledTimes(1);
+    expect(cancelDrag).not.toHaveBeenCalled();
+    expect(onReload).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('disposes the captions coordinator when dispose() is called directly', async () => {
+    const loadRemote = async (
+      request: (input: BridgeCaptionRequest) => Promise<RemoteCaptionResult>,
+    ) => request({ lang: 'en', tracks: [], videoId: 'vid' });
+    const { controller, translation } = setup({ loadRemote });
+    await controller.start();
+    await flush();
+    sendBridge(controller, {
+      v: 1,
+      kind: 'caption-payload',
+      videoId: 'vid',
+      source: 'timedtext',
+      lang: 'en',
+      cues: [{ start: 0, end: 2, text: 'Hello world' }],
+    });
+    await flush();
+    controller.dispose();
+    await flush();
+    expect(translation.session.stop).toHaveBeenCalled();
+    expect(controller.getCaptions().getWindow()).toBeNull();
+  });
+
+  it('drops a cue-ended payload that resolves after dispose', async () => {
+    const { controller } = setup();
+    await controller.start();
+    await flush();
+    const before = controller.getState();
+    controller.dispose();
+    sendBridge(controller, { v: 1, kind: 'cue-ended', timeSec: 2, cueEndSec: 2 });
+    await flush();
+    expect(controller.getState()).toBe(before);
+  });
+
+  it('does not share exported subtitles after dispose', async () => {
+    const { controller, platform } = setup();
+    await controller.start();
+    await flush();
+    sendBridge(controller, {
+      v: 1,
+      kind: 'caption-payload',
+      videoId: 'vid',
+      source: 'timedtext',
+      lang: 'en',
+      cues: [{ start: 0, end: 2, text: 'Hello world' }],
+    });
+    await flush();
+    controller.dispose();
+    const shared = await controller.shareSubtitles('srt', 'original');
+    expect(shared).toBe(false);
+    expect(platform.shareTextFile).not.toHaveBeenCalled();
+  });
+});
