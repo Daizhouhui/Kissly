@@ -20,6 +20,7 @@ import {
   createWebdavProfileRepository,
   findMatchingWebdavProfile,
   newWebdavProfileId,
+  providerCopy,
   upsertWebdavProfile,
   validateWebdavConfig,
   WEBDAV_PROVIDERS,
@@ -44,7 +45,7 @@ type TestState =
   | { status: 'failed'; message: string };
 
 export default function WebdavSettingsScreen() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const theme = useTheme();
   const settings = useSettings((value) => value);
   const syncStatus = useSyncStatus();
@@ -223,11 +224,11 @@ export default function WebdavSettingsScreen() {
         <View style={styles.providerHelp}>
           {provider.note ? (
             <Text style={[styles.helpText, { color: theme.colors.textSecondary }]}>
-              {provider.note}
+              {providerCopy(provider.note, lang)}
             </Text>
           ) : null}
           <AppButton
-            label={provider.helpLabel}
+            label={providerCopy(provider.helpLabel, lang)}
             tone="ghost"
             compact
             onPress={() => void openExternalUrl(provider.helpUrl)}
@@ -288,7 +289,9 @@ export default function WebdavSettingsScreen() {
         <TextInput
           value={username}
           onChangeText={setUsername}
-          placeholder={provider?.usernamePlaceholder ?? t('settings.username')}
+          placeholder={
+            provider ? providerCopy(provider.userPlaceholder, lang) : t('settings.username')
+          }
           placeholderTextColor={theme.colors.textTertiary}
           keyboardAppearance={theme.dark ? 'dark' : 'light'}
           autoCapitalize="none"
@@ -305,7 +308,9 @@ export default function WebdavSettingsScreen() {
           placeholder={
             hasSavedPassword
               ? t('settings.passwordSaved')
-              : (provider?.passwordPlaceholder ?? t('settings.passwordPlaceholder'))
+              : provider
+                ? providerCopy(provider.passwordPlaceholder, lang)
+                : t('settings.passwordPlaceholder')
           }
           placeholderTextColor={theme.colors.textTertiary}
           keyboardAppearance={theme.dark ? 'dark' : 'light'}

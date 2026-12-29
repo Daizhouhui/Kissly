@@ -1,10 +1,19 @@
 import type { KeyValueStore } from '../foundation/kv';
 import type { Logger } from '../foundation/log';
 import { err, ok, toAppError, type Result } from '../foundation/result';
-import { tk } from '../i18n';
+import { t, tk } from '../i18n';
 import { WEBDAV_PROVIDERS, type WebdavProvider } from './webdav-providers.data';
 
 export { WEBDAV_PROVIDERS, type WebdavProvider } from './webdav-providers.data';
+
+/**
+ * Resolve a provider catalog key (held on the preset descriptor) against the
+ * given language. Provider preset labels live in the core i18n catalog; this
+ * keeps the preset table free of translated UI copy.
+ */
+export function providerCopy(key: string, lang?: string): string {
+  return t(lang ?? 'zh-CN', key);
+}
 
 /** WebDAV URL validation, saved profiles and provider presets. */
 

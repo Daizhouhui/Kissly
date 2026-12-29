@@ -34,12 +34,13 @@ import {
   findWebdavProvider,
   newWebdavProfileId,
   normalizeWebdavProfiles,
+  providerCopy,
   upsertWebdavProfile,
   webdavProfileNameFor,
   webdavServerUrlError,
 } from '../profiles';
 import { validateWebdavConfig } from '../config';
-import { setRuntimeLang } from '../../i18n';
+import { setRuntimeLang, t } from '../../i18n';
 import type { FavoriteItem, HistoryItem, SentenceFavorite, WordEntry } from '../../learning';
 
 function fav(videoId: string, savedAt: number, extra: Partial<FavoriteItem> = {}): FavoriteItem {
@@ -816,10 +817,10 @@ describe('sync/webdav profiles', () => {
 
     const plainHttp = webdavServerUrlError('http://dav.example.com/dav');
     expect(plainHttp).toContain('https://');
-    expect(plainHttp).toContain('账号密码');
+    expect(plainHttp).toBe(t('zh-CN', 'webdav.error.httpsRequiredStrict'));
     expect(webdavServerUrlError('ftp://dav.example.com')).toContain('https://');
-    expect(webdavServerUrlError('   ')).toContain('请填写');
-    expect(webdavServerUrlError('not a url')).toContain('格式不正确');
+    expect(webdavServerUrlError('   ')).toBe(t('zh-CN', 'webdav.error.serverUrlRequired'));
+    expect(webdavServerUrlError('not a url')).toBe(t('zh-CN', 'webdav.error.urlInvalid'));
   });
 
   it('finds provider presets and derives profile names', () => {
@@ -828,7 +829,7 @@ describe('sync/webdav profiles', () => {
     expect(findWebdavProvider('https://unknown.example.com')).toBeUndefined();
     expect(webdavProfileNameFor('https://app.koofr.net/dav/Koofr')).toBe('Koofr');
     expect(webdavProfileNameFor('https://www.example.com/dav')).toBe('example.com');
-    expect(webdavProfileNameFor('not a url')).toBe('自定义 WebDAV');
+    expect(webdavProfileNameFor('not a url')).toBe(t('zh-CN', 'webdav.profile.defaultName'));
   });
 
   it('keeps provider preset metadata intact as pure data', () => {
@@ -839,6 +840,30 @@ describe('sync/webdav profiles', () => {
     const jianguoyun = WEBDAV_PROVIDERS.find((provider) => provider.id === 'jianguoyun');
     expect(jianguoyun?.name).toBe('坚果云');
     expect(jianguoyun?.url).toBe('https://dav.jianguoyun.com/dav/');
+  });
+
+  it('resolves provider preset copy through three-language catalog keys', () => {
+    const langs = ['zh-CN', 'zh-TW', 'en-US'] as const;
+    const copyFields = ['userPlaceholder', 'passwordLabel', 'passwordPlaceholder', 'helpLabel'];
+    const placeholders = (text: string) =>
+      [...text.matchAll(/\{(\w+)\}/g)]
+        .map((match) => match[1])
+        .sort()
+        .join(',');
+
+    for (const provider of WEBDAV_PROVIDERS) {
+      const fields = provider.note ? [...copyFields, 'note'] : copyFields;
+      for (const field of fields) {
+        const key = provider[field as keyof typeof provider];
+        expect(typeof key).toBe('string');
+        const resolved = langs.map((lang) => providerCopy(String(key), lang));
+        expect(resolved.every((text) => text.length > 0)).toBe(true);
+        // catalog hit: zh-CN copy must not fall back to the raw key itself
+        expect(resolved[0]).not.toBe(key);
+        // placeholders must align across languages
+        expect(new Set(resolved.map(placeholders)).size).toBe(1);
+      }
+    }
   });
 
   it('localizes WebDAV validation messages and the default profile name', () => {
