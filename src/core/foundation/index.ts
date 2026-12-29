@@ -5,5 +5,7 @@ export * from './kv';
 export * from './secrets';
 export * from './http';
 export * from './tokens';
+export * from './ambient-color';
+export * from './cover-color';
 export * from './theme-base';
 export * from './i18n';

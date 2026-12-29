@@ -1,4 +1,12 @@
+import {
+  buildAmbientGradient,
+  type AmbientGradient,
+  type AmbientStrength,
+  type AmbientTint,
+} from './ambient-color';
 import { DURATION, FONT_SIZE, RADIUS, SPACING } from './tokens';
+
+export type { AmbientGradient, AmbientStrength, AmbientTint } from './ambient-color';
 
 export type ThemeMode = 'light' | 'dark';
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -129,40 +137,17 @@ export function resolveThemeMode(preference: ThemePreference, systemScheme: Them
   return systemScheme;
 }
 
-export type AmbientGradient = {
-  /** 顶部氛围色（不透明） */
-  top: string;
-  /** 中段过渡色，与 base 平滑衔接 */
-  mid: string;
-  /** 页面基础底色，渐变末端回到它 */
-  base: string;
-  /** 氛围渐变覆盖的高度占屏幕比例 */
-  heightRatio: number;
-};
-
 /**
- * 顶部氛围光：Trancy 式玫瑰色调（视频/播客页共用，学习/我的不启用）。
- * 静态采样值来自设计规格 §1.1；动态封面取色落地前作为兜底，
- * 色值保持集中在这一处，后续取色机制只需产出同结构的颜色。
+ * 顶部氛围光（设计规格 §7）：静态玫瑰色兜底 + 动态封面取色。
+ * 颜色计算集中在 ambient-color.ts；这里保留原签名并新增可选 tint，
+ * 调用方不传 tint 时输出与静态采样值完全一致。
  */
 export function getAmbientGradient(
   mode: ThemeMode,
-  strength: 'soft' | 'strong' = 'soft',
+  strength: AmbientStrength = 'soft',
+  tint?: AmbientTint | null,
 ): AmbientGradient {
-  if (mode === 'dark') {
-    return {
-      top: strength === 'strong' ? '#221A1C' : '#1C1618',
-      mid: strength === 'strong' ? '#171315' : '#141113',
-      base: '#110F10',
-      heightRatio: strength === 'strong' ? 0.64 : 0.58,
-    };
-  }
-  return {
-    top: strength === 'strong' ? '#F2D0D9' : '#F4D8DC',
-    mid: strength === 'strong' ? '#F5E7EC' : '#F5EDEF',
-    base: '#F5F5FA',
-    heightRatio: strength === 'strong' ? 0.68 : 0.6,
-  };
+  return buildAmbientGradient(mode, strength, tint);
 }
 
 export function createThemeBase(

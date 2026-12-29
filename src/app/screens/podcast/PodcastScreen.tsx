@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   FlatList,
   Pressable,
   RefreshControl,
@@ -39,7 +40,10 @@ import {
   pressFeedback,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
-import { AmbientGlow } from '@/src/ui/feed/AmbientGlow';
+import type { AmbientSource } from '@/src/ui/theme/useAmbientGradient';
+import { RootBackground, type AmbientConfig } from '@/src/ui/root-background';
+
+const PODCAST_AMBIENT_FADE_DISTANCE = 240;
 
 type PodcastRowViewProps = {
   item: VideoItem;
@@ -79,6 +83,14 @@ export default function PodcastScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<VideoItem>>(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const onListScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+      }),
+    [scrollY],
+  );
   const [channelFilter, setChannelFilter] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -116,6 +128,24 @@ export default function PodcastScreen() {
   );
   const continueListening = useMemo(() => continueListeningList(historyItems), [historyItems]);
   const translated = useTranslatedTitles(visibleEpisodes.map((item) => item.title));
+
+  // §7 dynamic ambient (strong): first podcast cover, else first continue-listening cover.
+  const ambientSource = useMemo<AmbientSource>(() => {
+    const first = visibleEpisodes[0] ?? continueListening[0];
+    if (first?.thumbnail) {
+      return { kind: 'cover', coverUri: first.thumbnail, cacheKey: `video:${first.videoId}` };
+    }
+    return { kind: 'static' };
+  }, [visibleEpisodes, continueListening]);
+  const ambientConfig = useMemo<AmbientConfig>(
+    () => ({
+      source: ambientSource,
+      strength: 'strong',
+      scrollY,
+      fadeDistance: PODCAST_AMBIENT_FADE_DISTANCE,
+    }),
+    [ambientSource, scrollY],
+  );
 
   const openVideo = useCallback(
     (video: VideoItem) => {
@@ -286,11 +316,13 @@ export default function PodcastScreen() {
       );
     }
     return (
-      <FlatList
+      <Animated.FlatList
         ref={listRef}
         data={visibleEpisodes}
         keyExtractor={(item) => item.videoId}
         ListHeaderComponent={listHeader}
+        onScroll={onListScroll}
+        scrollEventThrottle={16}
         ListFooterComponent={
           <Text style={[styles.footer, { color: theme.colors.textTertiary }]}>
             {t('common.endOfList')}
@@ -322,7 +354,7 @@ export default function PodcastScreen() {
         { backgroundColor: theme.colors.background, paddingTop: insets.top + 8 },
       ]}
     >
-      <AmbientGlow strength="strong" />
+      <RootBackground config={ambientConfig} />
       <View style={styles.header}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
           {t('podcast.title')}

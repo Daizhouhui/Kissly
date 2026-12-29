@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Pressable,
   RefreshControl,
@@ -51,7 +52,12 @@ import {
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
 import { withAlpha } from '@/src/ui/theme/useTheme';
-import { AmbientGlow } from '@/src/ui/feed/AmbientGlow';
+import type { AmbientSource } from '@/src/ui/theme/useAmbientGradient';
+import {
+  DEFAULT_AMBIENT_FADE_DISTANCE,
+  RootBackground,
+  type AmbientConfig,
+} from '@/src/ui/root-background';
 import { FeedChannelChips } from './FeedChannelChips';
 import { FeedListHeader, type FeedCategory } from './FeedListHeader';
 
@@ -136,6 +142,14 @@ export default function FeedScreen() {
   const showChannelNickname = useSetting('showChannelNickname');
   const learningLang = useSetting('learningLang');
   const listRef = useRef<FlatList<FeedRow>>(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const onListScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+      }),
+    [scrollY],
+  );
   const [filterChannel, setFilterChannel] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -200,6 +214,34 @@ export default function FeedScreen() {
   }, [homeData, filterChannel]);
   const rows = useMemo(() => buildFeedRows(visibleItems, layout), [visibleItems, layout]);
   const translated = useTranslatedTitles(visibleItems.map((item) => item.title));
+
+  // §7 dynamic ambient: active channel avatar when filtered, else the first visible cover.
+  const ambientSource = useMemo<AmbientSource>(() => {
+    const activeSub = filterChannel
+      ? subsItems.find((item) => item.channelId === filterChannel)
+      : undefined;
+    if (activeSub?.avatar) {
+      return {
+        kind: 'cover',
+        coverUri: activeSub.avatar,
+        cacheKey: `channel:${activeSub.channelId}`,
+      };
+    }
+    const first = visibleItems[0];
+    if (first?.thumbnail) {
+      return { kind: 'cover', coverUri: first.thumbnail, cacheKey: `video:${first.videoId}` };
+    }
+    return { kind: 'static' };
+  }, [filterChannel, subsItems, visibleItems]);
+  const ambientConfig = useMemo<AmbientConfig>(
+    () => ({
+      source: ambientSource,
+      strength: 'soft',
+      scrollY,
+      fadeDistance: DEFAULT_AMBIENT_FADE_DISTANCE,
+    }),
+    [ambientSource, scrollY],
+  );
 
   const cycleLayout = () => {
     const index = LAYOUT_ORDER.indexOf(layout);
@@ -469,13 +511,15 @@ export default function FeedScreen() {
       );
     }
     return (
-      <FlatList
+      <Animated.FlatList
         ref={listRef}
         data={rows}
         keyExtractor={(row) => row.key}
         renderItem={renderRow}
         ListHeaderComponent={listHeader}
         ListFooterComponent={footer}
+        onScroll={onListScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={[styles.listContent, { paddingBottom: 110 + insets.bottom }]}
         refreshControl={
           <RefreshControl
@@ -498,7 +542,7 @@ export default function FeedScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
-      <AmbientGlow />
+      <RootBackground config={ambientConfig} />
       {header}
       <FeedChannelChips
         subscriptions={subsItems}
