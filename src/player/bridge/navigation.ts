@@ -93,6 +93,16 @@ export function classifyWatchUrl(url: string): WatchUrlClass {
   return classifyParsed(parsed, 0);
 }
 
+/**
+ * Whether a URL may be handed off to the OS through `openExternal`. Reuses the
+ * same classifier as the in-WebView navigation policy so scheme/host allow/block
+ * decisions stay in one place (C-08): internal YouTube/Google sign-in links, ad
+ * hosts, custom schemes and malformed URLs are never opened externally.
+ */
+export function isOpenableExternalUrl(url: string): boolean {
+  return classifyWatchUrl(url) === 'external';
+}
+
 /** Host name (lowercase, no port) when the URL is an allowed https watch host. */
 export function allowedWatchHost(url: string): string {
   const match = /^https:\/\/([^/?#]+)/i.exec(String(url ?? ''));

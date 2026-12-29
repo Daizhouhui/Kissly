@@ -1,6 +1,7 @@
 import {
   allowedWatchHost,
   classifyWatchUrl,
+  isOpenableExternalUrl,
   watchRecoveryUrlFor,
   watchUrlFor,
 } from '../navigation';
@@ -51,5 +52,32 @@ describe('bridge navigation: host helpers', () => {
       'https://m.youtube.com/watch?v=abc&hl=zh-CN&autoplay=0&t=42s&kiss_seek=3',
     );
     expect(watchRecoveryUrlFor('abc', -5, 1)).toContain('t=0s');
+  });
+});
+
+describe('bridge navigation: isOpenableExternalUrl（C-08 外链白名单）', () => {
+  const openable: string[] = [
+    'https://example.com/article',
+    'mailto:someone@example.com',
+    'tel:+123456',
+    'sms:+123456',
+  ];
+  const blocked: Array<[string, string]> = [
+    ['https://www.youtube.com/watch?v=abc', '内部 YouTube 链接留在 WebView'],
+    ['https://accounts.google.com/ServiceLogin', 'Google 登录留在 WebView'],
+    ['https://googleads.g.doubleclick.net/pagead', '广告域名拦截'],
+    ['https://pagead2.googlesyndication.com/pagead', '广告域名拦截'],
+    ['javascript:alert(1)', 'javascript scheme 拦截'],
+    ['kissly://settings', '内部 deep link 不走 openExternal'],
+    ['not a url', '非法 URL 拦截'],
+    ['', '空 URL 拦截'],
+  ];
+
+  it.each(openable)('allows the external scheme/host %s', (url) => {
+    expect(isOpenableExternalUrl(url)).toBe(true);
+  });
+
+  it.each(blocked)('blocks %s (%s)', (url) => {
+    expect(isOpenableExternalUrl(url)).toBe(false);
   });
 });

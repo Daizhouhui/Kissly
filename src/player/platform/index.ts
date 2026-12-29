@@ -47,7 +47,7 @@ export function createPlayerPlatform(ctx: PlayerPlatformContext): PlayerPlatform
     probeNetwork: () => probeNetwork(),
     shareVideo: (input) => shareVideo(input),
     shareTextFile: (input) => shareTextFile(input),
-    openExternal: (url) => openExternal(url),
+    openExternal: (url) => openExternal(url, logger),
     openExternalSettings: (target) => openExternalSettings(target, ctx.author),
     exportPdf: (input) => exportPdf(input, logger),
     confirmPaidFallback: (providerName) => confirmPaidFallback(providerName),

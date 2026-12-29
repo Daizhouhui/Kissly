@@ -8,6 +8,7 @@ import { File, Paths } from 'expo-file-system';
 
 import type { Cue } from '../../core/captions';
 import type { Logger } from '../../core/foundation';
+import { isOpenableExternalUrl } from '../bridge/navigation';
 import { playerT } from '../i18n';
 import type {
   ExternalSettingsTarget,
@@ -147,7 +148,11 @@ export async function shareTextFile(input: ShareTextFileInput): Promise<boolean>
   }
 }
 
-export async function openExternal(url: string): Promise<void> {
+export async function openExternal(url: string, logger?: Logger): Promise<void> {
+  if (!isOpenableExternalUrl(url)) {
+    logger?.warn('openExternal: blocked scheme/host', { url });
+    return;
+  }
   await Linking.openURL(url);
 }
 

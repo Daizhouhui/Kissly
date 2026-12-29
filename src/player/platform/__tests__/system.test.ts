@@ -2,8 +2,15 @@ import { jest } from '@jest/globals';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
+import { Linking } from 'react-native';
 import type { Cue, SubtitleStoreHandle } from '../../../core/captions';
-import { exportPdf, probeNetwork, resetProbeNetworkCache, shareTextFile } from '../system';
+import {
+  exportPdf,
+  openExternal,
+  probeNetwork,
+  resetProbeNetworkCache,
+  shareTextFile,
+} from '../system';
 
 jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
@@ -12,6 +19,8 @@ jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
   Share: { share: jest.fn(async () => ({})) },
 }));
+
+const mockLinkingOpenUrl = Linking.openURL as jest.MockedFunction<typeof Linking.openURL>;
 
 jest.mock('expo-keep-awake', () => ({
   activateKeepAwakeAsync: jest.fn(async () => undefined),
@@ -177,5 +186,35 @@ describe('platform/system exportPdf', () => {
       bilingual: false,
     });
     expect(empty).toBe(false);
+  });
+});
+
+describe('platform/system openExternal（C-08 外链白名单）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each([
+    ['https://example.com/article'],
+    ['mailto:someone@example.com'],
+    ['tel:+123456'],
+    ['sms:+123456'],
+  ])('opens the allowlisted external URL %s', async (url) => {
+    await openExternal(url);
+    expect(mockLinkingOpenUrl).toHaveBeenCalledTimes(1);
+    expect(mockLinkingOpenUrl).toHaveBeenCalledWith(url);
+  });
+
+  it.each([
+    ['https://www.youtube.com/watch?v=abc'],
+    ['https://accounts.google.com/ServiceLogin'],
+    ['https://googleads.g.doubleclick.net/pagead'],
+    ['javascript:alert(1)'],
+    ['kissly://settings'],
+    ['not a url'],
+    [''],
+  ])('rejects the blocked URL %s without calling Linking', async (url) => {
+    await openExternal(url);
+    expect(mockLinkingOpenUrl).not.toHaveBeenCalled();
   });
 });
