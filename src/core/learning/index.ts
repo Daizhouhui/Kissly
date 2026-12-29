@@ -189,3 +189,5 @@ export {
   type WordDetailOptions,
   type WordDetailResult,
 } from './wordDetail';
+
+export type { DictionarySense } from '../dictionary';

@@ -3,13 +3,25 @@ import type { HttpClient } from '../foundation/http';
 import type { KeyValueStore } from '../foundation/kv';
 import type { Logger } from '../foundation/log';
 import { AppError, err, ok, type Result } from '../foundation/result';
+import {
+  createFreeDictionaryProvider,
+  lookupLocalEntry,
+  mergeDictionaryCard,
+  type DictionaryProvider,
+  type DictionarySense,
+  type OnlineDictionaryEntry,
+} from '../dictionary';
 import { deriveLemma, normalizeWord } from './vocabulary';
+
+export type { DictionaryProvider } from '../dictionary';
 
 /**
  * F-01: long-press word lookup. Translation is injected as a port (the
  * translation module owns engines, throttling and caching); results are cached
- * for 30 days by target language + normalized word. Phonetics come from an
- * optional public dictionary and failures are ignored.
+ * for 30 days by target language + normalized word.
+ *
+ * 查词 2A：本地精选开源词典为核心离线兜底，在线免费词典 API 补全音标/发音/
+ * 词条；在线失败、超时或离线时优雅回落到本地词条，旧缓存记录保持可读。
  */
 
 export const WORD_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -24,6 +36,12 @@ export type WordLookupResult = {
   phoneticUs?: string;
   phoneticUk?: string;
   fromCache: boolean;
+  phoneticAudioUs?: string;
+  phoneticAudioUk?: string;
+  tags?: string[];
+  senses?: DictionarySense[];
+  localHit?: boolean;
+  dataSource?: 'cache' | 'local' | 'online' | 'mixed';
 };
 
 export type DictionaryPhonetic = { us?: string; uk?: string };
@@ -40,6 +58,8 @@ export type WordLookupDeps = {
   clock?: Clock;
   logger?: Logger;
   ttlMs?: number;
+  /** 可注入在线词典 provider；缺省时由 http 内部构建。 */
+  dictionaryProvider?: DictionaryProvider;
 };
 
 export type LookupWordOptions = {
@@ -71,6 +91,7 @@ export function cleanMeaning(value: string, word: string): string {
   return text.replace(/\s*\n+\s*/g, '；').trim() || word;
 }
 
+/** 兼容旧版音标解析（旧测试与既有导出沿用）。 */
 export function parseDictionaryPhonetics(payload: unknown): DictionaryPhonetic {
   const result: DictionaryPhonetic = {};
   if (!Array.isArray(payload)) return result;
@@ -94,40 +115,48 @@ export function parseDictionaryPhonetics(payload: unknown): DictionaryPhonetic {
   return result;
 }
 
-async function fetchPhonetics(
-  word: string,
-  http: HttpClient,
-  logger?: Logger,
-): Promise<DictionaryPhonetic> {
-  try {
-    const response = await http.request(`${DICTIONARY_API_BASE}${encodeURIComponent(word)}`, {
-      method: 'GET',
-      timeoutMs: DICTIONARY_TIMEOUT_MS,
-    });
-    if (response.status !== 200) return {};
-    let payload: unknown;
-    try {
-      payload = JSON.parse(response.text);
-    } catch (error) {
-      logger?.debug('dictionary response is not valid JSON', { word, error: String(error) });
-      return {};
-    }
-    return parseDictionaryPhonetics(payload);
-  } catch (error) {
-    logger?.debug('dictionary phonetic lookup failed', { word, error: String(error) });
-    return {};
-  }
-}
-
 type CachedWord = {
   meaning: string;
   phoneticUs?: string;
   phoneticUk?: string;
+  phoneticAudioUs?: string;
+  phoneticAudioUk?: string;
+  tags?: string[];
+  senses?: DictionarySense[];
+  localHit?: boolean;
 };
+
+function asStringList(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+    ? (value as string[])
+    : undefined;
+}
+
+function asSenseList(value: unknown): DictionarySense[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const senses: DictionarySense[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return undefined;
+    const record = item as Record<string, unknown>;
+    if (typeof record.definition !== 'string' || !record.definition) return undefined;
+    senses.push({
+      pos: typeof record.pos === 'string' ? record.pos : undefined,
+      definition: record.definition,
+      example: typeof record.example === 'string' ? record.example : undefined,
+      synonyms: asStringList(record.synonyms),
+    });
+  }
+  return senses;
+}
 
 export function createWordLookup(deps: WordLookupDeps): WordLookup {
   const clock = deps.clock ?? systemClock;
   const ttl = deps.ttlMs ?? WORD_CACHE_TTL_MS;
+  const provider =
+    deps.dictionaryProvider ??
+    (deps.http
+      ? createFreeDictionaryProvider({ http: deps.http, logger: deps.logger })
+      : undefined);
 
   const loadCached = async (key: string): Promise<CachedWord | null> => {
     try {
@@ -146,6 +175,13 @@ export function createWordLookup(deps: WordLookupDeps): WordLookup {
         meaning: record.meaning,
         phoneticUs: typeof record.phoneticUs === 'string' ? record.phoneticUs : undefined,
         phoneticUk: typeof record.phoneticUk === 'string' ? record.phoneticUk : undefined,
+        phoneticAudioUs:
+          typeof record.phoneticAudioUs === 'string' ? record.phoneticAudioUs : undefined,
+        phoneticAudioUk:
+          typeof record.phoneticAudioUk === 'string' ? record.phoneticAudioUk : undefined,
+        tags: asStringList(record.tags),
+        senses: asSenseList(record.senses),
+        localHit: typeof record.localHit === 'boolean' ? record.localHit : undefined,
       };
     } catch (error) {
       deps.logger?.warn('word lookup cache read failed', { key }, error);
@@ -184,38 +220,71 @@ export function createWordLookup(deps: WordLookupDeps): WordLookup {
           phoneticUs: cached.phoneticUs,
           phoneticUk: cached.phoneticUk,
           fromCache: true,
+          phoneticAudioUs: cached.phoneticAudioUs,
+          phoneticAudioUk: cached.phoneticAudioUk,
+          tags: cached.tags,
+          senses: cached.senses,
+          localHit: cached.localHit,
+          dataSource: 'cache',
         });
       }
     }
 
-    const [translation, phonetic] = await Promise.all([
+    const localEntry = lookupLocalEntry(word) ?? lookupLocalEntry(lemma);
+    const onlineEntry =
+      options.includePhonetics === false || !provider
+        ? Promise.resolve<OnlineDictionaryEntry | null>(null)
+        : provider.lookup(word);
+
+    const [translation, online] = await Promise.all([
       deps.translate(word, {
         to: targetLang,
         contextTitle: sentence ? sentence.slice(0, 300) : undefined,
       }),
-      options.includePhonetics === false || !deps.http
-        ? Promise.resolve<DictionaryPhonetic>({})
-        : fetchPhonetics(word, deps.http, deps.logger),
+      onlineEntry,
     ]);
 
-    if (!translation.ok) return translation;
-    const meaning = cleanMeaning(translation.value, word);
-    if (!meaning) {
-      return err(AppError.parse('No meaning returned', { code: 'EMPTY_MEANING' }));
+    // 翻译失败/空释义时回落到本地词条的中文释义；仍无释义才按原错误路径返回。
+    let meaning: string;
+    if (translation.ok) {
+      meaning = cleanMeaning(translation.value, word);
+    } else {
+      meaning = localEntry?.translation ?? '';
     }
+    if (!meaning) {
+      if (translation.ok) {
+        return err(AppError.parse('No meaning returned', { code: 'EMPTY_MEANING' }));
+      }
+      return translation;
+    }
+
+    const card = mergeDictionaryCard(localEntry, online);
+    const dataSource: WordLookupResult['dataSource'] =
+      localEntry && online ? 'mixed' : localEntry ? 'local' : 'online';
 
     const result: WordLookupResult = {
       word,
       lemma,
       meaning,
-      phoneticUs: phonetic.us,
-      phoneticUk: phonetic.uk,
+      phoneticUs: card.phoneticUs,
+      phoneticUk: card.phoneticUk,
       fromCache: false,
+      phoneticAudioUs: card.audioUs,
+      phoneticAudioUk: card.audioUk,
+      tags: card.tags.length > 0 ? card.tags : undefined,
+      senses: card.senses.length > 0 ? card.senses : undefined,
+      localHit: card.localHit || undefined,
+      dataSource,
     };
     await saveCached(key, {
       meaning: result.meaning,
       phoneticUs: result.phoneticUs,
       phoneticUk: result.phoneticUk,
+      phoneticAudioUs: result.phoneticAudioUs,
+      phoneticAudioUk: result.phoneticAudioUk,
+      tags: result.tags,
+      senses: result.senses,
+      localHit: result.localHit,
     });
     return ok(result);
   };

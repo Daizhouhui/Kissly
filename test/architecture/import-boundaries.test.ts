@@ -72,7 +72,7 @@ describe('architecture: import boundaries', () => {
     expect(violations).toEqual([]);
   });
 
-  it('learning only depends on foundation, settings and itself', () => {
+  it('learning only depends on foundation, settings, dictionary and itself', () => {
     const dir = resolve(root, 'src/core/learning');
     const violations: string[] = [];
     for (const file of walk(dir)) {
@@ -85,7 +85,27 @@ describe('architecture: import boundaries', () => {
         const allowed =
           target.startsWith(resolve(root, 'src/core/learning')) ||
           target.startsWith(resolve(root, 'src/core/foundation')) ||
-          target.startsWith(resolve(root, 'src/core/settings'));
+          target.startsWith(resolve(root, 'src/core/settings')) ||
+          target.startsWith(resolve(root, 'src/core/dictionary'));
+        if (!allowed) violations.push(`${relative(root, file)} -> ${specifier}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('dictionary only depends on foundation and itself', () => {
+    const dir = resolve(root, 'src/core/dictionary');
+    const violations: string[] = [];
+    for (const file of walk(dir)) {
+      for (const specifier of importsOf(file)) {
+        if (!specifier.startsWith('.')) {
+          violations.push(`${relative(root, file)} -> ${specifier}`);
+          continue;
+        }
+        const target = resolve(file, '..', specifier);
+        const allowed =
+          target.startsWith(resolve(root, 'src/core/dictionary')) ||
+          target.startsWith(resolve(root, 'src/core/foundation'));
         if (!allowed) violations.push(`${relative(root, file)} -> ${specifier}`);
       }
     }
