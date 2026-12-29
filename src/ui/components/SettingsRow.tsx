@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -98,7 +99,7 @@ export function SettingSwitchRow({
       last={last}
       onPress={() => onValueChange(!value)}
       disabled={disabled}
-      accessibilityRole="switch"
+      accessibilityRole={A11Y_ROLES.switch}
       accessibilityLabel={t('a11y.switchRow', { label, state })}
       accessibilityState={{ checked: value, disabled }}
     >

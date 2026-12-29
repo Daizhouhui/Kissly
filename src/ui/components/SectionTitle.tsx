@@ -1,11 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export function SectionTitle({ title, right }: { title: string; right?: React.ReactNode }) {
   const theme = useTheme();
   return (
     <View style={styles.row}>
-      <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+      <Text
+        accessibilityRole={A11Y_ROLES.header}
+        accessibilityLabel={title}
+        style={[styles.title, { color: theme.colors.text }]}
+      >
         {title}
       </Text>
       {right}

@@ -71,6 +71,7 @@ export function FormField({
         accessibilityHint={helper}
         accessibilityState={{ disabled: !editable }}
         placeholderTextColor={theme.colors.textTertiary}
+        keyboardAppearance={theme.dark ? 'dark' : 'light'}
         onFocus={(event) => {
           setFocused(true);
           onFocus?.(event);

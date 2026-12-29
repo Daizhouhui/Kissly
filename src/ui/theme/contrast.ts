@@ -1,5 +1,6 @@
+/** 接受 #RRGGBB 与 #RRGGBBAA（8 位时丢弃 alpha 通道），其余格式返回 null。 */
 export function parseHexColor(value: string): [number, number, number] | null {
-  const match = /^#([0-9a-f]{6})$/i.exec(value.trim());
+  const match = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(value.trim());
   if (!match) return null;
   const int = parseInt(match[1], 16);
   return [(int >> 16) & 255, (int >> 8) & 255, int & 255];

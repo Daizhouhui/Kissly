@@ -1,4 +1,5 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
@@ -8,8 +9,10 @@ export function LoadingState({ label }: { label?: string }) {
   const text = label ?? t('common.loading');
   return (
     <View
+      accessible
       accessibilityLabel={text}
-      accessibilityRole="progressbar"
+      accessibilityRole={A11Y_ROLES.progressbar}
+      accessibilityState={{ busy: true }}
       accessibilityLiveRegion="polite"
       style={styles.wrap}
     >

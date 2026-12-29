@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type SegmentOption<T extends string> = {
@@ -22,7 +23,7 @@ export function SegmentedControl<T extends string>({
   const theme = useTheme();
   return (
     <View
-      accessibilityRole="tablist"
+      accessibilityRole={A11Y_ROLES.tablist}
       accessibilityLabel={accessibilityLabel}
       style={[
         styles.wrap,
@@ -35,7 +36,7 @@ export function SegmentedControl<T extends string>({
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
-            accessibilityRole="tab"
+            accessibilityRole={A11Y_ROLES.tab}
             accessibilityLabel={option.label}
             accessibilityState={{ selected }}
             style={({ pressed }) => [
@@ -51,7 +52,7 @@ export function SegmentedControl<T extends string>({
                 styles.label,
                 { color: selected ? theme.colors.onPrimary : theme.colors.textSecondary },
               ]}
-              numberOfLines={1}
+              numberOfLines={2}
             >
               {option.label}
             </Text>

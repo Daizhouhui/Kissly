@@ -7,5 +7,6 @@ export const A11Y_ROLES = {
   search: 'search',
   alert: 'alert',
   radio: 'radio',
+  radioGroup: 'radiogroup',
   progressbar: 'progressbar',
 } as const;

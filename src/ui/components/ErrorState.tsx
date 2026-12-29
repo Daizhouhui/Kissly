@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { presentError } from '@/src/app/errors/presentError';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -27,6 +28,8 @@ export function ErrorState({
   return (
     <View accessibilityLiveRegion="polite" style={[styles.wrap, compact && styles.compact]}>
       <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
         style={[
           styles.iconWrap,
           compact && styles.iconWrapCompact,
@@ -39,8 +42,18 @@ export function ErrorState({
           color={theme.colors.danger}
         />
       </View>
-      <Text style={[styles.title, { color: theme.colors.text }]}>{title ?? t('common.error')}</Text>
-      <Text selectable style={[styles.message, { color: theme.colors.textSecondary }]}>
+      <Text
+        accessibilityRole={A11Y_ROLES.header}
+        accessibilityLabel={title ?? t('common.error')}
+        style={[styles.title, { color: theme.colors.text }]}
+      >
+        {title ?? t('common.error')}
+      </Text>
+      <Text
+        accessibilityLabel={presented.message}
+        selectable
+        style={[styles.message, { color: theme.colors.textSecondary }]}
+      >
         {presented.message}
       </Text>
       <View style={styles.actions}>
@@ -73,7 +86,13 @@ export function InlineError({ error, onRetry }: { error: unknown; onRetry?: () =
         { backgroundColor: theme.colors.dangerSoft, borderColor: theme.colors.danger },
       ]}
     >
-      <Ionicons name="alert-circle-outline" size={16} color={theme.colors.danger} />
+      <Ionicons
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        name="alert-circle-outline"
+        size={16}
+        color={theme.colors.danger}
+      />
       <Text selectable style={[styles.inlineText, { color: theme.colors.danger }]}>
         {presented.message}
       </Text>

@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { TOUCH_TARGET } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type SearchFieldProps = {
@@ -42,7 +44,8 @@ export function SearchField({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={theme.colors.textTertiary}
-        accessibilityRole="search"
+        keyboardAppearance={theme.dark ? 'dark' : 'light'}
+        accessibilityRole={A11Y_ROLES.search}
         accessibilityLabel={accessibilityLabel}
         onSubmitEditing={onSubmit}
         onFocus={() => setFocused(true)}
@@ -56,12 +59,11 @@ export function SearchField({
       {value.length > 0 ? (
         <Pressable
           onPress={() => onChangeText('')}
-          accessibilityRole="button"
+          accessibilityRole={A11Y_ROLES.button}
           accessibilityLabel={clearLabel ?? t('a11y.clearSearch')}
-          hitSlop={6}
           style={({ pressed }) => [styles.clear, { opacity: pressed ? 0.6 : 1 }]}
         >
-          <Ionicons name="close-circle" size={18} color={theme.colors.textTertiary} />
+          <Ionicons name="close-circle" size={20} color={theme.colors.textTertiary} />
         </Pressable>
       ) : null}
     </View>
@@ -80,5 +82,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   input: { flex: 1, fontSize: 15, paddingVertical: 8 },
-  clear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  clear: {
+    width: TOUCH_TARGET.minimum,
+    height: TOUCH_TARGET.minimum,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

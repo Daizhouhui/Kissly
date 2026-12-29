@@ -25,6 +25,7 @@ import {
   fetchPlaylistVideosPage,
   type ChannelPlaylist,
 } from '@/src/app/facades/youtubeFacade';
+import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -50,6 +51,7 @@ export default function ChannelScreen() {
   const router = useRouter();
   const { t } = useI18n();
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
   const rawParams = useLocalSearchParams();
   const params = useMemo(
@@ -484,7 +486,7 @@ export default function ChannelScreen() {
 
       <Modal
         visible={Boolean(openPlaylist)}
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         onRequestClose={() => setOpenPlaylist(null)}
       >
         <View

@@ -102,14 +102,34 @@ describe('foundation/theme-base and tokens', () => {
     expect(resolveThemeMode('dark', 'light')).toBe('dark');
     expect(normalizeThemeAccent('nope')).toBe('blue');
     expect(normalizeThemeAccent('teal')).toBe('teal');
+    expect(normalizeThemeAccent('youtube')).toBe('red');
     const light = createThemeBase('light');
-    expect(light.colors).toEqual(LIGHT_COLORS);
+    expect(light.colors.primary).toBe(LIGHT_COLORS.primary);
+    expect(light.colors.onPrimary).toBe(LIGHT_COLORS.onPrimary);
     expect(light.dark).toBe(false);
     const dark = createThemeBase('dark', 'rose');
-    expect(dark.colors).toEqual(DARK_COLORS);
+    expect(dark.colors.primary).toBe('#F27BA6');
+    expect(dark.colors.onPrimary).toBe('#0B0B0D');
+    expect(dark.colors.background).toBe(DARK_COLORS.background);
     expect(dark.accent).toBe('rose');
     expect(light.radius).toBe(RADIUS);
     expect(light.spacing).toBe(SPACING);
+  });
+
+  it('derives the shell primary from the selected accent in both modes', () => {
+    const accents = ['blue', 'violet', 'red', 'amber', 'teal', 'rose', 'olive', 'cocoa'] as const;
+    for (const accent of accents) {
+      const light = createThemeBase('light', accent);
+      const dark = createThemeBase('dark', accent);
+      expect(light.accent).toBe(accent);
+      expect(dark.accent).toBe(accent);
+      // 中性背景色不随强调色变化
+      expect(light.colors.background).toBe(LIGHT_COLORS.background);
+      expect(dark.colors.background).toBe(DARK_COLORS.background);
+    }
+    // 非默认强调色必须与默认青蓝主色不同
+    expect(createThemeBase('light', 'violet').colors.primary).not.toBe(LIGHT_COLORS.primary);
+    expect(createThemeBase('dark', 'violet').colors.primary).not.toBe(DARK_COLORS.primary);
   });
 
   it('exposes spacing scale helper', () => {

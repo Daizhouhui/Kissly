@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import { NavigationBar } from 'expo-navigation-bar';
 import { ErrorBoundary } from '@/src/ui/error-boundary/ErrorBoundary';
 import { AppToastHost } from '@/src/ui/toast/AppToastHost';
 import { AppAlertHost } from '@/src/ui/alert/AppAlertHost';
@@ -41,6 +42,7 @@ function RootBootstrap({ children }: { children: ReactNode }) {
       <AppToastHost />
       <AppAlertHost />
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
+      <NavigationBar style={theme.dark ? 'light' : 'dark'} />
     </>
   );
 }

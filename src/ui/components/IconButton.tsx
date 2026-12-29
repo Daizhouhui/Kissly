@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type IconButtonProps = {
@@ -29,7 +30,7 @@ export function IconButton({
     <Pressable
       onPress={onPress}
       disabled={inactive}
-      accessibilityRole="button"
+      accessibilityRole={A11Y_ROLES.button}
       accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy }}
       hitSlop={6}
