@@ -228,6 +228,7 @@ export function TranscriptList(props: {
   const visibleRangeRef = useRef({ first: 0, last: 0 });
   const pendingScrollRef = useRef<{ index: number; viewPosition: number } | null>(null);
   const scrollRetryRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const window = controller.readWindow();
   const segments = useMemo(
     () => (window ? segmentCues(window, subtitle.sentenceMode) : []),
@@ -268,12 +269,14 @@ export function TranscriptList(props: {
         offset: Math.max(0, estimate * info.index),
         animated: false,
       });
-      setTimeout(() => {
+      retryTimerRef.current = setTimeout(() => {
         listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition });
       }, 120 * scrollRetryRef.current);
     },
     [],
   );
+
+  useEffect(() => () => clearTimeout(retryTimerRef.current ?? undefined), []);
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {

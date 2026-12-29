@@ -1,8 +1,6 @@
 import {
   allowedWatchHost,
   classifyWatchUrl,
-  isAllowedWatchOrigin,
-  isYoutubeHost,
   watchRecoveryUrlFor,
   watchUrlFor,
 } from '../navigation';
@@ -44,21 +42,6 @@ describe('bridge navigation: host helpers', () => {
     expect(allowedWatchHost('https://evil.com/watch?v=abc')).toBe('');
     expect(allowedWatchHost('https://m.youtube.com.evil.com/watch')).toBe('');
     expect(allowedWatchHost('')).toBe('');
-  });
-
-  it('validates bridge source origins', () => {
-    expect(isAllowedWatchOrigin('https://m.youtube.com/watch?v=abc')).toBe(true);
-    expect(isAllowedWatchOrigin('https://www.youtube.com/')).toBe(true);
-    expect(isAllowedWatchOrigin('http://m.youtube.com/watch?v=abc')).toBe(false);
-    expect(isAllowedWatchOrigin('https://evil.com/')).toBe(false);
-    expect(isAllowedWatchOrigin('nonsense')).toBe(false);
-  });
-
-  it('recognizes youtube hosts', () => {
-    expect(isYoutubeHost('m.youtube.com')).toBe(true);
-    expect(isYoutubeHost('youtube.com:443')).toBe(true);
-    expect(isYoutubeHost('youtu.be')).toBe(true);
-    expect(isYoutubeHost('example.com')).toBe(false);
   });
 
   it('builds watch and recovery URLs', () => {

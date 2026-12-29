@@ -1,5 +1,5 @@
 import { AppError, err, ok, type Result } from '../../core/foundation';
-import { MAX_BRIDGE_MESSAGE_BYTES } from './types';
+import { BRIDGE_PROTOCOL_VERSION, MAX_BRIDGE_MESSAGE_BYTES } from './types';
 import type {
   BridgeAudioTrack,
   BridgeCommand,
@@ -55,6 +55,13 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+// 当前受支持的桥接协议版本集合；未来需要兼容 2.x 时在此追加并保持降级路径。
+const SUPPORTED_PROTOCOL_VERSIONS: readonly number[] = [BRIDGE_PROTOCOL_VERSION];
+
+function isSupportedProtocolVersion(value: unknown): value is number {
+  return typeof value === 'number' && SUPPORTED_PROTOCOL_VERSIONS.includes(value);
 }
 
 export function isQualityPref(value: unknown): value is QualityPref {
@@ -183,7 +190,7 @@ function decodeTick(message: Record<string, unknown>): BridgeEvent | null {
 }
 
 function decodeEventRecord(message: Record<string, unknown>): BridgeEvent | null {
-  if (message.v !== 1) return null;
+  if (!isSupportedProtocolVersion(message.v)) return null;
   const kind = message.kind;
   switch (kind) {
     case 'ready': {
@@ -326,14 +333,15 @@ export function decodeBridgeEvent(raw: unknown): Result<BridgeEvent, AppError> {
     }
   }
   if (!isRecord(value)) return err(unknownError('bridge message must be an object'));
-  if (value.v !== 1) return err(unknownError('unsupported bridge protocol version'));
+  if (!isSupportedProtocolVersion(value.v))
+    return err(unknownError('unsupported bridge protocol version'));
   const event = decodeEventRecord(value);
   if (!event) return err(unknownError('invalid bridge event'));
   return ok(event);
 }
 
 function decodeCommandRecord(message: Record<string, unknown>): BridgeCommand | null {
-  if (message.v !== 1) return null;
+  if (!isSupportedProtocolVersion(message.v)) return null;
   const cmd = message.cmd;
   switch (cmd) {
     case 'play':

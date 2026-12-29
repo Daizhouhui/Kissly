@@ -63,6 +63,23 @@ describe('bridge protocol: events', () => {
     );
   });
 
+  it('tolerates unknown extra fields on a valid event', () => {
+    const decoded = decodeBridgeEvent({
+      v: 1,
+      kind: 'ready',
+      videoId: 'vid',
+      futureField: { nested: [1, 2] },
+      anotherUnknown: 'x',
+    });
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) expect(decoded.value).toEqual({ v: 1, kind: 'ready', videoId: 'vid' });
+  });
+
+  it('rejects an unsupported protocol version', () => {
+    expect(decodeBridgeEvent({ v: 2, kind: 'ready' }).ok).toBe(false);
+    expect(decodeBridgeEvent({ kind: 'ready' }).ok).toBe(false);
+  });
+
   it('rejects messages larger than 8 MiB', () => {
     const huge = JSON.stringify({
       v: 1,
@@ -105,6 +122,17 @@ describe('bridge protocol: commands', () => {
       expect(decodeCommand(raw).ok).toBe(false);
     },
   );
+
+  it('tolerates unknown extra fields on a valid command', () => {
+    const decoded = decodeCommand({ v: 1, cmd: 'play', futureField: true });
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) expect(decoded.value).toEqual({ v: 1, cmd: 'play' });
+  });
+
+  it('rejects an unsupported command protocol version', () => {
+    expect(decodeCommand({ v: 2, cmd: 'play' }).ok).toBe(false);
+    expect(decodeCommand({ cmd: 'play' }).ok).toBe(false);
+  });
 
   it('encodes every command as a guarded IIFE call', () => {
     for (const command of commandFixtures.valid) {

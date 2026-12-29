@@ -55,7 +55,13 @@ export function VideoStage(props: {
   const captionIssue = usePlayerSelector(controller, (state) => state.captionIssue);
   const showCaptionIssue = usePlayerSelector(controller, selectShowCaptionIssue);
   const uri = controller.getReloadUri();
-  const injectedJavaScript = buildBridgeScript(controller.getBridgeInit());
+  // 注入脚本随 WebView 挂载/重载一次性生效；uri 与 reloadTick 驱动重载后重建脚本，
+  // controller 生命周期内稳定，避免每次 render 重建大段脚本。
+  const injectedJavaScript = useMemo(
+    () => buildBridgeScript(controller.getBridgeInit()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [controller, uri, reloadTick],
+  );
   const userAgent = Platform.OS === 'ios' ? WATCH_UA_IOS : WATCH_UA_ANDROID;
 
   useEffect(() => {

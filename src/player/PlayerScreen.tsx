@@ -24,6 +24,7 @@ import { createExpoSubtitleFileSystem } from './platform/files';
 import { createPlayerPlatform } from './platform/index';
 import { readLegacySettings } from './platform/legacy';
 import { getPlayerRuntime } from './platform/runtime';
+import { resetProbeNetworkCache } from './platform/system';
 import { createPlayerTranslationService } from './platform/translation';
 import { AmbientBackdrop } from './ui/AmbientBackdrop';
 import { BottomActions } from './ui/BottomActions';
@@ -314,6 +315,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
     const { controller } = session;
     return () => {
       controller.leave();
+      // 会话退出后清掉跨会话残留的网络探针缓存与在途 Promise。
+      resetProbeNetworkCache();
     };
   }, [session]);
 
