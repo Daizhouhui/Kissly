@@ -50,8 +50,21 @@ export type HttpClientOptions = {
   defaultHeaders?: Record<string, string>;
   defaultRetries?: number;
   defaultRetryDelayMs?: number;
+  /** Upper bound (ms) for a server-directed `Retry-After` wait. Defaults to 30s. */
+  defaultRetryAfterMaxMs?: number;
   createAbortController?: () => AbortController;
 };
+
+/** Parse `Retry-After` (seconds or HTTP date) into milliseconds. */
+export function parseRetryAfterMs(value: unknown, now: number): number | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const trimmed = value.trim();
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return Math.max(0, Number(trimmed) * 1000);
+  }
+  const date = Date.parse(trimmed);
+  return Number.isNaN(date) ? null : Math.max(0, date - now);
+}
 
 function headersToRecord(headers: FetchResponseLike['headers']): Record<string, string> {
   if (!headers) return {};
@@ -83,6 +96,26 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   const createAbort = options.createAbortController ?? (() => new AbortController());
   const defaultRetries = options.defaultRetries ?? 0;
   const defaultRetryDelayMs = options.defaultRetryDelayMs ?? 300;
+  const defaultRetryAfterMaxMs = options.defaultRetryAfterMaxMs ?? 30_000;
+
+  /**
+   * Resolve the wait before the next retry. A server `Retry-After` header on a
+   * retryable response is honoured first (clamped to the configured cap);
+   * otherwise the existing linear backoff (`baseDelay * attempt`) is used.
+   */
+  const retryDelayMs = (
+    response: HttpResponse | null,
+    attempt: number,
+    baseDelayMs: number,
+  ): number => {
+    if (response) {
+      const retryAfter = parseRetryAfterMs(response.headers['retry-after'], clock.now());
+      if (retryAfter !== null) {
+        return Math.max(0, Math.min(defaultRetryAfterMaxMs, retryAfter));
+      }
+    }
+    return baseDelayMs * attempt;
+  };
 
   const requestOnce = async (url: string, init: RequestOptions): Promise<HttpResponse> => {
     const controller = createAbort();
@@ -153,7 +186,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   return {
     async request(url, init) {
       const retries = Math.max(0, init.retries ?? defaultRetries);
-      const retryDelayMs = Math.max(0, init.retryDelayMs ?? defaultRetryDelayMs);
+      const baseDelayMs = Math.max(0, init.retryDelayMs ?? defaultRetryDelayMs);
       let attempt = 0;
       for (;;) {
         try {
@@ -165,7 +198,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
               status: response.status,
               attempt,
             });
-            await delay(retryDelayMs * attempt, clock);
+            await delay(retryDelayMs(response, attempt, baseDelayMs), clock);
             continue;
           }
           return response;
@@ -186,7 +219,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
               },
               appError,
             );
-            await delay(retryDelayMs * attempt, clock);
+            await delay(retryDelayMs(null, attempt, baseDelayMs), clock);
             continue;
           }
           throw appError;

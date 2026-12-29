@@ -105,6 +105,17 @@ describe('AI translation configs and helpers', () => {
     expect(parseArray('not an array', 2)).toEqual({ values: null, count: 1 });
   });
 
+  it('treats a mismatching JSON array as a count mismatch without line realignment', () => {
+    // A parseable JSON array whose length differs from expected is a count
+    // mismatch: splitting prose lines would attach the wrong translation to a
+    // cue, so the mismatch stays unresolved for the batch splitter to handle.
+    expect(parseArray('["一","二","三"]', 2)).toEqual({ values: null, count: 3 });
+    expect(parseArray('```json\n["一","二","三"]\n```', 2)).toEqual({
+      values: null,
+      count: 3,
+    });
+  });
+
   it('splits AI batches by item and character budget', () => {
     const texts = Array.from({ length: 20 }, (_, index) => `line${index}`);
     const batches = splitAiBatches(texts);

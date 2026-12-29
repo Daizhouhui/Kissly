@@ -23,6 +23,7 @@ import {
 import {
   CUE_CACHE_TTL_MS,
   CUE_LIST_BATCH_SIZE,
+  SERVICE_TITLE_CACHE_PREFIX,
   TRANSLATE_CONCURRENCY,
   TRANSLATE_RETRY_DELAY_MS,
   resolveRequestTimeoutMs,
@@ -140,7 +141,9 @@ export function createTranslationService(deps: TranslationServiceDeps): Translat
   const logger = deps.logger;
   const gate = deps.gate ?? createProviderGate({ clock, logger });
   const cache = deps.cache ?? createTranslationCache({ kv: deps.kv, clock, logger });
-  const titleCache = deps.titleCache ?? createTitleCache({ kv: deps.kv, clock, logger });
+  const titleCache =
+    deps.titleCache ??
+    createTitleCache({ kv: deps.kv, clock, logger, prefix: SERVICE_TITLE_CACHE_PREFIX });
   const fallbackNotices = createFallbackNotices({ clock });
 
   const engineDeps: EngineDeps = {
