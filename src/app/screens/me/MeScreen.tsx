@@ -14,7 +14,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { err, ok } from '@/src/core/foundation';
 import { computeLearningStats, type LearningStats } from '@/src/core/learning';
-import { targetLanguageLabel, type DefaultTab, type TitleTranslationMode } from '@/src/core/settings';
+import {
+  targetLanguageLabel,
+  type DefaultTab,
+  type TitleTranslationMode,
+} from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import {
   learning,
