@@ -24,10 +24,10 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
-  LoadingState,
   NavHeader,
   SearchField,
-  SegmentedControl,
+  SkeletonList,
+  UnderlineTabs,
 } from '@/src/ui/components/index';
 
 type FilterId = 'all' | 'due' | 'learning' | 'known';
@@ -324,20 +324,6 @@ export default function VocabularyScreen() {
         placeholder={t('vocabulary.searchPlaceholder')}
         accessibilityLabel={t('vocabulary.searchLabel')}
       />
-      <SegmentedControl
-        options={[
-          { value: 'all', label: t('vocabulary.filterAll') },
-          { value: 'due', label: t('vocabulary.filterDue') },
-          { value: 'learning', label: t('vocabulary.filterLearning') },
-          { value: 'known', label: t('vocabulary.filterKnown') },
-        ]}
-        value={filter}
-        onChange={(value) => setFilter(value as FilterId)}
-        accessibilityLabel={t('vocabulary.title')}
-      />
-      <Text style={[styles.listTitle, { color: theme.colors.textSecondary }]}>
-        {t('vocabulary.listTitle', { count: filtered.length })}
-      </Text>
     </View>
   );
 
@@ -426,7 +412,13 @@ export default function VocabularyScreen() {
 
   const body = () => {
     if (reviewing) return renderReview();
-    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'loading') {
+      return (
+        <View style={styles.skeletonWrap}>
+          <SkeletonList count={4} />
+        </View>
+      );
+    }
     if (resource.state.status === 'error') {
       return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
     }
@@ -484,6 +476,26 @@ export default function VocabularyScreen() {
         subtitle={t('vocabulary.subtitle')}
         onBack={() => router.back()}
       />
+      {!reviewing && resource.state.status === 'data' ? (
+        <View style={styles.tabsBlock}>
+          <UnderlineTabs<FilterId>
+            accessibilityLabel={t('vocabulary.title')}
+            tabs={[
+              { value: 'all', label: t('vocabulary.filterAll') },
+              { value: 'due', label: t('vocabulary.filterDue') },
+              { value: 'learning', label: t('vocabulary.filterLearning') },
+              { value: 'known', label: t('vocabulary.filterKnown') },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
+          <View style={styles.toolRow}>
+            <Text style={[styles.toolText, { color: theme.colors.textSecondary }]}>
+              {t('vocabulary.listTitle', { count: filtered.length })}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       <View style={styles.flex}>{body()}</View>
       <ConfirmDialog
         visible={pendingDelete !== null}
@@ -512,14 +524,24 @@ function SummaryCell({ label, value, color }: { label: string; value: number; co
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  tabsBlock: { paddingHorizontal: 20 },
+  toolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 44,
+  },
+  toolText: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  skeletonWrap: { paddingHorizontal: 20, paddingTop: 12 },
   content: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingTop: 8,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
-  listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   headerBlock: { gap: 10, paddingTop: 8, paddingBottom: 8 },
   summaryCard: { gap: 12 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -527,7 +549,6 @@ const styles = StyleSheet.create({
   summaryValue: { fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   summaryLabel: { fontSize: 12, marginTop: 2 },
   summaryActions: { flexDirection: 'row', gap: 8 },
-  listTitle: { fontSize: 13, fontWeight: '800', letterSpacing: 0.2 },
   reviewCard: { gap: 10, padding: 18 },
   reviewTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   reviewProgress: { fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
