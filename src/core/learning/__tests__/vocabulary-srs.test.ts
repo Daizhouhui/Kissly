@@ -109,7 +109,10 @@ describe('learning/vocabulary', () => {
     expect(csv).toContain('"comma, word"');
     expect(csv).toContain('"He said ""hi"""');
     // Body rows are CRLF-separated; no extra physical line breaks inside fields.
-    const bodyRows = csv.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+    const bodyRows = csv
+      .replace(/^\uFEFF/, '')
+      .split('\r\n')
+      .filter(Boolean);
     expect(bodyRows).toHaveLength(2);
     for (const row of bodyRows) {
       expect(row).not.toContain('\n');

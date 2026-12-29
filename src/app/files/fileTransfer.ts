@@ -12,8 +12,7 @@ export const MAX_IMPORT_CHARS = 2_000_000;
 export type ImportGuardReason = 'too-large' | 'empty' | 'bad-encoding';
 
 export type ImportGuardResult =
-  | { ok: true; content: string }
-  | { ok: false; reason: ImportGuardReason };
+  { ok: true; content: string } | { ok: false; reason: ImportGuardReason };
 
 /** Thrown when a picked file fails the import guard; callers surface a generic message. */
 export class ImportTransferError extends Error {
@@ -37,16 +36,9 @@ export function stripBom(text: string): string {
  * through unchanged apart from the leading BOM; existing parsers keep their
  * own format-specific validation.
  */
-export function guardImportText(
-  raw: unknown,
-  sizeBytes?: number | null,
-): ImportGuardResult {
+export function guardImportText(raw: unknown, sizeBytes?: number | null): ImportGuardResult {
   if (typeof raw !== 'string') return { ok: false, reason: 'bad-encoding' };
-  if (
-    typeof sizeBytes === 'number' &&
-    Number.isFinite(sizeBytes) &&
-    sizeBytes > MAX_IMPORT_BYTES
-  ) {
+  if (typeof sizeBytes === 'number' && Number.isFinite(sizeBytes) && sizeBytes > MAX_IMPORT_BYTES) {
     return { ok: false, reason: 'too-large' };
   }
   const content = stripBom(raw);
@@ -55,7 +47,6 @@ export function guardImportText(
   if (content.includes('\uFFFD')) return { ok: false, reason: 'bad-encoding' };
   return { ok: true, content };
 }
-
 
 export async function shareTextFile(
   filename: string,

@@ -1,8 +1,4 @@
-import {
-  favoritesToCsv,
-  historyToCsv,
-  sentencesToCsv,
-} from '../csvExport';
+import { favoritesToCsv, historyToCsv, sentencesToCsv } from '../csvExport';
 import type { FavoriteItem, HistoryItem, SentenceFavorite } from '@/src/core/learning';
 
 /** Minimal RFC 4180 field splitter used only to read our own export back. */
