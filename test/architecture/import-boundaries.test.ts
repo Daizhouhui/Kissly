@@ -35,6 +35,42 @@ function isCoreI18nFacade(target: string): boolean {
   return target === CORE_I18N_FACADE || target === CORE_I18N_FACADE.replace(/\.ts$/, '');
 }
 
+const CORE_ROOT = resolve(root, 'src/core');
+
+// Direct files at src/core/*.ts are the pre-refactor legacy surface (registered
+// in config/quality/legacy-baseline.json). A few modules still reference them
+// pending migration; boundary rules treat that surface as "legacy-top" instead
+// of a domain module so they cannot be misread as cross-domain coupling.
+function resolveCoreTarget(file: string, specifier: string): string {
+  const target = resolve(file, '..', specifier);
+  const rel = relative(CORE_ROOT, target).replaceAll('\\', '/');
+  const parts = rel.split('/');
+  if (parts[0] === '..') return 'external';
+  if (parts.length === 1) return 'legacy-top';
+  return parts[0];
+}
+
+// Domain dependency directions. Order reflects the layering:
+// foundation -> settings -> learning -> sync/library, with youtube/captions
+// and translate depending on foundation (+ settings for translate; + youtube
+// for captions).
+const MODULE_BOUNDARIES: ReadonlyArray<{ module: string; allowed: string[] }> = [
+  { module: 'youtube', allowed: ['foundation', 'youtube'] },
+  { module: 'captions', allowed: ['foundation', 'youtube', 'captions'] },
+  { module: 'translate', allowed: ['foundation', 'settings', 'translate'] },
+  { module: 'speaking', allowed: ['foundation', 'speaking'] },
+];
+
+const COVERED_MODULES = [
+  'foundation',
+  'settings',
+  'learning',
+  'dictionary',
+  'sync',
+  'library',
+  ...MODULE_BOUNDARIES.map((b) => b.module),
+];
+
 describe('architecture: import boundaries', () => {
   it('L0 foundation stays free of platform runtime imports', () => {
     const dir = resolve(root, 'src/core/foundation');
@@ -226,5 +262,44 @@ describe('architecture: import boundaries', () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  for (const { module, allowed } of MODULE_BOUNDARIES) {
+    it(`${module} only depends on ${allowed.join(', ')}`, () => {
+      const dir = resolve(CORE_ROOT, module);
+      const violations: string[] = [];
+      for (const file of walk(dir)) {
+        for (const specifier of importsOf(file)) {
+          if (!specifier.startsWith('.')) continue;
+          const target = resolveCoreTarget(file, specifier);
+          if (target !== 'legacy-top' && !allowed.includes(target)) {
+            violations.push(`${relative(root, file)} -> ${specifier} (-> ${target})`);
+          }
+        }
+      }
+      expect(violations).toEqual([]);
+    });
+
+    it(`${module} never imports platform runtime modules`, () => {
+      const dir = resolve(CORE_ROOT, module);
+      const violations: string[] = [];
+      for (const file of walk(dir)) {
+        for (const specifier of importsOf(file)) {
+          if (FORBIDDEN_RUNTIME.test(specifier)) {
+            violations.push(`${relative(root, file)} -> ${specifier}`);
+          }
+        }
+      }
+      expect(violations).toEqual([]);
+    });
+  }
+
+  it('every core module is registered in an import-boundary rule', () => {
+    const onDisk = readdirSync(CORE_ROOT).filter((d) =>
+      statSync(resolve(CORE_ROOT, d)).isDirectory(),
+    );
+    const covered = new Set(COVERED_MODULES);
+    const missing = onDisk.filter((d) => !covered.has(d));
+    expect(missing).toEqual([]);
   });
 });

@@ -2,9 +2,9 @@ name: Quality gate
 
 on:
   pull_request:
-    branches: ['refactor/*', 'main']
+    branches: ['dev', 'dev-b', 'dev-c', 'main', 'refactor/*', 'wave5/*']
   push:
-    branches: ['refactor/*']
+    branches: ['dev', 'dev-b', 'dev-c', 'main', 'refactor/*', 'wave5/*']
 
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.number || github.sha }}
@@ -79,6 +79,21 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run lint
+
+  arch:
+    name: Architecture boundaries
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run check:arch
 
   test:
     name: Jest + coverage gate

@@ -1,5 +1,5 @@
 {
-  "description": "Coverage gates with ratchet. Thresholds may only move up; raising or lowering requires an explicit edit recorded in the PR. foundation/settings start at 80% line coverage per spec section 8.",
+  "description": "Coverage gates with ratchet. Thresholds may only move up; raising or lowering requires an explicit edit recorded in the PR. foundation/settings start at 80% line coverage per spec section 8. W5-Q7: src/ui/** (shared-ui) and src/player/ui/** (player-ui) added to the gate; baselines set below the measured baseline (shared-ui 80.06%, player-ui 74.11%) to avoid false positives on run-to-run variance, then ratchet upward.",
   "modules": {
     "foundation": {
       "pathPrefix": "src/core/foundation/",
@@ -55,6 +55,16 @@
       "pathPrefix": "src/player/state/",
       "minCoverage": 80,
       "ratchet": 80
+    },
+    "shared-ui": {
+      "pathPrefix": "src/ui/",
+      "minCoverage": 75,
+      "ratchet": 75
+    },
+    "player-ui": {
+      "pathPrefix": "src/player/ui/",
+      "minCoverage": 70,
+      "ratchet": 70
     }
   }
 }

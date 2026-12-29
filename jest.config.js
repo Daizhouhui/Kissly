@@ -108,6 +108,11 @@ module.exports = {
         '!src/core/library/index.ts',
         '!src/core/speaking/index.ts',
         '!src/core/**/*.test.ts',
+        'src/ui/**/*.ts',
+        'src/ui/**/*.tsx',
+        '!src/ui/**/*.test.ts',
+        '!src/ui/**/*.test.tsx',
+        '!src/ui/**/__tests__/**',
       ],
     },
     {
@@ -117,6 +122,8 @@ module.exports = {
       collectCoverageFrom: [
         'src/player/bridge/**/*.ts',
         'src/player/state/**/*.ts',
+        'src/player/ui/**/*.ts',
+        'src/player/ui/**/*.tsx',
         '!src/player/bridge/webview.tsx',
         '!src/player/state/platform.ts',
         '!src/player/**/__tests__/**',
