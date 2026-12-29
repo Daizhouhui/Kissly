@@ -400,6 +400,20 @@ describe('translation service title cache', () => {
     clock.advance(2000);
   });
 
+  it('keeps the service title cache in an isolated prefix namespace', async () => {
+    const google = fakeEngine('google', (texts) => ok(texts.map((text) => `T:${text}`)));
+    const { service, kv, clock } = setupService({
+      settings: { provider: 'google', autoFallbackDeepSeek: false, targetLang: 'zh-CN' },
+      engines: { google },
+    });
+    await service.translateTitles(['A']);
+    await service.flushTitleCacheSave();
+    const keys = Object.keys(kv.snapshot());
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.every((key) => key.startsWith('title-cache:svc:'))).toBe(true);
+    clock.advance(2000);
+  });
+
   it('persists titles across service instances and resets memory', async () => {
     const kv = createMemoryKeyValueStore();
     const google = fakeEngine('google', (texts) => ok(texts.map((text) => `T:${text}`)));

@@ -90,10 +90,12 @@ export function parseArray(
   const start = cleaned.indexOf('[');
   const end = cleaned.lastIndexOf(']');
   let parsedCount = 0;
+  let jsonArrayParsed = false;
   if (start >= 0 && end > start) {
     try {
       const parsed: unknown = JSON.parse(cleaned.slice(start, end + 1));
       if (Array.isArray(parsed)) {
+        jsonArrayParsed = true;
         const values = parsed.map((item) => String(item ?? ''));
         parsedCount = values.length;
         if (values.length === expected) return { values, count: values.length };
@@ -102,6 +104,11 @@ export function parseArray(
       logger?.debug('ai array parse fallback to line parsing', { error: String(error) });
     }
   }
+  // A JSON array that parsed but does not match the expected line count is a
+  // deterministic count mismatch: re-aligning it by splitting prose lines would
+  // attach the wrong translation to a cue. Only fall back to line splitting when
+  // the response carried no parseable JSON array at all.
+  if (jsonArrayParsed) return { values: null, count: parsedCount };
   const lines = cleaned
     .split('\n')
     .map((line) =>

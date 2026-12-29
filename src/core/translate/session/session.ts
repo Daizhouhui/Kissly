@@ -15,6 +15,8 @@ import {
   AUTO_COMPLETE_COVERAGE,
   CACHE_WRITE_THROTTLE_MS,
   CUE_CACHE_TTL_MS,
+  CUE_MISS_COOLDOWN_MS,
+  CUE_MISS_THRESHOLD,
   PROGRESS_THROTTLE_MS,
   TRANSLATE_CONCURRENCY,
   TRANSLATE_RETRY_DELAY_MS,
@@ -197,8 +199,9 @@ export function createTranslationSession(
   const translations: string[] = cues.map(() => '');
   const completed = new Set<number>();
   const inFlight = new Set<number>();
-  const failed = new Set<number>();
   const misses = new Map<number, number>();
+  /** Cue index -> timestamp until which it is paused after repeated misses. */
+  const missedUntil = new Map<number, number>();
 
   let cueWindow: CueWindow | null = null;
   let anchorTime =
@@ -244,12 +247,29 @@ export function createTranslationSession(
 
   const allDone = (): boolean => cues.every((cue, index) => !cue.text?.trim() || isCueDone(index));
 
+  const isCoolingDown = (index: number): boolean => (missedUntil.get(index) ?? 0) > clock.now();
+
+  /**
+   * Indices still inside their miss cooldown. Expired entries are cleared here so
+   * the cue becomes eligible again once the condition (provider, network,
+   * cooldown) has had time to recover.
+   */
+  const coolingDownIndices = (): Set<number> => {
+    const now = clock.now();
+    const excluded = new Set<number>();
+    for (const [index, until] of missedUntil) {
+      if (until > now) excluded.add(index);
+      else missedUntil.delete(index);
+    }
+    return excluded;
+  };
+
   const hasForegroundPending = (): boolean => {
     if (!cueWindow) return false;
     for (let index = cueWindow.startIndex; index <= cueWindow.endIndex; index += 1) {
       if (!cues[index]?.text?.trim()) continue;
       if (isCueDone(index)) continue;
-      if (failed.has(index)) continue;
+      if (isCoolingDown(index)) continue;
       return true;
     }
     return false;
@@ -466,8 +486,11 @@ export function createTranslationSession(
   const recordMiss = (index: number): void => {
     const count = (misses.get(index) ?? 0) + 1;
     misses.set(index, count);
-    // Two empty results mean this line is not going to work this session.
-    if (count >= 2) failed.add(index);
+    // Repeated misses pause the cue for a cooldown rather than failing it for
+    // the whole session; it becomes eligible again once the cooldown expires.
+    if (count >= CUE_MISS_THRESHOLD) {
+      missedUntil.set(index, clock.now() + CUE_MISS_COOLDOWN_MS);
+    }
   };
 
   const applyResult = (indices: number[], texts: string[], actualProvider: ProviderId): void => {
@@ -477,8 +500,8 @@ export function createTranslationSession(
         if (translations[cueIndex] !== value) translationsVersion += 1;
         translations[cueIndex] = value;
         completed.add(cueIndex);
-        failed.delete(cueIndex);
         misses.delete(cueIndex);
+        missedUntil.delete(cueIndex);
       } else {
         recordMiss(cueIndex);
       }
@@ -493,7 +516,7 @@ export function createTranslationSession(
     const pending = collectPendingCueIndices(
       cues,
       translations,
-      failed,
+      coolingDownIndices(),
       cueWindow.startIndex,
       cueWindow.endIndex,
     );
@@ -510,7 +533,7 @@ export function createTranslationSession(
 
   const pickBackgroundTask = (): CueTranslationTask | null => {
     if (!canAutoFill()) return null;
-    const excluded = new Set<number>(failed);
+    const excluded = coolingDownIndices();
     inFlight.forEach((index) => excluded.add(index));
     const pending = collectPendingCueIndices(cues, translations, excluded, 0, cues.length - 1);
     if (!pending.length) return null;
@@ -589,7 +612,8 @@ export function createTranslationSession(
 
   const runTask = async (task: CueTranslationTask, background: boolean): Promise<void> => {
     const indices = task.indices.filter(
-      (index) => !completed.has(index) && !inFlight.has(index) && !failed.has(index),
+      (index) =>
+        !completed.has(index) && !inFlight.has(index) && !isCoolingDown(index),
     );
     if (!indices.length) return;
     indices.forEach((index) => inFlight.add(index));
@@ -801,13 +825,13 @@ export function createTranslationSession(
       // taking over sequentially, so no cue is skipped or written twice.
       await waitForIdle();
       if (stopped) return;
-      // Manual full-video export gets one fresh retry for lines that previously
-      // missed twice in background/window work.
-      failed.clear();
+      // Manual full-video export gets a fresh retry for lines that previously
+      // missed in background/window work.
       misses.clear();
+      missedUntil.clear();
       emitProgress(true);
       const excludedForAll = (): Set<number> => {
-        const excluded = new Set<number>(failed);
+        const excluded = coolingDownIndices();
         inFlight.forEach((index) => excluded.add(index));
         return excluded;
       };

@@ -7,6 +7,7 @@ import {
   type Result,
 } from '../../foundation';
 import { cueCacheKeyForProvider } from '../cache/cacheKey';
+import { CUE_MISS_COOLDOWN_MS } from '../constants';
 import { httpStatusError } from '../errors';
 import { createTranslationService } from '../translation';
 import type {
@@ -374,6 +375,31 @@ describe('translation session window scheduling', () => {
     expect(errors[0].code).toBe('HTTP_401');
     expect(microsoft.calls.length).toBeLessThanOrEqual(2);
     expect(session.getProgress().translated).toBe(0);
+    await session.stop();
+  });
+
+  it('retries a cooled-down cue after the miss cooldown instead of failing it permanently', async () => {
+    const cues = makeCues(4);
+    const microsoft = fakeEngine('microsoft', () => ({
+      ok: false,
+      error: httpStatusError('Microsoft', 401, 'bad key'),
+    }));
+    const { service, clock } = setup({
+      settings: { provider: 'microsoft', autoFallbackDeepSeek: false },
+      engines: { microsoft },
+    });
+    const session = service.translateCues(sessionOptions(cues));
+    session.start();
+    await runClockUntil(clock, () => microsoft.calls.length >= 1);
+    await advanceClock(clock, 100);
+    expect(microsoft.calls.length).toBeLessThanOrEqual(2);
+
+    // Once the cooldown expires an anchor pump makes the cue eligible again,
+    // instead of staying failed for the whole session.
+    await advanceClock(clock, CUE_MISS_COOLDOWN_MS + 100);
+    session.setAnchor(0);
+    await runClockUntil(clock, () => microsoft.calls.length > 2);
+    expect(microsoft.calls.length).toBe(3);
     await session.stop();
   });
 

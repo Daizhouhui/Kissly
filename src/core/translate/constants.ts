@@ -32,6 +32,14 @@ export const AUTO_COMPLETE_CONCURRENCY = 1;
 export const TRANSLATE_CONCURRENCY = 2;
 /** One delayed retry is allowed for a transient batch failure. */
 export const TRANSLATE_RETRY_DELAY_MS = 2000;
+/**
+ * After this many consecutive misses a cue is paused for a cooldown instead of
+ * being failed for the rest of the session; a recovered cue is retried once the
+ * cooldown expires.
+ */
+export const CUE_MISS_THRESHOLD = 2;
+/** How long a cue stays excluded after reaching the miss threshold. */
+export const CUE_MISS_COOLDOWN_MS = 30_000;
 /** Playback anchors arrive every ~900ms; applying them once per second is enough. */
 export const ANCHOR_THROTTLE_MS = 1000;
 /** Cache writes replace a whole-video snapshot, so throttle them. */
@@ -46,6 +54,13 @@ export const CUE_LIST_BATCH_SIZE = 12;
 export const TITLE_CACHE_LIMIT = 3000;
 export const TITLE_CACHE_SAVE_DELAY_MS = 1500;
 export const TITLE_CACHE_ENTRY_PREFIX = 'title-cache:';
+/**
+ * Prefix for the translate-service title cache. Kept in a separate namespace
+ * from the library title translation cache so the two caches never load, trim
+ * or evict each other's entries; both still fall under the shared
+ * `title-cache` cache-clear category.
+ */
+export const SERVICE_TITLE_CACHE_PREFIX = 'title-cache:svc:';
 
 /** Quick-switch defaults (reference app: wait for Google, then use on-device). */
 export const QUICK_SWITCH_WAIT_MS = 3000;
