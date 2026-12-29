@@ -1,4 +1,10 @@
-import { systemClock, type Clock, type Logger, type TimerHandle } from '../foundation';
+import {
+  AppError,
+  systemClock,
+  type Clock,
+  type Logger,
+  type TimerHandle,
+} from '../foundation';
 import type { ProviderId } from '../settings';
 import { errorRetryAfterMs, errorStatus } from './errors';
 
@@ -50,7 +56,11 @@ export type ProviderHealthSnapshot = {
 };
 
 export type ProviderGate = {
-  withProviderGate<T>(provider: ProviderId, fn: () => Promise<T>): Promise<T>;
+  withProviderGate<T>(
+    provider: ProviderId,
+    fn: () => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T>;
   cooldownRemainingMs(provider: ProviderId, now?: number): number;
   isCoolingDown(provider: ProviderId, now?: number): boolean;
   snapshot(provider: ProviderId): ProviderGateSnapshot;
@@ -58,13 +68,25 @@ export type ProviderGate = {
   reset(): void;
 };
 
+type GateWaiter = {
+  resolve: () => void;
+  reject: (error: AppError) => void;
+  off: () => void;
+};
+
 type GateState = {
   inFlight: number;
   lastStartAt: number;
   cooldownUntil: number;
-  waiters: Array<() => void>;
+  waiters: GateWaiter[];
   timer: TimerHandle | null;
 };
+
+function cancelledGateError(): AppError {
+  return AppError.cancelled('Translation gate acquisition cancelled', {
+    code: 'GATE_CANCELLED',
+  });
+}
 
 /** Parse `Retry-After` (seconds or an HTTP date). Returns milliseconds. */
 export function parseRetryAfterMs(value: unknown, now = Date.now()): number | null {
@@ -149,16 +171,37 @@ export function createProviderGate(
 
     const waiter = state.waiters.shift();
     if (!waiter) return;
+    waiter.off();
     state.inFlight += 1;
     state.lastStartAt = now;
-    waiter();
+    waiter.resolve();
     // Fill the next slot after the minimum interval.
     pump(provider);
   };
 
-  const acquire = (provider: ProviderId): Promise<void> =>
-    new Promise<void>((resolve) => {
-      stateFor(provider).waiters.push(resolve);
+  const acquire = (provider: ProviderId, signal?: AbortSignal): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
+      const state = stateFor(provider);
+      const waiter: GateWaiter = {
+        resolve,
+        reject,
+        off: () => undefined,
+      };
+      const onAbort = () => {
+        const index = state.waiters.indexOf(waiter);
+        if (index >= 0) state.waiters.splice(index, 1);
+        waiter.off();
+        reject(cancelledGateError());
+      };
+      if (signal) {
+        if (signal.aborted) {
+          reject(cancelledGateError());
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+        waiter.off = () => signal.removeEventListener('abort', onAbort);
+      }
+      state.waiters.push(waiter);
       pump(provider);
     });
 
@@ -195,10 +238,14 @@ export function createProviderGate(
   };
 
   return {
-    async withProviderGate<T>(provider: ProviderId, fn: () => Promise<T>): Promise<T> {
+    async withProviderGate<T>(
+      provider: ProviderId,
+      fn: () => Promise<T>,
+      signal?: AbortSignal,
+    ): Promise<T> {
       if (!enabled) return fn();
       const config = providerGateConfig(provider);
-      await acquire(provider);
+      await acquire(provider, signal);
       try {
         const result = await fn();
         if (typeof result === 'object' && result !== null) {
@@ -234,6 +281,10 @@ export function createProviderGate(
     reset() {
       for (const state of states.values()) {
         if (state.timer !== null) clock.clearTimeout(state.timer);
+        for (const waiter of state.waiters) {
+          waiter.off();
+          waiter.reject(cancelledGateError());
+        }
       }
       states.clear();
     },

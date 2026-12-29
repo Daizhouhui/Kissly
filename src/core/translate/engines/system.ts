@@ -50,6 +50,25 @@ export function createSystemEngine(deps: EngineDeps): TranslationEngine {
       const from = opts.from ?? settings.sourceLang;
       const to = opts.to ?? settings.targetLang;
       const timeoutMs = resolveEngineTimeout(settings, opts);
+      if (opts.signal?.aborted) {
+        return {
+          ok: false,
+          error: AppError.cancelled('System translation cancelled', {
+            code: 'ABORTED',
+          }),
+        };
+      }
+      // Bridge present but the on-device pack is unavailable (language pack not
+      // prepared / native module not ready) is a distinct state from "no bridge
+      // at all"; callers can surface a non-retryable "not ready" message.
+      if (!(await isSystemTranslationAvailable(deps))) {
+        return {
+          ok: false,
+          error: AppError.unknown('System translation language pack is not ready', {
+            code: 'SYSTEM_NOT_READY',
+          }),
+        };
+      }
       let source: string;
       let target: string;
       try {

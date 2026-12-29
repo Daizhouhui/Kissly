@@ -187,6 +187,19 @@ describe('AI translation request behavior', () => {
     expect(http.calls).toHaveLength(3);
   });
 
+  it('forwards the abort signal to the HTTP request', async () => {
+    const { clock, http, deps } = setup((_url, init) =>
+      chatResponse(JSON.stringify(['译:one'])),
+    );
+    const controller = new AbortController();
+    const result = await runWithClock(
+      clock,
+      aiTranslate(config, ['one'], 'en', 'zh-CN', deps, undefined, controller.signal),
+    );
+    expect(result.ok).toBe(true);
+    expect(http.calls[0].init.signal).toBe(controller.signal);
+  });
+
   it('leaves 429 for the provider fallback chain', async () => {
     const { clock, http, gate, deps } = setup(() => jsonResponse('rate limited', 429));
     const result = await runWithClock(

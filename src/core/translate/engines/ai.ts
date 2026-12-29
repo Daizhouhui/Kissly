@@ -169,6 +169,7 @@ async function chat(
   deadline: number,
   deps: AiRuntimeDeps,
   contextTitle?: string,
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const clock = deps.clock ?? systemClock;
   let lastError: unknown = null;
@@ -178,27 +179,31 @@ async function chat(
       throw timeoutError(config.id);
     }
     try {
-      const response = await deps.gate.withProviderGate(config.provider, () =>
-        deps.http.request(config.url, {
-          method: 'POST',
-          timeoutMs: Math.max(1, Math.min(config.timeoutMs, remaining)),
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${config.key}`,
-            Accept: 'application/json',
-            ...(config.extraHeaders ?? {}),
-          },
-          body: {
-            model: config.model,
-            temperature: 0.2,
-            stream: false,
-            ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
-            messages: [
-              { role: 'system', content: systemPrompt(to, contextTitle) },
-              { role: 'user', content: JSON.stringify(texts) },
-            ],
-          },
-        }),
+      const response = await deps.gate.withProviderGate(
+        config.provider,
+        () =>
+          deps.http.request(config.url, {
+            method: 'POST',
+            timeoutMs: Math.max(1, Math.min(config.timeoutMs, remaining)),
+            signal,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${config.key}`,
+              Accept: 'application/json',
+              ...(config.extraHeaders ?? {}),
+            },
+            body: {
+              model: config.model,
+              temperature: 0.2,
+              stream: false,
+              ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
+              messages: [
+                { role: 'system', content: systemPrompt(to, contextTitle) },
+                { role: 'user', content: JSON.stringify(texts) },
+              ],
+            },
+          }),
+        signal,
       );
       if (response.status < 200 || response.status >= 300) {
         throw httpStatusError(config.id, response.status, response.text);
@@ -252,6 +257,13 @@ export function splitAiBatches(texts: string[], maxChars = 1600, maxItems = 18):
   return result;
 }
 
+type AiWorkItem = {
+  lo: number;
+  hi: number;
+  allowSplit: boolean;
+  splitDepth: number;
+};
+
 async function translateAiBatch(
   config: AiConfig,
   texts: string[],
@@ -261,50 +273,57 @@ async function translateAiBatch(
   splitDepth: number,
   deps: AiRuntimeDeps,
   contextTitle?: string,
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const clock = deps.clock ?? systemClock;
-  try {
-    return await chat(config, texts, to, deadline, deps, contextTitle);
-  } catch (error) {
-    const remaining = deadline - clock.now();
-    if (
-      !allowSplit ||
-      texts.length <= 1 ||
-      remaining < MIN_SPLIT_BUDGET_MS ||
-      !shouldSplitAiError(error)
-    ) {
-      throw error;
+  const output = new Array<string>(texts.length).fill('');
+  // Explicit worklist (iteration, not head/tail recursion). Each item keeps
+  // its original index range so the assembled result stays in source order.
+  const work: AiWorkItem[] = [{ lo: 0, hi: texts.length, allowSplit, splitDepth }];
+
+  while (work.length) {
+    const item = work.pop()!;
+    const slice = texts.slice(item.lo, item.hi);
+    let values: string[];
+    try {
+      values = await chat(config, slice, to, deadline, deps, contextTitle, signal);
+    } catch (error) {
+      const remaining = deadline - clock.now();
+      const canSplit =
+        item.allowSplit &&
+        slice.length > 1 &&
+        remaining >= MIN_SPLIT_BUDGET_MS &&
+        shouldSplitAiError(error);
+      if (!canSplit) throw error;
+      // Timeouts and server errors split once. A count mismatch is allowed to
+      // split again because the model may only respect the line count at a
+      // smaller size; the depth cap keeps a broken model from fanning out.
+      const canSplitAgain =
+        error instanceof AppError &&
+        error.code === 'AI_COUNT_MISMATCH' &&
+        item.splitDepth < MAX_COUNT_MISMATCH_DEPTH;
+      const splitAt = Math.ceil(slice.length / 2);
+      // Push tail first so head pops first; the output array is indexed by
+      // original position, so ordering does not depend on pop order.
+      work.push({
+        lo: item.lo + splitAt,
+        hi: item.hi,
+        allowSplit: canSplitAgain,
+        splitDepth: canSplitAgain ? item.splitDepth + 1 : item.splitDepth,
+      });
+      work.push({
+        lo: item.lo,
+        hi: item.lo + splitAt,
+        allowSplit: canSplitAgain,
+        splitDepth: canSplitAgain ? item.splitDepth + 1 : item.splitDepth,
+      });
+      continue;
     }
-    // Timeouts and server errors split once. A count mismatch is allowed to
-    // split again because the model may only respect the line count at a
-    // smaller size; the depth cap keeps a broken model from fanning out.
-    const canSplitAgain =
-      error instanceof AppError &&
-      error.code === 'AI_COUNT_MISMATCH' &&
-      splitDepth < MAX_COUNT_MISMATCH_DEPTH;
-    const splitAt = Math.ceil(texts.length / 2);
-    const head = await translateAiBatch(
-      config,
-      texts.slice(0, splitAt),
-      to,
-      deadline,
-      canSplitAgain,
-      splitDepth + 1,
-      deps,
-      contextTitle,
-    );
-    const tail = await translateAiBatch(
-      config,
-      texts.slice(splitAt),
-      to,
-      deadline,
-      canSplitAgain,
-      splitDepth + 1,
-      deps,
-      contextTitle,
-    );
-    return [...head, ...tail];
+    for (let index = 0; index < slice.length; index += 1) {
+      output[item.lo + index] = values[index] ?? '';
+    }
   }
+  return output;
 }
 
 export async function aiTranslate(
@@ -314,6 +333,7 @@ export async function aiTranslate(
   to: string,
   deps: AiRuntimeDeps,
   contextTitle?: string,
+  signal?: AbortSignal,
 ): Promise<Result<string[]>> {
   if (!config.key) {
     return {
@@ -329,7 +349,17 @@ export async function aiTranslate(
       // multi-chunk title request is not capped by a single global deadline.
       const deadline = clock.now() + Math.max(config.timeoutMs, 8000) + SPLIT_GRACE_MS;
       output.push(
-        ...(await translateAiBatch(config, batch, to, deadline, true, 0, deps, contextTitle)),
+        ...(await translateAiBatch(
+          config,
+          batch,
+          to,
+          deadline,
+          true,
+          0,
+          deps,
+          contextTitle,
+          signal,
+        )),
       );
     }
     return ok(output);
@@ -344,6 +374,7 @@ export async function aiRawCompletion(
   user: string,
   temperature: number,
   deps: AiRuntimeDeps,
+  signal?: AbortSignal,
 ): Promise<Result<string, AppError>> {
   if (!config.key) {
     return {
@@ -352,11 +383,14 @@ export async function aiRawCompletion(
     };
   }
   try {
-    const response = await deps.gate.withProviderGate(config.provider, () =>
-      deps.http.request(config.url, {
-        method: 'POST',
-        timeoutMs: Math.max(20000, config.timeoutMs),
-        headers: {
+    const response = await deps.gate.withProviderGate(
+      config.provider,
+      () =>
+        deps.http.request(config.url, {
+          method: 'POST',
+          timeoutMs: Math.max(20000, config.timeoutMs),
+          signal,
+          headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${config.key}`,
           Accept: 'application/json',
@@ -373,6 +407,7 @@ export async function aiRawCompletion(
           ],
         },
       }),
+      signal,
     );
     if (response.status < 200 || response.status >= 300) {
       return { ok: false, error: httpStatusError(config.id, response.status, response.text) };
@@ -526,7 +561,15 @@ export function createAiEngine(provider: AiProviderId, deps: EngineDeps): Transl
       } catch (error) {
         return { ok: false, error: toTranslationError(error) };
       }
-      return aiTranslate(config, texts, from, to, deps, opts.contextTitle);
+      return aiTranslate(
+        config,
+        texts,
+        from,
+        to,
+        deps,
+        opts.contextTitle,
+        opts.signal,
+      );
     },
   };
 }

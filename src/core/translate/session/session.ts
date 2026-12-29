@@ -232,6 +232,9 @@ export function createTranslationSession(
   let writeChain: Promise<void> = Promise.resolve();
   let readyWait: Promise<void> = Promise.resolve();
   const idleWaiters: Array<() => void> = [];
+  // Internal abort: stop() aborts in-flight engine/HTTP requests so a stopped
+  // or switched-away session cannot backfill a new session with stale results.
+  const abortController = new AbortController();
 
   const quickSwitch: QuickSwitchController | null =
     options.quickSwitch && deps.translateWithProvider
@@ -522,6 +525,7 @@ export function createTranslationSession(
     to,
     contextTitle: options.contextTitle,
     shouldStop: () => stopped,
+    signal: abortController.signal,
     confirmPaidFallback: options.confirmPaidFallback,
   });
 
@@ -567,7 +571,9 @@ export function createTranslationSession(
         // The original request keeps running; when it finally answers, switch
         // back to the primary and overwrite the fallback lines.
         void primaryPromise.then((late) => {
-          if (stopped) return;
+          // Guard against a stale primary answer after stop/switch: the session
+          // is stopped or its abort signal is already settled.
+          if (stopped || abortController.signal.aborted) return;
           if (late.ok) {
             qs.onPrimarySuccess(clock.now());
             applyResult(indices, late.value.texts, late.value.provider);
@@ -774,6 +780,7 @@ export function createTranslationSession(
   const stop = async (): Promise<void> => {
     if (stopped) return flush();
     stopped = true;
+    abortController.abort();
     if (writeTimer !== null) {
       clock.clearTimeout(writeTimer);
       writeTimer = null;

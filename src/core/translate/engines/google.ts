@@ -58,6 +58,7 @@ export function createGoogleEngine(deps: EngineDeps): TranslationEngine {
     from: string,
     to: string,
     timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<string[]> => {
     const url = `${BATCH_URL}?client=gtx&sl=${encodeURIComponent(
       sourceParam(from),
@@ -67,13 +68,17 @@ export function createGoogleEngine(deps: EngineDeps): TranslationEngine {
     let lastError: unknown = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const response = await deps.gate.withProviderGate('google', () =>
-          deps.http.request(url, {
-            method: 'POST',
-            body,
-            timeoutMs,
-            headers: GOOGLE_HEADERS,
-          }),
+        const response = await deps.gate.withProviderGate(
+          'google',
+          () =>
+            deps.http.request(url, {
+              method: 'POST',
+              body,
+              timeoutMs,
+              headers: GOOGLE_HEADERS,
+              signal,
+            }),
+          signal,
         );
         if (response.status < 200 || response.status >= 300) {
           throw httpStatusError('Google', response.status, response.text);
@@ -96,6 +101,7 @@ export function createGoogleEngine(deps: EngineDeps): TranslationEngine {
     from: string,
     to: string,
     timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<string> => {
     const url =
       SINGLE_URL +
@@ -105,8 +111,15 @@ export function createGoogleEngine(deps: EngineDeps): TranslationEngine {
     let lastError: unknown = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const response = await deps.gate.withProviderGate('google', () =>
-          deps.http.request(url, { timeoutMs, headers: GOOGLE_HEADERS }),
+        const response = await deps.gate.withProviderGate(
+          'google',
+          () =>
+            deps.http.request(url, {
+              timeoutMs,
+              headers: GOOGLE_HEADERS,
+              signal,
+            }),
+          signal,
         );
         if (response.status < 200 || response.status >= 300) {
           throw httpStatusError('Google', response.status, response.text);
@@ -132,14 +145,15 @@ export function createGoogleEngine(deps: EngineDeps): TranslationEngine {
     from: string,
     to: string,
     timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<string[]> => {
     try {
-      return await requestBatch(texts, from, to, timeoutMs);
+      return await requestBatch(texts, from, to, timeoutMs, signal);
     } catch (error) {
       if (!(error instanceof GoogleShapeError)) throw error;
       const output: string[] = [];
       for (const text of texts) {
-        output.push(await translateOne(text, from, to, timeoutMs));
+        output.push(await translateOne(text, from, to, timeoutMs, signal));
       }
       return output;
     }
@@ -153,6 +167,7 @@ export function createGoogleEngine(deps: EngineDeps): TranslationEngine {
       const from = opts.from ?? settings.sourceLang;
       const to = opts.to ?? settings.targetLang;
       const timeoutMs = resolveEngineTimeout(settings, opts);
+      const signal = opts.signal;
       const output = texts.map(() => '');
       const pending: { index: number; text: string }[] = [];
       texts.forEach((text, index) => {
@@ -169,6 +184,7 @@ export function createGoogleEngine(deps: EngineDeps): TranslationEngine {
             from,
             to,
             timeoutMs,
+            signal,
           );
           batch.forEach((item, offset) => {
             const value = translated[offset];
