@@ -199,7 +199,7 @@ export function vocabularyToCsv(entries: WordEntry[]): string {
   ];
   const escape = (value: unknown) =>
     `"${String(value ?? '')
-      .replace(/\r?\n/g, '<br>')
+      .replace(/\r\n|\r|\n/g, '<br>')
       .replace(/"/g, '""')}"`;
   const rows = entries.map((entry) =>
     [
@@ -222,7 +222,7 @@ export function vocabularyToAnkiTsv(entries: WordEntry[]): string {
   const clean = (value: unknown) =>
     String(value ?? '')
       .replace(/\t/g, ' ')
-      .replace(/\r?\n/g, '<br>')
+      .replace(/\r\n|\r|\n/g, '<br>')
       .trim();
   return entries
     .map((entry) => {
