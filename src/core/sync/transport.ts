@@ -200,7 +200,7 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
   const request = async (
     method: string,
     url: string,
-    init?: { body?: string; headers?: Record<string, string> },
+    init?: { body?: string; headers?: Record<string, string>; signal?: AbortSignal },
   ): Promise<Result<HttpResponse>> => {
     if (configError) return err(configError);
     try {
@@ -211,6 +211,7 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
           ...(init?.headers ?? {}),
         },
         body: init?.body,
+        signal: init?.signal,
         timeoutMs,
       });
       return ok(response);
@@ -269,9 +270,10 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
     urlFor,
     ensureFolder,
     test,
-    async get(path): Promise<Result<SyncTransportEntry | null>> {
+    async get(path, signal): Promise<Result<SyncTransportEntry | null>> {
       const response = await request('GET', urlFor(path), {
         headers: { Accept: 'application/json' },
+        signal,
       });
       if (!response.ok) return response;
       const { status, headers, text } = response.value;
@@ -280,7 +282,7 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
       if (status < 200 || status >= 300) return err(statusError('read', status));
       return ok({ data: encodeUtf8(text), etag: headers['etag'] ?? '' });
     },
-    async put(path, data, ifMatchEtag) {
+    async put(path, data, ifMatchEtag, signal) {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json; charset=utf-8',
       };
@@ -288,6 +290,7 @@ export function createWebDavTransport(options: WebDavTransportOptions): WebDavTr
       const response = await request('PUT', urlFor(path), {
         body: decodeUtf8(data),
         headers,
+        signal,
       });
       if (!response.ok) return response;
       const { status, headers: responseHeaders } = response.value;

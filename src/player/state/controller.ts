@@ -15,7 +15,6 @@ import {
 } from '../../core/foundation';
 import type { Settings } from '../../core/settings';
 import type { TranslationService } from '../../core/translate/translation';
-import { parseCaptionText, type RawCue } from '../../core/youtube';
 import {
   CAPTION_LOAD_TIMEOUT_MS,
   LOAD_TIMEOUT_MS,
@@ -31,6 +30,7 @@ import {
   type QualityPref,
 } from '../bridge/types';
 import { playerT } from '../i18n';
+import { parseBridgeCues } from './captionPayload';
 import {
   createCaptionCoordinator,
   type CaptionCoordinator,
@@ -42,6 +42,8 @@ import {
   type BufferStore,
   type PlaybackClockStore,
 } from './clock';
+import { resolveCueEnded } from './cueEnded';
+import { createCueFavoriteCache } from './cueFavoriteCache';
 import { executeEffect, type EffectHost } from './effects';
 import { createProgressPersister, type ProgressPersister } from './history';
 import type { BridgeSender, PlayerPlatform } from './platform';
@@ -148,6 +150,7 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
   let onClearPreview: (() => void) | null = null;
   let onCancelDrag: (() => void) | null = null;
   const warnedKinds = new Map<string, number>();
+  const cueFavoriteCache = createCueFavoriteCache();
   const sessionStartedAt = Date.now();
   let firstFrameMarked = false;
   let firstSubtitleMarked = false;
@@ -212,9 +215,18 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
   const refreshCueFavorite = async (index: number) => {
     const cue = captions.cueAt(index);
     if (!cue) return;
+    const cached = cueFavoriteCache.get(cue.start);
+    if (cached !== undefined) {
+      if (!disposed && state.cueFavorite !== cached) {
+        dispatch({ type: 'cueFavoriteChanged', active: cached });
+      }
+      return;
+    }
     try {
       const active = await deps.platform.isCueFavorite(deps.videoId, cue.start);
-      if (!disposed) dispatch({ type: 'cueFavoriteChanged', active });
+      if (disposed) return;
+      cueFavoriteCache.set(cue.start, active);
+      if (state.cueFavorite !== active) dispatch({ type: 'cueFavoriteChanged', active });
     } catch (error) {
       logger.warn('cue favorite lookup failed', { index }, error);
     }
@@ -293,6 +305,9 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
       leave();
     },
     maybeSeekStart,
+    noteCueFavorite(cueStart, active) {
+      cueFavoriteCache.set(cueStart, active);
+    },
   };
 
   const dispatch = (event: PlayerEvent): void => {
@@ -334,19 +349,7 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
       return;
     }
     if (event.videoId && pending.videoId && event.videoId !== pending.videoId) return;
-    let cues: RawCue[] = [];
-    if (event.cues?.length) {
-      cues = event.cues.map((cue) => ({
-        start: cue.start,
-        end: cue.end,
-        text: cue.text,
-        tokens: cue.tokens,
-        timingPrecision: cue.timingPrecision,
-      }));
-    } else if (event.text) {
-      const parsed = parseCaptionText(event.text, event.lang ?? 'en');
-      if (parsed.ok) cues = parsed.value;
-    }
+    const cues = parseBridgeCues(event);
     if (!cues.length) {
       settleCaptionRequest({ ok: false, reason: 'no-captions' });
       return;
@@ -378,23 +381,15 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
   };
 
   const handleCueEnded = async (event: Extract<BridgeEvent, { kind: 'cue-ended' }>) => {
-    const activeIndex = captions.getActiveIndex();
-    const cueRange = captions.cueRangeAt(activeIndex);
-    let nextCueRange: { index: number; range: { start: number; end: number } } | null = null;
-    if (activeIndex >= 0) {
-      try {
-        nextCueRange = await captions.nextCueRange(activeIndex);
-      } catch (error) {
-        logger.warn('next cue lookup failed', { activeIndex }, error);
-      }
-    }
+    const anchor = captions.getActiveIndex();
+    const resolved = await resolveCueEnded(captions, anchor, logger);
     dispatch({
       type: 'bridge',
       event,
       now: clock.now(),
-      cueRange,
-      nextCueRange: nextCueRange?.range ?? null,
-      nextCueIndex: nextCueRange?.index ?? null,
+      cueRange: resolved.cueRange,
+      nextCueRange: resolved.nextCueRange,
+      nextCueIndex: resolved.nextCueIndex,
     });
   };
 
@@ -460,6 +455,7 @@ export function createPlayerController(deps: PlayerControllerDeps): PlayerContro
     persister.reset();
     bridge = null;
     listeners.clear();
+    cueFavoriteCache.clear();
   };
 
   const start = async (): Promise<void> => {

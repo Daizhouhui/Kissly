@@ -35,6 +35,7 @@ export function createProgressThrottle(options: ProgressThrottleOptions): Progre
   let revision = 0;
   let timer: TimerHandle | undefined;
   let inFlight: Promise<Result<void>> | null = null;
+  let disposed = false;
 
   const clearTimer = () => {
     if (timer !== undefined) {
@@ -44,7 +45,7 @@ export function createProgressThrottle(options: ProgressThrottleOptions): Progre
   };
 
   const run = async (): Promise<Result<void>> => {
-    if (!dirty) return ok(undefined);
+    if (disposed || !dirty) return ok(undefined);
     try {
       const enabled = await options.isEnabled();
       if (!enabled) return ok(undefined);
@@ -55,6 +56,7 @@ export function createProgressThrottle(options: ProgressThrottleOptions): Progre
     }
     const startedRevision = revision;
     const result = await options.syncProgress();
+    if (disposed) return ok(undefined);
     if (!result.ok) {
       // Keep the dirty flag so the next session boundary retries the write.
       dirty = true;
@@ -68,6 +70,7 @@ export function createProgressThrottle(options: ProgressThrottleOptions): Progre
   };
 
   const flush = (): Promise<Result<void>> => {
+    if (disposed) return Promise.resolve(ok(undefined));
     clearTimer();
     if (inFlight) return inFlight;
     const promise = run().finally(() => {
@@ -79,6 +82,7 @@ export function createProgressThrottle(options: ProgressThrottleOptions): Progre
 
   return {
     markDirty() {
+      if (disposed) return;
       dirty = true;
       revision += 1;
       if (timer !== undefined) return;
@@ -90,6 +94,10 @@ export function createProgressThrottle(options: ProgressThrottleOptions): Progre
     },
     flush,
     isDirty: () => dirty,
-    dispose: clearTimer,
+    dispose() {
+      disposed = true;
+      revision += 1;
+      clearTimer();
+    },
   };
 }

@@ -203,6 +203,17 @@ describe('caption coordinator loading', () => {
     expect(await coordinator.readWindow(1)).toBeNull();
     await coordinator.dispose();
   });
+
+  it('discards an older racing readWindow once a newer read wins', async () => {
+    const { coordinator } = makeCoordinator();
+    await coordinator.load(false);
+    const [first, second] = await Promise.all([
+      coordinator.readWindow(1),
+      coordinator.readWindow(1),
+    ]);
+    expect(first === null || second === null).toBe(true);
+    expect(first ?? second).not.toBeNull();
+  });
 });
 
 describe('caption coordinator translation', () => {

@@ -96,7 +96,14 @@ export class SubtitleCache {
       createdAt: this.clock.now(),
       fileKey,
     };
-    await this.kv.set(cacheMetaKey(videoId, languageCode), meta);
+    try {
+      await this.kv.set(cacheMetaKey(videoId, languageCode), meta);
+    } catch (error) {
+      // The body file would be an orphan with no metadata entry; remove it so
+      // later cleanup does not leak disk space.
+      await this.files.delete(fileKey).catch(() => undefined);
+      throw error;
+    }
   }
 
   async load(videoId: string, languageCode: string): Promise<LoadedSubtitleCache | null> {

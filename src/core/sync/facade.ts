@@ -70,6 +70,9 @@ export function createSyncFacade(options: SyncFacadeOptions): SyncFacade {
     markProgressDirty: () => throttle.markDirty(),
     flushProgressNow: () => throttle.flush(),
     maybeAutoSync: () => autoSync.maybeAutoSync(),
-    dispose: () => throttle.dispose(),
+    dispose: () => {
+      service.dispose();
+      throttle.dispose();
+    },
   };
 }

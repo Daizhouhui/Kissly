@@ -94,6 +94,7 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
   let lastTimeSec = 0;
   let wordTiming = false;
   let generation = 0;
+  let windowSeq = 0;
   let loading = false;
   let session: ReturnType<TranslationService['translateCues']> | null = null;
   let translationCues: TranslateCue[] | null = null;
@@ -271,8 +272,9 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
         return window;
       }
     }
+    const reqSeq = ++windowSeq;
     const next = await store.readWindow(lastTimeSec);
-    if (!next) return null;
+    if (!next || reqSeq !== windowSeq) return null;
     activeWindow = overlay(next);
     emitWindow();
     emitActive(next.anchorIndex);
@@ -281,8 +283,9 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
 
   const readWindow = async (timeSec: number): Promise<CueWindow | null> => {
     if (disposed || !store.size) return null;
+    const reqSeq = ++windowSeq;
     const next = await store.readWindow(timeSec);
-    if (!next) return null;
+    if (!next || reqSeq !== windowSeq) return null;
     activeWindow = overlay(next);
     return activeWindow;
   };
@@ -300,8 +303,11 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
     },
     syncToTime,
     readWindow,
-    readRange(startIndex, count) {
-      return store.readRange(startIndex, count);
+    async readRange(startIndex, count) {
+      const reqSeq = ++windowSeq;
+      const range = await store.readRange(startIndex, count);
+      if (reqSeq !== windowSeq) return [];
+      return range;
     },
     search(query, limit) {
       return store.search(query, limit);
@@ -334,6 +340,7 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
       return { start: cue.start, end: cue.end };
     },
     async nextCueRange(index) {
+      const anchor = activeIndex;
       const next = index + 1;
       if (next < 0 || next >= store.size) return null;
       const window = activeWindow;
@@ -345,6 +352,8 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
         following = window.cues[offset + 1];
       } else {
         const range = await store.readRange(next, 2);
+        // Active cue may have moved while awaiting; discard a stale lookup.
+        if (anchor !== activeIndex) return null;
         cue = range[0];
         following = range[1];
       }
@@ -357,6 +366,7 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
       if (disposed) return;
       disposed = true;
       generation += 1;
+      windowSeq += 1;
       await stopTranslation();
       await store.close();
       activeWindow = null;

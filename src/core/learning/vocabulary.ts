@@ -197,7 +197,10 @@ export function vocabularyToCsv(entries: WordEntry[]): string {
     'mastery',
     'createdAt',
   ];
-  const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const escape = (value: unknown) =>
+    `"${String(value ?? '')
+      .replace(/\r?\n/g, '<br>')
+      .replace(/"/g, '""')}"`;
   const rows = entries.map((entry) =>
     [
       entry.word,

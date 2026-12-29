@@ -246,11 +246,16 @@ describe('sync/config', () => {
     });
     const resolved = await resolveWebdavConfig(settings, secrets);
     expect(resolved.password).toBe('stored');
+    // SecureStore wins over the legacy plaintext kept in settings.
     const withInline = normalizeSettings({
       ...DEFAULT_SETTINGS,
       webdav: { ...DEFAULT_SETTINGS.webdav, password: 'inline' },
     });
-    expect((await resolveWebdavConfig(withInline, secrets)).password).toBe('inline');
+    expect((await resolveWebdavConfig(withInline, secrets)).password).toBe('stored');
+
+    // Legacy plaintext is the fallback when SecureStore has no entry.
+    const emptySecrets = createSecretsService(createMemorySecretStore({}));
+    expect((await resolveWebdavConfig(withInline, emptySecrets)).password).toBe('inline');
   });
 
   it('validates config before connecting', () => {

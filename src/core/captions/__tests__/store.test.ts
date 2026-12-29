@@ -4,7 +4,7 @@ import { createSubtitleStore, defaultSubtitleFileKey } from '../store';
 import { MAX_WINDOW_CUES } from '../window';
 import { buildSubtitleExport } from '../export';
 import type { RawCue } from '../../youtube/types';
-import type { Cue } from '../types';
+import type { Cue, SubtitleFileSystem } from '../types';
 
 function makeCues(count: number, step = 1): RawCue[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -257,5 +257,37 @@ describe('SubtitleDiskStore reopen and resilience', () => {
     expect(cues.map((cue) => cue.text)).toEqual(['ok', 'ok2']);
     expect(cues[1].tokens).toEqual([{ text: 'ok2', start: 1, end: 2 }]);
     await store.close();
+  });
+
+  it('keeps the previous file intact when a rewrite fails midway', async () => {
+    const files = new MemorySubtitleFileSystem();
+    const writer = createSubtitleStore({ files });
+    await writer.open('vid', [{ start: 0, end: 1, text: 'original' }]);
+    await writer.close();
+    const oldBytes = files.snapshotBytes(defaultSubtitleFileKey('vid'));
+    expect(oldBytes).not.toBeNull();
+
+    const failingFiles: SubtitleFileSystem = {
+      open: (key) => files.open(key),
+      delete: (key) => files.delete(key),
+      exists: (key) => files.exists(key),
+      replace: (sourceKey, targetKey) => files.replace(sourceKey, targetKey),
+      async create(key) {
+        const handle = await files.create(key);
+        return {
+          ...handle,
+          append: async () => {
+            throw new Error('disk full');
+          },
+        };
+      },
+    };
+    const second = createSubtitleStore({ files: failingFiles });
+    await expect(second.open('vid', [{ start: 0, end: 1, text: 'new' }])).rejects.toThrow(
+      'disk full',
+    );
+    expect(await files.exists(defaultSubtitleFileKey('vid'))).toBe(true);
+    expect(files.snapshotBytes(defaultSubtitleFileKey('vid'))).toEqual(oldBytes);
+    expect(files.keys().every((key) => !key.includes('.tmp-'))).toBe(true);
   });
 });

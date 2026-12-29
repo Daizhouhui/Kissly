@@ -3,7 +3,11 @@ import { AppError } from '../foundation/result';
 import type { Settings, WebDavConfig } from '../settings';
 import { webdavServerUrlError } from './profiles';
 
-/** Resolve the effective WebDAV config: settings block + SecureStore password. */
+/**
+ * Resolve the effective WebDAV config: SecureStore password wins over the legacy
+ * plaintext that older versions kept in the settings block. The KV plaintext is
+ * only a one-time migration source for devices upgraded from those versions.
+ */
 export async function resolveWebdavConfig(
   settings: Settings,
   secrets: SecretsService,
@@ -11,7 +15,7 @@ export async function resolveWebdavConfig(
   const storedPassword = await secrets.getSecret('webdavPassword');
   return {
     ...settings.webdav,
-    password: settings.webdav.password || storedPassword,
+    password: storedPassword || settings.webdav.password,
   };
 }
 

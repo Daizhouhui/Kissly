@@ -8,6 +8,8 @@ export type MemoryWebDavTransport = SyncTransport & {
   files: Map<string, MemoryWebDavFile>;
   putCalls: Array<{ path: string; ifMatchEtag?: string }>;
   getCalls: string[];
+  lastGetSignal?: AbortSignal | null;
+  lastPutSignal?: AbortSignal | null;
   writeRaw(path: string, value: unknown): void;
   readJson<T>(path: string): T | null;
   beforePut?: (path: string, transport: MemoryWebDavTransport) => void;
@@ -34,13 +36,15 @@ export function createMemoryWebDavTransport(
       const text = decodeUtf8(file.data);
       return text.trim() ? (JSON.parse(text) as T) : null;
     },
-    async get(path): Promise<Result<SyncTransportEntry | null>> {
+    async get(path, signal): Promise<Result<SyncTransportEntry | null>> {
+      transport.lastGetSignal = signal ?? null;
       transport.getCalls.push(path);
       const file = files.get(path);
       if (!file) return ok(null);
       return ok({ data: file.data, etag: file.etag });
     },
-    async put(path, data, ifMatchEtag) {
+    async put(path, data, ifMatchEtag, signal) {
+      transport.lastPutSignal = signal ?? null;
       transport.putCalls.push({ path, ifMatchEtag });
       transport.beforePut?.(path, transport);
       const current = files.get(path);

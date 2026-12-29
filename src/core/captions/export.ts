@@ -27,6 +27,11 @@ function cleanText(value: string | undefined): string {
     .join(' ');
 }
 
+/** Escape VTT cue text so angle brackets and ampersands are not parsed as VTT tags. */
+function escapeVttText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 export function cueExportLines(cue: Cue, mode: SubtitleExportMode): string[] {
   const original = cleanText(cue.text);
   const translation = cleanText(cue.translation);
@@ -52,7 +57,7 @@ export function toSrt(cues: Cue[], mode: SubtitleExportMode = 'bilingual'): stri
 export function toVtt(cues: Cue[], mode: SubtitleExportMode = 'bilingual'): string {
   const blocks: string[] = [];
   cues.forEach((cue) => {
-    const lines = cueExportLines(cue, mode);
+    const lines = cueExportLines(cue, mode).map(escapeVttText);
     if (!lines.length) return;
     blocks.push(
       `${formatVttTime(cue.start)} --> ${formatVttTime(
