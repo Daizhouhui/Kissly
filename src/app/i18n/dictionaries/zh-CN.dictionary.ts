@@ -109,6 +109,10 @@ const zhCN = {
   'learning.needSentences': '{count} 条句子',
   'learning.copySeparator': '、',
   'learning.studyPlanLink': '学习计划',
+  'learning.queueTitle': '今日学习',
+  'learning.queueReviewHeadline': '待复习 {count} 个词',
+  'learning.queueAllDone': '今日复习已完成',
+  'learning.streakDays': '连续 {count} 天',
 
   'favorites.title': '我的收藏',
   'favorites.tabVideo': '视频',
