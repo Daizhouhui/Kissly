@@ -136,6 +136,21 @@ describe('player architecture boundaries', () => {
     }
   });
 
+  it('keeps player i18n placeholders aligned across languages', () => {
+    const placeholders = (value: string) =>
+      (value.match(/\{[a-zA-Z0-9_]+\}/g) ?? []).slice().sort();
+    for (const key of Object.keys(ZH_CN)) {
+      expect({ key, tw: placeholders(ZH_TW[key as keyof typeof ZH_TW]) }).toEqual({
+        key,
+        tw: placeholders(ZH_CN[key as keyof typeof ZH_CN]),
+      });
+      expect({ key, en: placeholders(EN_US[key as keyof typeof EN_US]) }).toEqual({
+        key,
+        en: placeholders(ZH_CN[key as keyof typeof ZH_CN]),
+      });
+    }
+  });
+
   it('applies the CJK lint rule to the player module', () => {
     const eslint = read('eslint.config.mjs');
     expect(eslint).toContain('src/player/**/*.{ts,tsx}');

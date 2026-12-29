@@ -1,5 +1,6 @@
 /** F-24：界面语言基础字典（zh-CN / zh-TW / en-US）与纯翻译函数。 */
 
+import { reportMissingKey } from './foundation/i18n';
 import { SOURCE_EN } from './i18n-source-en';
 import { SOURCE_TW } from './i18n-source-tw';
 
@@ -267,17 +268,31 @@ export function setRuntimeLang(value: unknown): void {
   runtimeLang = normalizeInterfaceLang(value);
 }
 
+/**
+ * 按运行语言解析中文原文；SOURCE 映射缺失时回退简体原文（安全兜底），
+ * 同时上报缺键诊断，避免静默丢失去向。
+ */
+function resolveSource(lang: InterfaceLang, source: string): string {
+  if (lang === 'en-US') {
+    const mapped = SOURCE_EN[source];
+    if (mapped !== undefined) return mapped;
+    reportMissingKey({ lang, key: source, fallback: 'fallback-lang', resolvedTo: source });
+    return source;
+  }
+  if (lang === 'zh-TW') {
+    const mapped = SOURCE_TW[source];
+    if (mapped !== undefined) return mapped;
+    reportMissingKey({ lang, key: source, fallback: 'fallback-lang', resolvedTo: source });
+    return source;
+  }
+  return source;
+}
+
 export function tr(
   source: string,
   vars?: Record<string, string | number>
 ): string {
-  if (runtimeLang === 'en-US') {
-    return interpolate(SOURCE_EN[source] ?? source, vars);
-  }
-  if (runtimeLang === 'zh-TW') {
-    return interpolate(SOURCE_TW[source] ?? source, vars);
-  }
-  return interpolate(source, vars);
+  return interpolate(resolveSource(runtimeLang, source), vars);
 }
 
 export function trIn(
@@ -285,14 +300,7 @@ export function trIn(
   source: string,
   vars?: Record<string, string | number>
 ): string {
-  const normalized = normalizeInterfaceLang(lang);
-  if (normalized === 'en-US') {
-    return interpolate(SOURCE_EN[source] ?? source, vars);
-  }
-  if (normalized === 'zh-TW') {
-    return interpolate(SOURCE_TW[source] ?? source, vars);
-  }
-  return interpolate(source, vars);
+  return interpolate(resolveSource(normalizeInterfaceLang(lang), source), vars);
 }
 
 export function createTranslator(lang: string): (key: string, fallback?: string) => string {

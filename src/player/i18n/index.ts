@@ -1,6 +1,7 @@
 import {
   i18n,
   interpolate,
+  reportMissingKey,
   type InterfaceLang,
   type InterpolationVars,
 } from '../../core/foundation';
@@ -18,8 +19,15 @@ const CATALOG: Record<InterfaceLang, Record<PlayerMessageKey, string>> = {
 
 export function playerT(key: PlayerMessageKey, vars?: InterpolationVars): string {
   const lang = i18n.language;
-  const template = CATALOG[lang]?.[key] ?? ZH_CN[key] ?? key;
-  return interpolate(template, vars);
+  const current = CATALOG[lang]?.[key];
+  if (current !== undefined) return interpolate(current, vars);
+  const fallback = ZH_CN[key];
+  if (fallback !== undefined) {
+    reportMissingKey({ lang, key, fallback: 'fallback-lang', resolvedTo: fallback });
+    return interpolate(fallback, vars);
+  }
+  reportMissingKey({ lang, key, fallback: 'absent', resolvedTo: '' });
+  return '';
 }
 
 export function playerMessageKeys(): PlayerMessageKey[] {

@@ -177,6 +177,8 @@ const enUS: Record<AppKey, string> = {
   'subscriptions.add': 'Add channel',
   'subscriptions.importCsv': 'Import CSV',
   'subscriptions.exportCsv': 'Export CSV',
+  'subscriptions.importCsv.missingColumn': 'No Channel ID column found in CSV',
+  'subscriptions.importCsv.emptyRows': 'No importable channels in CSV',
   'subscriptions.exporting': '(working…)',
   'subscriptions.manage': 'Batch manage',
   'subscriptions.done': 'Done',

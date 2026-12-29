@@ -1,9 +1,13 @@
 import {
   CORE_MESSAGES,
   createI18n,
+  i18n,
   interpolate,
   normalizeInterfaceLang,
+  subscribeMissingKey,
+  takeMissingKeyReports,
   translate,
+  type MessageCatalog,
 } from '../../src/core/foundation/i18n';
 import {
   createMemorySecretStore,
@@ -92,6 +96,72 @@ describe('foundation/i18n', () => {
     const baseKeys = Object.keys(CORE_MESSAGES['zh-CN']).sort();
     expect(Object.keys(CORE_MESSAGES['zh-TW']).sort()).toEqual(baseKeys);
     expect(Object.keys(CORE_MESSAGES['en-US']).sort()).toEqual(baseKeys);
+  });
+
+  it('keeps placeholders aligned across the three core catalogs', () => {
+    const placeholders = (value: string) =>
+      (value.match(/\{[a-zA-Z0-9_]+\}/g) ?? []).slice().sort();
+    for (const key of Object.keys(CORE_MESSAGES['zh-CN'])) {
+      expect(
+        placeholders(CORE_MESSAGES['zh-TW'][key as keyof (typeof CORE_MESSAGES)['zh-TW']]),
+      ).toEqual(placeholders(CORE_MESSAGES['zh-CN'][key as keyof (typeof CORE_MESSAGES)['zh-CN']]));
+      expect(
+        placeholders(CORE_MESSAGES['en-US'][key as keyof (typeof CORE_MESSAGES)['en-US']]),
+      ).toEqual(placeholders(CORE_MESSAGES['zh-CN'][key as keyof (typeof CORE_MESSAGES)['zh-CN']]));
+    }
+  });
+});
+
+describe('foundation/i18n missing keys', () => {
+  afterEach(() => {
+    takeMissingKeyReports();
+  });
+
+  it('falls back to the default language and records a fallback-lang report', () => {
+    const catalog = {
+      'zh-CN': { 'sample.key': '简体原文' },
+      'zh-TW': {},
+      'en-US': { 'sample.key': 'English copy' },
+    } as unknown as MessageCatalog;
+
+    expect(translate(catalog, 'zh-TW', 'sample.key' as never)).toBe('简体原文');
+    const reports = takeMissingKeyReports();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      lang: 'zh-TW',
+      key: 'sample.key',
+      fallback: 'fallback-lang',
+    });
+  });
+
+  it('returns an empty string instead of the raw key when the key is absent everywhere', () => {
+    const catalog = {
+      'zh-CN': {},
+      'zh-TW': {},
+      'en-US': {},
+    } as unknown as MessageCatalog;
+
+    expect(translate(catalog, 'en-US', 'never.seen' as never)).toBe('');
+    const reports = takeMissingKeyReports();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ lang: 'en-US', key: 'never.seen', fallback: 'absent' });
+  });
+
+  it('delivers missing-key reports to subscribers and clears the snapshot', () => {
+    const listener = jest.fn();
+    const unsubscribe = subscribeMissingKey(listener);
+    translate(CORE_MESSAGES, 'en-US', 'never.seen' as never);
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ fallback: 'absent', key: 'never.seen' }),
+    );
+    unsubscribe();
+    expect(takeMissingKeyReports()).toHaveLength(1);
+    expect(takeMissingKeyReports()).toHaveLength(0);
+  });
+
+  it('keeps the shared singleton translating absent keys to a safe fallback', () => {
+    expect(i18n.t('never.seen' as never)).toBe('');
+    expect(takeMissingKeyReports()).toHaveLength(1);
   });
 });
 
