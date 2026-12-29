@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Tabs, router } from 'expo-router';
+import { Tabs, router, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -116,7 +116,15 @@ export function TabsLayout() {
   const theme = useTheme();
   const hydrated = useSettingsHydrated();
   const defaultTab = useSetting('defaultTab');
+  const pathname = usePathname();
   const routedRef = useRef(false);
+
+  const handleNativeTabPress = useCallback(
+    (item: TabItem) => {
+      if (pathname === item.route) requestScrollToTop(item.name);
+    },
+    [pathname],
+  );
 
   useEffect(() => {
     if (!hydrated || routedRef.current) return;
@@ -145,6 +153,7 @@ export function TabsLayout() {
             key={item.name}
             name={item.name}
             disableAutomaticContentInsets={item.name === 'index'}
+            listeners={{ tabPress: () => handleNativeTabPress(item) }}
           >
             <NativeTabs.Trigger.Icon src={IOS_TAB_ICONS[item.name]} renderingMode="template" />
             <NativeTabs.Trigger.Label>{t(item.labelKey)}</NativeTabs.Trigger.Label>

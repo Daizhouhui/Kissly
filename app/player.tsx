@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
+import { ScreenErrorBoundary } from '@/src/app/root/ScreenErrorBoundary';
 import { parsePlayerParams } from '@/src/app/nav/routes';
 import { useSetting } from '@/src/app/runtime/services';
 import { PlayerScreen, type PlayerRouteParams } from '@/src/player';
@@ -11,7 +12,7 @@ type PlayerRouteQuery = {
   author?: string;
 };
 
-export default function PlayerRoute() {
+function PlayerRouteContent() {
   const router = useRouter();
   const params = useLocalSearchParams<PlayerRouteQuery>();
   const themePreference = useSetting('theme');
@@ -25,5 +26,13 @@ export default function PlayerRoute() {
         else router.replace('/');
       }}
     />
+  );
+}
+
+export default function PlayerRoute() {
+  return (
+    <ScreenErrorBoundary>
+      <PlayerRouteContent />
+    </ScreenErrorBoundary>
   );
 }
