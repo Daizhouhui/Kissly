@@ -1,0 +1,181 @@
+import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { ok } from '@/src/core/foundation';
+import type { WordEntry } from '@/src/core/learning';
+import { translateApp } from '@/src/app/i18n/i18nFacade';
+
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+    useLocalSearchParams: () => ({}),
+    useFocusEffect: (callback: () => void) => {
+      useEffect(() => {
+        callback();
+      }, [callback]);
+    },
+  };
+});
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('@/src/ui/theme/useTheme', () => {
+  const actual = jest.requireActual('@/src/ui/theme/useTheme');
+  return {
+    ...actual,
+    useTheme: () => actual.buildAppTheme('light', 'blue', 'subtle'),
+  };
+});
+
+jest.mock('@/src/app/i18n/useI18n', () => {
+  const { translateApp } = jest.requireActual('@/src/app/i18n/i18nFacade');
+  return {
+    useI18n: () => ({
+      lang: 'zh-CN',
+      t: (key: string, vars?: Record<string, unknown>) =>
+        translateApp('zh-CN', key as never, vars as never),
+    }),
+  };
+});
+
+jest.mock('@/src/app/runtime/services', () => ({
+  learning: {
+    vocabulary: { list: jest.fn(), remove: jest.fn(), review: jest.fn() },
+  },
+  settingsStore: { getSnapshot: () => ({ settings: {} }) },
+  speech: { speak: jest.fn() },
+}));
+
+jest.mock('@/src/app/files/fileTransfer', () => ({
+  shareTextFile: jest.fn(),
+}));
+
+jest.mock('@/src/ui/toast/toast', () => ({
+  toast: { info: jest.fn(), success: jest.fn(), error: jest.fn() },
+}));
+
+import { learning } from '@/src/app/runtime/services';
+import VocabularyScreen from '@/src/app/screens/learning/VocabularyScreen';
+
+const vocabulary = learning as unknown as {
+  vocabulary: { list: jest.Mock; remove: jest.Mock; review: jest.Mock };
+};
+
+const t = (key: string, vars?: Record<string, unknown>) =>
+  translateApp('zh-CN', key as never, vars as never);
+
+const now = Date.now();
+const base: Omit<WordEntry, 'id' | 'word' | 'mastery' | 'dueAt'> = {
+  meaning: '释义',
+  sentence: 'Example sentence.',
+  videoId: 'vid-1',
+  createdAt: now - 10_000,
+  reviewCount: 0,
+};
+
+const newWord: WordEntry = {
+  ...base,
+  id: 'w-new',
+  word: 'alpha',
+  mastery: 'new',
+  dueAt: now + 86_400_000,
+};
+const dueWord: WordEntry = {
+  ...base,
+  id: 'w-due',
+  word: 'bravo',
+  mastery: 'new',
+  dueAt: now - 1_000,
+};
+const learningWord: WordEntry = {
+  ...base,
+  id: 'w-learning',
+  word: 'charlie',
+  mastery: 'learning',
+  dueAt: now + 86_400_000,
+};
+const knownWord: WordEntry = {
+  ...base,
+  id: 'w-known',
+  word: 'delta',
+  mastery: 'known',
+  dueAt: now + 86_400_000,
+};
+
+async function renderVocabulary(words: WordEntry[]) {
+  vocabulary.vocabulary.list.mockResolvedValue(ok(words));
+  await act(async () => {
+    render(<VocabularyScreen />);
+  });
+}
+
+describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('使用下划线 tab 展示四态过滤，并在工具行显示当前词数', async () => {
+    await renderVocabulary([newWord, dueWord, learningWord, knownWord]);
+    expect(screen.getByText(t('vocabulary.title'))).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t('vocabulary.filterAll') })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t('vocabulary.filterDue') })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t('vocabulary.filterLearning') })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: t('vocabulary.filterKnown') })).toBeTruthy();
+    expect(screen.getByText(t('vocabulary.listTitle', { count: 4 }))).toBeTruthy();
+    expect(screen.getByText('alpha')).toBeTruthy();
+    expect(screen.getByText('bravo')).toBeTruthy();
+    expect(screen.getByText('charlie')).toBeTruthy();
+    expect(screen.getByText('delta')).toBeTruthy();
+  });
+
+  it('切换到「学习中」仅保留 mastery=learning 的词并同步计数', async () => {
+    await renderVocabulary([newWord, dueWord, learningWord, knownWord]);
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('vocabulary.filterLearning') }));
+    });
+    expect(screen.getByText('charlie')).toBeTruthy();
+    expect(screen.queryByText('alpha')).toBeNull();
+    expect(screen.queryByText('bravo')).toBeNull();
+    expect(screen.queryByText('delta')).toBeNull();
+    expect(screen.getByText(t('vocabulary.listTitle', { count: 1 }))).toBeTruthy();
+  });
+
+  it('保留「待复习」按到期时间、「已掌握」按 mastery 的既有过滤语义', async () => {
+    await renderVocabulary([newWord, dueWord, learningWord, knownWord]);
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('vocabulary.filterDue') }));
+    });
+    expect(screen.getByText('bravo')).toBeTruthy();
+    expect(screen.queryByText('alpha')).toBeNull();
+    expect(screen.getByText(t('vocabulary.listTitle', { count: 1 }))).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('vocabulary.filterKnown') }));
+    });
+    expect(screen.getByText('delta')).toBeTruthy();
+    expect(screen.queryByText('bravo')).toBeNull();
+    expect(screen.getByText(t('vocabulary.listTitle', { count: 1 }))).toBeTruthy();
+  });
+
+  it('空态仍显示 tab 与 0 词工具行，并显示空态说明', async () => {
+    await renderVocabulary([]);
+    expect(screen.getByRole('tab', { name: t('vocabulary.filterAll') })).toBeTruthy();
+    expect(screen.getByText(t('vocabulary.listTitle', { count: 0 }))).toBeTruthy();
+    expect(screen.getByText(t('vocabulary.emptyTitle'))).toBeTruthy();
+    expect(screen.getByText(t('vocabulary.emptyBody'))).toBeTruthy();
+  });
+
+  it('筛选后无匹配时展示无结果空态并可清除筛选', async () => {
+    await renderVocabulary([learningWord]);
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('vocabulary.filterKnown') }));
+    });
+    expect(screen.getByText(t('vocabulary.noMatchTitle'))).toBeTruthy();
+    expect(screen.getByText(t('vocabulary.listTitle', { count: 0 }))).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByText(t('common.clear')));
+    });
+    expect(screen.getByText('charlie')).toBeTruthy();
+    expect(screen.getByText(t('vocabulary.listTitle', { count: 1 }))).toBeTruthy();
+  });
+});
