@@ -12,6 +12,7 @@ export { parsePlayerResponse, normalizeTrack, extractInitialPlayerResponse } fro
 export {
   flattenCaptionEvents,
   groupCaptionSegments,
+  sortAndDedupeCues,
   isNoSpaceLanguage,
   cleanTimedText,
   isNonSpeech,

@@ -8,6 +8,7 @@ import {
 } from './constants';
 import { chooseContinuationToken } from './continuation';
 import { ChannelInfo, parseChannelInfo, parseCountLabel } from './channelMetadata';
+import { createBoundedTtlCache } from './boundedCache';
 
 export { CHANNEL_BATCH_SIZE } from './constants';
 export type { ChannelInfo } from './channelMetadata';
@@ -33,8 +34,19 @@ export type ChannelPlaylist = {
   videoCount?: number;
 };
 
-const pageCache = new Map<string, { at: number; page: ChannelVideoPage }>();
 const PAGE_TTL = 5 * 60 * 1000;
+/**
+ * Bounds the resident browse-page cache: each subscription contributes a first
+ * page plus a short continuation chain. 64 entries comfortably covers a
+ * couple of dozen active channels' first + continuation pages; stale entries
+ * are pruned by TTL and the LRU tail is evicted once the ceiling is reached.
+ */
+const PAGE_CACHE_MAX_ENTRIES = 64;
+
+const pageCache = createBoundedTtlCache<{ at: number; page: ChannelVideoPage }>({
+  maxEntries: PAGE_CACHE_MAX_ENTRIES,
+  ttlMs: PAGE_TTL,
+});
 
 function pageCacheKey(channelId: string, continuation?: string): string {
   return `${channelId}:${continuation ?? 'first'}`;
@@ -46,7 +58,7 @@ export function peekChannelVideoPage(
   continuation?: string
 ): ChannelVideoPage | null {
   const cached = pageCache.get(pageCacheKey(channelId, continuation));
-  if (!cached || Date.now() - cached.at >= PAGE_TTL) return null;
+  if (!cached) return null;
   return cached.page;
 }
 
@@ -317,7 +329,7 @@ export async function fetchChannelVideosPage(
   } = options;
   const cacheKey = pageCacheKey(channelId, continuation);
   const cached = pageCache.get(cacheKey);
-  if (!options.force && cached && Date.now() - cached.at < PAGE_TTL) {
+  if (!options.force && cached) {
     return cached.page;
   }
 

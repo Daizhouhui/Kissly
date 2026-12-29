@@ -223,6 +223,31 @@ describe('InnertubeClient', () => {
     expect(calls.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('preserves a permanent live-offline innerTube error without hitting the watch page', async () => {
+    const { http, calls } = createFakeHttp(({ url }) => {
+      if (url.includes('/youtubei/v1/player')) {
+        return response(
+          200,
+          JSON.stringify({
+            error: { status: 'LIVE_STREAM_OFFLINE', code: 400, message: 'offline' },
+          }),
+        );
+      }
+      return response(404, 'missing');
+    });
+    const client = new InnertubeClient({
+      http,
+      clients: [fastClient],
+      totalTimeoutMs: 500,
+      clientTimeoutMs: 100,
+    });
+    const result = await client.getVideoMeta('v1');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe('live_stream_offline');
+    expect(calls.some((call) => call.url.includes('/watch?'))).toBe(false);
+  });
+
   it('detects innerTube error envelopes in both object and string forms', () => {
     expect(isInnertubeErrorPayload({ error: { status: 'UNAVAILABLE', code: 404 } })).toBe(true);
     expect(isInnertubeErrorPayload({ error: { message: 'quota exceeded' } })).toBe(true);
