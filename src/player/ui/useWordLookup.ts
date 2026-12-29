@@ -1,6 +1,11 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 
-import { isEnglishWordToken, normalizeWord, vocabularyKey } from '../../core/learning';
+import {
+  isEnglishWordToken,
+  normalizeWord,
+  vocabularyKey,
+  type DictionarySense,
+} from '../../core/learning';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 
@@ -12,6 +17,11 @@ export type PlayerWordCard = {
   lemma?: string;
   phoneticUs?: string;
   phoneticUk?: string;
+  phoneticAudioUs?: string;
+  phoneticAudioUk?: string;
+  tags?: string[];
+  senses?: DictionarySense[];
+  localHit?: boolean;
   error?: string;
   saving: boolean;
 };
@@ -66,6 +76,11 @@ export function usePlayerWordLookup(controller: PlayerController): PlayerWordLoo
             lemma: result.value.lemma,
             phoneticUs: result.value.phoneticUs,
             phoneticUk: result.value.phoneticUk,
+            phoneticAudioUs: result.value.phoneticAudioUs,
+            phoneticAudioUk: result.value.phoneticAudioUk,
+            tags: result.value.tags,
+            senses: result.value.senses,
+            localHit: result.value.localHit,
           };
         });
       });

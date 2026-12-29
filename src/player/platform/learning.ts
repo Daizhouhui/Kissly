@@ -7,6 +7,7 @@ import {
   type Logger,
   type Result,
 } from '../../core/foundation';
+import { createFreeDictionaryProvider } from '../../core/dictionary';
 import {
   createFavoritesRepository,
   createHistoryRepository,
@@ -68,11 +69,15 @@ export function createPlayerLearningStore(options: {
   const favorites = createFavoritesRepository({ kv: options.kv, logger: options.logger });
   const sentences = createSentenceFavoritesRepository({ kv: options.kv, logger: options.logger });
   const vocabulary = createVocabularyRepository({ kv: options.kv, logger: options.logger });
+  const dictionaryProvider = options.http
+    ? createFreeDictionaryProvider({ http: options.http, logger: options.logger })
+    : undefined;
   const wordLookup = createWordLookup({
     kv: options.kv,
     translate: options.translateWord,
     http: options.http,
     logger: options.logger,
+    dictionaryProvider,
   });
   const ready = (async () => {
     const imported = await options.kv.get<boolean>('legacyImported');
@@ -135,8 +140,7 @@ export function createPlayerLearningStore(options: {
       await ready;
       const snapshot = await sentences.snapshot();
       if (!snapshot.ok) return false;
-      const id = cueFavoriteId(videoId, cueStart);
-      return snapshot.value.items.some((item) => item.id === id);
+      return snapshot.value.items.some((item) => item.id === cueFavoriteId(videoId, cueStart));
     },
     async toggleCueFavorite(input) {
       await ready;
