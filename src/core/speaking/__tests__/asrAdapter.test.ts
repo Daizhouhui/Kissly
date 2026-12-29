@@ -1,8 +1,12 @@
 import { AppError, err } from '../../foundation/result';
 import {
+  ASR_ADAPTER_UNAVAILABLE_CODE,
+  ASR_TIMEOUT_CODE,
   createFakeAsrAdapter,
   createManualCancelSignal,
   createMemoryAsrAdapter,
+  createUnavailableAsrAdapter,
+  isAsrAdapter,
 } from '../asrAdapter';
 
 describe('speaking/asrAdapter', () => {
@@ -86,5 +90,41 @@ describe('speaking/asrAdapter', () => {
   it('exposes the adapter id', () => {
     expect(createMemoryAsrAdapter('memory', []).id).toBe('memory');
     expect(createFakeAsrAdapter('fake', {}).id).toBe('fake');
+  });
+
+  it('exposes the stable unavailable and timeout error codes', () => {
+    expect(ASR_ADAPTER_UNAVAILABLE_CODE).toBe('asr-adapter-unavailable');
+    expect(ASR_TIMEOUT_CODE).toBe('asr-timeout');
+  });
+
+  it('accepts a real adapter and rejects malformed values in the type guard', () => {
+    expect(isAsrAdapter(createFakeAsrAdapter('fake', {}))).toBe(true);
+    expect(isAsrAdapter(createMemoryAsrAdapter('memory', []))).toBe(true);
+    expect(isAsrAdapter(null)).toBe(false);
+    expect(isAsrAdapter(undefined)).toBe(false);
+    expect(isAsrAdapter({})).toBe(false);
+    expect(isAsrAdapter('adapter')).toBe(false);
+    expect(isAsrAdapter(123)).toBe(false);
+  });
+
+  it('returns a structured unavailable error from the stub adapter', async () => {
+    const adapter = createUnavailableAsrAdapter('stub');
+    expect(adapter.id).toBe('stub');
+    const result = await adapter.transcribe('file://a');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.kind).toBe('unknown');
+      expect(result.error.code).toBe(ASR_ADAPTER_UNAVAILABLE_CODE);
+      expect(result.error.retryable).toBe(false);
+    }
+  });
+
+  it('lets a pre-aborted signal win over the unavailable error', async () => {
+    const signal = createManualCancelSignal();
+    signal.abort();
+    const adapter = createUnavailableAsrAdapter();
+    const result = await adapter.transcribe('file://a', { signal });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe('cancelled');
   });
 });
