@@ -194,10 +194,16 @@ describe('library/takeout CSV parsing', () => {
   it('rejects CSVs without a Channel ID column or importable rows', () => {
     const noHeader = parseTakeoutCsv('Title,URL\nFoo,https://www.youtube.com/@foo');
     expect(noHeader.ok).toBe(false);
-    if (!noHeader.ok) expect(noHeader.error.code).toBe('csv-header');
+    if (!noHeader.ok) {
+      expect(noHeader.error.code).toBe('csv-header');
+      expect(noHeader.error.details?.messageKey).toBe('subscriptions.importCsv.missingColumn');
+    }
     const empty = parseTakeoutCsv('Channel ID,Channel Title\nnot-a-channel,Nope');
     expect(empty.ok).toBe(false);
-    if (!empty.ok) expect(empty.error.code).toBe('csv-empty');
+    if (!empty.ok) {
+      expect(empty.error.code).toBe('csv-empty');
+      expect(empty.error.details?.messageKey).toBe('subscriptions.importCsv.emptyRows');
+    }
     const blank = parseTakeoutCsv('');
     expect(blank.ok).toBe(false);
   });

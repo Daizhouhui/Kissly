@@ -1,3 +1,4 @@
+import { i18n } from '../foundation/i18n';
 import type { HistoryItem, PodcastChannelOption } from './types';
 
 /** Podcast tab: continue listening and channel filter pure logic. */
@@ -27,7 +28,7 @@ export function podcastChannelOptions(
   for (const item of items) {
     const id = item.channelId || item.channelTitle || '';
     if (!id) continue;
-    if (!map.has(id)) map.set(id, item.channelTitle || '未知频道');
+    if (!map.has(id)) map.set(id, item.channelTitle || i18n.t('library.unknownChannel'));
   }
   return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
 }

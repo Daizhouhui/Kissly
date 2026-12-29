@@ -1,5 +1,8 @@
 export type InterfaceLang = 'zh-CN' | 'zh-TW' | 'en-US';
 
+/** 缺键时回退到的默认语言（简体中文源字典）。 */
+const DEFAULT_LANG: InterfaceLang = 'zh-CN';
+
 export const INTERFACE_LANGUAGES: ReadonlyArray<{
   code: InterfaceLang;
   label: string;
@@ -26,12 +29,13 @@ const ZH_CN = {
   'common.empty': '暂无内容',
   'common.search': '搜索设置',
   'common.error': '出错了',
-  'errors.network': '网络请求失败，请检查网络后重试',
-  'errors.parse': '数据解析失败',
-  'errors.storage': '存储操作失败',
-  'errors.auth': '认证失败，请检查凭据',
+  'errors.network': '网络不可用或超时，请检查网络后重试',
+  'errors.parse': '数据格式异常，无法读取',
+  'errors.storage': '本地存储读写失败',
+  'errors.auth': '需要授权或凭据无效，请到设置中检查',
   'errors.cancelled': '操作已取消',
-  'errors.unknown': '发生未知错误',
+  'errors.unknown': '出了点问题，请稍后重试',
+  'library.unknownChannel': '未知频道',
   'settings.section.general': '通用',
   'settings.section.languages': '语言',
   'settings.section.translation': '翻译',
@@ -100,13 +104,14 @@ const ZH_TW: Record<TranslationKey, string> = {
   'common.loading': '載入中…',
   'common.empty': '暫無內容',
   'common.search': '搜尋設定',
-  'common.error': '發生錯誤',
-  'errors.network': '網路請求失敗，請檢查網路後重試',
-  'errors.parse': '資料解析失敗',
-  'errors.storage': '儲存操作失敗',
-  'errors.auth': '驗證失敗，請檢查憑證',
+  'common.error': '出錯了',
+  'errors.network': '網路不可用或超時，請檢查網路后重試',
+  'errors.parse': '資料格式異常，無法讀取',
+  'errors.storage': '本地儲存讀寫失敗',
+  'errors.auth': '需要授權或憑據無效，請到設定中檢查',
   'errors.cancelled': '操作已取消',
-  'errors.unknown': '發生未知錯誤',
+  'errors.unknown': '出了點問題，請稍后重試',
+  'library.unknownChannel': '未知頻道',
   'settings.section.general': '一般',
   'settings.section.languages': '語言',
   'settings.section.translation': '翻譯',
@@ -174,12 +179,13 @@ const EN_US: Record<TranslationKey, string> = {
   'common.empty': 'Nothing here',
   'common.search': 'Search settings',
   'common.error': 'Something went wrong',
-  'errors.network': 'Network request failed. Check your connection and retry.',
-  'errors.parse': 'Failed to parse data',
-  'errors.storage': 'Storage operation failed',
-  'errors.auth': 'Authentication failed. Check your credentials.',
-  'errors.cancelled': 'Operation cancelled',
-  'errors.unknown': 'Unexpected error',
+  'errors.network': 'Network unavailable or timed out; check your connection and retry',
+  'errors.parse': 'Unexpected data format; could not read',
+  'errors.storage': 'Local storage read/write failed',
+  'errors.auth': 'Authorization required or credentials invalid; check settings',
+  'errors.cancelled': 'Action cancelled',
+  'errors.unknown': 'Something went wrong; please try again later',
+  'library.unknownChannel': 'Unknown channel',
   'settings.section.general': 'General',
   'settings.section.languages': 'Languages',
   'settings.section.translation': 'Translation',
@@ -254,6 +260,50 @@ export function interpolate(template: string, vars?: InterpolationVars): string 
   );
 }
 
+/** 缺键回退路径：fallback-lang 表示当前语言缺键、已回退默认语言；absent 表示默认语言也没有。 */
+export type MissingKeyFallback = 'fallback-lang' | 'absent';
+
+export interface MissingKeyReport {
+  lang: InterfaceLang;
+  key: string;
+  fallback: MissingKeyFallback;
+  resolvedTo: string;
+}
+
+const MISSING_KEY_RING_CAPACITY = 50;
+const missingKeyRing: MissingKeyReport[] = [];
+const missingKeyListeners = new Set<(report: MissingKeyReport) => void>();
+
+export function reportMissingKey(report: MissingKeyReport): void {
+  missingKeyRing.push(report);
+  if (missingKeyRing.length > MISSING_KEY_RING_CAPACITY) missingKeyRing.shift();
+  for (const listener of missingKeyListeners) {
+    try {
+      listener(report);
+    } catch {
+      // 诊断回调自身失败不得影响翻译结果。
+    }
+  }
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.warn('[i18n] missing translation key', report);
+  }
+}
+
+/** 订阅缺键诊断；返回取消订阅函数。 */
+export function subscribeMissingKey(listener: (report: MissingKeyReport) => void): () => void {
+  missingKeyListeners.add(listener);
+  return () => {
+    missingKeyListeners.delete(listener);
+  };
+}
+
+/** 取出并清空本轮缺键诊断快照（测试/排查用），避免静默丢失去向。 */
+export function takeMissingKeyReports(): MissingKeyReport[] {
+  const snapshot = [...missingKeyRing];
+  missingKeyRing.length = 0;
+  return snapshot;
+}
+
 export type I18n = {
   readonly language: InterfaceLang;
   setLanguage(value: unknown): InterfaceLang;
@@ -270,8 +320,15 @@ export function translate(
   key: TranslationKey,
   vars?: InterpolationVars,
 ): string {
-  const value = catalog[lang][key] ?? CORE_MESSAGES['zh-CN'][key] ?? String(key);
-  return interpolate(value, vars);
+  const current = catalog[lang][key];
+  if (current !== undefined) return interpolate(current, vars);
+  const fallback = catalog[DEFAULT_LANG][key];
+  if (fallback !== undefined) {
+    reportMissingKey({ lang, key, fallback: 'fallback-lang', resolvedTo: fallback });
+    return interpolate(fallback, vars);
+  }
+  reportMissingKey({ lang, key, fallback: 'absent', resolvedTo: '' });
+  return '';
 }
 
 export function createI18n(

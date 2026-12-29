@@ -179,13 +179,24 @@ export function parseTakeoutCsv(content: string, now = Date.now()): Result<Subsc
   const rows = parseCsvRows(content);
   const headerIndex = rows.findIndex((line) => line.some((cell) => /channel\s*id/i.test(cell)));
   const header = headerIndex >= 0 ? rows[headerIndex] : rows[0];
-  if (!header) return err(AppError.parse('CSV 里没有找到 Channel ID 列', { code: 'csv-header' }));
+  if (!header)
+    return err(
+      AppError.parse(undefined, {
+        code: 'csv-header',
+        details: { messageKey: 'subscriptions.importCsv.missingColumn' },
+      }),
+    );
   const idIndex = header.findIndex((cell) => /channel\s*id/i.test(cell));
   const titleIndex = header.findIndex((cell) => /(?:channel\s*title|^title$)/i.test(cell.trim()));
   const urlIndex = header.findIndex((cell) => /(?:channel\s*url|^url$)/i.test(cell.trim()));
   const groupIndex = header.findIndex((cell) => /^(?:group|分组)$/i.test(cell.trim()));
   if (idIndex < 0) {
-    return err(AppError.parse('CSV 里没有找到 Channel ID 列', { code: 'csv-header' }));
+    return err(
+      AppError.parse(undefined, {
+        code: 'csv-header',
+        details: { messageKey: 'subscriptions.importCsv.missingColumn' },
+      }),
+    );
   }
 
   const subs = new Map<string, Subscription>();
@@ -208,7 +219,12 @@ export function parseTakeoutCsv(content: string, now = Date.now()): Result<Subsc
     });
   }
   if (!subs.size) {
-    return err(AppError.parse('CSV 里没有可导入的频道', { code: 'csv-empty' }));
+    return err(
+      AppError.parse(undefined, {
+        code: 'csv-empty',
+        details: { messageKey: 'subscriptions.importCsv.emptyRows' },
+      }),
+    );
   }
   return ok(Array.from(subs.values()));
 }

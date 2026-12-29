@@ -179,6 +179,8 @@ const zhCN = {
   'subscriptions.add': '添加频道',
   'subscriptions.importCsv': '从 CSV 导入',
   'subscriptions.exportCsv': '导出 CSV',
+  'subscriptions.importCsv.missingColumn': 'CSV 里没有找到 Channel ID 列',
+  'subscriptions.importCsv.emptyRows': 'CSV 里没有可导入的频道',
   'subscriptions.exporting': '（处理中…）',
   'subscriptions.manage': '批量管理',
   'subscriptions.done': '完成',

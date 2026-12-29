@@ -173,6 +173,8 @@ const zhTW: Record<AppKey, string> = {
   'subscriptions.add': '添加頻道',
   'subscriptions.importCsv': '從 CSV 匯入',
   'subscriptions.exportCsv': '匯出 CSV',
+  'subscriptions.importCsv.missingColumn': 'CSV 裡沒有找到 Channel ID 列',
+  'subscriptions.importCsv.emptyRows': 'CSV 裡沒有可匯入的頻道',
   'subscriptions.exporting': '（處理中…）',
   'subscriptions.manage': '批量管理',
   'subscriptions.done': '完成',

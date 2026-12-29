@@ -3,8 +3,13 @@ import {
   i18n,
   interpolate,
   normalizeInterfaceLang,
+  reportMissingKey,
+  subscribeMissingKey,
+  takeMissingKeyReports,
   type InterfaceLang,
   type InterpolationVars,
+  type MissingKeyFallback,
+  type MissingKeyReport,
   type TranslationKey,
 } from '@/src/core/foundation';
 import { setRuntimeLang } from '@/src/core/i18n';
@@ -13,6 +18,13 @@ import zhTW from './dictionaries/zh-TW.dictionary';
 import enUS from './dictionaries/en-US.dictionary';
 
 export type AppKey = AppDictionaryKey | TranslationKey;
+
+export {
+  subscribeMissingKey,
+  takeMissingKeyReports,
+  type MissingKeyFallback,
+  type MissingKeyReport,
+};
 
 const APP_DICTS: Record<InterfaceLang, Record<string, string>> = {
   'zh-CN': zhCN,
@@ -36,12 +48,25 @@ export function getActiveLanguage(): InterfaceLang {
   return activeLang;
 }
 
+const DEFAULT_LANG: InterfaceLang = 'zh-CN';
+
 export function translateApp(lang: InterfaceLang, key: AppKey, vars?: InterpolationVars): string {
-  const appValue = APP_DICTS[lang][key];
-  if (typeof appValue === 'string') return interpolate(appValue, vars);
-  const coreValue = CORE_MESSAGES[lang][key as TranslationKey];
-  if (typeof coreValue === 'string') return interpolate(coreValue, vars);
-  return String(key);
+  const appCurrent = APP_DICTS[lang][key];
+  if (typeof appCurrent === 'string') return interpolate(appCurrent, vars);
+  const coreCurrent = CORE_MESSAGES[lang][key as TranslationKey];
+  if (typeof coreCurrent === 'string') return interpolate(coreCurrent, vars);
+  const appDefault = APP_DICTS[DEFAULT_LANG][key];
+  if (typeof appDefault === 'string') {
+    reportMissingKey({ lang, key, fallback: 'fallback-lang', resolvedTo: appDefault });
+    return interpolate(appDefault, vars);
+  }
+  const coreDefault = CORE_MESSAGES[DEFAULT_LANG][key as TranslationKey];
+  if (typeof coreDefault === 'string') {
+    reportMissingKey({ lang, key, fallback: 'fallback-lang', resolvedTo: coreDefault });
+    return interpolate(coreDefault, vars);
+  }
+  reportMissingKey({ lang, key, fallback: 'absent', resolvedTo: '' });
+  return '';
 }
 
 export function t(key: AppKey, vars?: InterpolationVars): string {
