@@ -48,10 +48,11 @@ jest.mock('@/src/ui/toast/toast', () => ({
 }));
 
 import { BackHandler, Platform } from 'react-native';
-import { ok } from '@/src/core/foundation';
+import { AppError, err, ok } from '@/src/core/foundation';
 import type { WordEntry } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 import { learning } from '@/src/app/runtime/services';
+import { toast } from '@/src/ui/toast/toast';
 import VocabularyScreen from '@/src/app/screens/learning/VocabularyScreen';
 
 const t = (key: string, vars?: Record<string, unknown>) =>
@@ -87,6 +88,16 @@ describe('VocabularyScreen 交互闭环（连点评分防重 + 复习态返回�
     Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true });
   });
 
+  async function openReview() {
+    await act(async () => {
+      render(<VocabularyScreen />);
+    });
+    await waitFor(() => expect(screen.getByText('bravo')).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('a11y.startReviewButton')));
+    });
+  }
+
   it('复习评分连点只提交一次，按钮在提交期间禁用', async () => {
     let resolveReview: (value: ReturnType<typeof ok<WordEntry>>) => void = () => undefined;
     const pending = new Promise<ReturnType<typeof ok<WordEntry>>>((resolve) => {
@@ -114,6 +125,99 @@ describe('VocabularyScreen 交互闭环（连点评分防重 + 复习态返回�
     ).toBe(true);
     await act(async () => {
       resolveReview(ok({ ...dueWord, mastery: 'known', reviewCount: 1 }));
+    });
+  });
+
+  it('跨评分按钮连点只采信第一次提交，第二次被守卫吞掉', async () => {
+    let resolveReview: (value: ReturnType<typeof ok<WordEntry>>) => void = () => undefined;
+    const pending = new Promise<ReturnType<typeof ok<WordEntry>>>((resolve) => {
+      resolveReview = resolve;
+    });
+    vocabulary.vocabulary.review.mockReturnValue(pending);
+
+    await openReview();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText(t('vocabulary.gradeUnknown')));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText(t('vocabulary.gradeKnown')));
+    });
+
+    expect(vocabulary.vocabulary.review).toHaveBeenCalledTimes(1);
+    expect(vocabulary.vocabulary.review).toHaveBeenCalledWith('w-due', 'unknown');
+
+    await act(async () => {
+      resolveReview(ok({ ...dueWord, mastery: 'new', reviewCount: 1 }));
+    });
+  });
+
+  it('评分在途期间评分按钮进入 busy 禁用态并展示加载反馈', async () => {
+    let resolveReview: (value: ReturnType<typeof ok<WordEntry>>) => void = () => undefined;
+    const pending = new Promise<ReturnType<typeof ok<WordEntry>>>((resolve) => {
+      resolveReview = resolve;
+    });
+    vocabulary.vocabulary.review.mockReturnValue(pending);
+
+    await openReview();
+
+    const known = screen.getByRole('button', { name: t('vocabulary.gradeKnown') });
+    await act(async () => {
+      fireEvent.press(known);
+    });
+
+    expect(known.props.accessibilityState.disabled).toBe(true);
+    expect(known.props.accessibilityState.busy).toBe(true);
+    expect(
+      screen.getByRole('button', { name: t('vocabulary.gradeUnknown') }).props.accessibilityState
+        .disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole('button', { name: t('vocabulary.gradeFuzzy') }).props.accessibilityState
+        .disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      resolveReview(ok({ ...dueWord, mastery: 'known', reviewCount: 1 }));
+    });
+  });
+
+  it('评分失败后守卫复位、按钮恢复可点，可再次提交', async () => {
+    let resolveFail: (value: ReturnType<typeof err<AppError>>) => void = () => undefined;
+    const failPending = new Promise<ReturnType<typeof err<AppError>>>((resolve) => {
+      resolveFail = resolve;
+    });
+    vocabulary.vocabulary.review.mockReturnValue(failPending);
+
+    await openReview();
+
+    const known = screen.getByRole('button', { name: t('vocabulary.gradeKnown') });
+    await act(async () => {
+      fireEvent.press(known);
+    });
+    expect(known.props.accessibilityState.disabled).toBe(true);
+
+    await act(async () => {
+      resolveFail(err(AppError.storage('review failed')));
+    });
+
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const knownAgain = screen.getByRole('button', { name: t('vocabulary.gradeKnown') });
+    expect(knownAgain.props.accessibilityState.disabled).toBe(false);
+    expect(knownAgain.props.accessibilityState.busy).toBe(false);
+
+    let resolveOk: (value: ReturnType<typeof ok<WordEntry>>) => void = () => undefined;
+    const okPending = new Promise<ReturnType<typeof ok<WordEntry>>>((resolve) => {
+      resolveOk = resolve;
+    });
+    vocabulary.vocabulary.review.mockReturnValue(okPending);
+    await act(async () => {
+      fireEvent.press(knownAgain);
+    });
+    expect(vocabulary.vocabulary.review).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolveOk(ok({ ...dueWord, mastery: 'known', reviewCount: 1 }));
     });
   });
 
