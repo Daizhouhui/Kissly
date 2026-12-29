@@ -265,6 +265,60 @@ describe('learning word lookup service', () => {
     }
   });
 
+  it('keeps valid senses from legacy caches and drops malformed entries or tags', async () => {
+    const kv = createMemoryKeyValueStore({
+      'words:v1:zh-cn:run': {
+        at: 1000,
+        value: {
+          meaning: '跑步',
+          tags: ['verb', 42, '  '],
+          senses: [
+            { pos: 'verb', definition: '奔跑', example: 'He runs fast', synonyms: ['sprint', 7] },
+            null,
+            { definition: 42 },
+            { pos: 'noun', definition: '行程' },
+          ],
+        },
+      },
+    });
+    const { lookup } = setup({ kv });
+    const result = await lookup.lookup('run', 'sentence');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.fromCache).toBe(true);
+    expect(result.value.tags).toEqual(['verb']);
+    expect(result.value.senses).toEqual([
+      { pos: 'verb', definition: '奔跑', example: 'He runs fast', synonyms: ['sprint'] },
+      { pos: 'noun', definition: '行程' },
+    ]);
+  });
+
+  it('marks local-only, online-only and mixed sources consistently', async () => {
+    const onlineProvider: DictionaryProvider = {
+      async lookup(word) {
+        return {
+          word,
+          phoneticUs: '/r/',
+          tags: ['verb'],
+          senses: [{ pos: 'verb', definition: 'x' }],
+          source: 'free-dictionary-api' as const,
+        };
+      },
+    };
+    // 'run' is in the local core subset → mixed when online also answers.
+    const mixed = await setup({ dictionaryProvider: onlineProvider }).lookup.lookup('run', 's');
+    expect(mixed.ok).toBe(true);
+    if (mixed.ok) expect(mixed.value.dataSource).toBe('mixed');
+
+    // 'hello' is not in the local subset → online-only.
+    const onlineOnly = await setup({ dictionaryProvider: onlineProvider }).lookup.lookup(
+      'hello',
+      's',
+    );
+    expect(onlineOnly.ok).toBe(true);
+    if (onlineOnly.ok) expect(onlineOnly.value.dataSource).toBe('online');
+  });
+
   it('falls back to the local gloss when translation fails offline', async () => {
     const failingTranslate = async () => err(AppError.network('down', { code: 'HTTP_500' }));
     const { lookup, translateCalls } = setup({ translate: failingTranslate });
