@@ -322,13 +322,9 @@ describe('speaking/engine', () => {
     const adapter = createFakeAsrAdapter('fake', {
       transcript: { transcript: 'I am happy', words: [] },
     });
-    await transcribeAndEvaluate(
-      adapter,
-      'file://recording.m4a',
-      { timeoutMs: 0 },
-      PERFECT,
-      { clock },
-    );
+    await transcribeAndEvaluate(adapter, 'file://recording.m4a', { timeoutMs: 0 }, PERFECT, {
+      clock,
+    });
     expect(armed()).toBe(0);
   });
 });
