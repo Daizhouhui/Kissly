@@ -35,7 +35,14 @@ jest.mock('@/src/app/i18n/useI18n', () => {
 
 jest.mock('@/src/app/runtime/services', () => ({
   learning: {
-    vocabulary: { list: jest.fn(), remove: jest.fn(), review: jest.fn() },
+    vocabulary: {
+      list: jest.fn(),
+      listBooks: jest.fn(),
+      update: jest.fn(),
+      addBook: jest.fn(),
+      remove: jest.fn(),
+      review: jest.fn(),
+    },
   },
   settingsStore: { getSnapshot: () => ({ settings: {} }) },
   speech: { speak: jest.fn() },
@@ -70,7 +77,14 @@ const dueWord: WordEntry = {
 };
 
 const vocabulary = learning as unknown as {
-  vocabulary: { list: jest.Mock; remove: jest.Mock; review: jest.Mock };
+  vocabulary: {
+    list: jest.Mock;
+    listBooks: jest.Mock;
+    update: jest.Mock;
+    addBook: jest.Mock;
+    remove: jest.Mock;
+    review: jest.Mock;
+  };
 };
 
 describe('VocabularyScreen 交互闭环（连点评分防重 + 复习态返回）', () => {
@@ -80,6 +94,7 @@ describe('VocabularyScreen 交互闭环（连点评分防重 + 复习态返回�
     jest.clearAllMocks();
     Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
     vocabulary.vocabulary.list.mockResolvedValue(ok([dueWord]));
+    vocabulary.vocabulary.listBooks.mockResolvedValue(ok([]));
   });
 
   afterEach(() => {

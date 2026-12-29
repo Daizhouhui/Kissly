@@ -2,7 +2,7 @@ import { systemClock, type Clock, delay } from '../foundation/clock';
 import { createSerialQueue } from '../foundation/serialQueue';
 import type { Logger } from '../foundation/log';
 import { AppError, err, ok, toAppError, type Result } from '../foundation/result';
-import type { FavoriteItem, HistoryItem, SentenceFavorite, WordEntry } from '../learning';
+import type { FavoriteItem, HistoryItem, SentenceFavorite, WordBook, WordEntry } from '../learning';
 import {
   favoritesLocalChanged,
   favoritesPayload,
@@ -55,6 +55,9 @@ import {
 } from './types';
 import {
   mergeVocabulary,
+  mergeVocabularyBooks,
+  vocabularyBooksLocalChanged,
+  vocabularyBooksPayloadChanged,
   vocabularyLocalChanged,
   vocabularyPayload,
   vocabularyPayloadChanged,
@@ -357,6 +360,90 @@ async function syncProgressFile(params: {
   return ok(applied.items.length);
 }
 
+async function syncVocabularyFile(params: {
+  transport: SyncTransport;
+  clock: Clock;
+  signal?: AbortSignal;
+  backoffMs: number;
+  readLocal: () => Promise<Result<CollectionSnapshot<WordEntry>>>;
+  writeLocal: (items: WordEntry[], tombstones: CollectionTombstones) => Promise<Result<unknown>>;
+  readLocalBooks: () => Promise<Result<WordBook[]>>;
+  writeLocalBooks: (books: WordBook[]) => Promise<Result<unknown>>;
+}): Promise<Result<number>> {
+  const path = SYNC_FILES.vocabulary;
+  const local = await params.readLocal();
+  if (!local.ok) return local;
+  const localBooksResult = await params.readLocalBooks();
+  if (!localBooksResult.ok) return localBooksResult;
+  let localBooks = localBooksResult.value;
+
+  let finalMerged: ReturnType<typeof mergeVocabulary>;
+  let finalMergedBooks: WordBook[];
+  let remoteFile: VocabularyFile | null = null;
+  let etag = '';
+
+  for (let round = 1; round <= SYNC_CONFLICT_ROUNDS; round += 1) {
+    checkCancelled(params.signal);
+    const remoteRead = await params.transport.get(path, params.signal);
+    if (!remoteRead.ok) return remoteRead;
+    const remoteParsed = parseJsonBytes<VocabularyFile>(remoteRead.value);
+    if (!remoteParsed.ok) return remoteParsed;
+    remoteFile = remoteParsed.value;
+    etag = remoteRead.value?.etag ?? '';
+
+    finalMerged = mergeVocabulary(
+      local.value.items,
+      remoteFile?.items,
+      local.value.tombstones,
+      remoteFile?.deleted ?? {},
+    );
+    finalMergedBooks = mergeVocabularyBooks(localBooks, remoteFile?.books);
+
+    const changed =
+      vocabularyPayloadChanged(finalMerged, remoteFile) ||
+      vocabularyBooksPayloadChanged(finalMergedBooks, remoteFile);
+    if (remoteFile && !changed) break;
+
+    const putResult = await params.transport.put(
+      path,
+      serializeJson(vocabularyPayload(finalMerged, params.clock.now(), finalMergedBooks)),
+      etag || undefined,
+      params.signal,
+    );
+    if (putResult.ok) break;
+    if (!isSyncConflictError(putResult.error) || round === SYNC_CONFLICT_ROUNDS) return putResult;
+    await conflictBackoff(params.clock, params.backoffMs, round);
+    const latest = await params.readLocal();
+    if (!latest.ok) return latest;
+    local.value = latest.value;
+    const latestBooks = await params.readLocalBooks();
+    if (!latestBooks.ok) return latestBooks;
+    localBooks = latestBooks.value;
+  }
+
+  const latest = await params.readLocal();
+  if (!latest.ok) return latest;
+  const applied = mergeVocabulary(
+    latest.value.items,
+    finalMerged!.items,
+    latest.value.tombstones,
+    finalMerged!.tombstones,
+  );
+  const latestBooks = await params.readLocalBooks();
+  if (!latestBooks.ok) return latestBooks;
+  const appliedBooks = mergeVocabularyBooks(latestBooks.value, finalMergedBooks!);
+
+  if (vocabularyLocalChanged(latest.value.items, latest.value.tombstones, applied)) {
+    const written = await params.writeLocal(applied.items, applied.tombstones);
+    if (!written.ok) return written;
+  }
+  if (vocabularyBooksLocalChanged(latestBooks.value, appliedBooks)) {
+    const written = await params.writeLocalBooks(appliedBooks);
+    if (!written.ok) return written;
+  }
+  return ok(applied.items.length);
+}
+
 async function syncSettingsFile(params: {
   transport: SyncTransport;
   clock: Clock;
@@ -556,21 +643,16 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
           }),
         ),
         settle(
-          syncCollectionFile<WordEntry, VocabularyFile>({
+          syncVocabularyFile({
             transport,
-            path: SYNC_FILES.vocabulary,
             clock,
             signal,
             backoffMs: conflictBackoffMs,
             readLocal: () => adapter.vocabulary.snapshot(),
             writeLocal: (items, tombstones) =>
               adapter.vocabulary.replaceFromSync(items, tombstones),
-            merge: (local, remote, localDeleted, remoteDeleted) =>
-              mergeVocabulary(local, remote, localDeleted, remoteDeleted),
-            payloadChanged: (merged, remote) => vocabularyPayloadChanged(merged, remote),
-            localChanged: (local, localDeleted, merged) =>
-              vocabularyLocalChanged(local, localDeleted, merged),
-            payload: (merged, updatedAt) => vocabularyPayload(merged, updatedAt),
+            readLocalBooks: () => adapter.vocabularyBooks.snapshotBooks(),
+            writeLocalBooks: (books) => adapter.vocabularyBooks.replaceBooksFromSync(books),
           }),
         ),
       ]);

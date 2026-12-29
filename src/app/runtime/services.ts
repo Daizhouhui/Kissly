@@ -246,6 +246,10 @@ const syncAdapter: SyncAdapter = {
     snapshot: () => learning.vocabulary.snapshot(),
     replaceFromSync: (items, tombstones) => learning.vocabulary.replaceFromSync(items, tombstones),
   },
+  vocabularyBooks: {
+    snapshotBooks: () => learning.vocabulary.snapshotBooks(),
+    replaceBooksFromSync: (books) => learning.vocabulary.replaceBooksFromSync(books),
+  },
   history: {
     snapshot: () => learning.history.snapshot(),
     replaceFromSync: (items, tombstones) => learning.history.replaceFromSync(items, tombstones),

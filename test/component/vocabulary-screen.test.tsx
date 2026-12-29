@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react-native';
 import { ok } from '@/src/core/foundation';
 import type { WordEntry } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
@@ -41,7 +41,14 @@ jest.mock('@/src/app/i18n/useI18n', () => {
 
 jest.mock('@/src/app/runtime/services', () => ({
   learning: {
-    vocabulary: { list: jest.fn(), remove: jest.fn(), review: jest.fn() },
+    vocabulary: {
+      list: jest.fn(),
+      listBooks: jest.fn(),
+      update: jest.fn(),
+      addBook: jest.fn(),
+      remove: jest.fn(),
+      review: jest.fn(),
+    },
   },
   settingsStore: { getSnapshot: () => ({ settings: {} }) },
   speech: { speak: jest.fn() },
@@ -59,7 +66,14 @@ import { learning } from '@/src/app/runtime/services';
 import VocabularyScreen from '@/src/app/screens/learning/VocabularyScreen';
 
 const vocabulary = learning as unknown as {
-  vocabulary: { list: jest.Mock; remove: jest.Mock; review: jest.Mock };
+  vocabulary: {
+    list: jest.Mock;
+    listBooks: jest.Mock;
+    update: jest.Mock;
+    addBook: jest.Mock;
+    remove: jest.Mock;
+    review: jest.Mock;
+  };
 };
 
 const t = (key: string, vars?: Record<string, unknown>) =>
@@ -113,6 +127,7 @@ async function renderVocabulary(words: WordEntry[]) {
 describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    vocabulary.vocabulary.listBooks.mockResolvedValue(ok([]));
   });
 
   it('使用下划线 tab 展示四态过滤，并在工具行显示当前词数', async () => {
@@ -177,5 +192,40 @@ describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
     });
     expect(screen.getByText('charlie')).toBeTruthy();
     expect(screen.getByText(t('vocabulary.listTitle', { count: 1 }))).toBeTruthy();
+  });
+
+  it('选中词书后仅显示归属该词书的生词', async () => {
+    const inBook: WordEntry = { ...newWord, bookId: 'b1' };
+    vocabulary.vocabulary.listBooks.mockResolvedValue(
+      ok([{ id: 'b1', name: 'Phrases', createdAt: 1, updatedAt: 1, sortOrder: 0 }]),
+    );
+    await renderVocabulary([inBook, dueWord]);
+    await waitFor(() => expect(screen.getByLabelText('Phrases')).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Phrases'));
+    });
+    expect(screen.getByText('alpha')).toBeTruthy();
+    expect(screen.queryByText('bravo')).toBeNull();
+  });
+
+  it('从词书单把生词移到默认词书', async () => {
+    const inBook: WordEntry = { ...newWord, bookId: 'b1' };
+    vocabulary.vocabulary.listBooks.mockResolvedValue(
+      ok([{ id: 'b1', name: 'Phrases', createdAt: 1, updatedAt: 1, sortOrder: 0 }]),
+    );
+    vocabulary.vocabulary.update.mockResolvedValue(ok([inBook]));
+    await renderVocabulary([inBook]);
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(t('vocabulary.bookMoveLabel', { word: 'alpha' })),
+      ).toBeTruthy(),
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('vocabulary.bookMoveLabel', { word: 'alpha' })));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText(t('vocabulary.bookDefault')));
+    });
+    expect(vocabulary.vocabulary.update).toHaveBeenCalledWith('w-new', { bookId: undefined });
   });
 });

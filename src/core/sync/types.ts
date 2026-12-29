@@ -1,6 +1,6 @@
 import type { Result } from '../foundation/result';
 import type { Settings } from '../settings';
-import type { FavoriteItem, HistoryItem, SentenceFavorite, WordEntry } from '../learning';
+import type { FavoriteItem, HistoryItem, SentenceFavorite, WordBook, WordEntry } from '../learning';
 
 /**
  * Contracts of the sync module.
@@ -77,6 +77,8 @@ export type VocabularyFile = {
   updatedAt: number;
   items: WordEntry[];
   deleted: CollectionTombstones;
+  /** Word books (groups); optional so older app versions read the file without crashing. */
+  books?: WordBook[];
 };
 
 export type SubscriptionsFile = {
@@ -147,6 +149,12 @@ export type SubscriptionSource = {
   ): Promise<Result<unknown>>;
 };
 
+/** Word books ride alongside the vocabulary collection; no separate WebDAV file. */
+export type BookCollectionSource = {
+  snapshotBooks(): Promise<Result<WordBook[]>>;
+  replaceBooksFromSync(books: WordBook[]): Promise<Result<unknown>>;
+};
+
 export type SettingsSource = {
   load(): Promise<Result<SettingsSnapshot>>;
   save(settings: Settings, stamps: SettingsStamps, updatedAt: number): Promise<Result<unknown>>;
@@ -157,6 +165,7 @@ export type SyncAdapter = {
   favorites: SyncCollectionSource<FavoriteItem>;
   sentences: SyncCollectionSource<SentenceFavorite>;
   vocabulary: SyncCollectionSource<WordEntry>;
+  vocabularyBooks: BookCollectionSource;
   history: SyncCollectionSource<HistoryItem>;
   settings: SettingsSource;
 };

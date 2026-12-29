@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Result } from '@/src/core/foundation';
@@ -8,6 +8,7 @@ import {
   reviewQueue,
   vocabularySummary,
   type ReviewGrade,
+  type WordBook,
   type WordEntry,
 } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
@@ -21,9 +22,12 @@ import { useTheme } from '@/src/ui/theme/useTheme';
 import {
   AppButton,
   Card,
+  Chip,
+  ChoiceSheet,
   ConfirmDialog,
   EmptyState,
   ErrorState,
+  FormField,
   IconButton,
   NavHeader,
   SearchField,
@@ -49,16 +53,30 @@ export default function VocabularyScreen() {
   const [grading, setGrading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const gradingRef = useRef(false);
+  const [books, setBooks] = useState<WordBook[]>([]);
+  const [selectedBookId, setSelectedBookId] = useState<string | undefined>(undefined);
+  const [moveTarget, setMoveTarget] = useState<WordEntry | null>(null);
+  const [creatingBook, setCreatingBook] = useState(false);
+  const [newBookName, setNewBookName] = useState('');
+  const [newBookError, setNewBookError] = useState('');
+  const [savingBook, setSavingBook] = useState(false);
 
   const resource = useAsyncResource(
     (): Promise<Result<WordEntry[]>> => learning.vocabulary.list(),
     [],
   );
   const reload = resource.reload;
+
+  const loadBooks = useCallback(async () => {
+    const result = await learning.vocabulary.listBooks();
+    if (result.ok) setBooks(result.value);
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       reload();
-    }, [reload]),
+      void loadBooks();
+    }, [reload, loadBooks]),
   );
   useAndroidBackHandler(
     () => {
@@ -84,6 +102,7 @@ export default function VocabularyScreen() {
     const needle = query.trim().toLowerCase();
     const now = Date.now();
     return vocabulary.filter((entry) => {
+      if (selectedBookId !== undefined && entry.bookId !== selectedBookId) return false;
       if (filter === 'due' && entry.dueAt > now) return false;
       if (filter === 'learning' && entry.mastery !== 'learning') return false;
       if (filter === 'known' && entry.mastery !== 'known') return false;
@@ -94,7 +113,7 @@ export default function VocabularyScreen() {
         entry.sentence.toLowerCase().includes(needle)
       );
     });
-  }, [vocabulary, query, filter]);
+  }, [vocabulary, query, filter, selectedBookId]);
 
   const speak = async (word: string) => {
     const result = await speech.speak(
@@ -156,6 +175,40 @@ export default function VocabularyScreen() {
     } else {
       toast.error(t('common.failed', { message: result.error.message }));
     }
+  };
+
+  const onMoveSelect = async (value: string) => {
+    if (!moveTarget) return;
+    const bookId = value === '' ? undefined : value;
+    const result = await learning.vocabulary.update(moveTarget.id, { bookId });
+    setMoveTarget(null);
+    if (!result.ok) {
+      toast.error(t('common.failed', { message: result.error.message }));
+      return;
+    }
+    resource.setData(result.value);
+    await loadBooks();
+    toast.success(t('vocabulary.bookMoved'));
+  };
+
+  const saveNewBook = async () => {
+    const name = newBookName.trim();
+    if (!name) {
+      setNewBookError(t('vocabulary.bookNameError'));
+      return;
+    }
+    setSavingBook(true);
+    const result = await learning.vocabulary.addBook({ name });
+    setSavingBook(false);
+    if (!result.ok) {
+      toast.error(t('common.failed', { message: result.error.message }));
+      return;
+    }
+    setCreatingBook(false);
+    setNewBookName('');
+    setNewBookError('');
+    await loadBooks();
+    toast.success(t('vocabulary.bookCreated'));
   };
 
   const exportVocabulary = async (kind: 'csv' | 'anki') => {
@@ -428,6 +481,13 @@ export default function VocabularyScreen() {
           onPress={() => void speak(entry.word)}
         />
         <IconButton
+          icon="folder-outline"
+          label={t('vocabulary.bookMoveLabel', { word: entry.word })}
+          size={18}
+          color={theme.colors.textSecondary}
+          onPress={() => setMoveTarget(entry)}
+        />
+        <IconButton
           icon="trash-outline"
           label={t('a11y.deleteWordButton', { word: entry.word })}
           size={18}
@@ -517,6 +577,34 @@ export default function VocabularyScreen() {
             value={filter}
             onChange={setFilter}
           />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.bookChips}
+            contentContainerStyle={styles.bookChipsContent}
+          >
+            <Chip
+              label={t('vocabulary.bookAll')}
+              selected={selectedBookId === undefined}
+              onPress={() => setSelectedBookId(undefined)}
+              accessibilityLabel={t('vocabulary.bookAll')}
+            />
+            {books.map((book) => (
+              <Chip
+                key={book.id}
+                label={book.name}
+                selected={selectedBookId === book.id}
+                onPress={() => setSelectedBookId(book.id)}
+                accessibilityLabel={book.name}
+              />
+            ))}
+            <Chip
+              label={t('vocabulary.bookNew')}
+              icon="add-outline"
+              onPress={() => setCreatingBook(true)}
+              accessibilityLabel={t('vocabulary.bookNew')}
+            />
+          </ScrollView>
           <View style={styles.toolRow}>
             <Text style={[styles.toolText, { color: theme.colors.textSecondary }]}>
               {t('vocabulary.listTitle', { count: filtered.length })}
@@ -535,6 +623,69 @@ export default function VocabularyScreen() {
         onConfirm={() => void confirmDelete()}
         onCancel={() => setPendingDelete(null)}
       />
+      <ChoiceSheet
+        visible={moveTarget !== null}
+        title={t('vocabulary.bookMoveTitle')}
+        value={moveTarget?.bookId ?? ''}
+        options={[
+          { value: '', label: t('vocabulary.bookDefault') },
+          ...books.map((book) => ({ value: book.id, label: book.name })),
+        ]}
+        onSelect={(value) => void onMoveSelect(value)}
+        onClose={() => setMoveTarget(null)}
+      />
+      <Modal
+        transparent
+        visible={creatingBook}
+        animationType="fade"
+        onRequestClose={() => setCreatingBook(false)}
+      >
+        <View style={[styles.bookModalBackdrop, { backgroundColor: theme.colors.overlay }]}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setCreatingBook(false)}
+            accessible={false}
+          />
+          <View
+            style={[
+              styles.bookModalSheet,
+              { backgroundColor: theme.colors.cardElevated, borderColor: theme.colors.border },
+            ]}
+          >
+            <Text style={[styles.bookModalTitle, { color: theme.colors.text }]}>
+              {t('vocabulary.bookNewTitle')}
+            </Text>
+            <FormField
+              label={t('vocabulary.bookNameLabel')}
+              value={newBookName}
+              onChangeText={(text) => {
+                setNewBookName(text);
+                setNewBookError('');
+              }}
+              error={newBookError}
+              placeholder={t('vocabulary.bookNamePlaceholder')}
+              accessibilityLabel={t('vocabulary.bookNameLabel')}
+              maxLength={80}
+              autoFocus
+            />
+            <View style={styles.bookModalActions}>
+              <AppButton
+                label={t('common.cancel')}
+                tone="ghost"
+                compact
+                onPress={() => setCreatingBook(false)}
+                style={styles.flex}
+              />
+              <AppButton
+                label={t('vocabulary.bookCreate')}
+                busy={savingBook}
+                onPress={() => void saveNewBook()}
+                style={styles.flex}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -561,6 +712,18 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   toolText: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  bookChips: { flexGrow: 0, marginTop: 8 },
+  bookChipsContent: { gap: 8, paddingVertical: 4 },
+  bookModalBackdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
+  bookModalSheet: {
+    borderRadius: 20,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+    padding: 18,
+  },
+  bookModalTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.2 },
+  bookModalActions: { flexDirection: 'row', gap: 8 },
   skeletonWrap: { paddingHorizontal: 20, paddingTop: 12 },
   content: {
     paddingHorizontal: 20,
