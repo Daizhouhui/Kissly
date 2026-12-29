@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { filterSubscriptions, type Subscription } from '@/src/core/library';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { subscriptions } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { asHref, addSubscriptionHref, channelHref } from '@/src/app/nav/routes';
 import { presentError } from '@/src/app/errors/presentError';
 import { pickTextFile, shareTextFile } from '@/src/app/files/fileTransfer';
@@ -37,7 +38,9 @@ export default function SubscriptionsScreen() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<PendingDelete>(null);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const movingRef = useRef(false);
 
   const resource = useAsyncResource(
     (): Promise<Result<Subscription[]>> => subscriptions.list(),
@@ -55,12 +58,31 @@ export default function SubscriptionsScreen() {
     [resource.state],
   );
   const filtered = useMemo(() => filterSubscriptions(items, query), [items, query]);
+  const indexById = useMemo(
+    () => new Map(items.map((entry, index) => [entry.channelId, index])),
+    [items],
+  );
   const allSelected = filtered.length > 0 && filtered.every((item) => selected.has(item.channelId));
 
   const exitManage = () => {
     setManage(false);
     setSelected(new Set());
   };
+
+  useAndroidBackHandler(
+    () => {
+      if (pending) {
+        setPending(null);
+        return true;
+      }
+      if (manage) {
+        exitManage();
+        return true;
+      }
+      return false;
+    },
+    manage || pending !== null,
+  );
 
   const toggleSelected = (channelId: string) => {
     setSelected((prev) => {
@@ -76,17 +98,25 @@ export default function SubscriptionsScreen() {
   };
 
   const move = async (index: number, delta: -1 | 1) => {
+    if (movingRef.current) return;
     const target = index + delta;
     if (target < 0 || target >= items.length) return;
     const next = [...items];
     const [moved] = next.splice(index, 1);
     next.splice(target, 0, moved);
-    const result = await subscriptions.reorder(next);
-    if (result.ok) resource.setData(result.value);
-    else
-      toast.error(
-        t('subscriptions.removeFailed', { message: presentError(result.error, t).message }),
-      );
+    movingRef.current = true;
+    setMoving(true);
+    try {
+      const result = await subscriptions.reorder(next);
+      if (result.ok) resource.setData(result.value);
+      else
+        toast.error(
+          t('subscriptions.removeFailed', { message: presentError(result.error, t).message }),
+        );
+    } finally {
+      movingRef.current = false;
+      setMoving(false);
+    }
   };
 
   const confirmDelete = async () => {
@@ -295,7 +325,7 @@ export default function SubscriptionsScreen() {
         ListHeaderComponent={header}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => {
-          const realIndex = items.findIndex((entry) => entry.channelId === item.channelId);
+          const realIndex = indexById.get(item.channelId) ?? -1;
           const checked = selected.has(item.channelId);
           return (
             <View style={[styles.row, { borderBottomColor: theme.colors.divider }]}>
@@ -340,14 +370,14 @@ export default function SubscriptionsScreen() {
                     icon="chevron-up"
                     label={t('a11y.moveUp', { label: item.title })}
                     size={18}
-                    disabled={realIndex <= 0}
+                    disabled={moving || realIndex <= 0}
                     onPress={() => void move(realIndex, -1)}
                   />
                   <IconButton
                     icon="chevron-down"
                     label={t('a11y.moveDown', { label: item.title })}
                     size={18}
-                    disabled={realIndex < 0 || realIndex >= items.length - 1}
+                    disabled={moving || realIndex < 0 || realIndex >= items.length - 1}
                     onPress={() => void move(realIndex, 1)}
                   />
                   <IconButton

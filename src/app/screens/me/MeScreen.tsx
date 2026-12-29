@@ -1,7 +1,14 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -19,7 +26,9 @@ import {
 } from '@/src/app/runtime/services';
 import { useYoutubeStatus } from '@/src/app/runtime/youtubeStatusStore';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { asHref, settingsHref } from '@/src/app/nav/routes';
+import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
 import { presentError } from '@/src/app/errors/presentError';
 import { relativeTime } from '@/src/app/format';
 import {
@@ -56,6 +65,12 @@ export default function MeScreen() {
   const [dialog, setDialog] = useState<'tab' | 'title' | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  const scrollToTop = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, []);
+  useScrollToTopEvent('me', scrollToTop);
 
   const overview = useAsyncResource(async () => {
     const [vocabulary, sentences, history] = await Promise.all([
@@ -99,6 +114,14 @@ export default function MeScreen() {
         : null,
     [overviewData],
   );
+
+  useAndroidBackHandler(() => {
+    if (dialog) {
+      setDialog(null);
+      return true;
+    }
+    return false;
+  }, dialog !== null);
   const avatarUri = upgradeYoutubeAvatarUrl(youtube.avatar) || youtube.avatar;
   const loginValue =
     youtube.status === 'loggedIn'
@@ -184,6 +207,7 @@ export default function MeScreen() {
       ]}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >

@@ -55,6 +55,8 @@ export type DecideGesturesInput = {
   playing: boolean;
   adPlaying: boolean;
   controlsOpen: boolean;
+  /** Active sheets/panels block foreground gesture decisions. */
+  sheetOpen?: boolean;
 };
 
 /**
@@ -63,6 +65,7 @@ export type DecideGesturesInput = {
  * temporary 2× hold, and single taps still work when gestures are disabled.
  */
 export function decideGestures(input: DecideGesturesInput): GestureDecision {
+  if (input.sheetOpen) return 'none';
   if (input.adPlaying) return 'none';
   if (Math.abs(input.movedDy) > MOVE_CANCEL_DP) return 'none';
   if (input.holdMs >= LONG_PRESS_MS) {

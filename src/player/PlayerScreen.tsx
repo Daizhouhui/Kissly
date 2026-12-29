@@ -15,6 +15,7 @@ import { parseStartAt } from '../core/learning';
 import type { Cue } from '../core/captions';
 import { playerT } from './i18n';
 import { createPlayerController, type PlayerController } from './state/controller';
+import { decidePlayerBack } from './state/backAction';
 import { loadQualityPref } from './state/quality';
 import { selectIsFullscreenLayout } from './state/selectors';
 import { createPlayerSettingsStore } from './state/settings';
@@ -112,8 +113,23 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
   }, [controller, onBack]);
 
   useEffect(() => {
+    const closeWordLookup = wordLookup.close;
+    const wordLookupOpen = wordLookup.card !== null;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (controller.getState().fullscreen !== 'portrait') {
+      const action = decidePlayerBack(controller.getState(), wordLookupOpen);
+      if (action.kind === 'closeWordLookup') {
+        closeWordLookup();
+        return true;
+      }
+      if (action.kind === 'openMorePanel') {
+        controller.act(action);
+        return true;
+      }
+      if (action.kind === 'closeSheet') {
+        controller.act(action);
+        return true;
+      }
+      if (action.kind === 'toggleFullscreen') {
         controller.act({ kind: 'toggleFullscreen' });
         return true;
       }
@@ -121,7 +137,7 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
       return true;
     });
     return () => subscription.remove();
-  }, [controller, handleBack]);
+  }, [controller, handleBack, wordLookup.card, wordLookup.close]);
 
   return (
     <View

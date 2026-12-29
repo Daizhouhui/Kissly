@@ -292,6 +292,7 @@ export function Sheet(props: {
   visible: boolean;
   title: string;
   onClose: () => void;
+  onRequestClose?: () => void;
   children: ReactNode;
   /** 收藏/确认动作渲染在头部右侧（查词面板 ❤/✓），默认仅关闭钮。 */
   closeAlign?: 'left' | 'right';
@@ -300,8 +301,9 @@ export function Sheet(props: {
 }) {
   const { styles } = usePlayerStyles(createStyles);
   const insets = useSafeAreaInsets();
+  const close = props.onRequestClose ?? props.onClose;
   return (
-    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
+    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView
         style={styles.sheetBackdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
