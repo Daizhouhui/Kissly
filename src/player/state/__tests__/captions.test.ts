@@ -439,6 +439,15 @@ describe('caption coordinator windows and queries', () => {
     expect(await coordinator.nextCueRange(0)).toBeNull();
   });
 
+  it('returns empty range / search / export once disposed', async () => {
+    const { coordinator } = makeCoordinator();
+    await coordinator.load(false);
+    await coordinator.dispose();
+    expect(await coordinator.readRange(0, 2)).toEqual([]);
+    expect(await coordinator.search('second')).toEqual([]);
+    expect(await coordinator.exportSubtitles('srt', 'original')).toBe('');
+  });
+
   it('uses the configured learning language for cache lookups', async () => {
     const settings = applySettingsPatch(DEFAULT_SETTINGS, { learningLang: 'ja' });
     const { coordinator, events } = makeCoordinator({ settings });

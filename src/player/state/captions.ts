@@ -304,15 +304,18 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
     syncToTime,
     readWindow,
     async readRange(startIndex, count) {
+      if (disposed) return [];
       const reqSeq = ++windowSeq;
       const range = await store.readRange(startIndex, count);
-      if (reqSeq !== windowSeq) return [];
+      if (disposed || reqSeq !== windowSeq) return [];
       return range;
     },
     search(query, limit) {
+      if (disposed) return Promise.resolve([]);
       return store.search(query, limit);
     },
     exportSubtitles(format, mode) {
+      if (disposed) return Promise.resolve('');
       return store.exportSubtitles(format, mode);
     },
     iterate() {
@@ -340,6 +343,7 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
       return { start: cue.start, end: cue.end };
     },
     async nextCueRange(index) {
+      if (disposed) return null;
       const anchor = activeIndex;
       const next = index + 1;
       if (next < 0 || next >= store.size) return null;
@@ -353,7 +357,7 @@ export function createCaptionCoordinator(deps: CaptionCoordinatorDeps): CaptionC
       } else {
         const range = await store.readRange(next, 2);
         // Active cue may have moved while awaiting; discard a stale lookup.
-        if (anchor !== activeIndex) return null;
+        if (disposed || anchor !== activeIndex) return null;
         cue = range[0];
         following = range[1];
       }

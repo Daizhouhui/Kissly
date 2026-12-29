@@ -232,6 +232,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
   useEffect(() => {
     if (!videoId) return;
     let cancelled = false;
+    let controller: PlayerController | null = null;
+    let claimed = false;
     const logger = createLogger({ scope: 'player' });
     const runtime = getPlayerRuntime();
     const settingsStore = createPlayerSettingsStore({
@@ -266,7 +268,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
       const settings = await settingsStore.load();
       const qualityPref = await loadQualityPref(runtime.kv, settings);
       if (cancelled) return;
-      const controller = createPlayerController({
+      controller = createPlayerController({
         videoId,
         title,
         author,
@@ -287,39 +289,46 @@ export function PlayerScreen(props: PlayerScreenProps) {
           current ? { ...current, reloadTick: current.reloadTick + 1 } : current,
         );
       });
+      if (cancelled) {
+        controller.dispose();
+        return;
+      }
+      claimed = true;
       setSession({ controller, reloadTick: 0, title, author, videoId });
       void controller.start();
     })();
     return () => {
       cancelled = true;
+      if (!claimed) controller?.dispose();
     };
     // The controller is created once per video; window size changes are
     // forwarded through handleWindowResized instead of recreating it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, title, author, startAt]);
 
-  useEffect(() => {
-    if (!session) return;
-    session.controller.handleWindowResized(windowSize.width, windowSize.height);
-  }, [session, windowSize.width, windowSize.height]);
+  const controller = session?.controller ?? null;
 
   useEffect(() => {
-    if (!session) return;
+    if (!controller) return;
+    controller.handleWindowResized(windowSize.width, windowSize.height);
+  }, [controller, windowSize.width, windowSize.height]);
+
+  useEffect(() => {
+    if (!controller) return;
     const subscription = AppState.addEventListener('change', (state) => {
-      session.controller.handleAppStateChanged(state === 'active');
+      controller.handleAppStateChanged(state === 'active');
     });
     return () => subscription.remove();
-  }, [session]);
+  }, [controller]);
 
   useEffect(() => {
-    if (!session) return;
-    const { controller } = session;
+    if (!controller) return;
     return () => {
       controller.leave();
       // 会话退出后清掉跨会话残留的网络探针缓存与在途 Promise。
       resetProbeNetworkCache();
     };
-  }, [session]);
+  }, [controller]);
 
   if (!videoId) {
     return (
