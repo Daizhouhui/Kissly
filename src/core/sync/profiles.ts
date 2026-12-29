@@ -1,6 +1,7 @@
 import type { KeyValueStore } from '../foundation/kv';
 import type { Logger } from '../foundation/log';
 import { err, ok, toAppError, type Result } from '../foundation/result';
+import { tr } from '../i18n';
 
 /** WebDAV URL validation, saved profiles and provider presets. */
 
@@ -39,19 +40,19 @@ function isLoopbackHost(hostname: string): boolean {
  */
 export function webdavServerUrlError(value: string): string | null {
   const normalized = normalizeWebdavServerUrl(value);
-  if (!normalized) return '请填写 WebDAV 服务器地址';
+  if (!normalized) return tr('请填写 WebDAV 服务器地址');
   let parsed: URL;
   try {
     parsed = new URL(normalized);
   } catch {
-    return 'WebDAV 地址格式不正确，请输入以 https:// 开头的完整地址';
+    return tr('WebDAV 地址格式不正确，请输入以 https:// 开头的完整地址');
   }
   if (parsed.protocol === 'https:') return null;
   if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) return null;
   if (parsed.protocol === 'http:') {
-    return 'WebDAV 地址必须使用 https://（明文 http 会暴露账号密码，仅本机回环地址可豁免）';
+    return tr('WebDAV 地址必须使用 https://（明文 http 会暴露账号密码，仅本机回环地址可豁免）');
   }
-  return 'WebDAV 地址必须使用 https://';
+  return tr('WebDAV 地址必须使用 https://');
 }
 
 function normalizeFolder(value: unknown): string {
@@ -207,9 +208,9 @@ export function webdavProfileNameFor(url: string): string {
   const provider = findWebdavProvider(url);
   if (provider) return provider.name;
   try {
-    return new URL(url).hostname.replace(/^www\./, '') || '自定义 WebDAV';
+    return new URL(url).hostname.replace(/^www\./, '') || tr('自定义 WebDAV');
   } catch {
-    return '自定义 WebDAV';
+    return tr('自定义 WebDAV');
   }
 }
 

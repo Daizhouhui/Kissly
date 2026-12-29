@@ -1,4 +1,5 @@
 import type { Logger } from '../foundation/log';
+import { trIn } from '../i18n';
 
 /** Study plan, daily goals and reminder logic (pure; platform notifications injected). */
 
@@ -17,39 +18,6 @@ type StudyPlanCopy = {
   reminderBody: string;
 };
 
-const COPY: Record<StudyPlanLang, StudyPlanCopy> = {
-  'zh-CN': {
-    goalProgress: '今日新增生词 {words}/{wordGoal} · 今日新增句子 {sentences}/{sentenceGoal}',
-    needWords: '今日新增 {count} 个生词',
-    needSentences: '今日新增 {count} 个句子',
-    remaining: '今日目标还差：{items}',
-    copySeparator: '、',
-    doneCopy: '今日新增目标已完成，继续保持！',
-    reminderTitle: 'Kissly 每日学习',
-    reminderBody: '打开 Kissly，完成今日新增生词与句子收藏目标吧',
-  },
-  'zh-TW': {
-    goalProgress: '今日新增生詞 {words}/{wordGoal} · 今日新增句子 {sentences}/{sentenceGoal}',
-    needWords: '今日新增 {count} 個生詞',
-    needSentences: '今日新增 {count} 個句子',
-    remaining: '今日目標還差：{items}',
-    copySeparator: '、',
-    doneCopy: '今日新增目標已完成，繼續保持！',
-    reminderTitle: 'Kissly 每日學習',
-    reminderBody: '開啟 Kissly，完成今日新增生詞與句子收藏目標吧',
-  },
-  'en-US': {
-    goalProgress: 'New words {words}/{wordGoal} · New sentences {sentences}/{sentenceGoal}',
-    needWords: 'Add {count} new word(s) today',
-    needSentences: 'Add {count} new sentence(s) today',
-    remaining: 'Still needed today: {items}',
-    copySeparator: ', ',
-    doneCopy: "Today's new goal is complete. Keep it up!",
-    reminderTitle: 'Kissly daily study',
-    reminderBody: 'Open Kissly and finish today’s new words and sentence favorites.',
-  },
-};
-
 function normalizeLang(lang?: string): StudyPlanLang {
   if (lang === 'zh-TW' || lang === 'en-US') return lang;
   return 'zh-CN';
@@ -62,7 +30,20 @@ function interpolate(template: string, vars: Record<string, string>): string {
 }
 
 export function studyPlanCopy(lang?: string): StudyPlanCopy {
-  return COPY[normalizeLang(lang)];
+  const normalized = normalizeLang(lang);
+  return {
+    goalProgress: trIn(
+      normalized,
+      '今日新增生词 {words}/{wordGoal} · 今日新增句子 {sentences}/{sentenceGoal}',
+    ),
+    needWords: trIn(normalized, '今日新增 {count} 个生词'),
+    needSentences: trIn(normalized, '今日新增 {count} 个句子'),
+    remaining: trIn(normalized, '今日目标还差：{items}'),
+    copySeparator: trIn(normalized, '、'),
+    doneCopy: trIn(normalized, '今日新增目标已完成，继续保持！'),
+    reminderTitle: trIn(normalized, 'Kissly 每日学习'),
+    reminderBody: trIn(normalized, '打开 Kissly，完成今日新增生词与句子收藏目标吧'),
+  };
 }
 
 export function parseReminderTime(value: string): ReminderClock {
