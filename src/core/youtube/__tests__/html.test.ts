@@ -51,8 +51,9 @@ describe('legacy html-entities oracle', () => {
   });
 
   it('decodes common named punctuation and typographic entities', () => {
-    expect(decodeHtmlEntities('&copy; &mdash; &bull; &rsquo; &hellip; &times;'))
-      .toBe('© — • ’ … ×');
+    expect(decodeHtmlEntities('&copy; &mdash; &bull; &rsquo; &hellip; &times;')).toBe(
+      '© — • ’ … ×',
+    );
     expect(decodeHtmlEntities('&eacute; &agrave; &ntilde; &middot; &raquo;')).toBe('é à ñ · »');
     expect(decodeHtmlEntities('&nbsp;x')).toBe(' x');
   });

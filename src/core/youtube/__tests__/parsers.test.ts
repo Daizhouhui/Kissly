@@ -1,10 +1,4 @@
-import {
-  parseCaptionText,
-  parseJson3,
-  parseSrv3,
-  parseVtt,
-  sortAndDedupeCues,
-} from '../parsers';
+import { parseCaptionText, parseJson3, parseSrv3, parseVtt, sortAndDedupeCues } from '../parsers';
 
 function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T {
   expect(result.ok).toBe(true);

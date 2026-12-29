@@ -228,7 +228,9 @@ describe('InnertubeClient', () => {
       if (url.includes('/youtubei/v1/player')) {
         return response(
           200,
-          JSON.stringify({ error: { status: 'LIVE_STREAM_OFFLINE', code: 400, message: 'offline' } }),
+          JSON.stringify({
+            error: { status: 'LIVE_STREAM_OFFLINE', code: 400, message: 'offline' },
+          }),
         );
       }
       return response(404, 'missing');
