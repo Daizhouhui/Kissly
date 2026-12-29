@@ -127,18 +127,21 @@ type CachedWord = {
 };
 
 function asStringList(value: unknown): string[] | undefined {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
-    ? (value as string[])
-    : undefined;
+  if (!Array.isArray(value)) return undefined;
+  const items = value.filter(
+    (item): item is string => typeof item === 'string' && item.trim().length > 0,
+  );
+  return items.length > 0 ? items : undefined;
 }
 
 function asSenseList(value: unknown): DictionarySense[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const senses: DictionarySense[] = [];
   for (const item of value) {
-    if (!item || typeof item !== 'object') return undefined;
+    // 旧缓存可能混入结构残缺的义项：跳过坏条目，保留其余有效义项，不整组丢弃。
+    if (!item || typeof item !== 'object') continue;
     const record = item as Record<string, unknown>;
-    if (typeof record.definition !== 'string' || !record.definition) return undefined;
+    if (typeof record.definition !== 'string' || !record.definition) continue;
     senses.push({
       pos: typeof record.pos === 'string' ? record.pos : undefined,
       definition: record.definition,

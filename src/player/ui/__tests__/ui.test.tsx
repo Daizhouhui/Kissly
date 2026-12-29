@@ -44,19 +44,28 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('expo-audio', () => ({
-  RecordingPresets: { HIGH_QUALITY: {} },
-  requestRecordingPermissionsAsync: jest.fn(async () => ({ granted: false })),
-  setAudioModeAsync: jest.fn(async () => {}),
-  useAudioPlayer: () => ({ pause: jest.fn(), replace: jest.fn(), play: jest.fn() }),
-  useAudioPlayerStatus: () => ({ playing: false }),
-  useAudioRecorder: () => ({
-    isRecording: false,
-    prepareToRecordAsync: jest.fn(async () => {}),
-    record: jest.fn(),
-    stop: jest.fn(async () => {}),
-    uri: null,
-  }),
+jest.mock('expo-audio', () => {
+  const player = { pause: jest.fn(), replace: jest.fn(), play: jest.fn() };
+  return {
+    RecordingPresets: { HIGH_QUALITY: {} },
+    requestRecordingPermissionsAsync: jest.fn(async () => ({ granted: false })),
+    setAudioModeAsync: jest.fn(async () => {}),
+    useAudioPlayer: () => player,
+    useAudioPlayerStatus: () => ({ playing: false }),
+    useAudioRecorder: () => ({
+      isRecording: false,
+      prepareToRecordAsync: jest.fn(async () => {}),
+      record: jest.fn(),
+      stop: jest.fn(async () => {}),
+      uri: null,
+    }),
+    __audioPlayer: player,
+  };
+});
+
+jest.mock('expo-speech', () => ({
+  speak: jest.fn(),
+  stop: jest.fn(async () => undefined),
 }));
 
 jest.mock('../../bridge/webview', () => {
@@ -692,6 +701,7 @@ describe('player word lookup', () => {
           onClose={wordLookup.close}
           onToggleSave={wordLookup.toggleSave}
           onRetry={wordLookup.retry}
+          onSpeak={wordLookup.speak}
         />
       </>
     );
@@ -766,6 +776,7 @@ describe('player word lookup', () => {
             onClose={wordLookup.close}
             onToggleSave={wordLookup.toggleSave}
             onRetry={wordLookup.retry}
+            onSpeak={wordLookup.speak}
           />
         </>
       );
@@ -802,6 +813,146 @@ describe('player word lookup', () => {
         { text: "don't", hit: true },
         { text: ' stop', hit: false },
       ]);
+    });
+
+    it('renders POS tags, senses, examples and synonyms from rich data', async () => {
+      const { controller, platform } = await makeController();
+      platform.lookupWord.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          word: 'hello',
+          lemma: 'hello',
+          meaning: '你好',
+          fromCache: false,
+          phoneticUs: 'həˈloʊ',
+          phoneticUk: 'həˈləʊ',
+          tags: ['verb', '中考', 'verb'],
+          senses: [
+            {
+              pos: 'verb',
+              definition: 'to greet',
+              example: 'Hello there!',
+              synonyms: ['greet', 'salute'],
+            },
+            { pos: 'noun', definition: 'a greeting' },
+          ],
+          localHit: true,
+          dataSource: 'mixed',
+        },
+      } as never);
+      await render(<WordLookupHarness controller={controller} />);
+      await act(async () => {
+        send(controller, tickEvent({ timeSec: 0.5 }));
+      });
+      await fireEvent(screen.getByText('Hello'), 'longPress');
+      await waitFor(() => expect(screen.getByTestId('word-panel-meaning')).toBeTruthy());
+
+      expect(screen.getByTestId('word-panel-tags')).toBeTruthy();
+      expect(screen.getAllByText('verb').length).toBeGreaterThan(0);
+      expect(screen.getByText('中考')).toBeTruthy();
+      expect(screen.getByTestId('word-panel-senses')).toBeTruthy();
+      expect(screen.getByText('to greet')).toBeTruthy();
+      expect(screen.getByText('“Hello there!”')).toBeTruthy();
+      expect(screen.getByText('greet, salute')).toBeTruthy();
+      expect(screen.getByText('a greeting')).toBeTruthy();
+    });
+
+    it('plays the US pronunciation audio through the audio player when a US audio URL exists', async () => {
+      const { controller, platform } = await makeController();
+      const audioMock = jest.requireMock('expo-audio') as {
+        __audioPlayer: { replace: jest.Mock; play: jest.Mock; pause: jest.Mock };
+      };
+      const speechMock = jest.requireMock('expo-speech') as { speak: jest.Mock; stop: jest.Mock };
+      platform.lookupWord.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          word: 'hello',
+          lemma: 'hello',
+          meaning: '你好',
+          fromCache: false,
+          phoneticUs: 'həˈloʊ',
+          phoneticAudioUs: 'https://example.com/hello-us.mp3',
+          phoneticAudioUk: 'https://example.com/hello-uk.mp3',
+          senses: [{ pos: 'verb', definition: 'to greet' }],
+        },
+      } as never);
+      await render(<WordLookupHarness controller={controller} />);
+      await act(async () => {
+        send(controller, tickEvent({ timeSec: 0.5 }));
+      });
+      await fireEvent(screen.getByText('Hello'), 'longPress');
+      await waitFor(() => expect(screen.getByTestId('word-panel-speak-us')).toBeTruthy());
+
+      audioMock.__audioPlayer.replace.mockClear();
+      audioMock.__audioPlayer.play.mockClear();
+      speechMock.speak.mockClear();
+      await fireEvent.press(screen.getByTestId('word-panel-speak-us'));
+
+      expect(audioMock.__audioPlayer.replace).toHaveBeenCalledWith({
+        uri: 'https://example.com/hello-us.mp3',
+      });
+      expect(audioMock.__audioPlayer.play).toHaveBeenCalled();
+      expect(speechMock.speak).not.toHaveBeenCalled();
+    });
+
+    it('falls back to system TTS with the accent language when no audio URL exists', async () => {
+      const { controller, platform } = await makeController();
+      const speechMock = jest.requireMock('expo-speech') as { speak: jest.Mock; stop: jest.Mock };
+      platform.lookupWord.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          word: 'hello',
+          lemma: 'hello',
+          meaning: '你好',
+          fromCache: false,
+          phoneticUs: 'həˈloʊ',
+          phoneticUk: 'həˈləʊ',
+          senses: [{ pos: 'verb', definition: 'to greet' }],
+        },
+      } as never);
+      await render(<WordLookupHarness controller={controller} />);
+      await act(async () => {
+        send(controller, tickEvent({ timeSec: 0.5 }));
+      });
+      await fireEvent(screen.getByText('Hello'), 'longPress');
+      await waitFor(() => expect(screen.getByTestId('word-panel-speak-us')).toBeTruthy());
+
+      speechMock.speak.mockClear();
+      await fireEvent.press(screen.getByTestId('word-panel-speak-us'));
+      expect(speechMock.speak).toHaveBeenCalledWith(
+        'Hello',
+        expect.objectContaining({ language: 'en-US' }),
+      );
+      await fireEvent.press(screen.getByTestId('word-panel-speak-uk'));
+      expect(speechMock.speak).toHaveBeenLastCalledWith(
+        'Hello',
+        expect.objectContaining({ language: 'en-GB' }),
+      );
+    });
+
+    it('does not crash when an old cache card lacks tags, senses or audio fields', async () => {
+      const onSpeak = jest.fn();
+      await render(
+        <WordPanel
+          card={{
+            word: 'Hi',
+            sentence: 'Hi there',
+            loading: false,
+            meaning: '嗨',
+            saving: false,
+            saved: false,
+          }}
+          onClose={jest.fn()}
+          onToggleSave={jest.fn()}
+          onRetry={jest.fn()}
+          onSpeak={onSpeak}
+        />,
+      );
+      expect(screen.getByTestId('word-panel-meaning')).toBeTruthy();
+      expect(screen.queryByTestId('word-panel-tags')).toBeNull();
+      expect(screen.queryByTestId('word-panel-senses')).toBeNull();
+      expect(screen.queryByTestId('word-panel-speak-us')).toBeNull();
+      expect(onSpeak).not.toHaveBeenCalled();
     });
   });
 

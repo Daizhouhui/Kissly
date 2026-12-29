@@ -194,6 +194,7 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
         onClose={wordLookup.close}
         onToggleSave={wordLookup.toggleSave}
         onRetry={wordLookup.retry}
+        onSpeak={wordLookup.speak}
       />
       {notice ? (
         <NoticeToast
