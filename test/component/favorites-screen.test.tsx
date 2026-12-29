@@ -108,6 +108,7 @@ describe('FavoritesScreen（B8 收藏管理页）', () => {
     });
     expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
     expect(screen.queryByText(t('common.loading'))).toBeNull();
+    expect(screen.queryByText(t('favorites.counts', { videos: 0, sentences: 0 }))).toBeNull();
   });
 
   it('渲染标题、计数与视频/句子两个 tab', async () => {

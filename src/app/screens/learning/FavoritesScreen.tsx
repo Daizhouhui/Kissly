@@ -372,7 +372,7 @@ export default function FavoritesScreen() {
           value={tab}
           onChange={switchTab}
         />
-        {toolRow}
+        {resource.state.status === 'loading' ? null : toolRow}
       </View>
       <View style={styles.flex}>{body()}</View>
       <ConfirmDialog
