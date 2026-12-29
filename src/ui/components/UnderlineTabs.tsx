@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type UnderlineTabOption<T extends string> = { value: T; label: string };
@@ -67,6 +68,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 28, minHeight: 44 },
   item: { minHeight: 44, justifyContent: 'center' },
   stack: { alignItems: 'stretch' },
-  label: { fontSize: 15, fontWeight: '600' },
+  label: { fontSize: FONT_SIZE.callout, fontWeight: FONT_WEIGHT.semibold },
   underline: { height: 2.5, borderRadius: 999, marginTop: 3 },
 });

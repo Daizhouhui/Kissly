@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export function LoadingState({ label }: { label?: string }) {
@@ -24,5 +25,5 @@ export function LoadingState({ label }: { label?: string }) {
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, gap: 12 },
-  text: { fontSize: 13, fontWeight: '600' },
+  text: { fontSize: 13, fontWeight: FONT_WEIGHT.semibold },
 });

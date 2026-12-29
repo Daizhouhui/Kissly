@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { presentError } from '@/src/app/errors/presentError';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { AppButton } from './AppButton';
 
@@ -114,7 +115,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconWrapCompact: { width: 40, height: 40, borderRadius: 20 },
-  title: { fontSize: 16, fontWeight: '800', marginTop: 12, textAlign: 'center' },
+  title: { fontSize: 16, fontWeight: FONT_WEIGHT.heavy, marginTop: 12, textAlign: 'center' },
   message: {
     fontSize: 13.5,
     lineHeight: 20,
@@ -139,5 +140,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  inlineText: { flex: 1, fontSize: 12.5, fontWeight: '600', lineHeight: 17 },
+  inlineText: { flex: 1, fontSize: 12.5, fontWeight: FONT_WEIGHT.semibold, lineHeight: 17 },
 });

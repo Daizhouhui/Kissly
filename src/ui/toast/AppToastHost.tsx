@@ -6,6 +6,7 @@ import { announce } from '@/src/app/a11y/liveRegion';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { toast, useToastMessage } from './toast';
 
@@ -118,5 +119,5 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     minHeight: 48,
   },
-  text: { flexShrink: 1, fontSize: 13.5, fontWeight: '600', lineHeight: 19 },
+  text: { flexShrink: 1, fontSize: 13.5, fontWeight: FONT_WEIGHT.semibold, lineHeight: 19 },
 });

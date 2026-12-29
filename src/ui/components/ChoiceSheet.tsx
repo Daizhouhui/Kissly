@@ -6,6 +6,7 @@ import { useI18n } from '@/src/app/i18n/useI18n';
 import { focusView } from '@/src/app/a11y/focus';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
+import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type ChoiceOption = {
@@ -160,7 +161,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     marginBottom: 12,
   },
-  title: { fontSize: 18, fontWeight: '800', marginBottom: 12, letterSpacing: -0.2 },
+  title: { fontSize: 18, fontWeight: FONT_WEIGHT.heavy, marginBottom: 12, letterSpacing: -0.2 },
   list: { flexGrow: 0 },
   listContent: { gap: 8 },
   option: {
@@ -175,7 +176,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   optionText: { flex: 1 },
-  optionLabel: { fontSize: 15, fontWeight: '700' },
+  optionLabel: { fontSize: FONT_SIZE.callout, fontWeight: FONT_WEIGHT.bold },
   optionDesc: { fontSize: 12.5, marginTop: 2, lineHeight: 17 },
   cancel: {
     marginTop: 12,
@@ -186,5 +187,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cancelText: { fontSize: 14.5, fontWeight: '700' },
+  cancelText: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold },
 });

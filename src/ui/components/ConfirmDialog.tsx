@@ -4,6 +4,7 @@ import { useI18n } from '@/src/app/i18n/useI18n';
 import { focusView } from '@/src/app/a11y/focus';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
+import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type ConfirmDialogProps = {
@@ -136,8 +137,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 20,
   },
-  title: { fontSize: 18, fontWeight: '800', lineHeight: 25, letterSpacing: -0.2 },
-  message: { fontSize: 14, lineHeight: 21, marginTop: 8 },
+  title: { fontSize: 18, fontWeight: FONT_WEIGHT.heavy, lineHeight: 25, letterSpacing: -0.2 },
+  message: { fontSize: FONT_SIZE.body, lineHeight: 21, marginTop: 8 },
   buttons: { flexDirection: 'row', gap: 10, marginTop: 20 },
   button: {
     flex: 1,
@@ -149,5 +150,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
-  buttonText: { fontSize: 14.5, fontWeight: '800' },
+  buttonText: { fontSize: 14.5, fontWeight: FONT_WEIGHT.heavy },
 });

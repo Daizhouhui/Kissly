@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { TOUCH_TARGET } from '@/src/core/foundation/tokens';
+import { FONT_SIZE, TOUCH_TARGET } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type SearchFieldProps = {
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 16,
   },
-  input: { flex: 1, fontSize: 15, paddingVertical: 8 },
+  input: { flex: 1, fontSize: FONT_SIZE.callout, paddingVertical: 8 },
   clear: {
     width: TOUCH_TARGET.minimum,
     height: TOUCH_TARGET.minimum,

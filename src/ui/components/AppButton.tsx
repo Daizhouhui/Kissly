@@ -7,6 +7,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type AppButtonTone = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -91,6 +92,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   compact: { minHeight: 44, paddingHorizontal: 14, borderRadius: 999 },
-  label: { fontSize: 14.5, fontWeight: '800' },
+  label: { fontSize: 14.5, fontWeight: FONT_WEIGHT.heavy },
   compactLabel: { fontSize: 13 },
 });

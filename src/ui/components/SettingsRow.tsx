@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { IconButton } from './IconButton';
 import { IconTile, type IconTileTone } from './IconTile';
@@ -362,7 +362,7 @@ const styles = StyleSheet.create({
     minWidth: 48,
     textAlign: 'center',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: FONT_WEIGHT.heavy,
     fontVariant: ['tabular-nums'],
   },
 });

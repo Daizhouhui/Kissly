@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { IconButton } from './IconButton';
 
@@ -52,7 +53,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   titles: { flex: 1, paddingHorizontal: 8 },
-  title: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6, lineHeight: 36 },
+  title: {
+    fontSize: FONT_SIZE.hero,
+    fontWeight: FONT_WEIGHT.heavy,
+    letterSpacing: -0.6,
+    lineHeight: 36,
+  },
   subtitle: { fontSize: 13.5, marginTop: 2, lineHeight: 18 },
   right: { flexDirection: 'row', alignItems: 'center' },
 });

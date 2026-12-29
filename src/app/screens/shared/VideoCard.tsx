@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { formatDuration, formatPercent, relativeTime } from '@/src/app/format';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
@@ -242,12 +243,12 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     borderRadius: 5,
   },
-  durationText: { fontSize: 10.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  durationText: { fontSize: 10.5, fontWeight: FONT_WEIGHT.bold, fontVariant: ['tabular-nums'] },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 },
   progressFill: { height: 3 },
   bodyRow: { flex: 1, gap: 3, paddingRight: 40 },
   bodyColumn: { gap: 3, paddingRight: 40 },
-  title: { fontSize: 16, fontWeight: '600', lineHeight: 21 },
+  title: { fontSize: 16, fontWeight: FONT_WEIGHT.semibold, lineHeight: 21 },
   titleGrid: { fontSize: 13.5, lineHeight: 18 },
   secondary: { fontSize: 13, lineHeight: 17 },
   meta: { fontSize: 13, lineHeight: 17 },

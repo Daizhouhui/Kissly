@@ -4,6 +4,7 @@ import { useI18n } from '@/src/app/i18n/useI18n';
 import { focusView } from '@/src/app/a11y/focus';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
+import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { appAlert, useAlertRequest, type AlertButton } from './alert';
 
@@ -112,8 +113,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 20,
   },
-  title: { fontSize: 18, fontWeight: '800', lineHeight: 25, letterSpacing: -0.2 },
-  message: { fontSize: 14, lineHeight: 21, marginTop: 8 },
+  title: { fontSize: 18, fontWeight: FONT_WEIGHT.heavy, lineHeight: 25, letterSpacing: -0.2 },
+  message: { fontSize: FONT_SIZE.body, lineHeight: 21, marginTop: 8 },
   buttons: { marginTop: 20, gap: 8 },
   button: {
     flex: 1,
@@ -125,6 +126,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
-  buttonText: { fontSize: 14.5, fontWeight: '700' },
+  buttonText: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold },
   hiddenLabel: { position: 'absolute', width: 1, height: 1, opacity: 0 },
 });

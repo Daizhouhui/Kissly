@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export function SectionTitle({ title, right }: { title: string; right?: React.ReactNode }) {
@@ -28,5 +29,5 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 4,
   },
-  title: { fontSize: 14.5, fontWeight: '700', letterSpacing: 0.1 },
+  title: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold, letterSpacing: 0.1 },
 });

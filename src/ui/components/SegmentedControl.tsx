@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type SegmentOption<T extends string> = {
@@ -81,5 +82,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  label: { fontSize: 13, fontWeight: '700' },
+  label: { fontSize: 13, fontWeight: FONT_WEIGHT.bold },
 });
