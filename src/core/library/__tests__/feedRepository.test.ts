@@ -10,6 +10,7 @@ import {
   HOME_FIRST_BATCH,
   HOME_POOL_CACHE_KEY,
   HOME_POOL_LIMIT,
+  homePoolCacheKey,
   type ChannelSourceLike,
   type ChannelSummaryLike,
   type HistoryItem,
@@ -100,7 +101,10 @@ describe('library/FeedRepository home feed', () => {
       updatedAt: 10_000,
       poolSize: 20,
     });
-    const cached = kv.snapshot()[HOME_POOL_CACHE_KEY] as { updatedAt: number; items: VideoItem[] };
+    const cached = kv.snapshot()[homePoolCacheKey(['UC-a', 'UC-b'])] as {
+      updatedAt: number;
+      items: VideoItem[];
+    };
     expect(cached.updatedAt).toBe(10_000);
     expect(cached.items).toHaveLength(20);
   });
@@ -115,6 +119,37 @@ describe('library/FeedRepository home feed', () => {
     expect(cached.value.fromCache).toBe(true);
     expect(cached.value.items).toHaveLength(HOME_FIRST_BATCH);
     expect(calls.listFeed).toHaveLength(1);
+  });
+
+  it('treats the home pool cache key as order-insensitive for the same set', async () => {
+    const { repo, calls } = makeRepo();
+    await repo.loadHomeFeed({ channelIds: ['UC-a', 'UC-b'] });
+    const cached = await repo.loadHomeFeed({ channelIds: ['UC-b', 'UC-a'] });
+    expect(cached.ok).toBe(true);
+    if (!cached.ok) return;
+    expect(cached.value.fromCache).toBe(true);
+    expect(calls.listFeed).toHaveLength(1);
+  });
+
+  it('drops the stale pool and re-fetches when the subscription set changes', async () => {
+    let round = 0;
+    const { repo, calls } = makeRepo({
+      async listFeed() {
+        round += 1;
+        const base = round === 1 ? 0 : 100;
+        return ok(Array.from({ length: 10 }, (_, index) => summary(base + index)));
+      },
+    });
+    const first = await repo.loadHomeFeed({ channelIds: ['UC-a'] });
+    expect(first.ok && first.value.pool).toHaveLength(10);
+    const next = await repo.loadHomeFeed({ channelIds: ['UC-b', 'UC-c'] });
+    expect(next.ok).toBe(true);
+    if (!next.ok) return;
+    expect(next.value.fromCache).toBe(false);
+    expect(calls.listFeed).toHaveLength(2);
+    expect([...next.value.pool.map((item) => item.videoId)].sort()).toEqual(
+      Array.from({ length: 10 }, (_, index) => `v${100 + index}`),
+    );
   });
 
   it('refetches when the cache is stale or force is set', async () => {
@@ -468,7 +503,7 @@ describe('library/FeedRepository podcast, watching and cache', () => {
     await repo.loadHomeFeed({ channelIds: ['UC-a'] });
     await repo.loadChannelFeed('UC-a');
     expect(Object.keys(kv.snapshot()).sort()).toEqual(
-      [`${CHANNEL_FIRST_CACHE_PREFIX}UC-a`, HOME_POOL_CACHE_KEY].sort(),
+      [`${CHANNEL_FIRST_CACHE_PREFIX}UC-a`, homePoolCacheKey(['UC-a'])].sort(),
     );
     const cleared = await repo.clearCache();
     expect(cleared.ok).toBe(true);
@@ -479,6 +514,20 @@ describe('library/FeedRepository podcast, watching and cache', () => {
       updatedAt: 0,
       poolSize: 0,
     });
+  });
+
+  it('clears every cached home pool key for prior subscription sets', async () => {
+    const { repo, kv } = makeRepo();
+    await repo.loadHomeFeed({ channelIds: ['UC-a'] });
+    await repo.loadHomeFeed({ channelIds: ['UC-b', 'UC-c'] });
+    const homeKeysBefore = Object.keys(kv.snapshot()).filter((key) =>
+      key.startsWith(HOME_POOL_CACHE_KEY),
+    );
+    expect(homeKeysBefore).toHaveLength(2);
+    await repo.clearCache();
+    expect(Object.keys(kv.snapshot()).filter((key) => key.startsWith(HOME_POOL_CACHE_KEY))).toEqual(
+      [],
+    );
   });
 
   it('tolerates cache read and write failures', async () => {
@@ -508,6 +557,7 @@ describe('library/FeedRepository podcast, watching and cache', () => {
 
   it('returns a storage error when clearing the cache fails', async () => {
     const kv = createMemoryKeyValueStore();
+    kv.keys = async () => ['feed:home-pool'];
     kv.delete = async () => {
       throw new Error('delete failed');
     };
@@ -525,7 +575,7 @@ describe('library/FeedRepository podcast, watching and cache', () => {
 
   it('normalizes cached items and skips malformed entries', async () => {
     const kv = createMemoryKeyValueStore({
-      [HOME_POOL_CACHE_KEY]: {
+      [homePoolCacheKey(['UC-a'])]: {
         updatedAt: 9_000,
         items: [
           { videoId: 'v1', title: 'Cached', channelId: 'UC-a', channelTitle: 'A', published: 1 },
@@ -553,7 +603,7 @@ describe('library/FeedRepository podcast, watching and cache', () => {
   });
 
   it('ignores malformed cache payloads', async () => {
-    const kv = createMemoryKeyValueStore({ [HOME_POOL_CACHE_KEY]: 'garbage' });
+    const kv = createMemoryKeyValueStore({ [homePoolCacheKey(['UC-a'])]: 'garbage' });
     const { source, calls } = makeSource();
     const repo = createFeedRepository({
       kv,
