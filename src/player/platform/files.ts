@@ -60,5 +60,12 @@ export function createExpoSubtitleFileSystem(): SubtitleFileSystem {
     async exists(key) {
       return resolveFile(key).exists;
     },
+    async replace(sourceKey, targetKey) {
+      const source = resolveFile(sourceKey);
+      if (!source.exists) throw new Error(`source file not found: ${sourceKey}`);
+      const target = resolveFile(targetKey);
+      if (target.exists) target.delete();
+      await source.move(target, { overwrite: true });
+    },
   };
 }

@@ -39,8 +39,13 @@ export type SyncTransportEntry = {
  * bytes so the service can do conditional writes without a second request.
  */
 export interface SyncTransport {
-  get(path: string): Promise<Result<SyncTransportEntry | null>>;
-  put(path: string, data: Uint8Array, ifMatchEtag?: string): Promise<Result<{ etag: string }>>;
+  get(path: string, signal?: AbortSignal): Promise<Result<SyncTransportEntry | null>>;
+  put(
+    path: string,
+    data: Uint8Array,
+    ifMatchEtag?: string,
+    signal?: AbortSignal,
+  ): Promise<Result<{ etag: string }>>;
   ensureFolder?(): Promise<Result<void>>;
   test?(): Promise<Result<void>>;
 }
@@ -156,6 +161,9 @@ export type SyncAdapter = {
   settings: SettingsSource;
 };
 
+export type SyncFailureCategory =
+  'subscriptions' | 'favorites' | 'sentences' | 'vocabulary' | 'history' | 'progress' | 'settings';
+
 export type SyncSummary = {
   subscriptions: number;
   favorites: number;
@@ -164,6 +172,8 @@ export type SyncSummary = {
   progress: number;
   settingsUpdated: boolean;
   updatedAt: number;
+  /** Per-category failures kept for diagnostics; the sync still attempts the other channels. */
+  failures?: Partial<Record<SyncFailureCategory, string>>;
 };
 
 export type SyncState = 'idle' | 'syncing' | 'ok' | 'error';

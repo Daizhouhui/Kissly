@@ -1,4 +1,5 @@
-import { systemClock, type Clock } from '../foundation/clock';
+import { systemClock, type Clock, delay } from '../foundation/clock';
+import { createSerialQueue } from '../foundation/serialQueue';
 import type { Logger } from '../foundation/log';
 import { AppError, err, ok, toAppError, type Result } from '../foundation/result';
 import type { FavoriteItem, HistoryItem, SentenceFavorite, WordEntry } from '../learning';
@@ -15,6 +16,7 @@ import {
   progressLocalChanged,
   progressPayload,
   progressPayloadChanged,
+  type MergedProgress,
 } from './progressMerge';
 import {
   mergeSentences,
@@ -39,6 +41,7 @@ import {
   type SettingsFile,
   type SettingsSnapshot,
   type SettingsStamps,
+  type SyncFailureCategory,
   type SyncSettings,
   type Subscription,
   type SubscriptionSnapshot,
@@ -58,6 +61,8 @@ import {
 } from './vocabularyMerge';
 
 const HISTORY_SYNC_LIMIT = 120;
+/** Total GET→merge→PUT attempts per file before a 412 is surfaced to the caller. */
+const SYNC_CONFLICT_ROUNDS = 3;
 
 function parseJsonBytes<T>(entry: SyncTransportEntry | null): Result<T | null> {
   if (!entry) return ok(null);
@@ -80,6 +85,18 @@ function serializeJson(value: unknown): Uint8Array {
   return encodeUtf8(JSON.stringify(value));
 }
 
+function checkCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw AppError.cancelled('Sync cancelled', { code: 'sync-cancelled', retryable: false });
+  }
+}
+
+/** Exponential backoff between 412 retry rounds; skipped immediately when base is 0. */
+async function conflictBackoff(clock: Clock, baseMs: number, round: number): Promise<void> {
+  if (baseMs <= 0) return;
+  await delay(baseMs * 2 ** (round - 1), clock);
+}
+
 type CollectionMergeResult<TItem> = {
   items: TItem[];
   tombstones: CollectionTombstones;
@@ -96,6 +113,8 @@ type CollectionSyncParams<TItem, TFile extends CollectionFileShape<TItem>> = {
   transport: SyncTransport;
   path: string;
   clock: Clock;
+  signal?: AbortSignal;
+  backoffMs: number;
   readLocal: () => Promise<Result<CollectionSnapshot<TItem>>>;
   writeLocal: (items: TItem[], tombstones: CollectionTombstones) => Promise<Result<unknown>>;
   merge: (
@@ -118,49 +137,44 @@ async function syncCollectionFile<TItem, TFile extends CollectionFileShape<TItem
 ): Promise<Result<number>> {
   const local = await params.readLocal();
   if (!local.ok) return local;
-  const remoteRead = await params.transport.get(params.path);
-  if (!remoteRead.ok) return remoteRead;
-  const remoteParsed = parseJsonBytes<TFile>(remoteRead.value);
-  if (!remoteParsed.ok) return remoteParsed;
-  const remoteFile = remoteParsed.value;
-  const etag = remoteRead.value?.etag ?? '';
 
-  let finalMerged = params.merge(
-    local.value.items,
-    remoteFile?.items,
-    local.value.tombstones,
-    remoteFile?.deleted ?? {},
-  );
+  let finalMerged: CollectionMergeResult<TItem>;
+  let etag = '';
+  let remoteFile: TFile | null = null;
 
-  if (!remoteFile || params.payloadChanged(finalMerged, remoteFile)) {
+  // Round loop: a 412 means another device wrote between our GET and PUT. Re-read
+  // both sides and re-merge instead of overwriting its newer items; retry up to
+  // SYNC_CONFLICT_ROUNDS times before surfacing the conflict.
+  for (let round = 1; round <= SYNC_CONFLICT_ROUNDS; round += 1) {
+    checkCancelled(params.signal);
+    const remoteRead = await params.transport.get(params.path, params.signal);
+    if (!remoteRead.ok) return remoteRead;
+    const remoteParsed = parseJsonBytes<TFile>(remoteRead.value);
+    if (!remoteParsed.ok) return remoteParsed;
+    remoteFile = remoteParsed.value;
+    etag = remoteRead.value?.etag ?? '';
+
+    finalMerged = params.merge(
+      local.value.items,
+      remoteFile?.items,
+      local.value.tombstones,
+      remoteFile?.deleted ?? {},
+    );
+
+    if (remoteFile && !params.payloadChanged(finalMerged, remoteFile)) break;
+
     const putResult = await params.transport.put(
       params.path,
       serializeJson(params.payload(finalMerged, params.clock.now())),
       etag || undefined,
+      params.signal,
     );
-    if (!putResult.ok) {
-      if (!isSyncConflictError(putResult.error)) return putResult;
-      // Another device wrote between our GET and PUT: re-read both sides and
-      // merge again instead of overwriting its newer items with our snapshot.
-      const retryRead = await params.transport.get(params.path);
-      if (!retryRead.ok) return retryRead;
-      const retryParsed = parseJsonBytes<TFile>(retryRead.value);
-      if (!retryParsed.ok) return retryParsed;
-      const latest = await params.readLocal();
-      if (!latest.ok) return latest;
-      finalMerged = params.merge(
-        latest.value.items,
-        retryParsed.value?.items,
-        latest.value.tombstones,
-        retryParsed.value?.deleted ?? {},
-      );
-      const retryPut = await params.transport.put(
-        params.path,
-        serializeJson(params.payload(finalMerged, params.clock.now())),
-        retryRead.value?.etag || undefined,
-      );
-      if (!retryPut.ok) return retryPut;
-    }
+    if (putResult.ok) break;
+    if (!isSyncConflictError(putResult.error) || round === SYNC_CONFLICT_ROUNDS) return putResult;
+    await conflictBackoff(params.clock, params.backoffMs, round);
+    const latest = await params.readLocal();
+    if (!latest.ok) return latest;
+    local.value = latest.value;
   }
 
   // The server copy is the baseline; the latest local state may contain edits
@@ -170,9 +184,9 @@ async function syncCollectionFile<TItem, TFile extends CollectionFileShape<TItem
   if (!latest.ok) return latest;
   const applied = params.merge(
     latest.value.items,
-    finalMerged.items,
+    finalMerged!.items,
     latest.value.tombstones,
-    finalMerged.tombstones,
+    finalMerged!.tombstones,
   );
   if (params.localChanged(latest.value.items, latest.value.tombstones, applied)) {
     const written = await params.writeLocal(applied.items, applied.tombstones);
@@ -184,6 +198,8 @@ async function syncCollectionFile<TItem, TFile extends CollectionFileShape<TItem
 async function syncSubscriptionsFile(params: {
   transport: SyncTransport;
   clock: Clock;
+  signal?: AbortSignal;
+  backoffMs: number;
   readLocal: () => Promise<Result<SubscriptionSnapshot>>;
   writeLocal: (
     items: Subscription[],
@@ -194,72 +210,64 @@ async function syncSubscriptionsFile(params: {
   const path = SYNC_FILES.subscriptions;
   const local = await params.readLocal();
   if (!local.ok) return local;
-  const remoteRead = await params.transport.get(path);
-  if (!remoteRead.ok) return remoteRead;
-  const remoteParsed = parseJsonBytes<SubscriptionsFile>(remoteRead.value);
-  if (!remoteParsed.ok) return remoteParsed;
-  const remoteFile = remoteParsed.value;
-  const remoteItems = Array.isArray(remoteFile?.items) ? remoteFile.items : [];
-  const remoteDeleted = remoteFile?.deleted ?? {};
 
-  let finalMerged = mergeSubscriptions(
-    local.value.items,
-    remoteItems,
-    local.value.tombstones,
-    remoteDeleted,
-    local.value.orderUpdatedAt,
-    remoteFile?.orderUpdatedAt ?? remoteFile?.updatedAt ?? 0,
-  );
+  let finalMerged: ReturnType<typeof mergeSubscriptions>;
+  let remoteFile: SubscriptionsFile | null = null;
+  let etag = '';
 
-  const payloadOf = (merged: typeof finalMerged): SubscriptionsFile => ({
-    version: 2,
-    updatedAt: params.clock.now(),
-    orderUpdatedAt: merged.orderUpdatedAt,
-    items: merged.items,
-    deleted: merged.tombstones,
-  });
+  for (let round = 1; round <= SYNC_CONFLICT_ROUNDS; round += 1) {
+    checkCancelled(params.signal);
+    const remoteRead = await params.transport.get(path, params.signal);
+    if (!remoteRead.ok) return remoteRead;
+    const remoteParsed = parseJsonBytes<SubscriptionsFile>(remoteRead.value);
+    if (!remoteParsed.ok) return remoteParsed;
+    remoteFile = remoteParsed.value;
+    const remoteItems = Array.isArray(remoteFile?.items) ? remoteFile.items : [];
+    const remoteDeleted = remoteFile?.deleted ?? {};
+    etag = remoteRead.value?.etag ?? '';
 
-  if (!remoteFile || subscriptionPayloadChanged(finalMerged, remoteFile)) {
+    finalMerged = mergeSubscriptions(
+      local.value.items,
+      remoteItems,
+      local.value.tombstones,
+      remoteDeleted,
+      local.value.orderUpdatedAt,
+      remoteFile?.orderUpdatedAt ?? remoteFile?.updatedAt ?? 0,
+    );
+
+    const payloadOf = (merged: typeof finalMerged): SubscriptionsFile => ({
+      version: 2,
+      updatedAt: params.clock.now(),
+      orderUpdatedAt: merged.orderUpdatedAt,
+      items: merged.items,
+      deleted: merged.tombstones,
+    });
+
+    if (remoteFile && !subscriptionPayloadChanged(finalMerged, remoteFile)) break;
+
     const putResult = await params.transport.put(
       path,
       serializeJson(payloadOf(finalMerged)),
-      remoteRead.value?.etag || undefined,
+      etag || undefined,
+      params.signal,
     );
-    if (!putResult.ok) {
-      if (!isSyncConflictError(putResult.error)) return putResult;
-      const retryRead = await params.transport.get(path);
-      if (!retryRead.ok) return retryRead;
-      const retryParsed = parseJsonBytes<SubscriptionsFile>(retryRead.value);
-      if (!retryParsed.ok) return retryParsed;
-      const latest = await params.readLocal();
-      if (!latest.ok) return latest;
-      const retryFile = retryParsed.value;
-      finalMerged = mergeSubscriptions(
-        latest.value.items,
-        Array.isArray(retryFile?.items) ? retryFile.items : [],
-        latest.value.tombstones,
-        retryFile?.deleted ?? {},
-        latest.value.orderUpdatedAt,
-        retryFile?.orderUpdatedAt ?? retryFile?.updatedAt ?? 0,
-      );
-      const retryPut = await params.transport.put(
-        path,
-        serializeJson(payloadOf(finalMerged)),
-        retryRead.value?.etag || undefined,
-      );
-      if (!retryPut.ok) return retryPut;
-    }
+    if (putResult.ok) break;
+    if (!isSyncConflictError(putResult.error) || round === SYNC_CONFLICT_ROUNDS) return putResult;
+    await conflictBackoff(params.clock, params.backoffMs, round);
+    const latest = await params.readLocal();
+    if (!latest.ok) return latest;
+    local.value = latest.value;
   }
 
   const latest = await params.readLocal();
   if (!latest.ok) return latest;
   const applied = mergeSubscriptions(
     latest.value.items,
-    finalMerged.items,
+    finalMerged!.items,
     latest.value.tombstones,
-    finalMerged.tombstones,
+    finalMerged!.tombstones,
     latest.value.orderUpdatedAt,
-    finalMerged.orderUpdatedAt,
+    finalMerged!.orderUpdatedAt,
   );
   if (
     localSubscriptionChanged(
@@ -282,6 +290,8 @@ async function syncSubscriptionsFile(params: {
 async function syncProgressFile(params: {
   transport: SyncTransport;
   clock: Clock;
+  signal?: AbortSignal;
+  backoffMs: number;
   readLocal: () => Promise<Result<CollectionSnapshot<HistoryItem>>>;
   writeLocal: (items: HistoryItem[], tombstones: CollectionTombstones) => Promise<Result<unknown>>;
 }): Promise<Result<number>> {
@@ -289,55 +299,50 @@ async function syncProgressFile(params: {
   const local = await params.readLocal();
   if (!local.ok) return local;
   const now = params.clock.now();
-  const remoteRead = await params.transport.get(path);
-  if (!remoteRead.ok) return remoteRead;
-  const remoteParsed = parseJsonBytes<ProgressFile>(remoteRead.value);
-  if (!remoteParsed.ok) return remoteParsed;
-  const remoteFile = remoteParsed.value;
 
-  let finalMerged = mergeProgress(
-    progressFromHistory(local.value.items, now),
-    remoteFile?.items,
-    local.value.tombstones,
-    remoteFile?.deleted ?? {},
-  );
+  let finalMerged: MergedProgress;
+  let remoteFile: ProgressFile | null = null;
+  let etag = '';
 
-  if (!remoteFile || progressPayloadChanged(finalMerged, remoteFile)) {
+  for (let round = 1; round <= SYNC_CONFLICT_ROUNDS; round += 1) {
+    checkCancelled(params.signal);
+    const remoteRead = await params.transport.get(path, params.signal);
+    if (!remoteRead.ok) return remoteRead;
+    const remoteParsed = parseJsonBytes<ProgressFile>(remoteRead.value);
+    if (!remoteParsed.ok) return remoteParsed;
+    remoteFile = remoteParsed.value;
+    etag = remoteRead.value?.etag ?? '';
+
+    finalMerged = mergeProgress(
+      progressFromHistory(local.value.items, now),
+      remoteFile?.items,
+      local.value.tombstones,
+      remoteFile?.deleted ?? {},
+    );
+
+    if (remoteFile && !progressPayloadChanged(finalMerged, remoteFile)) break;
+
     const putResult = await params.transport.put(
       path,
       serializeJson(progressPayload(finalMerged, now)),
-      remoteRead.value?.etag || undefined,
+      etag || undefined,
+      params.signal,
     );
-    if (!putResult.ok) {
-      if (!isSyncConflictError(putResult.error)) return putResult;
-      const retryRead = await params.transport.get(path);
-      if (!retryRead.ok) return retryRead;
-      const retryParsed = parseJsonBytes<ProgressFile>(retryRead.value);
-      if (!retryParsed.ok) return retryParsed;
-      const latest = await params.readLocal();
-      if (!latest.ok) return latest;
-      finalMerged = mergeProgress(
-        progressFromHistory(latest.value.items, params.clock.now()),
-        retryParsed.value?.items,
-        latest.value.tombstones,
-        retryParsed.value?.deleted ?? {},
-      );
-      const retryPut = await params.transport.put(
-        path,
-        serializeJson(progressPayload(finalMerged, params.clock.now())),
-        retryRead.value?.etag || undefined,
-      );
-      if (!retryPut.ok) return retryPut;
-    }
+    if (putResult.ok) break;
+    if (!isSyncConflictError(putResult.error) || round === SYNC_CONFLICT_ROUNDS) return putResult;
+    await conflictBackoff(params.clock, params.backoffMs, round);
+    const latest = await params.readLocal();
+    if (!latest.ok) return latest;
+    local.value = latest.value;
   }
 
   const latest = await params.readLocal();
   if (!latest.ok) return latest;
   const applied = mergeProgress(
     progressFromHistory(latest.value.items, params.clock.now()),
-    finalMerged.items,
+    finalMerged!.items,
     latest.value.tombstones,
-    finalMerged.tombstones,
+    finalMerged!.tombstones,
   );
   if (progressLocalChanged(latest.value.items, latest.value.tombstones, applied)) {
     const history = applyProgressToHistory(
@@ -355,6 +360,8 @@ async function syncProgressFile(params: {
 async function syncSettingsFile(params: {
   transport: SyncTransport;
   clock: Clock;
+  signal?: AbortSignal;
+  backoffMs: number;
   readLocal: () => Promise<Result<SettingsSnapshot>>;
   writeLocal: (
     settings: SettingsSnapshot['settings'],
@@ -365,72 +372,63 @@ async function syncSettingsFile(params: {
   const path = SYNC_FILES.settings;
   const local = await params.readLocal();
   if (!local.ok) return local;
-  const remoteRead = await params.transport.get(path);
-  if (!remoteRead.ok) return remoteRead;
-  const remoteParsed = parseJsonBytes<SettingsFile>(remoteRead.value);
-  if (!remoteParsed.ok) return remoteParsed;
-  const remoteFile = remoteParsed.value;
 
-  const merged = mergeSettings(
+  let merged = mergeSettings(
     local.value.settings,
     local.value.stamps,
     local.value.updatedAt,
-    remoteFile?.settings,
-    remoteFile?.stamps,
-    Number(remoteFile?.updatedAt) || 0,
+    undefined,
+    undefined,
+    0,
   );
-  // Keep the union locally even if the upload below fails: the next sync can
-  // still push it, and the user sees the newest of both devices right away.
-  const savedLocal = await params.writeLocal(merged.settings, merged.stamps, merged.updatedAt);
-  if (!savedLocal.ok) return savedLocal;
-
-  const payloadOf = (
-    value: typeof merged,
-  ): { version: 2; updatedAt: number; stamps: SettingsStamps; settings: SyncSettings } => ({
-    version: 2,
-    updatedAt: value.updatedAt || params.clock.now(),
-    stamps: value.stamps,
-    settings: pickSyncedSettings(value.settings),
-  });
   let uploaded = false;
 
-  if (!remoteFile || settingsFileChanged(payloadOf(merged), remoteFile)) {
-    uploaded = true;
-    const putResult = await params.transport.put(
-      path,
-      serializeJson(payloadOf(merged)),
-      remoteRead.value?.etag || undefined,
+  for (let round = 1; round <= SYNC_CONFLICT_ROUNDS; round += 1) {
+    checkCancelled(params.signal);
+    const remoteRead = await params.transport.get(path, params.signal);
+    if (!remoteRead.ok) return remoteRead;
+    const remoteParsed = parseJsonBytes<SettingsFile>(remoteRead.value);
+    if (!remoteParsed.ok) return remoteParsed;
+    const remoteFile = remoteParsed.value;
+    const etag = remoteRead.value?.etag ?? '';
+
+    const latest = await params.readLocal();
+    if (!latest.ok) return latest;
+    merged = mergeSettings(
+      latest.value.settings,
+      latest.value.stamps,
+      latest.value.updatedAt,
+      remoteFile?.settings,
+      remoteFile?.stamps,
+      Number(remoteFile?.updatedAt) || 0,
     );
-    if (!putResult.ok) {
-      if (!isSyncConflictError(putResult.error)) return putResult;
-      // Another device wrote between our GET and PUT. Re-merge both sides
-      // instead of overwriting its newer keys with our stale snapshot.
-      const retryRead = await params.transport.get(path);
-      if (!retryRead.ok) return retryRead;
-      const retryParsed = parseJsonBytes<SettingsFile>(retryRead.value);
-      if (!retryParsed.ok) return retryParsed;
-      const latest = await params.readLocal();
-      if (!latest.ok) return latest;
-      const retryMerged = mergeSettings(
-        latest.value.settings,
-        latest.value.stamps,
-        latest.value.updatedAt,
-        retryParsed.value?.settings,
-        retryParsed.value?.stamps,
-        Number(retryParsed.value?.updatedAt) || 0,
-      );
-      const retrySaved = await params.writeLocal(
-        retryMerged.settings,
-        retryMerged.stamps,
-        retryMerged.updatedAt,
-      );
-      if (!retrySaved.ok) return retrySaved;
-      const retryPut = await params.transport.put(
+    // Keep the union locally even if the upload below fails: the next sync can
+    // still push it, and the user sees the newest of both devices right away.
+    const savedLocal = await params.writeLocal(merged.settings, merged.stamps, merged.updatedAt);
+    if (!savedLocal.ok) return savedLocal;
+
+    const payloadOf = (
+      value: typeof merged,
+    ): { version: 2; updatedAt: number; stamps: SettingsStamps; settings: SyncSettings } => ({
+      version: 2,
+      updatedAt: value.updatedAt || params.clock.now(),
+      stamps: value.stamps,
+      settings: pickSyncedSettings(value.settings),
+    });
+
+    if (!remoteFile || settingsFileChanged(payloadOf(merged), remoteFile)) {
+      uploaded = true;
+      const putResult = await params.transport.put(
         path,
-        serializeJson(payloadOf(retryMerged)),
-        retryRead.value?.etag || undefined,
+        serializeJson(payloadOf(merged)),
+        etag || undefined,
+        params.signal,
       );
-      if (!retryPut.ok) return retryPut;
+      if (putResult.ok) break;
+      if (!isSyncConflictError(putResult.error) || round === SYNC_CONFLICT_ROUNDS) return putResult;
+      await conflictBackoff(params.clock, params.backoffMs, round);
+    } else {
+      break;
     }
   }
 
@@ -443,43 +441,64 @@ export type SyncServiceOptions = {
   clock?: Clock;
   logger?: Logger;
   onStatus?: (status: SyncStatus) => void;
+  /** Base backoff between 412 retry rounds; 0 retries immediately (deterministic tests). */
+  conflictBackoffMs?: number;
 };
 
 export type SyncService = {
   syncNow(): Promise<Result<SyncSummary>>;
   syncProgressOnly(): Promise<Result<number>>;
   testConnection(): Promise<Result<void>>;
+  /** Aborts the in-flight sync, if any. Pending callers receive a cancelled result. */
+  cancel(): void;
+  /** Cancels the in-flight sync and marks the service disposed; further calls are no-ops. */
+  dispose(): void;
 };
 
 export function createSyncService(options: SyncServiceOptions): SyncService {
   const clock = options.clock ?? systemClock;
   const logger = options.logger;
   const { transport, adapter } = options;
+  const conflictBackoffMs = Math.max(0, options.conflictBackoffMs ?? 0);
+  const queue = createSerialQueue('kissly-sync');
   let inFlight: Promise<Result<SyncSummary>> | null = null;
+  let controller: AbortController | null = null;
+  let disposed = false;
 
   const ensureFolder = async (): Promise<Result<void>> => {
     if (!transport.ensureFolder) return ok(undefined);
     return transport.ensureFolder();
   };
 
-  const syncProgressOnly = async (): Promise<Result<number>> => {
+  const syncProgressOnlyInternal = async (signal?: AbortSignal): Promise<Result<number>> => {
     const folder = await ensureFolder();
     if (!folder.ok) return folder;
     return syncProgressFile({
       transport,
       clock,
+      signal,
+      backoffMs: conflictBackoffMs,
       readLocal: () => adapter.history.snapshot(),
       writeLocal: (items, tombstones) => adapter.history.replaceFromSync(items, tombstones),
     });
   };
 
-  const fail = (error: AppError): Result<SyncSummary> => {
-    logger?.warn('sync failed', { code: error.code }, error);
-    options.onStatus?.({ state: 'error', message: error.message, at: clock.now() });
-    return err(error);
-  };
+  const settle = <T>(promise: Promise<Result<T>>): Promise<Result<T>> =>
+    promise.then(
+      (result) => result,
+      (error: unknown) => err(toAppError(error, 'unknown')),
+    );
 
   const run = async (): Promise<Result<SyncSummary>> => {
+    if (disposed)
+      return err(AppError.cancelled('Sync service disposed', { code: 'sync-disposed' }));
+    controller = new AbortController();
+    const signal = controller.signal;
+    const failures: Partial<Record<SyncFailureCategory, string>> = {};
+    const recordFailure = (category: SyncFailureCategory, result: Result<unknown>) => {
+      if (!result.ok) failures[category] = result.error.message;
+    };
+
     options.onStatus?.({ state: 'syncing', at: clock.now() });
     try {
       const folder = await ensureFolder();
@@ -488,87 +507,132 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
         return folder;
       }
 
+      // Each channel settles independently: one collection failing must not skip
+      // the other collections or the settings merge (A-08).
       const [subscriptions, favorites, sentences, vocabulary] = await Promise.all([
-        syncSubscriptionsFile({
-          transport,
-          clock,
-          readLocal: () => adapter.subscriptions.snapshot(),
-          writeLocal: (items, tombstones, orderUpdatedAt) =>
-            adapter.subscriptions.replaceFromSync(items, tombstones, orderUpdatedAt),
-        }),
-        syncCollectionFile<FavoriteItem, FavoritesFile>({
-          transport,
-          path: SYNC_FILES.favorites,
-          clock,
-          readLocal: () => adapter.favorites.snapshot(),
-          writeLocal: (items, tombstones) => adapter.favorites.replaceFromSync(items, tombstones),
-          merge: (local, remote, localDeleted, remoteDeleted) =>
-            mergeFavorites(local, remote, localDeleted, remoteDeleted),
-          payloadChanged: (merged, remote) => favoritesPayloadChanged(merged, remote),
-          localChanged: (local, localDeleted, merged) =>
-            favoritesLocalChanged(local, localDeleted, merged),
-          payload: (merged, updatedAt) => favoritesPayload(merged, updatedAt),
-        }),
-        syncCollectionFile<SentenceFavorite, SentencesFile>({
-          transport,
-          path: SYNC_FILES.sentences,
-          clock,
-          readLocal: () => adapter.sentences.snapshot(),
-          writeLocal: (items, tombstones) => adapter.sentences.replaceFromSync(items, tombstones),
-          merge: (local, remote, localDeleted, remoteDeleted) =>
-            mergeSentences(local, remote, localDeleted, remoteDeleted),
-          payloadChanged: (merged, remote) => sentencesPayloadChanged(merged, remote),
-          localChanged: (local, localDeleted, merged) =>
-            sentencesLocalChanged(local, localDeleted, merged),
-          payload: (merged, updatedAt) => sentencesPayload(merged, updatedAt),
-        }),
-        syncCollectionFile<WordEntry, VocabularyFile>({
-          transport,
-          path: SYNC_FILES.vocabulary,
-          clock,
-          readLocal: () => adapter.vocabulary.snapshot(),
-          writeLocal: (items, tombstones) => adapter.vocabulary.replaceFromSync(items, tombstones),
-          merge: (local, remote, localDeleted, remoteDeleted) =>
-            mergeVocabulary(local, remote, localDeleted, remoteDeleted),
-          payloadChanged: (merged, remote) => vocabularyPayloadChanged(merged, remote),
-          localChanged: (local, localDeleted, merged) =>
-            vocabularyLocalChanged(local, localDeleted, merged),
-          payload: (merged, updatedAt) => vocabularyPayload(merged, updatedAt),
-        }),
+        settle(
+          syncSubscriptionsFile({
+            transport,
+            clock,
+            signal,
+            backoffMs: conflictBackoffMs,
+            readLocal: () => adapter.subscriptions.snapshot(),
+            writeLocal: (items, tombstones, orderUpdatedAt) =>
+              adapter.subscriptions.replaceFromSync(items, tombstones, orderUpdatedAt),
+          }),
+        ),
+        settle(
+          syncCollectionFile<FavoriteItem, FavoritesFile>({
+            transport,
+            path: SYNC_FILES.favorites,
+            clock,
+            signal,
+            backoffMs: conflictBackoffMs,
+            readLocal: () => adapter.favorites.snapshot(),
+            writeLocal: (items, tombstones) => adapter.favorites.replaceFromSync(items, tombstones),
+            merge: (local, remote, localDeleted, remoteDeleted) =>
+              mergeFavorites(local, remote, localDeleted, remoteDeleted),
+            payloadChanged: (merged, remote) => favoritesPayloadChanged(merged, remote),
+            localChanged: (local, localDeleted, merged) =>
+              favoritesLocalChanged(local, localDeleted, merged),
+            payload: (merged, updatedAt) => favoritesPayload(merged, updatedAt),
+          }),
+        ),
+        settle(
+          syncCollectionFile<SentenceFavorite, SentencesFile>({
+            transport,
+            path: SYNC_FILES.sentences,
+            clock,
+            signal,
+            backoffMs: conflictBackoffMs,
+            readLocal: () => adapter.sentences.snapshot(),
+            writeLocal: (items, tombstones) => adapter.sentences.replaceFromSync(items, tombstones),
+            merge: (local, remote, localDeleted, remoteDeleted) =>
+              mergeSentences(local, remote, localDeleted, remoteDeleted),
+            payloadChanged: (merged, remote) => sentencesPayloadChanged(merged, remote),
+            localChanged: (local, localDeleted, merged) =>
+              sentencesLocalChanged(local, localDeleted, merged),
+            payload: (merged, updatedAt) => sentencesPayload(merged, updatedAt),
+          }),
+        ),
+        settle(
+          syncCollectionFile<WordEntry, VocabularyFile>({
+            transport,
+            path: SYNC_FILES.vocabulary,
+            clock,
+            signal,
+            backoffMs: conflictBackoffMs,
+            readLocal: () => adapter.vocabulary.snapshot(),
+            writeLocal: (items, tombstones) =>
+              adapter.vocabulary.replaceFromSync(items, tombstones),
+            merge: (local, remote, localDeleted, remoteDeleted) =>
+              mergeVocabulary(local, remote, localDeleted, remoteDeleted),
+            payloadChanged: (merged, remote) => vocabularyPayloadChanged(merged, remote),
+            localChanged: (local, localDeleted, merged) =>
+              vocabularyLocalChanged(local, localDeleted, merged),
+            payload: (merged, updatedAt) => vocabularyPayload(merged, updatedAt),
+          }),
+        ),
       ]);
-      if (!subscriptions.ok) return fail(subscriptions.error);
-      if (!favorites.ok) return fail(favorites.error);
-      if (!sentences.ok) return fail(sentences.error);
-      if (!vocabulary.ok) return fail(vocabulary.error);
+
+      if (!subscriptions.ok) recordFailure('subscriptions', subscriptions);
+      if (!favorites.ok) recordFailure('favorites', favorites);
+      if (!sentences.ok) recordFailure('sentences', sentences);
+      if (!vocabulary.ok) recordFailure('vocabulary', vocabulary);
 
       // Progress is best effort: it is written on a session boundary and a
       // failure must not fail the whole sync or block the settings merge.
       let progress = 0;
-      const progressResult = await syncProgressOnly();
+      const progressResult = await syncProgressOnlyInternal(signal);
       if (progressResult.ok) {
         progress = progressResult.value;
       } else {
-        logger?.warn('progress sync failed (best effort)', undefined, progressResult.error);
+        recordFailure('progress', progressResult);
+        logger?.warn('progress sync failed', undefined, progressResult.error);
       }
 
-      const settings = await syncSettingsFile({
-        transport,
-        clock,
-        readLocal: () => adapter.settings.load(),
-        writeLocal: (nextSettings, stamps, updatedAt) =>
-          adapter.settings.save(nextSettings, stamps, updatedAt),
-      });
-      if (!settings.ok) return fail(settings.error);
+      const settings = await settle(
+        syncSettingsFile({
+          transport,
+          clock,
+          signal,
+          backoffMs: conflictBackoffMs,
+          readLocal: () => adapter.settings.load(),
+          writeLocal: (nextSettings, stamps, updatedAt) =>
+            adapter.settings.save(nextSettings, stamps, updatedAt),
+        }),
+      );
+      if (!settings.ok) recordFailure('settings', settings);
 
       const summary: SyncSummary = {
-        subscriptions: subscriptions.value,
-        favorites: favorites.value,
-        sentences: sentences.value,
-        vocabulary: vocabulary.value,
+        subscriptions: subscriptions.ok ? subscriptions.value : 0,
+        favorites: favorites.ok ? favorites.value : 0,
+        sentences: sentences.ok ? sentences.value : 0,
+        vocabulary: vocabulary.ok ? vocabulary.value : 0,
         progress,
-        settingsUpdated: settings.value,
+        settingsUpdated: settings.ok && settings.value,
         updatedAt: clock.now(),
+        failures: Object.keys(failures).length ? failures : undefined,
       };
+
+      const firstFailure = !subscriptions.ok
+        ? subscriptions.error
+        : !favorites.ok
+          ? favorites.error
+          : !sentences.ok
+            ? sentences.error
+            : !vocabulary.ok
+              ? vocabulary.error
+              : !settings.ok
+                ? settings.error
+                : null;
+
+      if (firstFailure) {
+        logger?.warn('sync completed with channel failures', { failures }, firstFailure);
+        options.onStatus?.({ state: 'error', message: firstFailure.message, at: clock.now() });
+        return err(firstFailure);
+      }
+
       options.onStatus?.({
         state: 'ok',
         message: `Synced ${summary.subscriptions} subscriptions, ${summary.favorites} favorites, ${summary.sentences} sentences, ${summary.vocabulary} words, ${summary.progress} progress`,
@@ -580,22 +644,43 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       logger?.error('sync failed', undefined, appError);
       options.onStatus?.({ state: 'error', message: appError.message, at: clock.now() });
       return err(appError);
+    } finally {
+      controller = null;
     }
+  };
+
+  const cancel = (): void => {
+    controller?.abort();
   };
 
   return {
     syncNow() {
+      if (disposed)
+        return Promise.resolve(
+          err(AppError.cancelled('Sync service disposed', { code: 'sync-disposed' })),
+        );
       if (inFlight) return inFlight;
-      const runPromise = run().finally(() => {
+      const runPromise = queue(() => run()).finally(() => {
         if (inFlight === runPromise) inFlight = null;
       });
       inFlight = runPromise;
       return runPromise;
     },
-    syncProgressOnly,
+    syncProgressOnly() {
+      if (disposed)
+        return Promise.resolve(
+          err(AppError.cancelled('Sync service disposed', { code: 'sync-disposed' })),
+        );
+      return queue(() => syncProgressOnlyInternal(controller?.signal));
+    },
     async testConnection() {
       if (!transport.test) return ok(undefined);
       return transport.test();
+    },
+    cancel,
+    dispose() {
+      disposed = true;
+      cancel();
     },
   };
 }

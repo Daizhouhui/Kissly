@@ -30,6 +30,8 @@ export type EffectHost = {
   cancelDrag(): void;
   leave(): void;
   maybeSeekStart(): void;
+  /** Update the controller-side session cache for a cue favorite toggle. */
+  noteCueFavorite(cueStart: number, active: boolean): void;
 };
 
 export function executeEffect(effect: Effect, host: EffectHost): void {
@@ -252,6 +254,7 @@ export function executeEffect(effect: Effect, host: EffectHost): void {
             return;
           }
           const active = result === 'added';
+          host.noteCueFavorite(cue.start, active);
           host.dispatch({ type: 'cueFavoriteChanged', active });
           host.dispatch({
             type: 'notice',

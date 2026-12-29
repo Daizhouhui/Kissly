@@ -219,8 +219,19 @@ export class SubtitleDiskStore implements SubtitleStoreHandle {
     }
     await this.close();
     const fileKey = this.fileKeyFor(id);
-    await this.files.delete(fileKey);
-    const handle = await this.files.create(fileKey);
+    const canReplace = typeof this.files.replace === 'function';
+    // Write to a temporary file first and only swap it onto the real key once
+    // every batch has flushed; a mid-write failure leaves the previous file
+    // intact instead of deleting it first (atomic write).
+    const tempKey = canReplace
+      ? `${fileKey}.tmp-${Math.random().toString(36).slice(2, 10)}`
+      : fileKey;
+    if (canReplace) {
+      await this.files.delete(tempKey);
+    } else {
+      await this.files.delete(fileKey);
+    }
+    const handle = await this.files.create(tempKey);
     const sorted = normalizeCues(Array.isArray(cues) ? cues : []);
     const index: CueIndexEntry[] = [];
     let offset = 0;
@@ -238,21 +249,35 @@ export class SubtitleDiskStore implements SubtitleStoreHandle {
       pending = [];
       pendingBytes = 0;
     };
-    for (const cue of sorted) {
-      const bytes = encodeUtf8(`${JSON.stringify(cue)}\n`);
-      index.push({
-        start: cue.start,
-        end: cue.end,
-        offset,
-        length: bytes.length,
-      });
-      offset += bytes.length;
-      pending.push(bytes);
-      pendingBytes += bytes.length;
-      if (pendingBytes >= WRITE_BATCH_BYTES) await flush();
+    try {
+      for (const cue of sorted) {
+        const bytes = encodeUtf8(`${JSON.stringify(cue)}\n`);
+        index.push({
+          start: cue.start,
+          end: cue.end,
+          offset,
+          length: bytes.length,
+        });
+        offset += bytes.length;
+        pending.push(bytes);
+        pendingBytes += bytes.length;
+        if (pendingBytes >= WRITE_BATCH_BYTES) await flush();
+      }
+      await flush();
+      await handle.close();
+      if (canReplace) {
+        await this.files.replace!(tempKey, fileKey);
+      }
+    } catch (error) {
+      await handle.close().catch(() => undefined);
+      if (canReplace) await this.files.delete(tempKey).catch(() => undefined);
+      throw error;
     }
-    await flush();
-    this.handle = handle;
+    const reopened = await this.files.open(fileKey);
+    if (!reopened) {
+      throw AppError.parse('subtitle file write failed', { code: 'subtitle-write' });
+    }
+    this.handle = reopened;
     this.index = index;
     this.currentVideoId = id;
     this.currentFileKey = fileKey;

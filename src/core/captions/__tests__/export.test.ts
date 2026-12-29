@@ -48,6 +48,14 @@ describe('subtitle export', () => {
     expect(toVtt([], 'bilingual')).toBe('WEBVTT\n\n');
   });
 
+  it('escapes angle brackets and ampersands in VTT cue text but keeps SRT plain', () => {
+    const markup = 'a <b>c</b> & d';
+    const vtt = toVtt([{ start: 0, end: 1, text: markup }], 'original');
+    expect(vtt).toContain('a &lt;b&gt;c&lt;/b&gt; &amp; d');
+    const srt = toSrt([{ start: 0, end: 1, text: markup }], 'original');
+    expect(srt).toContain('a <b>c</b> & d');
+  });
+
   it('uses minimum cue duration when end equals start', () => {
     const srt = toSrt([{ start: 1, end: 1, text: 'x' }], 'original');
     expect(srt).toContain('00:00:01,000 --> 00:00:01,001');

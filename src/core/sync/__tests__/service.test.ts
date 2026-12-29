@@ -352,6 +352,89 @@ describe('sync/service', () => {
     expect(remote?.items[0]).toMatchObject({ videoId: 'v1', resumeAt: 200 });
   });
 
+  it('serializes a progress-only flush behind an in-flight full sync', async () => {
+    const clock = createManualClock(1000);
+    const transport = createMemoryWebDavTransport();
+    const device = createMemorySyncAdapter({ clock });
+    let active = 0;
+    let maxActive = 0;
+    const historySnapshot = device.adapter.history.snapshot.bind(device.adapter.history);
+    device.adapter.history.snapshot = async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        return await historySnapshot();
+      } finally {
+        active -= 1;
+      }
+    };
+    const service = createSyncService({ transport, adapter: device.adapter, clock });
+    const [full, progress] = await Promise.all([service.syncNow(), service.syncProgressOnly()]);
+    expect(full.ok).toBe(true);
+    expect(progress.ok).toBe(true);
+    expect(maxActive).toBe(1);
+  });
+
+  it('still merges settings when a collection channel fails', async () => {
+    const clock = createManualClock(1000);
+    const transport = createMemoryWebDavTransport();
+    const device = createMemorySyncAdapter({ clock });
+    const failingTransport = {
+      ...transport,
+      async get(path: string) {
+        if (path === SYNC_FILES.favorites) return err(AppError.network('offline'));
+        return transport.get(path);
+      },
+    };
+    const service = createSyncService({
+      transport: failingTransport,
+      adapter: device.adapter,
+      clock,
+    });
+    const result = await service.syncNow();
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe('network');
+    // The settings channel is independent and still runs and uploads its file.
+    expect(transport.readJson(SYNC_FILES.settings)).not.toBeNull();
+  });
+
+  it('retries a 412 conflict through three rounds before surfacing it', async () => {
+    const clock = createManualClock(1000);
+    const transport = createMemoryWebDavTransport({
+      [SYNC_FILES.settings]: { version: 2, updatedAt: 100, stamps: {}, settings: {} },
+    });
+    const device = createMemorySyncAdapter({ clock });
+    let conflicts = 0;
+    transport.beforePut = (path, self) => {
+      if (path !== SYNC_FILES.settings) return;
+      conflicts += 1;
+      if (conflicts < 3) {
+        self.writeRaw(path, { version: 2, updatedAt: 300, stamps: {}, settings: {} });
+      }
+    };
+    const service = createSyncService({ transport, adapter: device.adapter, clock });
+    const result = await service.syncNow();
+    expect(result.ok).toBe(true);
+    const settingsPuts = transport.putCalls.filter((call) => call.path === SYNC_FILES.settings);
+    expect(settingsPuts.length).toBe(3);
+  });
+
+  it('passes the abort signal to the transport and refuses work after dispose', async () => {
+    const clock = createManualClock(1000);
+    const transport = createMemoryWebDavTransport();
+    const device = createMemorySyncAdapter({ clock });
+    const service = createSyncService({ transport, adapter: device.adapter, clock });
+    const first = await service.syncNow();
+    expect(first.ok).toBe(true);
+    expect(transport.lastGetSignal).toBeInstanceOf(AbortSignal);
+
+    service.cancel();
+    service.dispose();
+    const disposed = await service.syncNow();
+    expect(disposed.ok).toBe(false);
+    if (!disposed.ok) expect(disposed.error.kind).toBe('cancelled');
+  });
+
   it('logs and continues when progress sync fails', async () => {
     const clock = createManualClock(5000);
     const buffer = createLogBuffer(20);

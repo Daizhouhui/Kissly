@@ -59,6 +59,12 @@ export interface SubtitleFileSystem {
   open(key: string): Promise<SubtitleFileHandle | null>;
   delete(key: string): Promise<void>;
   exists(key: string): Promise<boolean>;
+  /**
+   * Atomically move `sourceKey` onto `targetKey`, replacing any existing
+   * target. Optional: file systems without atomic rename fall back to the
+   * legacy delete+create write path.
+   */
+  replace?(sourceKey: string, targetKey: string): Promise<void>;
 }
 
 export type CaptionCacheKv = KeyValueStore;

@@ -121,6 +121,14 @@ export class MemorySubtitleFileSystem implements SubtitleFileSystem {
     return this.files.has(key);
   }
 
+  async replace(sourceKey: string, targetKey: string): Promise<void> {
+    const source = this.files.get(sourceKey);
+    if (!source) throw new Error(`source file not found: ${sourceKey}`);
+    this.files.delete(targetKey);
+    this.files.set(targetKey, source);
+    this.files.delete(sourceKey);
+  }
+
   snapshotBytes(key: string): Uint8Array | null {
     const buffer = this.files.get(key);
     if (!buffer) return null;
@@ -151,8 +159,23 @@ export class MemorySubtitleFileSystem implements SubtitleFileSystem {
         const start = Math.max(0, Math.floor(offset));
         const end = Math.max(start, Math.min(buffer.size, start + Math.floor(length)));
         if (start >= buffer.size || end <= start) return new Uint8Array(0);
-        const all = concatBytes(buffer.chunks);
-        return all.slice(start, end);
+        const out = new Uint8Array(end - start);
+        let outOffset = 0;
+        let cursor = 0;
+        for (const chunk of buffer.chunks) {
+          const chunkEnd = cursor + chunk.length;
+          if (chunkEnd <= start) {
+            cursor = chunkEnd;
+            continue;
+          }
+          if (cursor >= end) break;
+          const sliceStart = Math.max(0, start - cursor);
+          const sliceEnd = Math.min(chunk.length, end - cursor);
+          out.set(chunk.subarray(sliceStart, sliceEnd), outOffset);
+          outOffset += sliceEnd - sliceStart;
+          cursor = chunkEnd;
+        }
+        return out;
       },
       size: async () => buffer.size,
       close: async () => {

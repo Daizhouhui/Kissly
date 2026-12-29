@@ -172,7 +172,8 @@ export function createWordLookup(deps: WordLookupDeps): WordLookup {
     }
     const targetLang = options.targetLang ?? 'zh-CN';
     const lemma = deriveLemma(word) || word;
-    const key = wordCacheKey(word, targetLang);
+    // Cache by lemma so inflected forms of the same word share one entry.
+    const key = wordCacheKey(lemma, targetLang);
 
     if (!options.force) {
       const cached = await loadCached(key);

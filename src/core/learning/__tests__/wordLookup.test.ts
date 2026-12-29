@@ -135,7 +135,7 @@ describe('learning word lookup service', () => {
       { text: 'running', options: { to: 'zh-CN', contextTitle: 'I am running fast.' } },
     ]);
     expect(httpCalls).toEqual(['https://api.dictionaryapi.dev/api/v2/entries/en/running']);
-    expect(kv.snapshot()['words:v1:zh-cn:running']).toEqual({
+    expect(kv.snapshot()['words:v1:zh-cn:run']).toEqual({
       at: 1000,
       value: {
         meaning: '跑步；奔跑',
@@ -145,9 +145,39 @@ describe('learning word lookup service', () => {
     });
   });
 
+  it('shares one cache entry across inflected forms of the same lemma', async () => {
+    const kv = createMemoryKeyValueStore({
+      'words:v1:zh-cn:run': {
+        at: 1000,
+        value: {
+          word: 'run',
+          lemma: 'run',
+          meaning: '跑步',
+          phoneticUs: '/us/',
+          phoneticUk: '/uk/',
+        },
+      },
+    });
+    const { lookup, translateCalls, httpCalls } = setup({ kv });
+    const result = await lookup.lookup('run', 'sentence');
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        word: 'run',
+        lemma: 'run',
+        meaning: '跑步',
+        phoneticUs: '/us/',
+        phoneticUk: '/uk/',
+        fromCache: true,
+      },
+    });
+    expect(translateCalls).toHaveLength(0);
+    expect(httpCalls).toHaveLength(0);
+  });
+
   it('serves cached entries without translation or network calls', async () => {
     const kv = createMemoryKeyValueStore({
-      'words:v1:zh-cn:running': {
+      'words:v1:zh-cn:run': {
         at: 1000,
         value: {
           word: 'running',
@@ -177,7 +207,7 @@ describe('learning word lookup service', () => {
 
   it('ignores and deletes stale cache entries', async () => {
     const kv = createMemoryKeyValueStore({
-      'words:v1:zh-cn:running': { at: 1000, value: { meaning: '旧释义' } },
+      'words:v1:zh-cn:run': { at: 1000, value: { meaning: '旧释义' } },
     });
     const { lookup, clock, translateCalls } = setup({
       kv,
@@ -189,7 +219,7 @@ describe('learning word lookup service', () => {
     if (!result.ok) expect(result.error.code).toBe('HTTP_500');
     expect(translateCalls).toHaveLength(0);
     await flush();
-    expect(kv.snapshot()['words:v1:zh-cn:running']).toBeUndefined();
+    expect(kv.snapshot()['words:v1:zh-cn:run']).toBeUndefined();
   });
 
   it('propagates translation errors and rejects empty meanings', async () => {

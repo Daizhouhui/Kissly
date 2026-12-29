@@ -42,11 +42,18 @@ export function computeLearningStats(input: {
   const weekStart = todayStart - 6 * DAY_MS;
   const activeDays = new Set<string>();
 
+  const dailyCounts = new Map<string, number>();
+  const bumpDaily = (timestamp: number): void => {
+    const key = dayKeyOf(timestamp || now);
+    dailyCounts.set(key, (dailyCounts.get(key) ?? 0) + 1);
+  };
+
   let todayWords = 0;
   let weeklyWords = 0;
   for (const word of input.vocabulary) {
     const at = word.createdAt || 0;
     activeDays.add(dayKeyOf(at || now));
+    bumpDaily(at);
     if (at >= todayStart && at <= now) todayWords += 1;
     if (at >= weekStart && at <= now) weeklyWords += 1;
   }
@@ -56,6 +63,7 @@ export function computeLearningStats(input: {
   for (const sentence of input.sentenceFavorites) {
     const at = sentence.savedAt || 0;
     activeDays.add(dayKeyOf(at || now));
+    bumpDaily(at);
     if (at >= todayStart && at <= now) todaySentences += 1;
     if (at >= weekStart && at <= now) weeklySentences += 1;
   }
@@ -83,9 +91,7 @@ export function computeLearningStats(input: {
   for (let offset = 6; offset >= 0; offset -= 1) {
     const day = todayStart - offset * DAY_MS;
     const key = dayKeyOf(day);
-    let count = 0;
-    count += input.vocabulary.filter((w) => dayKeyOf(w.createdAt || 0) === key).length;
-    count += input.sentenceFavorites.filter((s) => dayKeyOf(s.savedAt || 0) === key).length;
+    const count = dailyCounts.get(key) ?? 0;
     const weekday = new Date(day).getDay();
     daily.push({
       dayKey: key,
