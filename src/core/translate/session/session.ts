@@ -612,8 +612,7 @@ export function createTranslationSession(
 
   const runTask = async (task: CueTranslationTask, background: boolean): Promise<void> => {
     const indices = task.indices.filter(
-      (index) =>
-        !completed.has(index) && !inFlight.has(index) && !isCoolingDown(index),
+      (index) => !completed.has(index) && !inFlight.has(index) && !isCoolingDown(index),
     );
     if (!indices.length) return;
     indices.forEach((index) => inFlight.add(index));

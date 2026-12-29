@@ -10,7 +10,8 @@ import {
 
 const REQUEST_INIT: RequestOptions = { timeoutMs: 1_000 };
 /** Timeout timers share the clock; keep only the retry backoff delays. */
-const retryDelays = (delays: number[]): number[] => delays.filter((delay) => delay !== REQUEST_INIT.timeoutMs);
+const retryDelays = (delays: number[]): number[] =>
+  delays.filter((delay) => delay !== REQUEST_INIT.timeoutMs);
 
 function resolveSoon<T>(): Promise<T> {
   return new Promise((resolve) => setImmediate(() => resolve(undefined as T)));
