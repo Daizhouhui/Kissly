@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { CueSearchMatch } from '../../core/captions';
 import { playerT } from '../i18n';
@@ -79,33 +79,42 @@ export function CaptionSearch(props: { controller: PlayerController; onJump?: ()
       ) : (
         <>
           <Text style={styles.hint}>{playerT('more.foundCount', { count: matches.length })}</Text>
-          {matches.map((match) => (
-            <Pressable
-              key={`${match.index}-${match.field}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${formatTime(match.cue.start)} ${match.snippet}`}
-              onPress={() => {
-                controller.act({ kind: 'tapCue', index: match.index, startSec: match.cue.start });
-                props.onJump?.();
-              }}
-              style={({ pressed }) => [styles.match, pressed && styles.matchPressed]}
-              testID={`search-match-${match.index}`}
-            >
-              <Text style={styles.matchTime}>{formatTime(match.cue.start)}</Text>
-              <View style={styles.matchText}>
-                <Text style={styles.matchSnippet}>{match.snippet}</Text>
-                <Text style={styles.matchField}>
-                  {playerT(
-                    match.field === 'original'
-                      ? 'transcript.searchOriginal'
-                      : match.field === 'translation'
-                        ? 'transcript.searchTranslation'
-                        : 'transcript.searchBoth',
-                  )}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
+          <FlatList
+            data={matches}
+            keyExtractor={(match) => `${match.index}-${match.field}`}
+            renderItem={({ item: match }) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${formatTime(match.cue.start)} ${match.snippet}`}
+                onPress={() => {
+                  controller.act({ kind: 'tapCue', index: match.index, startSec: match.cue.start });
+                  props.onJump?.();
+                }}
+                style={({ pressed }) => [styles.match, pressed && styles.matchPressed]}
+                testID={`search-match-${match.index}`}
+              >
+                <Text style={styles.matchTime}>{formatTime(match.cue.start)}</Text>
+                <View style={styles.matchText}>
+                  <Text style={styles.matchSnippet}>{match.snippet}</Text>
+                  <Text style={styles.matchField}>
+                    {playerT(
+                      match.field === 'original'
+                        ? 'transcript.searchOriginal'
+                        : match.field === 'translation'
+                          ? 'transcript.searchTranslation'
+                          : 'transcript.searchBoth',
+                    )}
+                  </Text>
+                </View>
+              </Pressable>
+            )}
+            nestedScrollEnabled
+            style={styles.resultsList}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            showsVerticalScrollIndicator={false}
+          />
         </>
       )}
     </View>
@@ -116,6 +125,9 @@ const createStyles = (theme: PlayerTheme) =>
   StyleSheet.create({
     container: {
       gap: PLAYER_SPACING.xs,
+    },
+    resultsList: {
+      maxHeight: 360,
     },
     input: {
       color: theme.colors.text,

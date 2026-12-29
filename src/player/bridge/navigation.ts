@@ -2,16 +2,6 @@ import { WATCH_ALLOWED_HOSTS } from './constants';
 
 export type WatchUrlClass = 'youtube' | 'google-signin' | 'external' | 'block';
 
-const YOUTUBE_HOSTS = new Set([
-  'youtube.com',
-  'www.youtube.com',
-  'm.youtube.com',
-  'music.youtube.com',
-  'consent.youtube.com',
-  'accounts.youtube.com',
-  'youtu.be',
-]);
-
 const GOOGLE_SIGNIN_HOSTS = new Set([
   'accounts.google.com',
   'accounts.googleusercontent.com',
@@ -111,14 +101,6 @@ export function allowedWatchHost(url: string): string {
   return WATCH_ALLOWED_HOST_SET.has(host) ? host : '';
 }
 
-/** Bridge source validation: https + youtube.com family hostname. */
-export function isAllowedWatchOrigin(url: string): boolean {
-  const parsed = parseUrl(String(url ?? ''));
-  if (!parsed) return false;
-  if (parsed.protocol.toLowerCase() !== 'https:') return false;
-  return /(^|\.)youtube\.com$/.test(hostOf(parsed));
-}
-
 export function watchUrlFor(videoId: string): string {
   return `https://m.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=zh-CN&autoplay=0`;
 }
@@ -126,9 +108,4 @@ export function watchUrlFor(videoId: string): string {
 export function watchRecoveryUrlFor(videoId: string, targetSec: number, nonce: number): string {
   const target = Math.max(0, Math.floor(Number.isFinite(targetSec) ? targetSec : 0));
   return `https://m.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=zh-CN&autoplay=0&t=${target}s&kiss_seek=${nonce}`;
-}
-
-export function isYoutubeHost(host: string): boolean {
-  const normalized = host.toLowerCase().replace(/:\d+$/, '');
-  return YOUTUBE_HOSTS.has(normalized) || hostMatches(normalized, 'youtube.com');
 }

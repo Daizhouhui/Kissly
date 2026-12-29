@@ -34,7 +34,6 @@ export { buildBridgeScript, buildBridgeSegment, BRIDGE_SCRIPT_SEGMENTS } from '.
 export {
   allowedWatchHost,
   classifyWatchUrl,
-  isAllowedWatchOrigin,
   watchRecoveryUrlFor,
   watchUrlFor,
 } from './bridge/navigation';
