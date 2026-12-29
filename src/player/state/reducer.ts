@@ -55,6 +55,8 @@ export function createInitialState(input: InitialStateInput): PlayerState {
     controlsActivity: 0,
     problem: null,
     captionIssue: null,
+    webviewCrash: { count: 0, lastAt: 0, reason: null },
+    bridgeErrorStreak: { code: null, count: 0, lastAt: 0 },
     audioTracks: [],
     currentAudioTrackId: null,
     audioTracksAttempts: 0,

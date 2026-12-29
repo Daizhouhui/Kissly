@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react';
 
 export type ErrorBoundaryProps = {
   children: ReactNode;
@@ -7,12 +7,12 @@ export type ErrorBoundaryProps = {
   resetKey?: unknown;
 };
 
-type ErrorBoundaryState = { error: Error | null };
+type ErrorBoundaryState = { error: Error | null; generation: number };
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = { error: null, generation: 0 };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { error };
   }
 
@@ -22,16 +22,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidUpdate(previous: ErrorBoundaryProps) {
     if (this.state.error && previous.resetKey !== this.props.resetKey) {
-      this.setState({ error: null });
+      this.reset();
     }
   }
 
   reset = () => {
-    this.setState({ error: null });
+    this.setState((state) => ({ error: null, generation: state.generation + 1 }));
   };
 
   render() {
     if (this.state.error) return this.props.fallback(this.state.error, this.reset);
-    return this.props.children;
+    return <Fragment key={this.state.generation}>{this.props.children}</Fragment>;
   }
 }

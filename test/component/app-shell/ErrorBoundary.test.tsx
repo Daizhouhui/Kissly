@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { ErrorBoundary } from '@/src/ui/error-boundary/ErrorBoundary';
@@ -48,6 +48,58 @@ describe('ErrorBoundary', () => {
     expect(onError).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText('retry'));
     expect(screen.getByText('recovered')).toBeTruthy();
+    consoleError.mockRestore();
+  });
+
+  it('resets automatically when resetKey changes while in error', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = await render(
+      <ErrorBoundary resetKey="a" fallback={() => <Text>fallback</Text>}>
+        <Bomb shouldThrow />
+      </ErrorBoundary>,
+    );
+    expect(screen.getByText('fallback')).toBeTruthy();
+    await view.rerender(
+      <ErrorBoundary resetKey="b" fallback={() => <Text>fallback</Text>}>
+        <Text>route recovered</Text>
+      </ErrorBoundary>,
+    );
+    expect(screen.getByText('route recovered')).toBeTruthy();
+    consoleError.mockRestore();
+  });
+
+  it('remounts children on reset so stale broken state cannot survive retry', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    let mounts = 0;
+    function Flaky() {
+      const [explode, setExplode] = useState(false);
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      if (explode) throw new Error('explode');
+      return (
+        <Text accessibilityRole="button" onPress={() => setExplode(true)}>
+          trigger
+        </Text>
+      );
+    }
+    await render(
+      <ErrorBoundary
+        fallback={(_error, reset) => (
+          <Text accessibilityRole="button" onPress={reset}>
+            retry
+          </Text>
+        )}
+      >
+        <Flaky />
+      </ErrorBoundary>,
+    );
+    expect(mounts).toBe(1);
+    await fireEvent.press(screen.getByText('trigger'));
+    expect(screen.getByText('retry')).toBeTruthy();
+    await fireEvent.press(screen.getByText('retry'));
+    expect(screen.getByText('trigger')).toBeTruthy();
+    expect(mounts).toBe(2);
     consoleError.mockRestore();
   });
 });

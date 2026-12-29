@@ -1,10 +1,13 @@
 import {
+  BRIDGE_ERROR_ESCALATE_COUNT,
+  BRIDGE_ERROR_WINDOW_MS,
   SEEK_RECOVERY_MAX_ATTEMPTS,
   SEEK_RECOVERY_WINDOW_MS,
   SEEK_SETTLE_MS,
 } from '../bridge/constants';
 import type { BridgeEvent } from '../bridge/types';
 import { pickPreferredAudioTrack } from './audio';
+import { classifyBridgeError, classifyMediaErrorCode } from './errorPolicy';
 import {
   armControlsHideIfNeeded,
   exitFullscreenForProblem,
@@ -160,6 +163,8 @@ function reduceReady(state: PlayerState, effects: Effect[]): PlayerState {
     lifecycle: { phase: 'ready', paused: !state.playing },
     problem: null,
     captionIssue: null,
+    webviewCrash: { count: 0, lastAt: 0, reason: null },
+    bridgeErrorStreak: { code: null, count: 0, lastAt: 0 },
   };
 }
 
@@ -320,11 +325,35 @@ function reduceProblem(
     controlsVisible: true,
   };
   next = exitFullscreenForProblem(next, effects);
+  const rawCode =
+    typeof event.code === 'number' && Number.isFinite(event.code) && event.code > 0
+      ? event.code
+      : undefined;
+  const raw = rawCode === undefined ? {} : { code: rawCode };
+  effects.push({
+    type: 'log',
+    level: 'warn',
+    message: 'video problem',
+    data: { reason: event.reason, code: rawCode ?? 0 },
+  });
+  const media = classifyMediaErrorCode(rawCode);
+  if (media) {
+    return {
+      ...next,
+      lifecycle: {
+        phase: 'error',
+        kind: media.kind,
+        canRetry: media.retryable,
+        code: media.code,
+      },
+      problem: { kind: media.kind, retryable: media.retryable, code: media.code },
+    };
+  }
   if (event.reason === 'unavailable-text') {
     return {
       ...next,
-      lifecycle: { phase: 'error', kind: 'unavailable', canRetry: true },
-      problem: { kind: 'unavailable', retryable: true },
+      lifecycle: { phase: 'error', kind: 'unavailable', canRetry: true, ...raw },
+      problem: { kind: 'unavailable', retryable: true, ...raw },
     };
   }
   effects.push({ type: 'probeNetwork' });
@@ -332,6 +361,37 @@ function reduceProblem(
     ...next,
     lifecycle: { phase: 'error', kind: 'probe', canRetry: true },
     problem: { kind: 'probe', retryable: true },
+  };
+}
+
+function enterBridgeError(
+  state: PlayerState,
+  code: string,
+  detail: string | undefined,
+  effects: Effect[],
+): PlayerState {
+  effects.push(
+    { type: 'clearTimer', id: 'loadTimeout' },
+    { type: 'clearTimer', id: 'controlsHide' },
+  );
+  let next: PlayerState = {
+    ...state,
+    playing: false,
+    ready: false,
+    adPlaying: false,
+    buffering: false,
+    controlsVisible: true,
+  };
+  next = exitFullscreenForProblem(next, effects);
+  return {
+    ...next,
+    lifecycle: { phase: 'error', kind: 'bridge-error', canRetry: true, code },
+    problem: {
+      kind: 'bridge-error',
+      retryable: true,
+      code,
+      ...(detail ? { detail } : {}),
+    },
   };
 }
 
@@ -389,14 +449,31 @@ export function reduceBridgeEvent(
         },
         effects,
       ];
-    case 'error':
+    case 'error': {
       effects.push({
         type: 'log',
         level: 'warn',
         message: 'bridge error',
         data: { code: event.code, where: event.where, detail: event.detail },
       });
-      return [state, effects];
+      if (state.lifecycle.phase === 'error' || state.lifecycle.phase === 'blocked') {
+        return [state, effects];
+      }
+      const policy = classifyBridgeError(event.code);
+      if (policy === 'fatal') {
+        return [enterBridgeError(state, event.code, event.detail, effects), effects];
+      }
+      const recent =
+        state.bridgeErrorStreak.code === event.code &&
+        now - state.bridgeErrorStreak.lastAt <= BRIDGE_ERROR_WINDOW_MS;
+      const count = (recent ? state.bridgeErrorStreak.count : 0) + 1;
+      const streak = { code: event.code, count, lastAt: now };
+      const withStreak = { ...state, bridgeErrorStreak: streak };
+      if (policy === 'repeated' && count >= BRIDGE_ERROR_ESCALATE_COUNT) {
+        return [enterBridgeError(withStreak, event.code, event.detail, effects), effects];
+      }
+      return [withStreak, effects];
+    }
     case 'caption-payload':
     case 'caption-error':
       return [state, effects];

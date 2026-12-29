@@ -1,8 +1,36 @@
+import { WEBVIEW_CRASH_MAX_AUTO_RELOADS, WEBVIEW_CRASH_WINDOW_MS } from '../bridge/constants';
 import { playerT } from '../i18n';
-import { pushNotice } from './reducerHelpers';
-import type { Effect, PlayerEvent, PlayerState, ReduceResult } from './types';
+import { exitFullscreenForProblem, pushNotice } from './reducerHelpers';
+import type {
+  CaptionIssueKind,
+  CaptionLoadFailure,
+  Effect,
+  PlayerEvent,
+  PlayerState,
+  ReduceResult,
+} from './types';
 
 type SystemEvent = Exclude<PlayerEvent, { type: 'bridge' } | { type: 'user' }>;
+
+function captionIssueForReason(reason: CaptionLoadFailure): CaptionIssueKind | null {
+  switch (reason) {
+    case 'offline':
+    case 'blocked':
+    case 'slow':
+      return reason;
+    case 'video-unavailable':
+      return 'video-unavailable';
+    case 'login-required':
+      return 'login-required';
+    case 'age-restricted':
+      return 'age-restricted';
+    case 'no-captions':
+    case 'timeout':
+    case 'parse':
+    case 'unknown':
+      return null;
+  }
+}
 
 function reduceTimer(
   state: PlayerState,
@@ -120,11 +148,13 @@ function reduceCaptions(
     case 'error':
       return {
         ...state,
-        captions: { phase: 'error', reason: event.reason, canRetry: true },
-        captionIssue:
-          event.reason === 'offline' || event.reason === 'blocked' || event.reason === 'slow'
-            ? event.reason
-            : null,
+        captions: {
+          phase: 'error',
+          reason: event.reason,
+          canRetry: true,
+          ...(event.code ? { code: event.code } : {}),
+        },
+        captionIssue: captionIssueForReason(event.reason),
         translationOffline: event.reason === 'offline' ? true : state.translationOffline,
       };
     case 'activeCue':
@@ -229,6 +259,66 @@ function reduceTranslationEvent(
   return null;
 }
 
+function reduceWebViewTerminated(
+  state: PlayerState,
+  event: Extract<PlayerEvent, { type: 'webviewTerminated' }>,
+  effects: Effect[],
+): PlayerState {
+  const previous =
+    event.now - state.webviewCrash.lastAt <= WEBVIEW_CRASH_WINDOW_MS ? state.webviewCrash.count : 0;
+  const count = previous + 1;
+  const webviewCrash = { count, lastAt: event.now, reason: event.reason };
+  effects.push(
+    { type: 'clearTimer', id: 'loadTimeout' },
+    { type: 'clearTimer', id: 'controlsHide' },
+  );
+  let next: PlayerState = {
+    ...state,
+    webviewCrash,
+    playing: false,
+    ready: false,
+    ended: false,
+    adPlaying: false,
+    buffering: false,
+    problem: null,
+  };
+  if (count <= WEBVIEW_CRASH_MAX_AUTO_RELOADS) {
+    effects.push(
+      {
+        type: 'log',
+        level: 'warn',
+        message: 'webview terminated; auto reloading',
+        data: { reason: event.reason, count },
+      },
+      { type: 'reload' },
+    );
+    return {
+      ...next,
+      lifecycle: { phase: 'loading' },
+      reloadTarget: Math.max(0, event.timeSec),
+      reloadPaused: !event.playing,
+      reloadNonce: state.reloadNonce + 1,
+      seek: 'idle',
+      pendingSeekTarget: null,
+      seekRecovery: { target: -1, count: 0, at: 0 },
+      controlsVisible: true,
+    };
+  }
+  effects.push({
+    type: 'log',
+    level: 'warn',
+    message: 'webview terminated; showing error state',
+    data: { reason: event.reason, count },
+  });
+  next = exitFullscreenForProblem(next, effects);
+  return {
+    ...next,
+    lifecycle: { phase: 'error', kind: 'crashed', canRetry: true, code: event.reason },
+    problem: { kind: 'crashed', retryable: true, code: event.reason },
+    controlsVisible: true,
+  };
+}
+
 export function reduceSystemEvent(
   state: PlayerState,
   event: SystemEvent,
@@ -236,6 +326,8 @@ export function reduceSystemEvent(
 ): ReduceResult {
   const effects: Effect[] = [];
   switch (event.type) {
+    case 'webviewTerminated':
+      return [reduceWebViewTerminated(state, event, effects), effects];
     case 'appStateChanged':
       effects.push(
         {
@@ -288,11 +380,12 @@ export function reduceSystemEvent(
       if (state.lifecycle.phase !== 'error' || state.lifecycle.kind !== 'probe')
         return [state, effects];
       const kind = event.kind === 'slow' ? 'unavailable' : event.kind;
+      const raw = state.problem?.code === undefined ? {} : { code: state.problem.code };
       return [
         {
           ...state,
-          lifecycle: { phase: 'error', kind, canRetry: true },
-          problem: { kind, retryable: true },
+          lifecycle: { phase: 'error', kind, canRetry: true, ...raw },
+          problem: { kind, retryable: true, ...raw },
           translationOffline: event.kind === 'offline' ? true : state.translationOffline,
         },
         effects,

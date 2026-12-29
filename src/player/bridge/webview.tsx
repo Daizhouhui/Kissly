@@ -30,6 +30,7 @@ export type PlayerWebViewProps = {
   onError: (description: string) => void;
   onShouldStartLoadWithRequest: (request: WebViewNavigation) => boolean;
   onContentProcessDidTerminate?: () => void;
+  onRenderProcessGone?: () => void;
 };
 
 /**
@@ -50,6 +51,7 @@ export const PlayerWebView = forwardRef<PlayerWebViewHandle, PlayerWebViewProps>
       onError,
       onShouldStartLoadWithRequest,
       onContentProcessDidTerminate,
+      onRenderProcessGone,
     } = props;
 
     useImperativeHandle(
@@ -89,6 +91,7 @@ export const PlayerWebView = forwardRef<PlayerWebViewHandle, PlayerWebViewProps>
         onError={(event) => onError(String(event.nativeEvent.description ?? ''))}
         onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
         onContentProcessDidTerminate={onContentProcessDidTerminate}
+        onRenderProcessGone={onRenderProcessGone}
       />
     );
   },

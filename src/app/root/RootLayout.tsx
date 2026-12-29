@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { Appearance, Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { RootProviders } from './RootProviders';
 import { useSetting } from '@/src/app/runtime/services';
 
 export function RootLayout() {
   const themePreference = useSetting('theme');
+  const pathname = usePathname();
 
   useEffect(() => {
     if (Platform.OS !== 'web') {
@@ -23,7 +24,7 @@ export function RootLayout() {
   }, [themePreference]);
 
   return (
-    <RootProviders>
+    <RootProviders resetKey={pathname}>
       <Stack
         screenOptions={{
           headerShown: false,

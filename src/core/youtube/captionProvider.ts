@@ -128,6 +128,56 @@ export type CaptionProviderExtended = CaptionProvider & {
 
 type VariantResult = { cues: RawCue[]; score: number };
 
+type VariantFailure = 'network' | 'timeout' | 'http' | 'empty' | 'parse';
+
+type VariantFailureOutcome = {
+  ok: false;
+  failure: VariantFailure;
+  status?: number;
+  code?: string;
+};
+
+type VariantOutcome = { ok: true; value: VariantResult } | VariantFailureOutcome;
+
+function summarizeAttempts(attempts: VariantFailureOutcome[]): Record<string, unknown> {
+  const failures: Record<VariantFailure, number> = {
+    network: 0,
+    timeout: 0,
+    http: 0,
+    empty: 0,
+    parse: 0,
+  };
+  for (const attempt of attempts) failures[attempt.failure] += 1;
+  const last = attempts[attempts.length - 1];
+  return {
+    attempts: attempts.length,
+    failures,
+    lastCode: last?.code ?? '',
+    ...(last?.status === undefined ? {} : { lastStatus: last.status }),
+  };
+}
+
+/**
+ * Distinguishes "the caption endpoint is unreachable" (network/timeout) from
+ * "the endpoint answered but the video has no usable caption data" so callers
+ * never flatten a network failure into a permanent "no captions" state.
+ */
+function classifyCaptionFetchFailure(attempts: VariantFailureOutcome[]): AppError {
+  const onlyTransportFailures =
+    attempts.length > 0 &&
+    attempts.every((attempt) => attempt.failure === 'network' || attempt.failure === 'timeout');
+  if (onlyTransportFailures) {
+    return AppError.network('caption variants could not be reached', {
+      code: 'caption_network_failed',
+      details: summarizeAttempts(attempts),
+    });
+  }
+  return AppError.parse('this video has no usable caption data', {
+    code: 'no_caption_data',
+    details: summarizeAttempts(attempts),
+  });
+}
+
 function captionHeaders(visitorData: string): Record<string, string> {
   return {
     ...BROWSER_HEADERS,
@@ -162,21 +212,48 @@ export function createCaptionProvider(deps: CaptionProviderDeps): CaptionProvide
     track: Track,
     options: FetchCuesOptions,
     timeoutMs: number,
-  ): Promise<VariantResult | null> => {
+  ): Promise<VariantOutcome> => {
     const url = variant.url;
     const response = await client.fetchText(url, {
       timeoutMs,
       headers: captionHeaders(options.visitorData ?? ''),
     });
-    if (!response.ok) return null;
-    if (response.value.status !== 200) return null;
+    if (!response.ok) {
+      const error = response.error;
+      const failure: VariantFailure =
+        error.code === 'ETIMEDOUT' ? 'timeout' : error.kind === 'network' ? 'network' : 'parse';
+      return { ok: false, failure, code: error.code ?? error.kind };
+    }
+    if (response.value.status !== 200) {
+      return {
+        ok: false,
+        failure: 'http',
+        status: response.value.status,
+        code: `http_${response.value.status}`,
+      };
+    }
     const text = response.value.text;
-    if (!text.trim()) return null;
+    if (!text.trim()) {
+      return { ok: false, failure: 'empty', status: 200, code: 'empty_body' };
+    }
     const parsed = parseCaptionText(text, track.languageCode);
-    if (!parsed.ok || !parsed.value.length) return null;
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        failure: 'parse',
+        status: 200,
+        code: parsed.error.code ?? 'parse_failed',
+      };
+    }
+    if (!parsed.value.length) {
+      return { ok: false, failure: 'empty', status: 200, code: 'empty_cues' };
+    }
     return {
-      cues: parsed.value,
-      score: captionQualityScore(parsed.value, options.durationSeconds ?? 0) + variant.rank,
+      ok: true,
+      value: {
+        cues: parsed.value,
+        score: captionQualityScore(parsed.value, options.durationSeconds ?? 0) + variant.rank,
+      },
     };
   };
 
@@ -193,32 +270,34 @@ export function createCaptionProvider(deps: CaptionProviderDeps): CaptionProvide
     }
     const variants = captionVariants(track.baseUrl);
     const candidates: VariantResult[] = [];
+    const attempts: VariantFailureOutcome[] = [];
     const durationSeconds = options.durationSeconds ?? 0;
 
     for (const variant of variants.slice(0, 2)) {
-      const result = await fetchVariant(variant, track, options, fastTimeout);
-      if (result) candidates.push(result);
-      if (result && captionIsComplete(result.cues, durationSeconds)) {
-        return ok(result.cues);
+      const outcome = await fetchVariant(variant, track, options, fastTimeout);
+      if (!outcome.ok) {
+        attempts.push(outcome);
+        continue;
+      }
+      candidates.push(outcome.value);
+      if (captionIsComplete(outcome.value.cues, durationSeconds)) {
+        return ok(outcome.value.cues);
       }
     }
 
     const remaining = await Promise.all(
       variants.slice(2).map((variant) => fetchVariant(variant, track, options, slowTimeout)),
     );
-    for (const result of remaining) {
-      if (result) candidates.push(result);
+    for (const outcome of remaining) {
+      if (outcome.ok) candidates.push(outcome.value);
+      else attempts.push(outcome);
     }
     const best = candidates.reduce<VariantResult | null>(
       (current, result) => (!current || result.score > current.score ? result : current),
       null,
     );
     if (best) return ok(best.cues);
-    return err(
-      AppError.parse('this video has no usable caption data', {
-        code: 'no_caption_data',
-      }),
-    );
+    return err(classifyCaptionFetchFailure(attempts));
   };
 
   return {

@@ -2,9 +2,13 @@ import { AppError, err, ok, toAppError, type Result } from '../foundation/result
 import { systemClock, type Clock } from '../foundation/clock';
 import type { HttpClient, HttpResponse } from '../foundation/http';
 import type { VideoMeta } from './types';
-import { extractInitialPlayerResponse, parsePlayerResponse } from './parsers/player';
+import {
+  extractInitialPlayerResponse,
+  innertubeErrorFromPayload,
+  parsePlayerResponse,
+} from './parsers/player';
 import { RequestBudget, utf8ByteLength } from './budget';
-import { asString, isRecord } from './guards';
+import { asFiniteNumber, asString, isRecord } from './guards';
 
 const WEB_KEY = 'AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8';
 const ANDROID_KEY = 'AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w';
@@ -80,6 +84,12 @@ export const VIDEO_META_TOTAL_TIMEOUT_MS = 25000;
 export const VIDEO_META_CLIENT_TIMEOUT_MS = 10000;
 export const CAPTION_REQUEST_TIMEOUT_MS = 8000;
 export const WATCH_PAGE_TIMEOUT_MS = 15000;
+
+const PERMANENT_META_ERROR_CODES: ReadonlySet<string> = new Set([
+  'login_required',
+  'age_check_required',
+  'video_unplayable',
+]);
 
 export type InnertubeClientOptions = {
   http: HttpClient;
@@ -208,6 +218,10 @@ export class InnertubeClient {
         }),
       );
     }
+    if (isInnertubeErrorPayload(payload)) {
+      const innertubeError = innertubeErrorFromPayload(payload);
+      if (innertubeError) return err(innertubeError);
+    }
     return parsePlayerResponse(payload);
   }
 
@@ -255,7 +269,9 @@ export class InnertubeClient {
     const tryClient = async (client: InnertubeClientConfig): Promise<VideoMeta | null> => {
       const budget = Math.min(this.clientTimeoutMs, remaining());
       if (budget <= 0) return null;
-      const result = await this.fetchPlayerWithClient(trimmedId, client, budget);
+      const result = await this.fetchPlayerWithClient(trimmedId, client, budget).catch(
+        (error: unknown) => err(toAppError(error, 'network')),
+      );
       if (!result.ok) {
         errors.push(result.error);
         return null;
@@ -277,6 +293,13 @@ export class InnertubeClient {
     }
     if (fallback) return ok(fallback);
 
+    const permanentFrom = (): AppError | undefined =>
+      errors.find(
+        (error) => error.code !== undefined && PERMANENT_META_ERROR_CODES.has(error.code),
+      );
+    const permanent = permanentFrom();
+    if (permanent) return err(permanent);
+
     if (remaining() > 0) {
       const watch = await this.fetchPlayerFromWatchPage(
         trimmedId,
@@ -284,13 +307,18 @@ export class InnertubeClient {
       );
       if (watch.ok) return watch;
       errors.push(watch.error);
+      const watchPermanent = permanentFrom();
+      if (watchPermanent) return err(watchPermanent);
     }
 
     return err(
       AppError.network('unable to load video metadata', {
         code: 'video_meta_unavailable',
         cause: errors[0],
-        details: { attempts: errors.length },
+        details: {
+          attempts: errors.length,
+          lastCode: errors[errors.length - 1]?.code ?? 'unknown',
+        },
       }),
     );
   }
@@ -336,5 +364,12 @@ export class InnertubeClient {
 
 export function isInnertubeErrorPayload(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  return asString(value.error).length > 0;
+  const error = value.error;
+  if (typeof error === 'string') return error.length > 0;
+  if (!isRecord(error)) return false;
+  return (
+    asString(error.status).length > 0 ||
+    asString(error.message).length > 0 ||
+    asFiniteNumber(error.code, 0) > 0
+  );
 }

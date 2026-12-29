@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, applySettingsPatch, type Settings } from '../../../core/settings';
-import { findEffects, hasEffect, makeState, sys } from './helpers';
+import { bridge, findEffects, hasEffect, makeState, sys } from './helpers';
 
 describe('system events', () => {
   it('tracks app state and keep awake', () => {
@@ -358,5 +358,174 @@ describe('system events', () => {
       reason: 'unavailable',
     });
     expect(unavailable.notice?.key).toBe('notices.fallbackNotice');
+  });
+
+  it('keeps caption failure reasons distinct and preserves raw codes', () => {
+    const state = makeState();
+    const unavailable = sys(state, {
+      type: 'captions',
+      event: { type: 'error', reason: 'video-unavailable', code: 'video_unplayable' },
+    });
+    expect(unavailable[0].captions).toEqual({
+      phase: 'error',
+      reason: 'video-unavailable',
+      canRetry: true,
+      code: 'video_unplayable',
+    });
+    expect(unavailable[0].captionIssue).toBe('video-unavailable');
+    const login = sys(state, {
+      type: 'captions',
+      event: { type: 'error', reason: 'login-required', code: 'login_required' },
+    });
+    expect(login[0].captionIssue).toBe('login-required');
+    expect(login[0].captions).toMatchObject({ reason: 'login-required', code: 'login_required' });
+    const age = sys(state, {
+      type: 'captions',
+      event: { type: 'error', reason: 'age-restricted', code: 'age_check_required' },
+    });
+    expect(age[0].captionIssue).toBe('age-restricted');
+    const noCaptions = sys(state, {
+      type: 'captions',
+      event: { type: 'error', reason: 'no-captions', code: 'no_caption_data' },
+    });
+    expect(noCaptions[0].captionIssue).toBeNull();
+    expect(noCaptions[0].captions).toEqual({
+      phase: 'error',
+      reason: 'no-captions',
+      canRetry: true,
+      code: 'no_caption_data',
+    });
+  });
+
+  it('auto reloads once when the webview process terminates, then shows a recoverable error', () => {
+    const playing = makeState({
+      lifecycle: { phase: 'ready', paused: false },
+      playing: true,
+      ready: true,
+      reloadNonce: 2,
+    });
+    const [reloaded, reloadEffects] = sys(playing, {
+      type: 'webviewTerminated',
+      now: 5000,
+      reason: 'content-process',
+      timeSec: 42.6,
+      playing: true,
+    });
+    expect(reloaded.lifecycle).toEqual({ phase: 'loading' });
+    expect(reloaded.reloadNonce).toBe(3);
+    expect(reloaded.reloadTarget).toBe(42.6);
+    expect(reloaded.reloadPaused).toBe(false);
+    expect(reloaded.playing).toBe(false);
+    expect(reloaded.webviewCrash).toEqual({ count: 1, lastAt: 5000, reason: 'content-process' });
+    expect(hasEffect(reloadEffects, 'reload')).toBe(true);
+    expect(findEffects(reloadEffects, 'log')[0].level).toBe('warn');
+
+    const [crashed, crashEffects] = sys(reloaded, {
+      type: 'webviewTerminated',
+      now: 8000,
+      reason: 'render-process',
+      timeSec: 43,
+      playing: false,
+    });
+    expect(crashed.lifecycle).toEqual({
+      phase: 'error',
+      kind: 'crashed',
+      canRetry: true,
+      code: 'render-process',
+    });
+    expect(crashed.problem).toEqual({
+      kind: 'crashed',
+      retryable: true,
+      code: 'render-process',
+    });
+    expect(crashed.webviewCrash.count).toBe(2);
+    expect(hasEffect(crashEffects, 'reload')).toBe(false);
+    expect(findEffects(crashEffects, 'log')[0].level).toBe('warn');
+  });
+
+  it('restores paused state and keeps fullscreen on the first crash, and resets counts after ready', () => {
+    const paused = makeState({
+      lifecycle: { phase: 'ready', paused: true },
+      playing: false,
+      fullscreen: 'landscape',
+      orientationLocked: 'landscape',
+    });
+    const [reloaded] = sys(paused, {
+      type: 'webviewTerminated',
+      now: 1000,
+      reason: 'content-process',
+      timeSec: 0,
+      playing: false,
+    });
+    expect(reloaded.reloadPaused).toBe(true);
+    expect(reloaded.reloadTarget).toBe(0);
+    expect(reloaded.fullscreen).toBe('landscape');
+
+    const [recovered] = bridge(reloaded, { v: 1, kind: 'ready' });
+    expect(recovered.webviewCrash).toEqual({ count: 0, lastAt: 0, reason: null });
+    const [nextCrash, nextEffects] = sys(recovered, {
+      type: 'webviewTerminated',
+      now: 9000,
+      reason: 'content-process',
+      timeSec: 10,
+      playing: false,
+    });
+    expect(nextCrash.lifecycle).toEqual({ phase: 'loading' });
+    expect(nextCrash.webviewCrash.count).toBe(1);
+    expect(hasEffect(nextEffects, 'reload')).toBe(true);
+
+    const [expired] = sys(
+      makeState({
+        webviewCrash: { count: 1, lastAt: 0, reason: 'content-process' },
+      }),
+      {
+        type: 'webviewTerminated',
+        now: 120000,
+        reason: 'content-process',
+        timeSec: 5,
+        playing: true,
+      },
+    );
+    expect(expired.lifecycle).toEqual({ phase: 'loading' });
+    expect(expired.webviewCrash.count).toBe(1);
+  });
+
+  it('exits fullscreen when repeated webview crashes enter the error state', () => {
+    const first = makeState({
+      fullscreen: 'landscape',
+      orientationLocked: 'landscape',
+    });
+    const [reloaded] = sys(first, {
+      type: 'webviewTerminated',
+      now: 1000,
+      reason: 'render-process',
+      timeSec: 12,
+      playing: true,
+    });
+    const [crashed, effects] = sys(reloaded, {
+      type: 'webviewTerminated',
+      now: 2000,
+      reason: 'render-process',
+      timeSec: 13,
+      playing: true,
+    });
+    expect(crashed.fullscreen).toBe('exiting');
+    expect(crashed.orientationLocked).toBe('portrait');
+    expect(findEffects(effects, 'orientationLock')[0].orientation).toBe('portrait');
+  });
+
+  it('preserves the raw code through a network probe', () => {
+    const probe = makeState({
+      lifecycle: { phase: 'error', kind: 'probe', canRetry: true },
+      problem: { kind: 'probe', retryable: true, code: 5 },
+    });
+    const [offline] = sys(probe, { type: 'networkProbe', kind: 'offline' });
+    expect(offline.lifecycle).toEqual({
+      phase: 'error',
+      kind: 'offline',
+      canRetry: true,
+      code: 5,
+    });
+    expect(offline.problem).toEqual({ kind: 'offline', retryable: true, code: 5 });
   });
 });

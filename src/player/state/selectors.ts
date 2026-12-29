@@ -1,8 +1,9 @@
 import type { PlayerMessageKey } from '../i18n';
+import { errorMessageKeys } from './errorPolicy';
 import { isFullscreenLayoutActive } from './fullscreen';
 import { qualityLabelForActual, qualityLabelForPref } from './quality';
 import { sleepTimerRemainingMs } from './sleep';
-import type { LoadErrorKind, PlayerState } from './types';
+import type { CaptionIssueKind, LoadErrorKind, PlayerState } from './types';
 
 export function selectIsLandscape(state: PlayerState): boolean {
   return state.window.width > state.window.height;
@@ -54,36 +55,19 @@ export function selectErrorKind(state: PlayerState): LoadErrorKind | null {
 }
 
 export function selectProblemTitleKey(kind: LoadErrorKind): PlayerMessageKey {
-  switch (kind) {
-    case 'offline':
-      return 'video.offlineTitle';
-    case 'blocked':
-      return 'video.blockedTitle';
-    case 'slow':
-      return 'video.slowTitle';
-    case 'unavailable':
-      return 'video.unavailableTitle';
-    case 'probe':
-      return 'video.errorTitle';
-  }
+  return errorMessageKeys(kind).title;
 }
 
 export function selectProblemMessageKey(kind: LoadErrorKind): PlayerMessageKey {
-  switch (kind) {
-    case 'offline':
-      return 'video.offlineMessage';
-    case 'blocked':
-      return 'video.blockedMessage';
-    case 'slow':
-      return 'video.slowMessage';
-    case 'unavailable':
-      return 'video.unavailable';
-    case 'probe':
-      return 'video.errorHint';
-  }
+  return errorMessageKeys(kind).message;
 }
 
-export function selectCaptionIssueKey(issue: LoadErrorKind): PlayerMessageKey {
+export function selectCanRetryError(state: PlayerState): boolean {
+  if (state.lifecycle.phase === 'error') return state.lifecycle.canRetry;
+  return state.lifecycle.phase === 'blocked';
+}
+
+export function selectCaptionIssueKey(issue: CaptionIssueKind): PlayerMessageKey {
   switch (issue) {
     case 'offline':
       return 'captions.offline';
@@ -92,7 +76,18 @@ export function selectCaptionIssueKey(issue: LoadErrorKind): PlayerMessageKey {
     case 'slow':
       return 'captions.slow';
     case 'unavailable':
+    case 'no-captions':
       return 'captions.noCaption';
+    case 'video-unavailable':
+      return 'captions.videoUnavailable';
+    case 'login-required':
+      return 'captions.loginRequired';
+    case 'age-restricted':
+      return 'captions.ageRestricted';
+    case 'restricted':
+    case 'playback-error':
+    case 'crashed':
+    case 'bridge-error':
     case 'probe':
       return 'captions.loadFailed';
   }
