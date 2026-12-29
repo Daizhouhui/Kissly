@@ -8,6 +8,23 @@
 
 export type VocabularyMastery = 'new' | 'learning' | 'known';
 
+/** System default book id; the default book is never persisted as an entry. */
+export const DEFAULT_BOOK_ID = 'default' as const;
+
+/** Word book (grouping) entity. Soft-archived; entries are never deleted with it. */
+export type WordBook = {
+  /** Stable generated id, isolated from the vocabulary entry id namespace. */
+  id: string;
+  /** Display name (whitespace trimmed, capped at 80 chars). */
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Display order slot; reserved for a future manual drag ordering. */
+  sortOrder: number;
+  note?: string;
+  archived?: boolean;
+};
+
 /** Single vocabulary entry (globally unique by normalized word). */
 export type WordEntry = {
   id: string;
@@ -30,6 +47,8 @@ export type WordEntry = {
   updatedAt?: number;
   /** Cached AI word detail (roots / collocations / examples). */
   aiDetail?: string;
+  /** Owning book id; missing/empty/invalid means the default book. */
+  bookId?: string;
 };
 
 export type SentenceFavorite = {

@@ -14,9 +14,10 @@ export type {
   VocabularyMastery,
   VocabularySummary,
   VocabularyWordToken,
+  WordBook,
   WordEntry,
 } from './types';
-export { HISTORY_LIMIT, SENTENCE_FAVORITE_LIMIT, VOCABULARY_LIMIT } from './types';
+export { DEFAULT_BOOK_ID, HISTORY_LIMIT, SENTENCE_FAVORITE_LIMIT, VOCABULARY_LIMIT } from './types';
 
 export {
   createWordEntry,
@@ -145,9 +146,20 @@ export {
 export {
   VOCABULARY_STORAGE_KEY,
   createVocabularyRepository,
+  type AddBookInput,
   type VocabularyRepository,
   type VocabularyRepositoryOptions,
 } from './vocabularyRepository';
+
+export {
+  BOOKS_STORAGE_KEY,
+  booksChanged,
+  mergeWordBooks,
+  normalizeBookId,
+  normalizeBookName,
+  normalizeWordBookList,
+  resolveBookId,
+} from './wordBooks';
 
 export {
   createLearningRepositories,

@@ -73,6 +73,10 @@ export function createMemorySyncAdapter(options: MemorySyncAdapterOptions = {}):
       snapshot: () => repos.vocabulary.snapshot(),
       replaceFromSync: (items, tombstones) => repos.vocabulary.replaceFromSync(items, tombstones),
     },
+    vocabularyBooks: {
+      snapshotBooks: () => repos.vocabulary.snapshotBooks(),
+      replaceBooksFromSync: (books) => repos.vocabulary.replaceBooksFromSync(books),
+    },
     history: {
       snapshot: () => repos.history.snapshot(),
       replaceFromSync: (items, tombstones) => repos.history.replaceFromSync(items, tombstones),

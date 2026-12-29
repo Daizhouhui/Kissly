@@ -118,6 +118,7 @@ export function normalizeVocabularyEntry(value: unknown): WordEntry | null {
         : undefined,
     updatedAt: Number(raw.updatedAt) || createdAt,
     aiDetail: nonEmptyString(raw.aiDetail),
+    bookId: typeof raw.bookId === 'string' && raw.bookId.trim() ? raw.bookId.trim() : undefined,
   };
 }
 

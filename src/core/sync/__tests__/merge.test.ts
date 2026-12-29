@@ -31,7 +31,14 @@ import {
   mergeSubscriptions,
   subscriptionPayloadChanged,
 } from '../subscriptionsMerge';
-import { mergeVocabulary, vocabularyPayloadChanged } from '../vocabularyMerge';
+import {
+  mergeVocabulary,
+  mergeVocabularyBooks,
+  vocabularyBooksLocalChanged,
+  vocabularyBooksPayloadChanged,
+  vocabularyPayload,
+  vocabularyPayloadChanged,
+} from '../vocabularyMerge';
 import {
   WEBDAV_PROVIDERS,
   findMatchingWebdavProfile,
@@ -45,7 +52,13 @@ import {
 } from '../profiles';
 import { validateWebdavConfig } from '../config';
 import { setRuntimeLang, t } from '../../i18n';
-import type { FavoriteItem, HistoryItem, SentenceFavorite, WordEntry } from '../../learning';
+import type {
+  FavoriteItem,
+  HistoryItem,
+  SentenceFavorite,
+  WordBook,
+  WordEntry,
+} from '../../learning';
 
 function fav(videoId: string, savedAt: number, extra: Partial<FavoriteItem> = {}): FavoriteItem {
   return {
@@ -235,6 +248,85 @@ describe('sync/vocabulary merge', () => {
         deleted: merged.tombstones,
       }),
     ).toBe(false);
+  });
+});
+
+describe('sync/vocabulary books merge', () => {
+  const book = (id: string, name: string, updatedAt: number): WordBook => ({
+    id,
+    name,
+    createdAt: 10,
+    updatedAt,
+    sortOrder: 0,
+  });
+
+  it('unions books by id and applies LWW on updatedAt', () => {
+    const local = [book('b1', 'Local One', 20), book('b2', 'Local Two', 20)];
+    const remote = [
+      { id: 'b1', name: 'Remote Newer', createdAt: 10, updatedAt: 40 },
+      { id: 'b3', name: 'Remote Three', createdAt: 10, updatedAt: 10 },
+    ];
+    const merged = mergeVocabularyBooks(local, remote);
+    expect(new Set(merged.map((item) => item.id))).toEqual(new Set(['b1', 'b2', 'b3']));
+    expect(merged.find((item) => item.id === 'b1')?.name).toBe('Remote Newer');
+  });
+
+  it('reports payload changes by id set, shape and archived flag', () => {
+    const merged = [book('b1', 'One', 20), book('b2', 'Two', 20)];
+    expect(
+      vocabularyBooksPayloadChanged(merged, {
+        version: 2,
+        updatedAt: 1,
+        items: [],
+        deleted: {},
+        books: merged,
+      }),
+    ).toBe(false);
+    expect(
+      vocabularyBooksPayloadChanged(merged, {
+        version: 2,
+        updatedAt: 1,
+        items: [],
+        deleted: {},
+      }),
+    ).toBe(true);
+    const renamed = [book('b1', 'Renamed', 20), book('b2', 'Two', 20)];
+    expect(
+      vocabularyBooksPayloadChanged(renamed, {
+        version: 2,
+        updatedAt: 1,
+        items: [],
+        deleted: {},
+        books: merged,
+      }),
+    ).toBe(true);
+    const archived = merged.map((item) => ({ ...item, archived: true }));
+    expect(
+      vocabularyBooksPayloadChanged(archived, {
+        version: 2,
+        updatedAt: 1,
+        items: [],
+        deleted: {},
+        books: merged,
+      }),
+    ).toBe(true);
+  });
+
+  it('compares local vs merged books for write-back', () => {
+    const local = [book('b1', 'One', 20)];
+    const same = [book('b1', 'One', 20)];
+    const newer = [book('b1', 'One', 30)];
+    expect(vocabularyBooksLocalChanged(local, same)).toBe(false);
+    expect(vocabularyBooksLocalChanged(local, newer)).toBe(true);
+  });
+
+  it('omits the books key when empty, includes it otherwise', () => {
+    const empty = vocabularyPayload({ items: [], tombstones: {} }, 100, []);
+    expect('books' in empty).toBe(false);
+    const withBooks = vocabularyPayload({ items: [], tombstones: {} }, 100, [
+      book('b1', 'One', 20),
+    ]);
+    expect(withBooks.books).toHaveLength(1);
   });
 });
 
