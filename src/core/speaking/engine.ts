@@ -88,9 +88,11 @@ function isResultLike(value: unknown): value is Result<AsrTranscript> {
 /**
  * Invoke the adapter with an optional injected-clock deadline. The underlying
  * adapter promise is not cancelled; once the deadline fires the runner stops
- * waiting and reports the timeout error, and the timer is always cleaned up.
+ * waiting and reports the timeout error. The timer is cleared only after the
+ * race settles (mirrors `foundation/http.ts` requestOnce), so a real clock
+ * keeps the deadline armed until the adapter or the timeout wins.
  */
-function transcribeWithDeadline(
+async function transcribeWithDeadline(
   adapter: AsrAdapter,
   audioUri: string,
   options: TranscribeOptions,
@@ -115,7 +117,7 @@ function transcribeWithDeadline(
   });
 
   try {
-    return Promise.race([adapter.transcribe(audioUri, { signal: options.signal }), deadline]);
+    return await Promise.race([adapter.transcribe(audioUri, { signal: options.signal }), deadline]);
   } finally {
     if (timerHandle !== undefined) clock.clearTimeout(timerHandle);
   }
