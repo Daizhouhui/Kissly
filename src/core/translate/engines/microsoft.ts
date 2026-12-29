@@ -82,7 +82,7 @@ export function createMicrosoftEngine(deps: EngineDeps): TranslationEngine {
                     timeoutMs,
                     signal,
                     body: JSON.stringify(batch),
-                      headers: {
+                    headers: {
                       'Content-Type': 'application/json',
                       Accept: 'application/json',
                       Origin: 'https://edge.microsoft.com',

@@ -246,11 +246,7 @@ describe('translation provider gate', () => {
     expect(gate.snapshot('system').inFlight).toBe(2);
 
     const controller = new AbortController();
-    const third = gate.withProviderGate(
-      'system',
-      async () => ({ status: 200 }),
-      controller.signal,
-    );
+    const third = gate.withProviderGate('system', async () => ({ status: 200 }), controller.signal);
     await flushMicrotasks();
     expect(gate.snapshot('system').waiting).toBe(1);
 

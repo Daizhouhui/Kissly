@@ -1,10 +1,4 @@
-import {
-  AppError,
-  systemClock,
-  type Clock,
-  type Logger,
-  type TimerHandle,
-} from '../foundation';
+import { AppError, systemClock, type Clock, type Logger, type TimerHandle } from '../foundation';
 import type { ProviderId } from '../settings';
 import { errorRetryAfterMs, errorStatus } from './errors';
 
@@ -56,11 +50,7 @@ export type ProviderHealthSnapshot = {
 };
 
 export type ProviderGate = {
-  withProviderGate<T>(
-    provider: ProviderId,
-    fn: () => Promise<T>,
-    signal?: AbortSignal,
-  ): Promise<T>;
+  withProviderGate<T>(provider: ProviderId, fn: () => Promise<T>, signal?: AbortSignal): Promise<T>;
   cooldownRemainingMs(provider: ProviderId, now?: number): number;
   isCoolingDown(provider: ProviderId, now?: number): boolean;
   snapshot(provider: ProviderId): ProviderGateSnapshot;

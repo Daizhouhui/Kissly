@@ -391,22 +391,22 @@ export async function aiRawCompletion(
           timeoutMs: Math.max(20000, config.timeoutMs),
           signal,
           headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.key}`,
-          Accept: 'application/json',
-          ...(config.extraHeaders ?? {}),
-        },
-        body: {
-          model: config.model,
-          temperature,
-          stream: false,
-          ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: user },
-          ],
-        },
-      }),
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${config.key}`,
+            Accept: 'application/json',
+            ...(config.extraHeaders ?? {}),
+          },
+          body: {
+            model: config.model,
+            temperature,
+            stream: false,
+            ...(config.thinking ? { thinking: { type: config.thinking } } : {}),
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: user },
+            ],
+          },
+        }),
       signal,
     );
     if (response.status < 200 || response.status >= 300) {
@@ -561,15 +561,7 @@ export function createAiEngine(provider: AiProviderId, deps: EngineDeps): Transl
       } catch (error) {
         return { ok: false, error: toTranslationError(error) };
       }
-      return aiTranslate(
-        config,
-        texts,
-        from,
-        to,
-        deps,
-        opts.contextTitle,
-        opts.signal,
-      );
+      return aiTranslate(config, texts, from, to, deps, opts.contextTitle, opts.signal);
     },
   };
 }

@@ -188,9 +188,7 @@ describe('AI translation request behavior', () => {
   });
 
   it('forwards the abort signal to the HTTP request', async () => {
-    const { clock, http, deps } = setup((_url, init) =>
-      chatResponse(JSON.stringify(['译:one'])),
-    );
+    const { clock, http, deps } = setup((_url, _init) => chatResponse(JSON.stringify(['译:one'])));
     const controller = new AbortController();
     const result = await runWithClock(
       clock,
