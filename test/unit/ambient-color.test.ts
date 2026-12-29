@@ -9,7 +9,6 @@ import {
   rgbToOklch,
   type RgbColor,
 } from '../../src/core/foundation/ambient-color';
-import { getAmbientGradient } from '../../src/core/foundation/theme-base';
 
 const MAGENTA: RgbColor = { r: 194, g: 24, b: 91 };
 const BLUE: RgbColor = { r: 30, g: 111, b: 255 };
@@ -23,7 +22,7 @@ function hueDistance(a: number, b: number): number {
 }
 
 describe('ambient-color（§7 静态兜底与钳制）', () => {
-  it('无 tint 时输出与静态玫瑰兜底完全一致（theme-base 签名保持）', () => {
+  it('无 tint 时输出与静态玫瑰兜底完全一致', () => {
     expect(buildAmbientGradient('light', 'soft')).toEqual({
       top: '#F4D8DC',
       mid: '#F5EDEF',
@@ -48,8 +47,6 @@ describe('ambient-color（§7 静态兜底与钳制）', () => {
       base: '#110F10',
       heightRatio: 0.64,
     });
-    expect(getAmbientGradient('dark', 'strong')).toEqual(buildAmbientGradient('dark', 'strong'));
-    expect(getAmbientGradient('light')).toEqual(buildAmbientGradient('light', 'soft'));
   });
 
   it('非法 tint 回退静态兜底', () => {

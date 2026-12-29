@@ -293,13 +293,6 @@ const LEARNING_ACCENT = {
   },
 } as const;
 
-/** 背景风格不再给整页混主题色，只控制首页顶部氛围光的强度。 */
-const AMBIENT_FACTORS: Record<BackgroundStyle, number> = {
-  subtle: 0.55,
-  soft: 1,
-  tinted: 1.5,
-};
-
 const STATUS_SOFT = {
   light: {
     dangerSoft: '#FDECEA',
@@ -411,59 +404,5 @@ export function getThemeColors(
     glassTint: status.glassTint,
     glassBorder: status.glassBorder,
     glassHighlight: status.glassHighlight,
-  };
-}
-
-export type AmbientGradient = {
-  /** 顶部氛围色（不透明） */
-  top: string;
-  /** 中段过渡色，和 base 平滑衔接 */
-  mid: string;
-  /** 页面基础底色；滚动淡出后整屏回到这个颜色 */
-  base: string;
-  /** 氛围渐变覆盖的高度占屏幕比例 */
-  heightRatio: number;
-  /** 背景风格强度系数，供测试与调试使用 */
-  intensity: number;
-};
-
-/**
- * 根背景的顶部氛围光：按页面色相生成高亮度、低色度的大面积柔和渐变，
- * 最终在页面中段回到中性底色。浅色对齐 Trancy 的 #F5F5FA 基底，
- * 深色对齐 #110F10 基底；学习/我的等页面不启用氛围光。
- * `hueOverrideDeg` 允许页面指定氛围色相（如视频/播客页的玫瑰调 ≈ 5deg），
- * 动态封面取色落地后可由取色结果换算传入。
- */
-export function getAmbientGradient(
-  mode: ThemeMode,
-  accent: ThemeAccent = DEFAULT_THEME_ACCENT,
-  bgStyle: BackgroundStyle = 'soft',
-  hueOverrideDeg?: number
-): AmbientGradient {
-  const resolvedAccent = normalizeThemeAccent(accent);
-  const colors = getThemeColors(mode, resolvedAccent, bgStyle);
-  const base = colors.bg;
-  const style =
-    bgStyle === 'subtle' || bgStyle === 'tinted' ? bgStyle : 'soft';
-  const intensity = AMBIENT_FACTORS[style];
-  const preset =
-    THEME_ACCENTS.find((item) => item.id === resolvedAccent) ?? THEME_ACCENTS[0];
-  const primary = mode === 'light' ? preset.light : preset.dark;
-  const hue = hueOverrideDeg !== undefined ? (hueOverrideDeg * Math.PI) / 180 : hexToOklch(primary).h;
-  const baseOklch = hexToOklch(base);
-  const topLightness = mode === 'light' ? 0.92 : 0.215;
-  const topChroma = (mode === 'light' ? 0.044 : 0.052) * intensity;
-  const top = oklchToHex({ l: topLightness, c: topChroma, h: hue });
-  const mid = oklchToHex({
-    l: topLightness + (baseOklch.l - topLightness) * 0.62,
-    c: topChroma + (baseOklch.c - topChroma) * 0.62,
-    h: hue,
-  });
-  return {
-    top,
-    mid,
-    base,
-    heightRatio: mode === 'light' ? 0.64 : 0.58,
-    intensity,
   };
 }

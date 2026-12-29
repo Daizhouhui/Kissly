@@ -1,9 +1,3 @@
-import {
-  buildAmbientGradient,
-  type AmbientGradient,
-  type AmbientStrength,
-  type AmbientTint,
-} from './ambient-color';
 import { DURATION, FONT_SIZE, RADIUS, SPACING } from './tokens';
 
 export type { AmbientGradient, AmbientStrength, AmbientTint } from './ambient-color';
@@ -161,19 +155,6 @@ export const DARK_COLORS: ThemeColors = {
 export function resolveThemeMode(preference: ThemePreference, systemScheme: ThemeMode): ThemeMode {
   if (preference === 'light' || preference === 'dark') return preference;
   return systemScheme;
-}
-
-/**
- * 顶部氛围光（设计规格 §7）：静态玫瑰色兜底 + 动态封面取色。
- * 颜色计算集中在 ambient-color.ts；这里保留原签名并新增可选 tint，
- * 调用方不传 tint 时输出与静态采样值完全一致。
- */
-export function getAmbientGradient(
-  mode: ThemeMode,
-  strength: AmbientStrength = 'soft',
-  tint?: AmbientTint | null,
-): AmbientGradient {
-  return buildAmbientGradient(mode, strength, tint);
 }
 
 function parseAccentHex(hex: string): [number, number, number] {
