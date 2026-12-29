@@ -100,6 +100,17 @@ describe('FavoritesScreen（B8 收藏管理页）', () => {
     jest.clearAllMocks();
   });
 
+  it('首屏加载显示骨架屏（progressbar），不显示整页转圈文案', async () => {
+    favorites.list.mockImplementation(() => new Promise(() => {}));
+    sentences.list.mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      render(<FavoritesScreen />);
+    });
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    expect(screen.queryByText(t('common.loading'))).toBeNull();
+    expect(screen.queryByText(t('favorites.counts', { videos: 0, sentences: 0 }))).toBeNull();
+  });
+
   it('渲染标题、计数与视频/句子两个 tab', async () => {
     await renderFavorites({ videos: [videoItem], sentences: [sentenceItem] });
     expect(screen.getByText(t('favorites.title'))).toBeTruthy();

@@ -89,6 +89,15 @@ describe('HistoryScreen（B9 历史页）', () => {
     jest.clearAllMocks();
   });
 
+  it('首屏加载显示骨架屏（progressbar），不显示整页转圈文案', async () => {
+    history.list.mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      render(<HistoryScreen />);
+    });
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    expect(screen.queryByText(t('common.loading'))).toBeNull();
+  });
+
   it('渲染标题、限额说明与历史行卡', async () => {
     await renderHistory([historyItem]);
     expect(screen.getByText(t('history.title'))).toBeTruthy();
