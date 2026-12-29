@@ -62,6 +62,16 @@ const ZH_CN: Dict = {
   'studyPlan.remaining': '今日目标还差：{items}',
   'studyPlan.copySeparator': '、',
   'studyPlan.doneCopy': '今日新增目标已完成，继续保持！',
+  'studyPlan.reminderNotificationTitle': 'Kissly 每日学习',
+  'studyPlan.reminderNotificationBody': '打开 Kissly，完成今日新增生词与句子收藏目标吧',
+  'webdav.error.urlRequired': '请填写 WebDAV 地址',
+  'webdav.error.usernameRequired': '请填写 WebDAV 用户名',
+  'webdav.error.passwordRequired': '请填写 WebDAV 应用密码',
+  'webdav.error.serverUrlRequired': '请填写 WebDAV 服务器地址',
+  'webdav.error.urlInvalid': 'WebDAV 地址格式不正确，请输入以 https:// 开头的完整地址',
+  'webdav.error.httpsRequiredStrict': 'WebDAV 地址必须使用 https://（明文 http 会暴露账号密码，仅本机回环地址可豁免）',
+  'webdav.error.httpsRequired': 'WebDAV 地址必须使用 https://',
+  'webdav.profile.defaultName': '自定义 WebDAV',
   'cache.title': '缓存管理',
   'cache.subtitle': '按分类查看占用并单独清理，不影响用户数据',
   'cache.total': '可清理缓存总计',
@@ -135,6 +145,16 @@ const ZH_TW: Dict = {
   'studyPlan.remaining': '今日目標還差：{items}',
   'studyPlan.copySeparator': '、',
   'studyPlan.doneCopy': '今日新增目標已完成，繼續保持！',
+  'studyPlan.reminderNotificationTitle': 'Kissly 每日學習',
+  'studyPlan.reminderNotificationBody': '開啟 Kissly，完成今日新增生詞與句子收藏目標吧',
+  'webdav.error.urlRequired': '請填寫 WebDAV 地址',
+  'webdav.error.usernameRequired': '請填寫 WebDAV 使用者名稱',
+  'webdav.error.passwordRequired': '請填寫 WebDAV 應用密碼',
+  'webdav.error.serverUrlRequired': '請填寫 WebDAV 伺服器地址',
+  'webdav.error.urlInvalid': 'WebDAV 地址格式不正確，請輸入以 https:// 開頭的完整地址',
+  'webdav.error.httpsRequiredStrict': 'WebDAV 地址必須使用 https://（明文 http 會暴露帳號密碼，僅本機迴環地址可豁免）',
+  'webdav.error.httpsRequired': 'WebDAV 地址必須使用 https://',
+  'webdav.profile.defaultName': '自訂 WebDAV',
   'cache.title': '快取管理',
   'cache.subtitle': '依分類查看佔用並單獨清理，不影響使用者資料',
   'cache.total': '可清理快取總計',
@@ -208,6 +228,17 @@ const EN_US: Dict = {
   'studyPlan.remaining': 'Still needed today: {items}',
   'studyPlan.copySeparator': ', ',
   'studyPlan.doneCopy': 'Today\'s new goal is complete. Keep it up!',
+  'studyPlan.reminderNotificationTitle': 'Kissly daily study',
+  'studyPlan.reminderNotificationBody': "Open Kissly and reach today's new-word and saved-sentence goals",
+  'webdav.error.urlRequired': 'Enter WebDAV URL',
+  'webdav.error.usernameRequired': 'Enter WebDAV username',
+  'webdav.error.passwordRequired': 'Enter WebDAV app password',
+  'webdav.error.serverUrlRequired': 'Enter WebDAV server URL',
+  'webdav.error.urlInvalid': 'Invalid WebDAV URL. Enter a full URL starting with https://.',
+  'webdav.error.httpsRequiredStrict':
+    'WebDAV URL must use https:// (plain http exposes credentials; only local loopback is allowed)',
+  'webdav.error.httpsRequired': 'WebDAV URL must use https://',
+  'webdav.profile.defaultName': 'Custom WebDAV',
   'cache.title': 'Cache management',
   'cache.subtitle': 'Review usage by category and clear each safely',
   'cache.total': 'Clearable cache total',
@@ -266,6 +297,11 @@ let runtimeLang: InterfaceLang = 'zh-CN';
 
 export function setRuntimeLang(value: unknown): void {
   runtimeLang = normalizeInterfaceLang(value);
+}
+
+/** Key-based runtime translator: resolves a catalog key against the active runtime language, mirroring tr(). */
+export function tk(key: string, fallback?: string): string {
+  return t(runtimeLang, key, fallback);
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { Logger } from '../foundation/log';
-import { trIn } from '../i18n';
+import { t } from '../i18n';
 
 /** Study plan, daily goals and reminder logic (pure; platform notifications injected). */
 
@@ -32,17 +32,14 @@ function interpolate(template: string, vars: Record<string, string>): string {
 export function studyPlanCopy(lang?: string): StudyPlanCopy {
   const normalized = normalizeLang(lang);
   return {
-    goalProgress: trIn(
-      normalized,
-      '今日新增生词 {words}/{wordGoal} · 今日新增句子 {sentences}/{sentenceGoal}',
-    ),
-    needWords: trIn(normalized, '今日新增 {count} 个生词'),
-    needSentences: trIn(normalized, '今日新增 {count} 个句子'),
-    remaining: trIn(normalized, '今日目标还差：{items}'),
-    copySeparator: trIn(normalized, '、'),
-    doneCopy: trIn(normalized, '今日新增目标已完成，继续保持！'),
-    reminderTitle: trIn(normalized, 'Kissly 每日学习'),
-    reminderBody: trIn(normalized, '打开 Kissly，完成今日新增生词与句子收藏目标吧'),
+    goalProgress: t(normalized, 'studyPlan.goalProgress'),
+    needWords: t(normalized, 'studyPlan.needWords'),
+    needSentences: t(normalized, 'studyPlan.needSentences'),
+    remaining: t(normalized, 'studyPlan.remaining'),
+    copySeparator: t(normalized, 'studyPlan.copySeparator'),
+    doneCopy: t(normalized, 'studyPlan.doneCopy'),
+    reminderTitle: t(normalized, 'studyPlan.reminderNotificationTitle'),
+    reminderBody: t(normalized, 'studyPlan.reminderNotificationBody'),
   };
 }
 

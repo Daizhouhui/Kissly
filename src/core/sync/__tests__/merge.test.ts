@@ -29,6 +29,7 @@ import {
 } from '../subscriptionsMerge';
 import { mergeVocabulary, vocabularyPayloadChanged } from '../vocabularyMerge';
 import {
+  WEBDAV_PROVIDERS,
   findMatchingWebdavProfile,
   findWebdavProvider,
   newWebdavProfileId,
@@ -37,6 +38,8 @@ import {
   webdavProfileNameFor,
   webdavServerUrlError,
 } from '../profiles';
+import { validateWebdavConfig } from '../config';
+import { setRuntimeLang } from '../../i18n';
 import type { FavoriteItem, HistoryItem, SentenceFavorite, WordEntry } from '../../learning';
 
 function fav(videoId: string, savedAt: number, extra: Partial<FavoriteItem> = {}): FavoriteItem {
@@ -825,6 +828,37 @@ describe('sync/webdav profiles', () => {
     expect(findWebdavProvider('https://unknown.example.com')).toBeUndefined();
     expect(webdavProfileNameFor('https://app.koofr.net/dav/Koofr')).toBe('Koofr');
     expect(webdavProfileNameFor('https://www.example.com/dav')).toBe('example.com');
+    expect(webdavProfileNameFor('not a url')).toBe('自定义 WebDAV');
+  });
+
+  it('keeps provider preset metadata intact as pure data', () => {
+    expect(WEBDAV_PROVIDERS).toHaveLength(6);
+    const koofr = WEBDAV_PROVIDERS.find((provider) => provider.id === 'koofr');
+    expect(koofr?.name).toBe('Koofr');
+    expect(koofr?.url).toBe('https://app.koofr.net/dav/Koofr');
+    const jianguoyun = WEBDAV_PROVIDERS.find((provider) => provider.id === 'jianguoyun');
+    expect(jianguoyun?.name).toBe('坚果云');
+    expect(jianguoyun?.url).toBe('https://dav.jianguoyun.com/dav/');
+  });
+
+  it('localizes WebDAV validation messages and the default profile name', () => {
+    setRuntimeLang('en-US');
+    expect(webdavServerUrlError('   ')).toBe('Enter WebDAV server URL');
+    expect(webdavServerUrlError('not a url')).toBe(
+      'Invalid WebDAV URL. Enter a full URL starting with https://.',
+    );
+    expect(webdavServerUrlError('http://dav.example.com/dav')).toContain('https://');
+    expect(webdavProfileNameFor('not a url')).toBe('Custom WebDAV');
+    expect(validateWebdavConfig({ url: '', username: 'u', password: 'p' })?.message).toBe(
+      'Enter WebDAV URL',
+    );
+
+    setRuntimeLang('zh-TW');
+    expect(webdavServerUrlError('   ')).toBe('請填寫 WebDAV 伺服器地址');
+    expect(webdavProfileNameFor('not a url')).toBe('自訂 WebDAV');
+
+    setRuntimeLang('zh-CN');
+    expect(webdavServerUrlError('   ')).toBe('请填写 WebDAV 服务器地址');
     expect(webdavProfileNameFor('not a url')).toBe('自定义 WebDAV');
   });
 });
