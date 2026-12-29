@@ -1,6 +1,6 @@
 import { systemClock, type Clock } from '../foundation/clock';
 
-export type BoundedTtlCacheOptions<V extends { at?: number }> = {
+export type BoundedTtlCacheOptions = {
   /** Hard ceiling on resident entries. Once reached, least-recently-used entries are evicted first. */
   maxEntries: number;
   /** Entries older than this are treated as stale and pruned on access/insert. Omit to disable TTL pruning. */
@@ -25,7 +25,7 @@ export type BoundedTtlCache<V extends { at?: number }> = {
  * format and stored value shape are preserved unchanged.
  */
 export function createBoundedTtlCache<V extends { at?: number }>(
-  options: BoundedTtlCacheOptions<V>,
+  options: BoundedTtlCacheOptions,
 ): BoundedTtlCache<V> {
   const maxEntries = Math.max(1, Math.floor(options.maxEntries));
   const ttlMs = options.ttlMs;
