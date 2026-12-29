@@ -6,6 +6,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type AppButtonTone = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -54,7 +55,7 @@ export function AppButton({
     <Pressable
       onPress={onPress}
       disabled={inactive}
-      accessibilityRole="button"
+      accessibilityRole={A11Y_ROLES.button}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy }}
       style={({ pressed }) => [

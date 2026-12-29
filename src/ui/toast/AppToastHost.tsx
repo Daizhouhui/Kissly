@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { announce } from '@/src/app/a11y/liveRegion';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -42,6 +44,10 @@ export function AppToastHost() {
     ]).start();
   }, [messageId, reducedMotion, opacity, translateY, theme.motion.enter]);
 
+  useEffect(() => {
+    if (message) announce(message.message);
+  }, [messageId, message]);
+
   if (!message) return null;
   const tone =
     message.kind === 'error'
@@ -60,7 +66,7 @@ export function AppToastHost() {
       pointerEvents="box-none"
       style={[styles.wrap, { bottom: 84 + insets.bottom }]}
       accessibilityLiveRegion="polite"
-      accessibilityRole="alert"
+      accessibilityRole={A11Y_ROLES.alert}
     >
       <Animated.View
         style={[
@@ -76,7 +82,7 @@ export function AppToastHost() {
       >
         <Pressable
           onPress={() => toast.dismiss()}
-          accessibilityRole="button"
+          accessibilityRole={A11Y_ROLES.button}
           accessibilityLabel={`${message.message}，${t('a11y.dismiss')}`}
           style={({ pressed }) => [styles.inner, { opacity: pressed ? 0.75 : 1 }]}
         >

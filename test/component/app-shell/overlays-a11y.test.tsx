@@ -1,0 +1,147 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('@/src/ui/theme/useTheme', () => {
+  const actual = jest.requireActual<typeof import('@/src/ui/theme/useTheme')>('@/src/ui/theme/useTheme');
+  return {
+    ...actual,
+    useTheme: () => actual.buildAppTheme('light', 'blue', 'subtle'),
+  };
+});
+
+jest.mock('@/src/app/i18n/useI18n', () => {
+  const { translateApp: translate } = jest.requireActual('@/src/app/i18n/i18nFacade');
+  return {
+    useI18n: () => ({
+      lang: 'zh-CN',
+      t: (key: string, vars?: Record<string, unknown>) =>
+        translate('zh-CN', key as never, vars as never),
+    }),
+  };
+});
+
+import { ChoiceSheet } from '@/src/ui/components/ChoiceSheet';
+import { ConfirmDialog } from '@/src/ui/components/ConfirmDialog';
+import { EmptyState } from '@/src/ui/components/EmptyState';
+import { ErrorState } from '@/src/ui/components/ErrorState';
+import { LoadingState } from '@/src/ui/components/LoadingState';
+import { AppAlertHost } from '@/src/ui/alert/AppAlertHost';
+import { appAlert } from '@/src/ui/alert/alert';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { AppError } from '@/src/core/foundation';
+
+jest.setTimeout(20000);
+
+describe('弹层组件无障碍接线（W5-Q5）', () => {
+  describe('ChoiceSheet', () => {
+    it('暴露 header / radiogroup / radio 角色，选中态挂在 accessibilityState', async () => {
+      const onSelect = jest.fn();
+      const onClose = jest.fn();
+      await render(
+        <ChoiceSheet
+          visible
+          title="背景样式"
+          value="soft"
+          options={[
+            { value: 'subtle', label: '浅色' },
+            { value: 'soft', label: '柔和' },
+            { value: 'tinted', label: '着色' },
+          ]}
+          onSelect={onSelect}
+          onClose={onClose}
+        />,
+      );
+      expect(screen.getByRole('header', { name: '背景样式' })).toBeTruthy();
+      expect(screen.getByRole('radio', { name: '柔和' })).toBeTruthy();
+      expect(screen.getByRole('radio', { name: '柔和' }).props.accessibilityState).toEqual({
+        checked: true,
+      });
+      expect(screen.getByRole('radio', { name: '浅色' }).props.accessibilityState).toEqual({
+        checked: false,
+      });
+    });
+
+    it('点选选项后触发 onSelect 并关闭面板', async () => {
+      const onSelect = jest.fn();
+      const onClose = jest.fn();
+      await render(
+        <ChoiceSheet
+          visible
+          title="背景样式"
+          value="soft"
+          options={[
+            { value: 'subtle', label: '浅色' },
+            { value: 'soft', label: '柔和' },
+          ]}
+          onSelect={onSelect}
+          onClose={onClose}
+        />,
+      );
+      await act(async () => {
+        fireEvent.press(screen.getByRole('radio', { name: '浅色' }));
+      });
+      expect(onSelect).toHaveBeenCalledWith('subtle');
+      expect(onClose).toHaveBeenCalled();
+    });
+  });
+
+  describe('ConfirmDialog', () => {
+    it('暴露 alert / header / button 角色，主按钮触发 onConfirm', async () => {
+      const onConfirm = jest.fn();
+      const onCancel = jest.fn();
+      await render(
+        <ConfirmDialog
+          visible
+          title="删除确认"
+          message="确认删除这条记录？"
+          confirmLabel="删除"
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+        />,
+      );
+      const card = screen.getByText('删除确认').parent;
+      expect(card?.props.accessibilityRole).toBe(A11Y_ROLES.alert);
+      expect(card?.props.accessibilityViewIsModal).toBe(true);
+      expect(screen.getByRole('header', { name: '删除确认' })).toBeTruthy();
+      await act(async () => {
+        fireEvent.press(screen.getByRole('button', { name: '删除' }));
+      });
+      expect(onConfirm).toHaveBeenCalled();
+    });
+  });
+
+  describe('AppAlertHost', () => {
+    it('把当前 Alert 渲染为 alert 并暴露动作按钮', async () => {
+      appAlert.show('注意', '保存失败，请重试', [{ text: '好的' }]);
+      await render(<AppAlertHost />);
+      const card = screen.getByText('注意').parent;
+      expect(card?.props.accessibilityRole).toBe(A11Y_ROLES.alert);
+      expect(card?.props.accessibilityViewIsModal).toBe(true);
+      expect(screen.getByRole('button', { name: '好的' })).toBeTruthy();
+      await act(async () => {
+        appAlert.hide();
+      });
+    });
+  });
+
+  describe('状态视图', () => {
+    it('EmptyState 标题挂 header 角色与可读标签', async () => {
+      await render(<EmptyState title="暂无内容" body="稍后再来看看" />);
+      expect(screen.getByRole('header', { name: '暂无内容' })).toBeTruthy();
+    });
+
+    it('ErrorState 标题挂 header 角色，图标不进入读屏', async () => {
+      await render(<ErrorState error={AppError.network('offline')} />);
+      expect(screen.getByRole('header')).toBeTruthy();
+    });
+
+    it('LoadingState 暴露 progressbar 并标记 busy', async () => {
+      await render(<LoadingState />);
+      const spinner = screen.getByRole('progressbar');
+      expect(spinner.props.accessibilityState).toEqual({ busy: true });
+    });
+  });
+});

@@ -25,10 +25,36 @@ export const THEME_ACCENT_IDS = [
 export type ThemeAccent = (typeof THEME_ACCENT_IDS)[number];
 export const DEFAULT_THEME_ACCENT: ThemeAccent = 'blue';
 
+/** 8 个强调色在浅/深两端的主色值（与播放器 themePalette 同源口径）。 */
+export const THEME_ACCENT_PRESETS: Record<ThemeAccent, { light: string; dark: string }> = {
+  blue: { light: '#006689', dark: '#84D0F8' },
+  violet: { light: '#6246D9', dark: '#A48BFF' },
+  red: { light: '#B83232', dark: '#F27C74' },
+  amber: { light: '#A6510D', dark: '#DD883C' },
+  teal: { light: '#0B786C', dark: '#2FB3A2' },
+  rose: { light: '#C92A6B', dark: '#F27BA6' },
+  olive: { light: '#5B741C', dark: '#91AD4F' },
+  cocoa: { light: '#8D5B3A', dark: '#C88F66' },
+};
+
+/** 旧版本保存的主题色 id 映射到新 8 色板；未知值回退默认青蓝。 */
+const LEGACY_ACCENT_MAP: Record<string, ThemeAccent> = {
+  youtube: 'red',
+  sage: 'olive',
+  green: 'olive',
+  matcha: 'olive',
+  orange: 'amber',
+  gold: 'amber',
+  coral: 'red',
+  plum: 'rose',
+  sky: 'blue',
+  indigo: 'violet',
+};
+
 export function normalizeThemeAccent(value: unknown): ThemeAccent {
-  return THEME_ACCENT_IDS.includes(value as ThemeAccent)
-    ? (value as ThemeAccent)
-    : DEFAULT_THEME_ACCENT;
+  if (typeof value !== 'string') return DEFAULT_THEME_ACCENT;
+  if (THEME_ACCENT_IDS.includes(value as ThemeAccent)) return value as ThemeAccent;
+  return LEGACY_ACCENT_MAP[value] ?? DEFAULT_THEME_ACCENT;
 }
 
 export type ThemeColors = {
@@ -150,16 +176,64 @@ export function getAmbientGradient(
   return buildAmbientGradient(mode, strength, tint);
 }
 
+function parseAccentHex(hex: string): [number, number, number] {
+  const value = hex.replace('#', '');
+  return [
+    parseInt(value.slice(0, 2), 16),
+    parseInt(value.slice(2, 4), 16),
+    parseInt(value.slice(4, 6), 16),
+  ];
+}
+
+function channelLuminance(channel: number): number {
+  const value = channel / 255;
+  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function colorLuminance(hex: string): number {
+  const [r, g, b] = parseAccentHex(hex);
+  return 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const aL = colorLuminance(a);
+  const bL = colorLuminance(b);
+  return (Math.max(aL, bL) + 0.05) / (Math.min(aL, bL) + 0.05);
+}
+
+/** 实心主色上的前景色：对白底与墨底分别比对比度，取更优一侧。 */
+function pickOnPrimary(background: string): string {
+  return contrastRatio(background, '#FFFFFF') >= contrastRatio(background, '#0B0B0D')
+    ? '#FFFFFF'
+    : '#0B0B0D';
+}
+
+/** 把主色按比例压向黑色，得到按压态深色（primaryDeep）。 */
+function shadePrimary(hex: string, factor: number): string {
+  const [r, g, b] = parseAccentHex(hex).map((channel) =>
+    Math.round(Math.max(0, Math.min(255, channel * factor))),
+  );
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
+/**
+ * 构造主题基座。强调色（accent）参与主色派生：primary / primaryDeep / onPrimary
+ * 跟随所选强调色，其余中性色（文字、边框、状态色、学习紫）保持静态中性阶。
+ */
 export function createThemeBase(
   mode: ThemeMode,
   accent: ThemeAccent = DEFAULT_THEME_ACCENT,
 ): ThemeBase {
   const resolved = normalizeThemeAccent(accent);
+  const palette = mode === 'dark' ? { ...DARK_COLORS } : { ...LIGHT_COLORS };
+  const primary = THEME_ACCENT_PRESETS[resolved][mode];
+  const onPrimary = pickOnPrimary(primary);
+  const primaryDeep = shadePrimary(primary, mode === 'light' ? 0.82 : 0.85);
   return {
     mode,
     dark: mode === 'dark',
     accent: resolved,
-    colors: mode === 'dark' ? { ...DARK_COLORS } : { ...LIGHT_COLORS },
+    colors: { ...palette, primary, onPrimary, primaryDeep },
     radius: RADIUS,
     spacing: SPACING,
     fontSize: FONT_SIZE,

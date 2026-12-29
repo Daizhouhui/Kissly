@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { IconButton } from './IconButton';
@@ -25,7 +26,8 @@ export function NavHeader({ title, subtitle, onBack, right }: NavHeaderProps) {
       ) : null}
       <View style={styles.titles}>
         <Text
-          accessibilityRole="header"
+          accessibilityRole={A11Y_ROLES.header}
+          accessibilityLabel={title}
           style={[styles.title, { color: theme.colors.text }]}
           numberOfLines={2}
         >

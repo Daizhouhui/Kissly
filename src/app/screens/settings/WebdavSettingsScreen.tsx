@@ -276,6 +276,7 @@ export default function WebdavSettingsScreen() {
           onChangeText={setUrl}
           placeholder="https://"
           placeholderTextColor={theme.colors.textTertiary}
+          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('a11y.webdavUrl')}
@@ -289,6 +290,7 @@ export default function WebdavSettingsScreen() {
           onChangeText={setUsername}
           placeholder={provider?.usernamePlaceholder ?? t('settings.username')}
           placeholderTextColor={theme.colors.textTertiary}
+          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('a11y.webdavUsername')}
@@ -306,6 +308,7 @@ export default function WebdavSettingsScreen() {
               : (provider?.passwordPlaceholder ?? t('settings.passwordPlaceholder'))
           }
           placeholderTextColor={theme.colors.textTertiary}
+          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -320,6 +323,7 @@ export default function WebdavSettingsScreen() {
           onChangeText={setFolder}
           placeholder="Kissly"
           placeholderTextColor={theme.colors.textTertiary}
+          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('a11y.webdavFolder')}

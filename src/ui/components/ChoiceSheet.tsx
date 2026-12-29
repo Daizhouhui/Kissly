@@ -1,7 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef, type ElementRef } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { focusView } from '@/src/app/a11y/focus';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type ChoiceOption = {
@@ -30,9 +34,24 @@ export function ChoiceSheet({
   const theme = useTheme();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  const optionRefs = useRef<Array<ElementRef<typeof Pressable> | null>>([]);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+
+  useEffect(() => {
+    if (!visible) return;
+    const node = optionRefs.current[selectedIndex >= 0 ? selectedIndex : 0];
+    if (node) focusView({ current: node });
+  }, [visible, selectedIndex]);
+
   if (!visible) return null;
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+    <Modal
+      transparent
+      visible
+      animationType={reducedMotion ? 'none' : 'fade'}
+      onRequestClose={onClose}
+    >
       <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View
@@ -48,25 +67,31 @@ export function ChoiceSheet({
           ]}
         >
           <View style={[styles.grabber, { backgroundColor: theme.colors.border }]} />
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+          <Text
+            accessibilityRole={A11Y_ROLES.header}
+            style={[styles.title, { color: theme.colors.text }]}
+          >
             {title}
           </Text>
           <ScrollView
-            accessibilityRole="radiogroup"
+            accessibilityRole={A11Y_ROLES.radioGroup}
             style={styles.list}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
           >
-            {options.map((option) => {
+            {options.map((option, index) => {
               const selected = option.value === value;
               return (
                 <Pressable
                   key={option.value}
+                  ref={(node) => {
+                    optionRefs.current[index] = node;
+                  }}
                   onPress={() => {
                     onSelect(option.value);
                     onClose();
                   }}
-                  accessibilityRole="radio"
+                  accessibilityRole={A11Y_ROLES.radio}
                   accessibilityLabel={option.label}
                   accessibilityState={{ checked: selected }}
                   style={({ pressed }) => [
@@ -97,7 +122,7 @@ export function ChoiceSheet({
           </ScrollView>
           <Pressable
             onPress={onClose}
-            accessibilityRole="button"
+            accessibilityRole={A11Y_ROLES.button}
             accessibilityLabel={t('common.cancel')}
             style={({ pressed }) => [
               styles.cancel,

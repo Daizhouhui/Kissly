@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { AppButton } from './AppButton';
@@ -61,9 +62,20 @@ export function EmptyState({
           <View style={[styles.dotSmall, { backgroundColor: theme.colors.primary }]} />
         </View>
       )}
-      <Text style={[styles.title, { color: theme.colors.text }]}>{title}</Text>
+      <Text
+        accessibilityRole={A11Y_ROLES.header}
+        accessibilityLabel={title}
+        style={[styles.title, { color: theme.colors.text }]}
+      >
+        {title}
+      </Text>
       {body ? (
-        <Text style={[styles.body, { color: theme.colors.textSecondary }]}>{body}</Text>
+        <Text
+          accessibilityLabel={body}
+          style={[styles.body, { color: theme.colors.textSecondary }]}
+        >
+          {body}
+        </Text>
       ) : null}
       {actionLabel && onAction ? (
         <AppButton label={actionLabel} onPress={onAction} style={styles.action} />

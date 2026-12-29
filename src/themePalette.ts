@@ -1,4 +1,5 @@
 import type { BackgroundStyle, ThemeAccent } from './core/types';
+import { normalizeThemeAccent as normalizeFoundationAccent } from './core/foundation';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -93,24 +94,9 @@ export const THEME_ACCENTS: AccentPreset[] = [
   { id: 'cocoa', label: '可可', light: '#8D5B3A', dark: '#C88F66' },
 ];
 
-const LEGACY_ACCENT_MAP: Record<string, ThemeAccent> = {
-  youtube: 'red',
-  sage: 'olive',
-  green: 'olive',
-  matcha: 'olive',
-  orange: 'amber',
-  gold: 'amber',
-  coral: 'red',
-  plum: 'rose',
-  sky: 'blue',
-  indigo: 'violet',
-};
-
-/** 旧版本保存的主题色 id 映射到新的 8 色板；未知值回退到默认青蓝。 */
+/** 旧版本保存的主题色 id 映射统一走 foundation 单一实现，避免两份 legacy 映射漂移。 */
 export function normalizeThemeAccent(value: unknown): ThemeAccent {
-  if (typeof value !== 'string') return DEFAULT_THEME_ACCENT;
-  if (THEME_ACCENTS.some((item) => item.id === value)) return value as ThemeAccent;
-  return LEGACY_ACCENT_MAP[value] ?? DEFAULT_THEME_ACCENT;
+  return normalizeFoundationAccent(value);
 }
 
 // ---------------------------------------------------------------------------

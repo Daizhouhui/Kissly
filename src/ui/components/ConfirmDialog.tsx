@@ -1,5 +1,9 @@
+import { useEffect, useRef, type ElementRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { focusView } from '@/src/app/a11y/focus';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type ConfirmDialogProps = {
@@ -27,10 +31,22 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const theme = useTheme();
   const { t } = useI18n();
+  const reducedMotion = useReducedMotion();
+  const confirmRef = useRef<ElementRef<typeof Pressable> | null>(null);
+
+  useEffect(() => {
+    if (visible && confirmRef.current) focusView(confirmRef);
+  }, [visible]);
+
   if (!visible) return null;
   const cancel = cancelLabel ?? t('common.cancel');
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={onCancel}>
+    <Modal
+      transparent
+      visible
+      animationType={reducedMotion ? 'none' : 'fade'}
+      onRequestClose={onCancel}
+    >
       <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -39,7 +55,7 @@ export function ConfirmDialog({
         />
         <View
           accessibilityViewIsModal
-          accessibilityRole="alert"
+          accessibilityRole={A11Y_ROLES.alert}
           style={[
             styles.card,
             {
@@ -49,7 +65,10 @@ export function ConfirmDialog({
             },
           ]}
         >
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+          <Text
+            accessibilityRole={A11Y_ROLES.header}
+            style={[styles.title, { color: theme.colors.text }]}
+          >
             {title}
           </Text>
           {message ? (
@@ -61,7 +80,7 @@ export function ConfirmDialog({
             <Pressable
               onPress={onCancel}
               disabled={busy}
-              accessibilityRole="button"
+              accessibilityRole={A11Y_ROLES.button}
               accessibilityLabel={cancel}
               accessibilityState={{ disabled: busy }}
               style={({ pressed }) => [
@@ -76,9 +95,10 @@ export function ConfirmDialog({
               <Text style={[styles.buttonText, { color: theme.colors.text }]}>{cancel}</Text>
             </Pressable>
             <Pressable
+              ref={confirmRef}
               onPress={onConfirm}
               disabled={busy}
-              accessibilityRole="button"
+              accessibilityRole={A11Y_ROLES.button}
               accessibilityLabel={confirmLabel}
               accessibilityState={{ disabled: busy, busy }}
               style={({ pressed }) => [

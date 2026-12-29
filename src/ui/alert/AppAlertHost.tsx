@@ -1,5 +1,9 @@
+import { useEffect, useRef, type ElementRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { focusView } from '@/src/app/a11y/focus';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { appAlert, useAlertRequest, type AlertButton } from './alert';
 
@@ -7,6 +11,14 @@ export function AppAlertHost() {
   const request = useAlertRequest();
   const theme = useTheme();
   const { t } = useI18n();
+  const reducedMotion = useReducedMotion();
+  const buttonRefs = useRef<Array<ElementRef<typeof Pressable> | null>>([]);
+
+  useEffect(() => {
+    const node = buttonRefs.current[0];
+    if (request && node) focusView({ current: node });
+  }, [request]);
+
   if (!request) return null;
 
   const handle = async (button: AlertButton) => {
@@ -15,12 +27,17 @@ export function AppAlertHost() {
   };
 
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={() => appAlert.hide()}>
+    <Modal
+      transparent
+      visible
+      animationType={reducedMotion ? 'none' : 'fade'}
+      onRequestClose={() => appAlert.hide()}
+    >
       <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
         <View
           accessibilityViewIsModal
-          accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
+          accessibilityLiveRegion="assertive"
+          accessibilityRole={A11Y_ROLES.alert}
           style={[
             styles.card,
             {
@@ -30,7 +47,10 @@ export function AppAlertHost() {
             },
           ]}
         >
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+          <Text
+            accessibilityRole={A11Y_ROLES.header}
+            style={[styles.title, { color: theme.colors.text }]}
+          >
             {request.title}
           </Text>
           {request.message ? (
@@ -55,8 +75,11 @@ export function AppAlertHost() {
               return (
                 <Pressable
                   key={`${button.text}-${index}`}
+                  ref={(node) => {
+                    buttonRefs.current[index] = node;
+                  }}
                   onPress={() => void handle(button)}
-                  accessibilityRole="button"
+                  accessibilityRole={A11Y_ROLES.button}
                   accessibilityLabel={button.text}
                   style={({ pressed }) => [
                     styles.button,
@@ -93,6 +116,7 @@ const styles = StyleSheet.create({
   message: { fontSize: 14, lineHeight: 21, marginTop: 8 },
   buttons: { marginTop: 20, gap: 8 },
   button: {
+    flex: 1,
     minHeight: 48,
     borderRadius: 13,
     borderCurve: 'continuous',

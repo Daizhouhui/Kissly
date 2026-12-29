@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from './pressFeedback';
 
@@ -25,7 +26,7 @@ export function Chip({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="button"
+      accessibilityRole={A11Y_ROLES.button}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected }}
       style={({ pressed }) => [
@@ -39,7 +40,7 @@ export function Chip({
       ]}
     >
       {icon ? <Ionicons name={icon} size={15} color={foreground} /> : null}
-      <Text numberOfLines={1} style={[styles.label, { color: foreground }]}>
+      <Text numberOfLines={2} style={[styles.label, { color: foreground }]}>
         {label}
       </Text>
     </Pressable>

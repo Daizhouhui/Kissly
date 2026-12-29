@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
 export type UnderlineTabOption<T extends string> = { value: T; label: string };
@@ -22,20 +23,25 @@ export function UnderlineTabs<T extends string>({
 }: UnderlineTabsProps<T>) {
   const theme = useTheme();
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={accessibilityLabel} style={styles.row}>
+    <View
+      accessibilityRole={A11Y_ROLES.tablist}
+      accessibilityLabel={accessibilityLabel}
+      style={styles.row}
+    >
       {tabs.map((tab) => {
         const selected = tab.value === value;
         return (
           <Pressable
             key={tab.value}
             onPress={() => onChange(tab.value)}
-            accessibilityRole="tab"
+            accessibilityRole={A11Y_ROLES.tab}
             accessibilityLabel={tab.label}
             accessibilityState={{ selected }}
             style={({ pressed }) => [styles.item, { opacity: pressed ? 0.7 : 1 }]}
           >
             <View style={styles.stack}>
               <Text
+                numberOfLines={2}
                 style={[
                   styles.label,
                   { color: selected ? theme.colors.primary : theme.colors.textSecondary },

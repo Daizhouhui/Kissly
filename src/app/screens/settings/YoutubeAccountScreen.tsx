@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
+import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { AppButton, NavHeader } from '@/src/ui/components/index';
@@ -31,6 +32,7 @@ export default function YoutubeAccountScreen() {
   const router = useRouter();
   const { t } = useI18n();
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
   const webRef = useRef<YoutubeWebViewHandle>(null);
   const flow = useYoutubeLoginFlow(webRef);
@@ -173,7 +175,7 @@ export default function YoutubeAccountScreen() {
       <Modal
         visible={flow.reviewOpen}
         transparent
-        animationType="slide"
+        animationType={reducedMotion ? 'none' : 'slide'}
         onRequestClose={() => flow.setReviewOpen(false)}
       >
         <View style={[styles.reviewMask, { backgroundColor: theme.colors.overlay }]}>
