@@ -41,6 +41,23 @@ export const FONT_WEIGHT = {
   heavy: '800',
 } as const;
 
+/**
+ * 语义字阶（Trancy 对齐 · design spec §1.2/§1.3）。
+ * 共享组件优先引用；业务屏逐步收敛，不修改既有 FONT_SIZE/FONT_WEIGHT 键名。
+ */
+export const TYPE_SCALE = {
+  rowTitle: { fontSize: 16, fontWeight: FONT_WEIGHT.semibold, lineHeight: 22 },
+  rowValue: { fontSize: 15, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
+  rowDescription: { fontSize: 13, fontWeight: FONT_WEIGHT.regular, lineHeight: 18 },
+  fieldLabel: { fontSize: 12.5, fontWeight: FONT_WEIGHT.bold, lineHeight: 18 },
+  fieldHelper: { fontSize: 12.5, fontWeight: FONT_WEIGHT.regular, lineHeight: 18 },
+  fieldInput: { fontSize: 15, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: FONT_WEIGHT.semibold, lineHeight: 22 },
+  emptyBody: { fontSize: 14, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
+} as const;
+
+export type TypeScaleToken = keyof typeof TYPE_SCALE;
+
 export const LINE_HEIGHT = {
   tight: 1.2,
   normal: 1.4,
