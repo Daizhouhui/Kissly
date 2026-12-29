@@ -1,10 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
+import { err, ok } from '@/src/core/foundation';
+import { computeLearningStats, type LearningStats } from '@/src/core/learning';
 import { TARGET_LANGUAGES, type DefaultTab, type TitleTranslationMode } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import {
@@ -35,6 +37,7 @@ import {
   SectionTitle,
   SettingActionRow,
   SettingChoiceRow,
+  Skeleton,
 } from '@/src/ui/components/index';
 import { upgradeYoutubeAvatarUrl } from '@/src/app/facades/youtubeProbe';
 
@@ -54,11 +57,25 @@ export default function MeScreen() {
   const [syncing, setSyncing] = useState(false);
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
 
-  const history = useAsyncResource(() => learning.history.list(), []);
-  const reloadHistory = history.reload;
+  const overview = useAsyncResource(async () => {
+    const [vocabulary, sentences, history] = await Promise.all([
+      learning.vocabulary.list(),
+      learning.sentences.list(),
+      learning.history.list(),
+    ]);
+    if (!vocabulary.ok) return err(vocabulary.error);
+    if (!sentences.ok) return err(sentences.error);
+    if (!history.ok) return err(history.error);
+    return ok({
+      vocabulary: vocabulary.value,
+      sentences: sentences.value,
+      history: history.value,
+    });
+  }, []);
+  const reloadOverview = overview.reload;
   useFocusEffect(
     useCallback(() => {
-      reloadHistory();
+      reloadOverview();
       let active = true;
       void loadQualityPref(kv).then((saved) => {
         if (active) setQualityPref(saved);
@@ -66,10 +83,22 @@ export default function MeScreen() {
       return () => {
         active = false;
       };
-    }, [reloadHistory]),
+    }, [reloadOverview]),
   );
 
-  const historyCount = history.state.status === 'data' ? history.state.value.length : 0;
+  const overviewData = overview.state.status === 'data' ? overview.state.value : null;
+  const historyCount = overviewData?.history.length ?? 0;
+  const learningStats = useMemo<LearningStats | null>(
+    () =>
+      overviewData
+        ? computeLearningStats({
+            history: overviewData.history,
+            vocabulary: overviewData.vocabulary,
+            sentenceFavorites: overviewData.sentences,
+          })
+        : null,
+    [overviewData],
+  );
   const avatarUri = upgradeYoutubeAvatarUrl(youtube.avatar) || youtube.avatar;
   const loginValue =
     youtube.status === 'loggedIn'
@@ -181,12 +210,63 @@ export default function MeScreen() {
           </Text>
         </Pressable>
 
+        <View
+          testID={overview.state.status === 'loading' ? 'me-stats-skeleton' : 'me-stats-row'}
+          style={styles.statsRow}
+        >
+          {overview.state.status === 'loading' ? (
+            <>
+              <StatCardSkeleton />
+              <StatCardSkeleton />
+              <StatCardSkeleton />
+            </>
+          ) : (
+            <>
+              <StatCard
+                value={learningStats ? String(learningStats.streakDays) : '—'}
+                unit={t('me.statUnitDays')}
+                label={t('me.statStreak')}
+                color={theme.colors.primary}
+                accessibilityLabel={
+                  learningStats
+                    ? `${t('me.statStreak')} ${learningStats.streakDays} ${t('me.statUnitDays')}`
+                    : t('me.statStreak')
+                }
+              />
+              <StatCard
+                value={learningStats ? String(learningStats.totalWords) : '—'}
+                unit={t('me.statUnitWords')}
+                label={t('me.statWords')}
+                color={theme.colors.accentLearning}
+                accessibilityLabel={
+                  learningStats
+                    ? `${t('me.statWords')} ${learningStats.totalWords} ${t('me.statUnitWords')}`
+                    : t('me.statWords')
+                }
+              />
+              <StatCard
+                value={learningStats ? String(learningStats.totalSentences) : '—'}
+                unit={t('me.statUnitSentences')}
+                label={t('me.statSentences')}
+                color={theme.colors.success}
+                accessibilityLabel={
+                  learningStats
+                    ? `${t('me.statSentences')} ${learningStats.totalSentences} ${t('me.statUnitSentences')}`
+                    : t('me.statSentences')
+                }
+              />
+            </>
+          )}
+        </View>
+
         <SectionTitle title={t('me.sectionAccount')} />
         <Card style={styles.group}>
           <SettingChoiceRow
             label={t('me.account')}
             description={t('me.accountSubtitle')}
             valueLabel={loginValue}
+            icon="person-circle-outline"
+            iconTone="primary"
             leading={
               avatarUri ? (
                 <Image
@@ -202,6 +282,8 @@ export default function MeScreen() {
           <SettingChoiceRow
             label={t('me.history')}
             valueLabel={t('me.historyCount', { count: historyCount })}
+            icon="time-outline"
+            iconTone="primary"
             onPress={() => router.push(asHref('/history'))}
             last
           />
@@ -215,43 +297,59 @@ export default function MeScreen() {
               learning: languageLabel(settings.learningLang),
               target: languageLabel(settings.targetLang),
             })}
+            icon="language-outline"
+            iconTone="learning"
             onPress={() => router.push(asHref(settingsHref('language')))}
           />
           <SettingChoiceRow
             label={t('me.translation')}
             valueLabel={translation.providerDisplayName(settings.provider)}
+            icon="swap-horizontal-outline"
+            iconTone="primary"
             onPress={() => router.push(asHref(settingsHref('translation')))}
           />
           <SettingChoiceRow
             label={t('me.voice')}
             valueLabel={t('me.speechLabel', { rate: settings.speechRate.toFixed(2) })}
+            icon="volume-medium-outline"
+            iconTone="success"
             onPress={() => router.push(asHref(settingsHref('voice')))}
           />
           <SettingChoiceRow
             label={t('me.appearance')}
             valueLabel={appearanceValue}
+            icon="contrast-outline"
+            iconTone="learning"
             onPress={() => router.push(asHref(settingsHref('appearance')))}
           />
           <SettingChoiceRow
             label={t('me.subtitle')}
             description={t('me.subtitleSubtitle')}
             valueLabel={`${settings.subtitle.fontSize} / ${settings.subtitle.listeningFontSize} / ${settings.subtitle.landscapeFontSize}`}
+            icon="text-outline"
+            iconTone="primary"
             onPress={() => router.push(asHref(settingsHref('subtitle')))}
           />
           <SettingChoiceRow
             label={t('me.playback')}
             description={t('me.playbackSubtitle')}
             valueLabel={t(qualityLabel)}
+            icon="play-circle-outline"
+            iconTone="warning"
             onPress={() => router.push(asHref(settingsHref('playback')))}
           />
           <SettingChoiceRow
             label={t('me.titleTranslation')}
             valueLabel={titleValue}
+            icon="globe-outline"
+            iconTone="success"
             onPress={() => setDialog('title')}
           />
           <SettingChoiceRow
             label={t('me.defaultTab')}
             valueLabel={tabValue}
+            icon="home-outline"
+            iconTone="danger"
             onPress={() => setDialog('tab')}
             last
           />
@@ -263,11 +361,15 @@ export default function MeScreen() {
             label={t('me.webdav')}
             description={webdavSubtitle}
             valueLabel={webdavValue}
+            icon="cloud-upload-outline"
+            iconTone="primary"
             onPress={() => router.push(asHref(settingsHref('webdav')))}
           />
           <SettingActionRow
             label={t('me.more')}
             description={t('me.moreSubtitle')}
+            icon="ellipsis-horizontal-circle-outline"
+            iconTone="neutral"
             onPress={() => router.push(asHref(settingsHref('more')))}
             last
           />
@@ -317,6 +419,53 @@ export default function MeScreen() {
   );
 }
 
+function StatCard({
+  value,
+  unit,
+  label,
+  color,
+  accessibilityLabel,
+}: {
+  value: string;
+  unit: string;
+  label: string;
+  color: string;
+  accessibilityLabel: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityLabel={accessibilityLabel}
+      style={[
+        styles.statCard,
+        { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+      ]}
+    >
+      <View style={styles.statValueRow}>
+        <Text style={[styles.statValue, { color }]}>{value}</Text>
+        <Text style={[styles.statUnit, { color: theme.colors.textSecondary }]}>{unit}</Text>
+      </View>
+      <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
+    </View>
+  );
+}
+
+function StatCardSkeleton() {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.statCard,
+        { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+      ]}
+    >
+      <Skeleton width="58%" height={24} radius={8} />
+      <Skeleton width="82%" height={12} radius={6} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: {
@@ -326,21 +475,36 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, marginBottom: 12 },
+  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5, marginBottom: 12 },
   searchEntry: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderRadius: 13,
+    borderRadius: 999,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     marginBottom: 12,
   },
   searchText: { fontSize: 14 },
+  statsRow: { flexDirection: 'row', gap: 10 },
+  statCard: {
+    flex: 1,
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    minHeight: 84,
+    gap: 8,
+  },
+  statValueRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 4 },
+  statValue: { fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  statUnit: { fontSize: 12.5, fontWeight: '600' },
+  statLabel: { fontSize: 12.5, lineHeight: 16 },
   group: { marginBottom: 12, paddingVertical: 2 },
   syncButton: { marginTop: 2 },
-  avatar: { width: 32, height: 32, borderRadius: 16 },
+  avatar: { width: 36, height: 36, borderRadius: 18 },
   footer: { fontSize: 11.5, textAlign: 'center', marginTop: 18 },
 });
