@@ -18,6 +18,7 @@ import { usePlayerSelector } from './hooks';
 export function GestureLayer(props: { controller: PlayerController; enabled: boolean }) {
   const { controller, enabled } = props;
   const adPlaying = usePlayerSelector(controller, (state) => state.adPlaying);
+  const sheetOpen = usePlayerSelector(controller, selectAnySheetOpen);
   const stateRef = useRef({
     startAt: 0,
     startX: 0,
@@ -46,10 +47,11 @@ export function GestureLayer(props: { controller: PlayerController; enabled: boo
       controller.act({ kind: 'rate', rate: rateHoldRestore(ref.baseRate) });
     };
     return {
-      onStartShouldSetResponder: () => true,
-      onMoveShouldSetResponder: () => true,
+      onStartShouldSetResponder: () => !sheetOpen,
+      onMoveShouldSetResponder: () => !sheetOpen,
       onResponderTerminationRequest: () => false,
       onResponderGrant: (event: GestureResponderEvent) => {
+        if (sheetOpen) return;
         const ref = stateRef.current;
         const state = controller.getState();
         ref.startAt = Date.now();
@@ -77,6 +79,7 @@ export function GestureLayer(props: { controller: PlayerController; enabled: boo
       onResponderRelease: (event: GestureResponderEvent) => {
         const ref = stateRef.current;
         clearHoldTimer();
+        if (sheetOpen) return;
         if (ref.holding) {
           endHold();
           return;
@@ -94,6 +97,7 @@ export function GestureLayer(props: { controller: PlayerController; enabled: boo
           playing: state.playing,
           adPlaying: state.adPlaying,
           controlsOpen: selectAnySheetOpen(state) || state.controlsVisible,
+          sheetOpen: selectAnySheetOpen(state),
         });
         if (decision === 'togglePlay') {
           controller.act({ kind: 'toggle' });
@@ -122,7 +126,7 @@ export function GestureLayer(props: { controller: PlayerController; enabled: boo
         endHold();
       },
     };
-  }, [controller, enabled]);
+  }, [controller, enabled, sheetOpen]);
 
   if (adPlaying) return null;
   return <View style={styles.layer} {...responder} testID="gesture-layer" />;

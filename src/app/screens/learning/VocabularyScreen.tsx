@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import {
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning, settingsStore, speech } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { relativeFutureTime } from '@/src/app/format';
 import { shareTextFile } from '@/src/app/files/fileTransfer';
 import { toast } from '@/src/ui/toast/toast';
@@ -45,7 +46,9 @@ export default function VocabularyScreen() {
   const [reveal, setReveal] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<WordEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const [grading, setGrading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const gradingRef = useRef(false);
 
   const resource = useAsyncResource(
     (): Promise<Result<WordEntry[]>> => learning.vocabulary.list(),
@@ -56,6 +59,20 @@ export default function VocabularyScreen() {
     useCallback(() => {
       reload();
     }, [reload]),
+  );
+  useAndroidBackHandler(
+    () => {
+      if (pendingDelete) {
+        setPendingDelete(null);
+        return true;
+      }
+      if (reviewing) {
+        setReviewing(false);
+        return true;
+      }
+      return false;
+    },
+    reviewing || pendingDelete !== null,
   );
 
   const vocabulary = useMemo(
@@ -100,23 +117,31 @@ export default function VocabularyScreen() {
   };
 
   const grade = async (value: ReviewGrade) => {
+    if (gradingRef.current) return;
     const current = queue[queueIndex];
     if (!current) return;
-    const result = await learning.vocabulary.review(current.id, value);
-    if (!result.ok) {
-      toast.error(t('common.failed', { message: result.error.message }));
-      return;
+    gradingRef.current = true;
+    setGrading(true);
+    try {
+      const result = await learning.vocabulary.review(current.id, value);
+      if (!result.ok) {
+        toast.error(t('common.failed', { message: result.error.message }));
+        return;
+      }
+      if (queueIndex + 1 >= queue.length) {
+        setReviewing(false);
+        setQueue([]);
+        setQueueIndex(0);
+        toast.success(t('vocabulary.reviewDone'));
+        reload();
+        return;
+      }
+      setQueueIndex((index) => index + 1);
+      setReveal(false);
+    } finally {
+      gradingRef.current = false;
+      setGrading(false);
     }
-    if (queueIndex + 1 >= queue.length) {
-      setReviewing(false);
-      setQueue([]);
-      setQueueIndex(0);
-      toast.success(t('vocabulary.reviewDone'));
-      reload();
-      return;
-    }
-    setQueueIndex((index) => index + 1);
-    setReveal(false);
   };
 
   const confirmDelete = async () => {
@@ -240,6 +265,7 @@ export default function VocabularyScreen() {
               label={t('vocabulary.gradeUnknown')}
               tone="danger"
               compact
+              disabled={grading || busy}
               onPress={() => void grade('unknown')}
               style={styles.gradeButton}
             />
@@ -247,6 +273,7 @@ export default function VocabularyScreen() {
               label={t('vocabulary.gradeFuzzy')}
               tone="secondary"
               compact
+              disabled={grading || busy}
               onPress={() => void grade('fuzzy')}
               style={styles.gradeButton}
             />
@@ -254,6 +281,7 @@ export default function VocabularyScreen() {
               label={t('vocabulary.gradeKnown')}
               tone="primary"
               compact
+              disabled={grading || busy}
               onPress={() => void grade('known')}
               style={styles.gradeButton}
             />

@@ -2,9 +2,9 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { createThemeBase } from '@/src/core/foundation';
 import type { ReminderNotificationPort } from '@/src/core/learning';
+import { ANDROID_CHANNEL_ID } from './notificationIds';
 
-export const ANDROID_CHANNEL_ID = 'study-reminders';
-export const DAILY_REMINDER_ID = 'kissly-daily-study';
+export { ANDROID_CHANNEL_ID, DAILY_REMINDER_ID } from './notificationIds';
 
 export type NotificationScheduler = ReminderNotificationPort & {
   isScheduled(id: string): Promise<boolean>;

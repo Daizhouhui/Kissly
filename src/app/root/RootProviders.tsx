@@ -9,6 +9,7 @@ import { AppToastHost } from '@/src/ui/toast/AppToastHost';
 import { AppAlertHost } from '@/src/ui/alert/AppAlertHost';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { logger, useSettingsHydrated } from '@/src/app/runtime/services';
+import { NotificationNavigationBridge } from '@/src/app/notifications/NotificationNavigationBridge';
 import { RootErrorFallback } from './RootErrorFallback';
 import { installAppStateTasks, runStartupTasks } from './StartupTasks';
 
@@ -36,6 +37,7 @@ function RootBootstrap({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      <NotificationNavigationBridge />
       <AppToastHost />
       <AppAlertHost />
       <StatusBar style={theme.dark ? 'light' : 'dark'} />

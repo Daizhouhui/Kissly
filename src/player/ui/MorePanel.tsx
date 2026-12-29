@@ -33,12 +33,20 @@ export function MorePanel(props: { controller: PlayerController }) {
   const panel = usePlayerSelector(controller, (state) => state.sheets.more);
   const active: Exclude<MorePanelId, null> = panel ?? 'main';
   const close = () => controller.act({ kind: 'closeSheet', sheet: 'main' });
+  const handleRequestClose = () => {
+    if (active !== 'main') {
+      controller.act({ kind: 'openMorePanel', panel: 'main' });
+      return;
+    }
+    close();
+  };
 
   return (
     <Sheet
       visible={visible}
       title={playerT(PANEL_TITLES[active])}
       onClose={close}
+      onRequestClose={handleRequestClose}
       testID="more-panel"
     >
       {active !== 'main' ? (

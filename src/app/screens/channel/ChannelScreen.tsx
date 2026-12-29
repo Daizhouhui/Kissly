@@ -16,6 +16,7 @@ import type { VideoItem } from '@/src/core/library';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { feed, learning, subscriptions } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { displayTitle, useTranslatedTitles } from '@/src/app/hooks/useTranslatedTitles';
 import { asHref, parseChannelParams, playerHref } from '@/src/app/nav/routes';
 import { presentError } from '@/src/app/errors/presentError';
@@ -78,6 +79,14 @@ export default function ChannelScreen() {
   const [playlistVideoMore, setPlaylistVideoMore] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const loadingMoreRef = useRef(false);
+
+  useAndroidBackHandler(() => {
+    if (openPlaylist) {
+      setOpenPlaylist(null);
+      return true;
+    }
+    return false;
+  }, openPlaylist !== null);
 
   const channelResource = useAsyncResource(async (): Promise<Result<ChannelFeedState>> => {
     if (!channelId) return ok({ items: [], exhausted: true });

@@ -388,6 +388,11 @@ function reduceMiscAction(
       effects.push(
         { type: 'send', command: { v: 1, cmd: 'pauseAt', endSec: -1 } },
         { type: 'clearTimer', id: 'controlsHide' },
+        { type: 'clearTimer', id: 'precisionTick' },
+        { type: 'clearTimer', id: 'precisionRepeat' },
+        { type: 'clearTimer', id: 'sleepTick' },
+        { type: 'clearTimer', id: 'seekSettle' },
+        { type: 'clearTimer', id: 'audioTracks' },
         { type: 'armTimer', id: 'loadTimeout', ms: LOAD_TIMEOUT_MS },
         { type: 'reload' },
       );
@@ -410,6 +415,16 @@ function reduceMiscAction(
         reloadPaused: false,
         translationOffline: false,
         controlsVisible: true,
+        precision: null,
+        loopSentence: false,
+        loopRange: null,
+        sleepTimer: { preset: null, deadlineAt: null },
+        sheets: closeAllSheets(),
+        audioTracks: [],
+        currentAudioTrackId: null,
+        audioTracksAttempts: 0,
+        cueFavorite: false,
+        notice: null,
         webviewCrash: { count: 0, lastAt: 0, reason: null },
         bridgeErrorStreak: { code: null, count: 0, lastAt: 0 },
       };

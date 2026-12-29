@@ -7,6 +7,7 @@ import { HISTORY_LIMIT, type HistoryItem } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
+import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { asHref, playerHref } from '@/src/app/nav/routes';
 import { formatPercent, relativeTime } from '@/src/app/format';
 import { toast } from '@/src/ui/toast/toast';
@@ -70,6 +71,18 @@ export default function HistoryScreen() {
     setManage(false);
     setSelected(new Set());
   };
+
+  useAndroidBackHandler(() => {
+    if (confirmOpen) {
+      setConfirmOpen(false);
+      return true;
+    }
+    if (manage) {
+      exitManage();
+      return true;
+    }
+    return false;
+  }, manage || confirmOpen);
 
   const toggleSelected = (videoId: string) => {
     setSelected((prev) => {
