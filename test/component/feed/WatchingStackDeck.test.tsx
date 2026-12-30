@@ -173,6 +173,24 @@ describe('WatchingStackDeck 渲染', () => {
     }
   });
 
+  it('P1-1 剩余 pill 前景取 onOverlay 固定反白 token；dark 板恒白不翻转', async () => {
+    const dark = buildAppTheme('dark', 'blue', 'subtle');
+    expect(dark.colors.onOverlay).toBe('#FFFFFF');
+    const item = makeVideo('v-on-overlay', '遮罩前景', 2700);
+    await render(
+      <WatchingStackDeck
+        watching={[item]}
+        historyById={new Map([['v-on-overlay', history(0.4)]])}
+        onOpenVideo={() => {}}
+      />,
+    );
+    const pillText = screen.getByText('剩 27 分钟');
+    expect(StyleSheet.flatten(pillText.props.style).color).toBe(
+      lightTheme.colors.onOverlay,
+    );
+    expect(lightTheme.colors.onOverlay).toBe('#FFFFFF');
+  });
+
   it('有剩余时长时右侧 pill 展示剩余分钟；无剩余时长时退化为已看百分比 + 缩略图细轨', async () => {
     const withDuration = makeVideo('v1', '有剩余时长', 2700);
     const noDuration = makeVideo('v2', '无时长记录');
