@@ -6,6 +6,7 @@ import type { AppKey } from '@/src/app/i18n/i18nFacade';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { categoryLabel } from '@/src/app/format';
 import { formatPercent, relativeTime } from '@/src/app/format';
+import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { withAlpha } from '@/src/ui/theme/useTheme';
 import { Chip, SectionTitle, IconButton, pressFeedback } from '@/src/ui/components/index';
@@ -192,10 +193,10 @@ const styles = StyleSheet.create({
   },
   watchingMiniTrack: { width: 44, height: 3, borderRadius: 2, overflow: 'hidden' },
   watchingMiniFill: { height: 3, borderRadius: 2 },
-  watchingPillText: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  watchingPillText: { fontSize: FONT_SIZE.caption, fontVariant: ['tabular-nums'] },
   watchingTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 },
   watchingFill: { height: 3 },
-  watchingTitle: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },
+  watchingTitle: { fontSize: 13.5, fontWeight: FONT_WEIGHT.semibold, lineHeight: 18 },
   watchingMeta: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
-  updated: { fontSize: 12, marginTop: 10, marginBottom: 2, paddingHorizontal: 20 },
+  updated: { fontSize: FONT_SIZE.small, marginTop: 10, marginBottom: 2, paddingHorizontal: 20 },
 });

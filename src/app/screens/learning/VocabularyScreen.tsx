@@ -18,6 +18,7 @@ import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { relativeFutureTime } from '@/src/app/format';
 import { shareTextFile } from '@/src/app/files/fileTransfer';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -322,17 +323,23 @@ export default function VocabularyScreen() {
             />
           </View>
           {currentWord.sentence ? (
-            <Text style={[styles.reviewSentence, { color: theme.colors.textSecondary }]}>
+            <Text
+              numberOfLines={2}
+              style={[styles.reviewSentence, { color: theme.colors.textSecondary }]}
+            >
               {currentWord.sentence}
             </Text>
           ) : null}
           {reveal ? (
             <View style={styles.revealBlock}>
-              <Text style={[styles.reviewMeaning, { color: theme.colors.text }]}>
+              <Text numberOfLines={2} style={[styles.reviewMeaning, { color: theme.colors.text }]}>
                 {currentWord.meaning || t('vocabulary.noMeaning')}
               </Text>
               {currentWord.sentenceTranslation ? (
-                <Text style={[styles.reviewTranslation, { color: theme.colors.textSecondary }]}>
+                <Text
+                  numberOfLines={2}
+                  style={[styles.reviewTranslation, { color: theme.colors.textSecondary }]}
+                >
                   {currentWord.sentenceTranslation}
                 </Text>
               ) : null}
@@ -488,11 +495,14 @@ export default function VocabularyScreen() {
             </Text>
           </View>
         </View>
-        <Text style={[styles.wordMeaning, { color: theme.colors.textSecondary }]}>
+        <Text numberOfLines={2} style={[styles.wordMeaning, { color: theme.colors.textSecondary }]}>
           {entry.meaning || t('vocabulary.noMeaning')}
         </Text>
         {entry.sentence ? (
-          <Text style={[styles.wordSentence, { color: theme.colors.textTertiary }]}>
+          <Text
+            numberOfLines={2}
+            style={[styles.wordSentence, { color: theme.colors.textTertiary }]}
+          >
             {entry.sentence}
           </Text>
         ) : null}
@@ -765,7 +775,7 @@ const styles = StyleSheet.create({
     gap: 8,
     minHeight: 44,
   },
-  toolText: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  toolText: { ...TYPE_SCALE.rowDescription, fontVariant: ['tabular-nums'] },
   bookChips: { flexGrow: 0, marginTop: 8 },
   bookChipsContent: { gap: 8, paddingVertical: 4 },
   bookModalBackdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
@@ -776,7 +786,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 18,
   },
-  bookModalTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.2 },
+  bookModalTitle: { fontSize: 18, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.2 },
   bookModalActions: { flexDirection: 'row', gap: 8 },
   skeletonWrap: { paddingHorizontal: 20, paddingTop: 12 },
   content: {
@@ -791,19 +801,24 @@ const styles = StyleSheet.create({
   summaryCard: { gap: 12 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
   summaryCell: { alignItems: 'center', flex: 1 },
-  summaryValue: { fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  summaryLabel: { fontSize: 12, marginTop: 2 },
+  summaryValue: { fontSize: 22, fontWeight: FONT_WEIGHT.heavy, fontVariant: ['tabular-nums'] },
+  summaryLabel: { fontSize: FONT_SIZE.small, marginTop: 2 },
   summaryActions: { flexDirection: 'row', gap: 8 },
   reviewCard: { gap: 10, padding: 18 },
   reviewTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  reviewProgress: { fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  reviewWord: { fontSize: 32, fontWeight: '800', letterSpacing: -0.4 },
+  reviewProgress: { ...TYPE_SCALE.fieldLabel, fontVariant: ['tabular-nums'] },
+  reviewWord: { fontSize: 32, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.4 },
   reviewMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  reviewMeta: { fontSize: 13 },
-  reviewSentence: { fontSize: 14.5, lineHeight: 22 },
+  reviewMeta: { ...TYPE_SCALE.rowDescription },
+  reviewSentence: { fontSize: 14.5, lineHeight: 22, flexShrink: 1 },
   revealBlock: { gap: 6 },
-  reviewMeaning: { fontSize: 17, fontWeight: '700', lineHeight: 24 },
-  reviewTranslation: { fontSize: 13.5, lineHeight: 20 },
+  reviewMeaning: {
+    fontSize: FONT_SIZE.title,
+    fontWeight: FONT_WEIGHT.bold,
+    lineHeight: 24,
+    flexShrink: 1,
+  },
+  reviewTranslation: { fontSize: 13.5, lineHeight: 20, flexShrink: 1 },
   revealButton: { marginTop: 4 },
   gradeRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   gradeButton: { flex: 1 },
@@ -819,12 +834,12 @@ const styles = StyleSheet.create({
   },
   wordMain: { flex: 1, gap: 4 },
   wordHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  wordText: { fontSize: 16, fontWeight: '800' },
-  wordPhonetic: { fontSize: 12 },
+  wordText: { ...TYPE_SCALE.rowTitle, fontWeight: FONT_WEIGHT.heavy, flexShrink: 1 },
+  wordPhonetic: { fontSize: FONT_SIZE.small },
   masteryBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  masteryText: { fontSize: 10.5, fontWeight: '800' },
-  wordMeaning: { fontSize: 13.5, lineHeight: 20 },
-  wordSentence: { fontSize: 12.5, lineHeight: 18 },
+  masteryText: { fontSize: 10.5, fontWeight: FONT_WEIGHT.heavy },
+  wordMeaning: { fontSize: 13.5, lineHeight: 20, flexShrink: 1 },
+  wordSentence: { ...TYPE_SCALE.fieldHelper, flexShrink: 1 },
   wordMeta: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
   wordActions: { flexDirection: 'row', alignItems: 'center' },
 });

@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { err, ok } from '@/src/core/foundation';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { computeLearningStats, vocabularySummary } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning } from '@/src/app/runtime/services';
@@ -280,7 +281,10 @@ export default function LearningHomeScreen() {
               <Text numberOfLines={2} style={[styles.lastTitle, { color: theme.colors.text }]}>
                 {lastWatched.title}
               </Text>
-              <Text style={[styles.lastMeta, { color: theme.colors.textTertiary }]}>
+              <Text
+                numberOfLines={2}
+                style={[styles.lastMeta, { color: theme.colors.textTertiary }]}
+              >
                 {lastWatched.author} · {relativeTime(lastWatched.lastWatchedAt, t)} ·{' '}
                 {t('feed.watchedPercent', { percent: formatPercent(lastWatched.progress) })}
               </Text>
@@ -312,7 +316,10 @@ export default function LearningHomeScreen() {
               <Text numberOfLines={1} style={[styles.historyTitle, { color: theme.colors.text }]}>
                 {item.title}
               </Text>
-              <Text style={[styles.lastMeta, { color: theme.colors.textTertiary }]}>
+              <Text
+                numberOfLines={2}
+                style={[styles.lastMeta, { color: theme.colors.textTertiary }]}
+              >
                 {item.author} · {relativeTime(item.lastWatchedAt, t)} ·{' '}
                 {t('feed.watchedPercent', { percent: formatPercent(item.progress) })}
               </Text>
@@ -470,8 +477,8 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 4 },
-  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
-  subtitle: { fontSize: 13, marginTop: 2 },
+  title: { fontSize: 28, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.5 },
+  subtitle: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
   content: {
     paddingHorizontal: 16,
     paddingTop: 8,
@@ -482,10 +489,10 @@ const styles = StyleSheet.create({
   heroCard: { gap: 14 },
   heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heroSettings: { width: 44, height: 44, borderRadius: 22 },
-  eyebrow: { fontSize: 13, fontWeight: '700' },
+  eyebrow: { ...TYPE_SCALE.rowDescription, fontWeight: FONT_WEIGHT.bold },
   heroHeadline: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: FONT_SIZE.display,
+    fontWeight: FONT_WEIGHT.bold,
     lineHeight: 30,
     letterSpacing: -0.3,
     marginTop: 2,
@@ -501,8 +508,12 @@ const styles = StyleSheet.create({
     gap: 2,
     minHeight: 60,
   },
-  summaryValue: { fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  summaryLabel: { fontSize: 12.5, textAlign: 'center' },
+  summaryValue: {
+    fontSize: FONT_SIZE.headline,
+    fontWeight: FONT_WEIGHT.heavy,
+    fontVariant: ['tabular-nums'],
+  },
+  summaryLabel: { ...TYPE_SCALE.fieldHelper, textAlign: 'center' },
   doneBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -513,10 +524,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     minHeight: 44,
   },
-  doneText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  doneText: { flex: 1, ...TYPE_SCALE.rowDescription, fontWeight: FONT_WEIGHT.semibold },
   weekHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  weekTitle: { fontSize: 12.5, fontWeight: '600' },
-  weekStreak: { fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  weekTitle: { ...TYPE_SCALE.fieldHelper, fontWeight: FONT_WEIGHT.semibold },
+  weekStreak: { ...TYPE_SCALE.fieldLabel, fontVariant: ['tabular-nums'] },
   weekStrip: { flexDirection: 'row', gap: 6 },
   dayPill: {
     flex: 1,
@@ -527,7 +538,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 54,
   },
-  dayLabel: { fontSize: 12, fontWeight: '600' },
+  dayLabel: { fontSize: FONT_SIZE.small, fontWeight: FONT_WEIGHT.semibold },
   dayDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
   skeletonGap: { marginTop: 8 },
   linkList: { gap: 10, marginTop: 16 },
@@ -542,8 +553,8 @@ const styles = StyleSheet.create({
     minHeight: 84,
   },
   linkTexts: { flex: 1, gap: 2 },
-  linkTitle: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
-  linkSubtitle: { fontSize: 13, lineHeight: 18 },
+  linkTitle: { ...TYPE_SCALE.rowTitle },
+  linkSubtitle: { ...TYPE_SCALE.rowDescription },
   lastCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -554,10 +565,10 @@ const styles = StyleSheet.create({
     padding: 12,
     minHeight: 64,
   },
-  lastTitle: { fontSize: 13.5, fontWeight: '700', lineHeight: 18 },
-  lastMeta: { fontSize: 11.5, marginTop: 3 },
-  chevron: { fontSize: 20 },
-  noTasks: { fontSize: 12.5, paddingVertical: 8 },
+  lastTitle: { fontSize: 13.5, fontWeight: FONT_WEIGHT.bold, lineHeight: 18 },
+  lastMeta: { fontSize: 11.5, marginTop: 3, flexShrink: 1 },
+  chevron: { fontSize: FONT_SIZE.headline },
+  noTasks: { ...TYPE_SCALE.fieldHelper, paddingVertical: 8 },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -565,5 +576,5 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     minHeight: 52,
   },
-  historyTitle: { fontSize: 13.5, fontWeight: '600' },
+  historyTitle: { fontSize: 13.5, fontWeight: FONT_WEIGHT.semibold },
 });
