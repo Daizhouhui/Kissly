@@ -1,98 +1,37 @@
-import type { SubtitlePrefs, SubtitleStylePatch } from '@/src/core/settings';
+import {
+  DEFAULT_SETTINGS,
+  SUBTITLE_PRESETS as CORE_SUBTITLE_PRESETS,
+  type SubtitlePrefs,
+  type SubtitlePresetId,
+  type SubtitleStylePatch,
+} from '@/src/core/settings';
+import type { AppKey } from '@/src/app/i18n/i18nFacade';
 
-export type SubtitlePresetId = 'default' | 'compact' | 'cinema' | 'focus';
+export type { SubtitlePresetId };
 
 export type SubtitlePreset = {
   id: SubtitlePresetId;
-  nameKey:
-    | 'settings.presetDefault'
-    | 'settings.presetCompact'
-    | 'settings.presetCinema'
-    | 'settings.presetFocus';
-  descKey:
-    | 'settings.presetDefaultDesc'
-    | 'settings.presetCompactDesc'
-    | 'settings.presetCinemaDesc'
-    | 'settings.presetFocusDesc';
+  nameKey: AppKey;
+  descKey: AppKey;
   patch: SubtitleStylePatch;
 };
 
-export const SUBTITLE_PRESETS: readonly SubtitlePreset[] = [
-  {
-    id: 'default',
-    nameKey: 'settings.presetDefault',
-    descKey: 'settings.presetDefaultDesc',
-    patch: {
-      fontSize: 20,
-      landscapeFontSize: 24,
-      mode: 'bilingual',
-      backgroundOpacity: 0.55,
-      originalFont: 'default',
-      translationFont: 'default',
-      originalWeight: 'medium',
-      translationWeight: 'normal',
-      landscapePosition: 1,
-      originalColor: 'auto',
-      translationColor: 'auto',
-    },
-  },
-  {
-    id: 'compact',
-    nameKey: 'settings.presetCompact',
-    descKey: 'settings.presetCompactDesc',
-    patch: {
-      fontSize: 18,
-      landscapeFontSize: 20,
-      mode: 'bilingual',
-      backgroundOpacity: 0.3,
-      originalFont: 'default',
-      translationFont: 'default',
-      originalWeight: 'normal',
-      translationWeight: 'normal',
-      landscapePosition: 1,
-      originalColor: 'auto',
-      translationColor: 'auto',
-    },
-  },
-  {
-    id: 'cinema',
-    nameKey: 'settings.presetCinema',
-    descKey: 'settings.presetCinemaDesc',
-    patch: {
-      fontSize: 22,
-      landscapeFontSize: 28,
-      mode: 'bilingual',
-      backgroundOpacity: 0.25,
-      originalFont: 'default',
-      translationFont: 'default',
-      originalWeight: 'bold',
-      translationWeight: 'medium',
-      landscapePosition: 0.9,
-      originalColor: 'white',
-      translationColor: 'yellow',
-    },
-  },
-  {
-    id: 'focus',
-    nameKey: 'settings.presetFocus',
-    descKey: 'settings.presetFocusDesc',
-    patch: {
-      fontSize: 20,
-      landscapeFontSize: 24,
-      mode: 'original',
-      backgroundOpacity: 0.15,
-      originalFont: 'serif',
-      translationFont: 'default',
-      originalWeight: 'medium',
-      translationWeight: 'regular',
-      landscapePosition: 1,
-      originalColor: 'auto',
-      translationColor: 'auto',
-    },
-  },
-];
+/** 内置预设的文案键留在 UI 层；样式补丁单一来源在 core 契约 SUBTITLE_PRESETS。 */
+const PRESET_I18N: Record<SubtitlePresetId, { nameKey: AppKey; descKey: AppKey }> = {
+  default: { nameKey: 'settings.presetDefault', descKey: 'settings.presetDefaultDesc' },
+  compact: { nameKey: 'settings.presetCompact', descKey: 'settings.presetCompactDesc' },
+  cinema: { nameKey: 'settings.presetCinema', descKey: 'settings.presetCinemaDesc' },
+  focus: { nameKey: 'settings.presetFocus', descKey: 'settings.presetFocusDesc' },
+};
 
-const STYLE_KEYS: ReadonlyArray<keyof SubtitleStylePatch> = [
+export const SUBTITLE_PRESETS: readonly SubtitlePreset[] = CORE_SUBTITLE_PRESETS.map((preset) => ({
+  id: preset.id,
+  ...PRESET_I18N[preset.id],
+  patch: preset.patch,
+}));
+
+/** 样式字段白名单：模板快照、预设匹配、恢复默认都只触碰这些字段。 */
+export const STYLE_PATCH_KEYS: ReadonlyArray<keyof SubtitleStylePatch> = [
   'fontSize',
   'landscapeFontSize',
   'mode',
@@ -122,8 +61,13 @@ export function pickSubtitleStyle(subtitle: SubtitlePrefs): SubtitleStylePatch {
   };
 }
 
+/** 恢复默认字幕外观：只取样式字段的默认值，行为类开关不动。 */
+export function defaultSubtitleStylePatch(): SubtitleStylePatch {
+  return pickSubtitleStyle(DEFAULT_SETTINGS.subtitle);
+}
+
 export function matchesSubtitlePatch(subtitle: SubtitlePrefs, patch: SubtitleStylePatch): boolean {
-  return STYLE_KEYS.every((key) => {
+  return STYLE_PATCH_KEYS.every((key) => {
     const current = subtitle[key];
     const expected = patch[key];
     if (typeof expected === 'number' && typeof current === 'number') {
