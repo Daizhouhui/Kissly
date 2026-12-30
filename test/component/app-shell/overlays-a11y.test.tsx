@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -182,6 +183,25 @@ describe('弹层组件无障碍接线（W5-Q5）', () => {
         );
       });
       expect(focusView).toHaveBeenCalledWith(triggerRef);
+    });
+
+    it('P2-1 busy 双钮保留低透明度 cue，不挂按压 scale', async () => {
+      await render(
+        <ConfirmDialog
+          visible
+          title="删除确认"
+          confirmLabel="删除"
+          busy
+          onConfirm={jest.fn()}
+          onCancel={jest.fn()}
+        />,
+      );
+      const cancel = screen.getByRole('button', { name: '取消' });
+      const confirm = screen.getByRole('button', { name: '删除' });
+      expect(StyleSheet.flatten(cancel.props.style).opacity).toBe(0.5);
+      expect(StyleSheet.flatten(confirm.props.style).opacity).toBe(0.6);
+      expect(StyleSheet.flatten(cancel.props.style).transform).toBeUndefined();
+      expect(StyleSheet.flatten(confirm.props.style).transform).toBeUndefined();
     });
   });
 

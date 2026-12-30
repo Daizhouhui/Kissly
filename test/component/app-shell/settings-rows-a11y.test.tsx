@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 jest.mock('@/src/ui/theme/useTheme', () => {
   const actual = jest.requireActual<typeof import('@/src/ui/theme/useTheme')>('@/src/ui/theme/useTheme');
@@ -78,6 +79,16 @@ describe('共享设置行与标题组件无障碍（W7-08 卡 W7-04-A）', () =>
       );
       const row = screen.getByRole(A11Y_ROLES.button);
       expect(row.props.accessibilityLabel).toBe('播放画质，当前 自动');
+    });
+
+    it('P2-1 disabled 行保留 0.45 低透明度 cue，不挂按压 scale', async () => {
+      await render(
+        <SettingChoiceRow label="不可用" valueLabel="—" onPress={() => {}} disabled />,
+      );
+      const row = screen.getByRole(A11Y_ROLES.button);
+      const style = StyleSheet.flatten(row.props.style);
+      expect(style.opacity).toBe(0.45);
+      expect(style.transform).toBeUndefined();
     });
   });
 
