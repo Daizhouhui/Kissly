@@ -1,5 +1,5 @@
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Animated, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ok } from '@/src/core/foundation';
 import { DEFAULT_SETTINGS } from '@/src/core/settings';
@@ -91,6 +91,10 @@ import { learning, settingsStore, subscriptions, feed } from '@/src/app/runtime/
 import { copyVideoLink, shareVideoLink } from '@/src/app/files/shareVideo';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import FeedScreen from '@/src/app/screens/feed/FeedScreen';
+import {
+  FeedTopBar,
+  feedTopBarExpandedHeight,
+} from '@/src/app/screens/feed/FeedTopBar';
 
 const t = (key: string, vars?: Record<string, unknown>) =>
   translateApp('zh-CN', key as never, vars as never);
@@ -178,6 +182,13 @@ function findAll(node: unknown, pred: (node: HostNode) => boolean): HostNode[] {
   return hits;
 }
 
+/** 按 testID 在原始宿主树查找（绕过 RTL 默认对读屏隐藏节点的过滤）。 */
+function getByTestIdRaw(testID: string): HostNode {
+  const hits = findAll(screen.root, (n) => n.props?.testID === testID);
+  expect(hits.length).toBe(1);
+  return hits[0];
+}
+
 function subtreeText(node: HostNode): string {
   let text = '';
   walk(node, (host) => {
@@ -239,44 +250,52 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
     jest.clearAllMocks();
   });
 
-  it('loaded 列表态：全宽吸顶头部与页面底色连续，头部容器不带横向内边距，收藏/历史/搜索入口可达', async () => {
+  it('loaded 列表态：头部透明叠在 RootBackground 氛围底上、全宽无横向内边距，收藏/历史入口可达', async () => {
     await renderFeed();
-    const theme = buildAppTheme('light', 'blue', 'subtle');
 
-    const bars = findAll(screen.root, (n) => {
-      const style = StyleSheet.flatten((n.props?.style ?? {}) as never);
-      return style?.backgroundColor === theme.colors.background && style?.paddingTop !== undefined;
-    });
-    const bar = bars.find((b) => subtreeText(b).includes(t('feed.title')));
-    expect(bar).toBeTruthy();
-    const barStyle = StyleSheet.flatten((bar?.props?.style ?? {}) as never);
+    const bar = getByTestIdRaw('feed-topbar');
+    const barStyle = StyleSheet.flatten((bar.props?.style ?? {}) as never) as Record<
+      string,
+      unknown
+    >;
+    // 头部不带实色背景块：根层透明，RootBackground 氛围渐变连续透出
+    expect(barStyle.backgroundColor).toBeUndefined();
     expect(barStyle.paddingHorizontal).toBeUndefined();
     expect(barStyle.paddingLeft).toBeUndefined();
     expect(barStyle.paddingRight).toBeUndefined();
     expect(barStyle.paddingTop).toBe(12 + 8);
     expect(screen.getAllByLabelText(t('a11y.openFavorites')).length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText(t('a11y.openHistory')).length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText(t('feed.emptyAction')).length).toBeGreaterThan(0);
     // 头部不再作为列表 sticky 行：列表本身不挂 stickyHeaderIndices（空数组/未挂载）
     const lists = findAll(screen.root, (n) => n.props?.stickyHeaderIndices !== undefined);
     expect(lists.length).toBeGreaterThan(0);
     expect(lists[0].props?.stickyHeaderIndices ?? []).toEqual([]);
   });
 
-  it('标题行右侧「搜索频道」图标钮跳转添加订阅页，且不渲染整宽搜索 pill', async () => {
+  it('展开态：完整搜索 pill 显示占位文案并跳转添加订阅页；展开标题行只留收藏/历史，不含搜索钮', async () => {
     await renderFeed();
-    expect(screen.queryByText(t('feed.search'))).toBeNull();
+    const expanded = getByTestIdRaw('feed-topbar-expanded');
+    const compact = getByTestIdRaw('feed-topbar-compact');
 
-    const channelButtons = screen.getAllByLabelText(t('feed.emptyAction'));
-    expect(channelButtons.length).toBeGreaterThanOrEqual(2);
-    // 标题行 IconButton 为 44dp，chips 尾部「+」方块为 56dp。
-    const titleButton = channelButtons.find((node) => {
-      const style = StyleSheet.flatten((unwrap(node)?.props?.style ?? {}) as never);
-      return style.width === 44;
-    });
-    expect(titleButton).toBeTruthy();
+    // 双态读屏互斥：展开态紧凑条整组隐藏，展开组可达
+    expect(expanded.props?.accessibilityElementsHidden).toBe(false);
+    expect(expanded.props?.importantForAccessibility).toBe('auto');
+    expect(compact.props?.accessibilityElementsHidden).toBe(true);
+    expect(compact.props?.importantForAccessibility).toBe('no-hide-descendants');
+
+    const pillRaw = getByTestIdRaw('feed-search-pill');
+    expect(subtreeText(pillRaw)).toContain(t('feed.search'));
+
+    const expandedLabels = findAll(expanded, (n) => n.props?.accessibilityRole === 'button').map(
+      (n) => n.props?.accessibilityLabel,
+    );
+    expect(expandedLabels).toContain(t('a11y.openFavorites'));
+    expect(expandedLabels).toContain(t('a11y.openHistory'));
+    expect(expandedLabels).not.toContain(t('feed.emptyAction'));
+
+    const pill = screen.getByLabelText(t('feed.search'));
     await act(async () => {
-      fireEvent.press(titleButton!);
+      fireEvent.press(pill);
     });
     expect(mockPush).toHaveBeenCalledWith('/add-subscription');
   });
@@ -515,5 +534,67 @@ describe('FeedScreen 长按操作面板（W8-05-2）', () => {
       fireEvent(deckCard, 'longPress');
     });
     expect(screen.getByRole('button', { name: t('feed.actionFavorite') })).toBeTruthy();
+  });
+});
+
+describe('FeedTopBar 双态与头部占位（W10-01）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  async function renderTopBar(collapsed: boolean) {
+    const collapse = new Animated.Value(collapsed ? 1 : 0);
+    const handlers = {
+      onOpenFavorites: jest.fn(),
+      onOpenHistory: jest.fn(),
+      onOpenSearch: jest.fn(),
+    };
+    await act(async () => {
+      render(<FeedTopBar collapse={collapse} collapsed={collapsed} {...handlers} />);
+      await Promise.resolve();
+    });
+    return handlers;
+  }
+
+  it('折叠态：紧凑条显示收藏/历史/搜索钮，pill 只挂在隐藏的展开组内，双态读屏互斥', async () => {
+    await renderTopBar(true);
+    const expanded = getByTestIdRaw('feed-topbar-expanded');
+    const compact = getByTestIdRaw('feed-topbar-compact');
+
+    expect(expanded.props?.accessibilityElementsHidden).toBe(true);
+    expect(expanded.props?.importantForAccessibility).toBe('no-hide-descendants');
+    expect(compact.props?.accessibilityElementsHidden).toBe(false);
+    expect(compact.props?.importantForAccessibility).toBe('auto');
+
+    const compactLabels = findAll(compact, (n) => n.props?.accessibilityRole === 'button').map(
+      (n) => n.props?.accessibilityLabel,
+    );
+    expect(compactLabels).toContain(t('a11y.openFavorites'));
+    expect(compactLabels).toContain(t('a11y.openHistory'));
+    expect(compactLabels).toContain(t('feed.emptyAction'));
+
+    expect(findAll(expanded, (n) => n.props?.testID === 'feed-search-pill')).toHaveLength(1);
+    expect(findAll(compact, (n) => n.props?.testID === 'feed-search-pill')).toHaveLength(0);
+  });
+
+  it('列表 contentContainerStyle 的 paddingTop 等于展开态头部占位高度', async () => {
+    await renderFeed();
+    const expected = feedTopBarExpandedHeight(12);
+    const lists = findAll(screen.root, (n) => n.props?.onScroll !== undefined);
+    expect(lists.length).toBe(1);
+    const listStyle = StyleSheet.flatten(
+      (lists[0].props?.contentContainerStyle ?? {}) as never,
+    ) as Record<string, unknown>;
+    expect(listStyle.paddingTop).toBe(expected);
+  });
+
+  it('plainBody（骨架/空/错态）外层 paddingTop 等于展开态头部占位高度', async () => {
+    await renderFeedLoading('list');
+    const expected = feedTopBarExpandedHeight(12);
+    const placeholders = findAll(screen.root, (n) => {
+      const style = StyleSheet.flatten((n.props?.style ?? {}) as never);
+      return style?.paddingTop === expected;
+    });
+    expect(placeholders.length).toBeGreaterThanOrEqual(1);
   });
 });
