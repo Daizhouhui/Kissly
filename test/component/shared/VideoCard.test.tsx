@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { View as MockView } from 'react-native';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
 jest.mock('@/src/ui/theme/useTheme', () => {
@@ -20,7 +21,9 @@ jest.mock('@/src/app/i18n/useI18n', () => {
   };
 });
 
-jest.mock('expo-image', () => ({ Image: 'Image' }));
+jest.mock('expo-image', () => ({
+  Image: (props: Record<string, unknown>) => <MockView {...props} />,
+}));
 
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
 
@@ -101,5 +104,70 @@ describe('VideoCard 长按面板（W8-05-1）', () => {
     );
     const card = screen.getByRole('button', { name: /普通卡片/ });
     expect(card.props.accessibilityActions).toBeUndefined();
+  });
+});
+
+describe('VideoCard 缩略图兜底（W8-06e）', () => {
+  const hidden = { includeHiddenElements: true };
+
+  it('图片带 memory-disk 缓存、渐显过渡与 cover 裁剪，复用 recyclingKey', async () => {
+    await render(
+      <VideoCard video={{ videoId: 'abc12345678', title: '缓存与过渡' }} onPress={jest.fn()} />,
+    );
+    const img = screen.getByTestId('video-card-thumb', hidden);
+    expect(img.props.cachePolicy).toBe('memory-disk');
+    expect(img.props.transition).toMatchObject({ duration: 250 });
+    expect(img.props.contentFit).toBe('cover');
+    expect(img.props.recyclingKey).toBe('abc12345678');
+  });
+
+  it('非 YouTube 封面不被改写，作为首候选加载', async () => {
+    const custom = 'https://example.com/poster.jpg';
+    await render(
+      <VideoCard
+        video={{ videoId: 'abc12345678', title: '自定义封面', thumbnail: custom }}
+        onPress={jest.fn()}
+      />,
+    );
+    const img = screen.getByTestId('video-card-thumb', hidden);
+    expect(img.props.source.uri).toBe(custom);
+  });
+
+  it('onError 逐级切换候选，全部失败后显示错误占位且不留空白块', async () => {
+    await render(
+      <VideoCard video={{ videoId: 'abc12345678', title: '降级链' }} onPress={jest.fn()} />,
+    );
+    let img = screen.getByTestId('video-card-thumb', hidden);
+    const firstUri = img.props.source.uri;
+    expect(firstUri).toContain('maxresdefault');
+
+    await fireEvent(img, 'error', { nativeEvent: { error: '404' } });
+    img = screen.getByTestId('video-card-thumb', hidden);
+    expect(img.props.source.uri).not.toBe(firstUri);
+    expect(img.props.source.uri).toContain('hq720');
+
+    await fireEvent(img, 'error', { nativeEvent: { error: '404' } });
+    img = screen.getByTestId('video-card-thumb', hidden);
+    expect(img.props.source.uri).toContain('hqdefault');
+
+    await fireEvent(img, 'error', { nativeEvent: { error: '404' } });
+    expect(screen.queryByTestId('video-card-thumb', hidden)).toBeNull();
+    expect(screen.getByTestId('video-card-thumb-fallback', hidden)).toBeTruthy();
+  });
+
+  it('videoId 变化时重置候选索引与失败状态，不复用其他视频的失败占位', async () => {
+    const { rerender } = await render(
+      <VideoCard video={{ videoId: 'abc12345678', title: '旧视频' }} onPress={jest.fn()} />,
+    );
+    await fireEvent(screen.getByTestId('video-card-thumb', hidden), 'error', {
+      nativeEvent: { error: '404' },
+    });
+
+    await rerender(
+      <VideoCard video={{ videoId: 'xyz98765432', title: '新视频' }} onPress={jest.fn()} />,
+    );
+    const img = screen.getByTestId('video-card-thumb', hidden);
+    expect(img.props.source.uri).toContain('xyz98765432');
+    expect(screen.queryByTestId('video-card-thumb-fallback', hidden)).toBeNull();
   });
 });
