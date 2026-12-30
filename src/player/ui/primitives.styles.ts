@@ -11,10 +11,6 @@ export function createPrimitivesStyles(theme: PlayerTheme) {
     iconButtonActive: {
       backgroundColor: theme.colors.accentSoft,
     },
-    pressed: {
-      opacity: 0.86,
-      transform: [{ scale: 0.96 }],
-    },
     disabled: {
       opacity: 0.38,
     },

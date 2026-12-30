@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { playerT } from '../i18n';
@@ -11,11 +12,13 @@ import {
 } from '../state/selectors';
 import { usePlayerSelector, usePlayerT } from './hooks';
 import { IconButton } from './primitives';
+import { usePressFeedback } from './pressFeedback';
 import { PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 
 export function BottomActions(props: { controller: PlayerController; compact?: boolean }) {
   const { theme, styles } = usePlayerStyles(createStyles);
+  const press = usePressFeedback();
   const { controller } = props;
   const compact = props.compact === true;
   const { width } = useWindowDimensions();
@@ -74,21 +77,20 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         }`}
         accessibilityState={{ selected: loopSentence, disabled: !hasCue }}
         onPress={toggleLoop}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
         disabled={!hasCue}
         testID="action-loop"
         hitSlop={4}
-        style={({ pressed }) => [
-          styles.loopPill,
-          loopSentence && styles.loopPillActive,
-          pressed && styles.pressed,
-          !hasCue && styles.disabled,
-        ]}
+        style={[styles.loopPill, loopSentence && styles.loopPillActive, !hasCue && styles.disabled]}
       >
-        <Ionicons
-          name={loopSentence ? 'checkmark' : 'play'}
-          size={16}
-          color={loopSentence ? theme.colors.onPrimary : theme.colors.text}
-        />
+        <Animated.View style={press.animatedStyle}>
+          <Ionicons
+            name={loopSentence ? 'checkmark' : 'play'}
+            size={16}
+            color={loopSentence ? theme.colors.onPrimary : theme.colors.text}
+          />
+        </Animated.View>
       </Pressable>
       <IconButton
         size={compact ? 36 : 44}
@@ -205,10 +207,6 @@ const createStyles = (theme: PlayerTheme) =>
     },
     transportNarrow: {
       gap: PLAYER_SPACING.xs,
-    },
-    pressed: {
-      opacity: 0.86,
-      transform: [{ scale: 0.96 }],
     },
     disabled: {
       opacity: 0.38,

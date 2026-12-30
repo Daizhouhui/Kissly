@@ -34,6 +34,7 @@ import {
   TextButton,
   ToggleRow,
 } from '../primitives';
+import { PRESS_FEEDBACK, PRESS_FEEDBACK_MS } from '../pressFeedback';
 import { ProgressRail } from '../ProgressRail';
 import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
@@ -1500,6 +1501,33 @@ describe('W11-B3 gesture migration', () => {
     const reported = onPositionChange.mock.lastCall?.[0] as number;
     expect(reported).toBeGreaterThanOrEqual(0);
     expect(reported).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('W11-B3 press feedback', () => {
+  it('uses the shared 120–160ms press motion token with a single scale/opacity scale', () => {
+    expect(PRESS_FEEDBACK.duration).toBeGreaterThanOrEqual(120);
+    expect(PRESS_FEEDBACK.duration).toBeLessThanOrEqual(160);
+    expect(PRESS_FEEDBACK_MS).toBe(PRESS_FEEDBACK.duration);
+    expect(PRESS_FEEDBACK.scale).toBeGreaterThanOrEqual(0.96);
+    expect(PRESS_FEEDBACK.scale).toBeLessThanOrEqual(0.97);
+    expect(PRESS_FEEDBACK.opacity).toBeGreaterThan(0.8);
+    expect(PRESS_FEEDBACK.opacity).toBeLessThan(1);
+  });
+
+  it('primitive buttons still fire onPress after the animated press wrapper', async () => {
+    const onPress = jest.fn();
+    await render(
+      <Wrapper>
+        <IconButton icon="play" label="Play" onPress={onPress} testID="fb-icon" />
+        <TextButton label="Retry" onPress={onPress} testID="fb-text" />
+        <Chip label="1.5x" onPress={onPress} testID="fb-chip" />
+      </Wrapper>,
+    );
+    await fireEvent.press(screen.getByTestId('fb-icon'));
+    await fireEvent.press(screen.getByTestId('fb-text'));
+    await fireEvent.press(screen.getByTestId('fb-chip'));
+    expect(onPress).toHaveBeenCalledTimes(3);
   });
 });
 

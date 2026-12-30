@@ -18,10 +18,16 @@ jest.mock('react-native-reanimated', () => {
     Text: RN.Text,
     createAnimatedComponent: (component) => component,
   };
+  const easingFns = ['linear', 'quad', 'cubic', 'sin', 'exp', 'circle', 'bezier', 'steps'];
+  const Easing = Object.fromEntries(easingFns.map((name) => [name, {}]));
+  for (const modifier of ['in', 'out', 'inOut']) {
+    Easing[modifier] = (fn) => fn;
+  }
   return {
     ...Animated,
     default: Animated,
     Animated,
+    Easing,
     useSharedValue,
     useAnimatedStyle: (fn) => fn(),
     useDerivedValue: (fn) => ({ value: fn() }),
