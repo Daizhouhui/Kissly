@@ -36,8 +36,9 @@ import {
   Chip,
   EmptyState,
   ErrorState,
-  LoadingState,
   SectionTitle,
+  Skeleton,
+  SkeletonList,
   pressFeedback,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
@@ -109,6 +110,23 @@ const PodcastHeaderRow = memo(function PodcastHeaderRow({
       <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
         {t('podcast.subtitle')}
       </Text>
+    </View>
+  );
+});
+
+/** 首屏加载骨架：头部标题行由外层 plain 行保留，下方为 deck/chips 占位 + 方形缩略行骨架。 */
+const PodcastSkeleton = memo(function PodcastSkeleton() {
+  return (
+    <View style={styles.skeletonContent}>
+      <View style={styles.deckSkeleton}>
+        <Skeleton width="42%" height={14} radius={7} />
+        <View style={styles.deckRow}>
+          <Skeleton width="48%" height={64} radius={18} />
+          <Skeleton width="48%" height={64} radius={18} />
+        </View>
+        <Skeleton width={96} height={30} radius={999} />
+      </View>
+      <SkeletonList variant="squareRow" count={6} />
     </View>
   );
 });
@@ -337,7 +355,7 @@ export default function PodcastScreen() {
 
   const body = () => {
     if (subs.state.status === 'loading' || podcast.state.status === 'loading')
-      return <LoadingState />;
+      return <PodcastSkeleton />;
     if (subs.state.status === 'error')
       return <ErrorState error={subs.state.error} onRetry={subs.reload} />;
     if (podcast.state.status === 'error') {
@@ -444,6 +462,16 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  skeletonContent: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+    gap: 16,
+  },
+  deckSkeleton: { gap: 12 },
+  deckRow: { flexDirection: 'row', gap: 12 },
   chips: { gap: 8, paddingVertical: 8, paddingHorizontal: 20 },
   continueRow: { gap: 12, paddingBottom: 4, paddingHorizontal: 20 },
   continueCard: {

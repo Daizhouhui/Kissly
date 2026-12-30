@@ -99,6 +99,18 @@ describe('SubscriptionsScreen（订阅管理页）a11y 回归', () => {
     jest.clearAllMocks();
   });
 
+  it('首屏加载显示圆形头像行骨架，不出现频道行假文本或空态', async () => {
+    subs.list.mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      render(<SubscriptionsScreen />);
+    });
+
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    expect(screen.queryByText(t('common.loading'))).toBeNull();
+    expect(screen.queryByLabelText(rowLabel)).toBeNull();
+    expect(screen.queryByText(t('subscriptions.emptyTitle'))).toBeNull();
+  });
+
   it('行按钮标签合并频道标题、句柄、订阅数与视频数', async () => {
     await renderScreen([subscription]);
     const row = screen.getByLabelText(rowLabel);

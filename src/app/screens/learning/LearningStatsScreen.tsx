@@ -21,9 +21,10 @@ import {
   AppButton,
   Card,
   ErrorState,
-  LoadingState,
   NavHeader,
   SectionTitle,
+  Skeleton,
+  SkeletonGrid,
 } from '@/src/ui/components/index';
 
 type StatsData = {
@@ -76,7 +77,7 @@ export default function LearningStatsScreen() {
   const minutes = Math.round(stats.weeklyWatchSeconds / 60);
 
   const body = () => {
-    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'loading') return <StatsSkeleton bottomInset={insets.bottom} />;
     if (resource.state.status === 'error') {
       return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
     }
@@ -230,6 +231,54 @@ export default function LearningStatsScreen() {
   );
 }
 
+/** 首屏加载骨架：圆环卡 + 2×2 统计卡组 + 目标卡 + 周统计图卡 + 汇总行卡占位。 */
+function StatsSkeleton({ bottomInset }: { bottomInset: number }) {
+  return (
+    <ScrollView
+      contentContainerStyle={[styles.content, { paddingBottom: 40 + bottomInset }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <Card style={styles.streakCard}>
+        <Skeleton width={116} height={116} shape="circle" />
+        <Skeleton width="60%" height={12} radius={6} />
+      </Card>
+
+      <SkeletonGrid columns={2} count={4} variant="statCard" showIcon style={styles.grid} />
+
+      <Skeleton width="32%" height={14} radius={7} style={styles.sectionBar} />
+      <Card style={styles.goalCard}>
+        <Skeleton width="82%" height={14} radius={7} />
+        <Skeleton height={8} radius={999} />
+        <Skeleton height={8} radius={999} />
+        <Skeleton width={96} height={36} radius={999} />
+      </Card>
+
+      <Skeleton width="32%" height={14} radius={7} style={styles.sectionBar} />
+      <Card style={styles.chartCard}>
+        <View style={styles.chartRow}>
+          {Array.from({ length: 7 }).map((_, index) => (
+            <View key={index} style={styles.chartCol}>
+              <Skeleton width={18} height={48} radius={6} />
+            </View>
+          ))}
+        </View>
+      </Card>
+
+      <Card style={styles.totalCard}>
+        <View style={styles.rowLine}>
+          <Skeleton width="40%" height={13} radius={6} />
+        </View>
+        <View style={styles.rowLine}>
+          <Skeleton width="40%" height={13} radius={6} />
+        </View>
+        <View style={styles.rowLine}>
+          <Skeleton width="40%" height={13} radius={6} />
+        </View>
+      </Card>
+    </ScrollView>
+  );
+}
+
 function GoalBar(props: {
   label: string;
   done: number;
@@ -337,6 +386,7 @@ const styles = StyleSheet.create({
   },
   statLabel: { fontSize: FONT_SIZE.small },
   goalCard: { gap: 10 },
+  sectionBar: { marginTop: 22, marginBottom: 10, paddingHorizontal: 4 },
   goalCopy: { fontSize: FONT_SIZE.body, fontWeight: FONT_WEIGHT.bold, lineHeight: 20 },
   goalBar: { gap: 6 },
   goalBarHeader: { flexDirection: 'row', justifyContent: 'space-between' },

@@ -21,13 +21,33 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
-  LoadingState,
   NavHeader,
   SearchField,
+  Skeleton,
+  SkeletonList,
 } from '@/src/ui/components/index';
 import { ChannelAvatar } from '@/src/app/screens/shared/ChannelAvatar';
 
 type PendingDelete = { kind: 'single'; item: Subscription } | { kind: 'batch' } | null;
+
+/** 首屏加载骨架：搜索/按钮/计数行占位 + 圆形头像行骨架（真实频道行无缩略图）。 */
+const SubscriptionsSkeleton = () => (
+  <View style={styles.skeletonContent}>
+    <View style={styles.headerSkeleton}>
+      <Skeleton height={52} radius={999} />
+      <View style={styles.actionsRow}>
+        <Skeleton width={92} height={44} radius={999} />
+        <Skeleton width={92} height={44} radius={999} />
+        <Skeleton width={92} height={44} radius={999} />
+      </View>
+      <View style={styles.metaRow}>
+        <Skeleton width="42%" height={12} radius={6} />
+        <Skeleton width={64} height={36} radius={999} />
+      </View>
+    </View>
+    <SkeletonList variant="avatarRow" count={6} />
+  </View>
+);
 
 export default function SubscriptionsScreen() {
   const router = useRouter();
@@ -293,7 +313,7 @@ export default function SubscriptionsScreen() {
   );
 
   const body = () => {
-    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'loading') return <SubscriptionsSkeleton />;
     if (resource.state.status === 'error') {
       return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
     }
@@ -443,6 +463,15 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  skeletonContent: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+    gap: 12,
+  },
+  headerSkeleton: { gap: 12, paddingBottom: 8 },
   headerBlock: { gap: 12, paddingTop: 8, paddingBottom: 8 },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { err, ok, toAppError, type Result } from '@/src/core/foundation';
 import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import {
   clearAllCache,
@@ -21,8 +22,8 @@ import {
   Card,
   ConfirmDialog,
   ErrorState,
-  LoadingState,
   SettingActionRow,
+  Skeleton,
 } from '@/src/ui/components/index';
 import { SettingsScaffold } from './SettingsScaffold';
 
@@ -34,6 +35,39 @@ type CacheStats = {
 };
 
 type PendingClear = { kind: 'all' } | { kind: 'category'; category: CacheCategoryStats } | null;
+
+/** 首屏加载骨架：总览卡 + 行卡列表占位（标题 + 右侧值/按钮位，无媒体）。 */
+function CacheSkeleton() {
+  const { t } = useI18n();
+  return (
+    <View
+      accessible
+      accessibilityRole={A11Y_ROLES.progressbar}
+      accessibilityLabel={t('common.loading')}
+      accessibilityState={{ busy: true }}
+    >
+      <Card style={styles.totalCard}>
+        <Skeleton width="34%" height={12} radius={6} />
+        <Skeleton width="58%" height={24} radius={8} />
+        <Skeleton width="86%" height={12} radius={6} />
+        <Skeleton width="72%" height={12} radius={6} />
+        <Skeleton width={110} height={36} radius={999} style={styles.clearAllButton} />
+      </Card>
+
+      <Card style={styles.card}>
+        {Array.from({ length: 3 }).map((_, index) => (
+          <View key={index} style={styles.categoryRow}>
+            <View style={styles.flex}>
+              <Skeleton width="56%" height={14} radius={6} />
+              <Skeleton width="40%" height={11.5} radius={6} />
+            </View>
+            <Skeleton width={76} height={36} radius={999} />
+          </View>
+        ))}
+      </Card>
+    </View>
+  );
+}
 
 export default function CacheSettingsScreen() {
   const { t } = useI18n();
@@ -100,7 +134,7 @@ export default function CacheSettingsScreen() {
   };
 
   const body = () => {
-    if (resource.state.status === 'loading') return <LoadingState />;
+    if (resource.state.status === 'loading') return <CacheSkeleton />;
     if (resource.state.status === 'error') {
       return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
     }
