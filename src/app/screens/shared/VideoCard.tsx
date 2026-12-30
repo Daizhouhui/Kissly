@@ -91,7 +91,6 @@ export function VideoCard({
   const percent = video.progress ? formatPercent(video.progress) : 0;
   const showMetaDuration = variant === 'row';
   const meta = [
-    video.channelTitle,
     showMetaDuration && duration ? duration : '',
     video.published ? relativeTime(video.published, t) : '',
     subtitle ?? '',
@@ -187,21 +186,54 @@ export function VideoCard({
       </View>
     );
 
+  const isGrid = variant === 'grid';
+  const isLarge = variant === 'large';
+  const titleLines = isLarge ? 3 : 2;
+  const secondaryLines = isGrid ? 1 : 2;
+  const metaLines = isGrid ? 1 : 2;
+
   const body = (
     <View style={variant === 'row' ? styles.bodyRow : styles.bodyColumn}>
       <Text
-        style={[styles.title, variant === 'grid' && styles.titleGrid, { color: theme.colors.text }]}
-        numberOfLines={variant === 'large' ? 3 : 2}
+        style={[
+          styles.title,
+          isGrid && styles.titleGrid,
+          isLarge && styles.titleLarge,
+          { color: theme.colors.text },
+        ]}
+        numberOfLines={titleLines}
       >
         {video.title}
       </Text>
       {video.secondaryTitle ? (
-        <Text style={[styles.secondary, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+        <Text
+          style={[
+            styles.secondary,
+            isGrid && styles.secondaryGrid,
+            { color: theme.colors.textSecondary },
+          ]}
+          numberOfLines={secondaryLines}
+        >
           {video.secondaryTitle}
         </Text>
       ) : null}
+      {video.channelTitle ? (
+        <Text
+          style={[
+            styles.channel,
+            isGrid && styles.channelGrid,
+            { color: theme.colors.textSecondary },
+          ]}
+          numberOfLines={1}
+        >
+          {video.channelTitle}
+        </Text>
+      ) : null}
       {meta ? (
-        <Text style={[styles.meta, { color: theme.colors.textTertiary }]} numberOfLines={2}>
+        <Text
+          style={[styles.meta, isGrid && styles.metaGrid, { color: theme.colors.textTertiary }]}
+          numberOfLines={metaLines}
+        >
           {meta}
         </Text>
       ) : null}
@@ -265,7 +297,7 @@ const styles = StyleSheet.create({
   gridCell: { width: '48.5%' },
   thumbRow: {
     width: 168,
-    height: 94,
+    aspectRatio: 16 / 9,
     borderRadius: 14,
     borderCurve: 'continuous',
     overflow: 'hidden',
@@ -315,9 +347,14 @@ const styles = StyleSheet.create({
   bodyRow: { flex: 1, gap: 3, paddingRight: 40 },
   bodyColumn: { gap: 3, paddingRight: 40 },
   title: { ...TYPE_SCALE.rowTitle },
-  titleGrid: { fontSize: 13.5, lineHeight: 18 },
+  titleGrid: { fontSize: 14, fontWeight: FONT_WEIGHT.semibold, lineHeight: 19 },
+  titleLarge: { fontSize: 17, fontWeight: FONT_WEIGHT.semibold, lineHeight: 24 },
   secondary: { ...TYPE_SCALE.rowDescription },
-  meta: { ...TYPE_SCALE.rowDescription },
+  secondaryGrid: { fontSize: 12.5, lineHeight: 17 },
+  channel: { ...TYPE_SCALE.rowDescription },
+  channelGrid: { fontSize: 12.5, lineHeight: 17 },
+  meta: { fontSize: 12.5, lineHeight: 17 },
+  metaGrid: { fontSize: 12, lineHeight: 16 },
   menu: {
     position: 'absolute',
     right: 0,

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import type { VideoItem } from '@/src/core/library';
 
@@ -235,5 +236,22 @@ describe('WatchingStackDeck 渲染', () => {
       : ghost.props.style;
     expect(mainBg.backgroundColor).toBe(lightTheme.colors.card);
     expect(ghostBg.backgroundColor).toBe(lightTheme.colors.skeleton);
+  });
+
+  it('主卡与幽灵层圆角对齐 16（Trancy 参考）', async () => {
+    const item = makeVideo('v1', '圆角对齐测试', 1800);
+    await render(
+      <WatchingStackDeck
+        watching={[item]}
+        historyById={new Map([['v1', history(0.6)]])}
+        onOpenVideo={() => {}}
+      />,
+    );
+    const main = screen.getByTestId('watching-main-card');
+    const ghost = screen.getByTestId('watching-ghost-1', {
+      includeHiddenElements: true,
+    });
+    expect(StyleSheet.flatten(main.props.style).borderRadius).toBe(16);
+    expect(StyleSheet.flatten(ghost.props.style).borderRadius).toBe(16);
   });
 });
