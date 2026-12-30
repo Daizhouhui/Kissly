@@ -1,5 +1,9 @@
 import type { SubtitleMode, SubtitleWeight } from './types';
-import { fontWeightFor, type SubtitleFontWeight } from './subtitleWeights';
+import {
+  SUBTITLE_METRICS_RULES,
+  subtitleFontWeight,
+  type SubtitleFontWeight,
+} from './settings/subtitleAppearance';
 
 export type SubtitleSurface = 'portrait' | 'listening' | 'landscape';
 export type SubtitleLine = 'original' | 'translation';
@@ -23,6 +27,8 @@ type SubtitleMetricsInput = {
 /**
  * Single source of truth for subtitle type. Portrait and precision listening
  * use the same formula; landscape keeps the font's natural line height.
+ * Formula rules live in settings/subtitleAppearance; this wrapper preserves
+ * the existing input/output shape and behavior.
  */
 export function subtitleTextMetrics({
   surface,
@@ -34,21 +40,27 @@ export function subtitleTextMetrics({
 }: SubtitleMetricsInput): SubtitleTextMetrics {
   const landscape = surface === 'landscape';
   const translationOnly = mode === 'translation';
+  const translationRules = landscape
+    ? SUBTITLE_METRICS_RULES.translation.landscape
+    : SUBTITLE_METRICS_RULES.translation.portrait;
   const size =
     line === 'original'
       ? baseSize
       : translationOnly
         ? baseSize
-        : Math.max(landscape ? 13 : 12, baseSize - (landscape ? 5 : 3));
+        : Math.max(translationRules.minSize, baseSize - translationRules.delta);
   const scaledSize = Math.round(size * scale * 100) / 100;
   const lineHeight = landscape
     ? undefined
     : Math.round(
-        (line === 'original' ? Math.max(14, size) * 1.4 : size * 1.48) * scale
+        (line === 'original'
+          ? Math.max(SUBTITLE_METRICS_RULES.lineHeight.originalMinSize, size) *
+            SUBTITLE_METRICS_RULES.lineHeight.originalFactor
+          : size * SUBTITLE_METRICS_RULES.lineHeight.translationFactor) * scale,
       );
   return {
     fontSize: scaledSize,
     lineHeight,
-    fontWeight: fontWeightFor(weight),
+    fontWeight: subtitleFontWeight(weight),
   };
 }

@@ -140,7 +140,8 @@ export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
 export const MAX_CUSTOM_SUBTITLE_TEMPLATES = 8;
 
-export const SUBTITLE_COLOR_IDS = ['auto', 'white', 'yellow', 'mint', 'cyan', 'pink'] as const;
+// 字幕颜色枚举白名单的单一来源在 subtitleAppearance；保留旧导出路径兼容。
+export { SUBTITLE_COLOR_VALUES as SUBTITLE_COLOR_IDS } from './subtitleAppearance';
 
 export const PLAYER_QUALITY_PREF_VALUES = [
   'auto',
