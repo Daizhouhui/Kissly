@@ -9,7 +9,9 @@ export async function loadJson<T>(key: string, fallback: T): Promise<T> {
     const raw = await AsyncStorage.getItem(NS + key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
-  } catch {
+  } catch (error) {
+    // 缓存容错：读取/解析失败只回退到默认值，不阻断 UI；按 key 告警一次留痕。
+    warnStorageTolerantFailure(key, error);
     return fallback;
   }
 }
@@ -23,11 +25,24 @@ export type StorageWriteFailureInfo = {
 
 const writeFailures = new Map<string, StorageWriteFailureInfo>();
 const warnedWriteFailureKeys = new Set<string>();
+const warnedTolerantFailureKeys = new Set<string>();
 let totalWriteFailures = 0;
 
 function describeStorageError(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
   return String(error);
+}
+
+/**
+ * 缓存容错路径（读取/解析/清理）失败按 key 告警一次：留痕但不刷屏，
+ * 也绝不把可丢弃的缓存错误升级成阻断 UI 的异常。
+ */
+function warnStorageTolerantFailure(key: string, error: unknown): void {
+  if (warnedTolerantFailureKeys.has(key)) return;
+  warnedTolerantFailureKeys.add(key);
+  console.warn(
+    `[storage] 缓存容错失败（key=${key}），继续走默认回退：${describeStorageError(error)}`
+  );
 }
 
 /** 记录一次持久化写入失败：按 key 内存计数，同一 key 只告警一次。 */
@@ -69,6 +84,7 @@ export function getStorageWriteFailureStats(): {
 export function resetStorageWriteFailureStats(): void {
   writeFailures.clear();
   warnedWriteFailureKeys.clear();
+  warnedTolerantFailureKeys.clear();
   totalWriteFailures = 0;
 }
 
@@ -113,11 +129,12 @@ export async function loadJsonEntriesByPrefix<T>(
       try {
         result[key.slice(fullPrefix.length)] = JSON.parse(raw) as T;
       } catch {
-        // Skip malformed entries instead of dropping the whole cache.
+        // 单条坏项跳过即可，不能连累整族缓存被丢弃；此处为可丢弃数据，不上抛。
       }
     }
     return result;
   } catch {
+    // 批量前缀读取失败：按空结果回退，避免阻断页面；错误可在单键读取路径留痕。
     return {};
   }
 }
@@ -125,7 +142,10 @@ export async function loadJsonEntriesByPrefix<T>(
 export async function removeKey(key: string): Promise<void> {
   try {
     await AsyncStorage.removeItem(NS + key);
-  } catch {}
+  } catch (error) {
+    // 缓存项清理属于可丢弃操作：失败不阻断流程，按 key 告警一次留痕，不上抛。
+    warnStorageTolerantFailure(key, error);
+  }
 }
 
 export async function removeKeysByPrefix(prefix: string): Promise<void> {
@@ -143,6 +163,7 @@ export async function removeKeysByPrefixes(prefixes: string[]): Promise<number> 
     if (targets.length) await AsyncStorage.multiRemove(targets);
     return targets.length;
   } catch {
+    // 批量清理失败按 0 回退：过期缓存留待下次启动扫描，不阻断调用方。
     return 0;
   }
 }
@@ -212,6 +233,7 @@ export async function loadCachedEntriesMany<T>(
   try {
     pairs = await AsyncStorage.multiGet(uniqueKeys.map((key) => NS + key));
   } catch {
+    // 批量读取失败按全 null 回退：各调用方走网络/默认值，不阻断 UI。
     return keys.map(() => null);
   }
 
@@ -236,6 +258,7 @@ export async function loadCachedEntriesMany<T>(
           }
         }
       } catch {
+        // 单条坏 JSON 按缺失处理，不连累同批其他缓存项。
         resolved = null;
       }
     }
@@ -243,6 +266,7 @@ export async function loadCachedEntriesMany<T>(
   }
 
   if (staleFullKeys.length) {
+    // 过期项清理是尽力而为的后台动作：删除失败静默忽略，不回传给调用方。
     void AsyncStorage.multiRemove(staleFullKeys).catch(() => {});
   }
   return keys.map((key) => (key ? byKey.get(key) ?? null : null));
@@ -304,6 +328,7 @@ export async function pruneExpiredCaches(
     }
     return removedCount;
   } catch {
+    // 启动扫描失败按 0 回退：过期项下次启动再清，不阻断应用启动流程。
     return 0;
   }
 }

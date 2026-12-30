@@ -56,19 +56,63 @@ export type LoggerOptions = {
   redactKeys?: readonly string[];
 };
 
+/**
+ * 默认脱敏字段名。匹配在小写化 + 去分隔符后进行，覆盖 camelCase /
+ * snake_case / kebab 变体（apiKey / api_key / accessToken / access_token 等）。
+ */
 const DEFAULT_REDACT_KEYS = [
   'password',
+  'passwd',
   'secret',
   'apiKey',
   'api_key',
-  'key',
+  'accessToken',
+  'access_token',
   'token',
   'authorization',
+  'credential',
+  'credentials',
+  'cookie',
+  'key',
 ];
+
+/**
+ * 弱语义词（token / key）只按整词匹配，保持旧行为：像 trackKey、storageKey、
+ * cacheKey、keyword 这类缓存标识 / 排障字段不会被误伤。
+ */
+const EXACT_REDACT_PHRASES = new Set(['token', 'key']);
+
+function compactKeyName(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isSensitiveKey(key: string, phrases: readonly string[]): boolean {
+  const compact = compactKeyName(key);
+  const lowered = key.toLowerCase();
+  return phrases.some((phrase) => {
+    const phraseCompact = compactKeyName(phrase);
+    if (!phraseCompact) return false;
+    if (EXACT_REDACT_PHRASES.has(phraseCompact)) {
+      return lowered === phrase.toLowerCase() || compact === phraseCompact;
+    }
+    return compact.includes(phraseCompact);
+  });
+}
+
+/**
+ * 剥离 URL 内嵌的 userinfo（user:pass@host）。只作用于带 scheme 或
+ * scheme-relative 的 URL，普通文本、不含凭据的地址保持原样。
+ */
+const URL_USERINFO_RE = /((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@\s]+@/gi;
+
+function redactUrlUserinfo(text: string): string {
+  return text.replace(URL_USERINFO_RE, '$1[redacted]@');
+}
 
 function redactValue(value: unknown, depth: number, keys: readonly string[]): unknown {
   if (depth > 4) return '[depth-limit]';
   if (value === null || value === undefined) return value;
+  if (typeof value === 'string') return redactUrlUserinfo(value);
   if (typeof value !== 'object') return value;
   if (Array.isArray(value)) {
     return value.map((item) => redactValue(item, depth + 1, keys));
@@ -76,7 +120,7 @@ function redactValue(value: unknown, depth: number, keys: readonly string[]): un
   const record = value as Record<string, unknown>;
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(record)) {
-    result[key] = keys.includes(key) ? '[redacted]' : redactValue(item, depth + 1, keys);
+    result[key] = isSensitiveKey(key, keys) ? '[redacted]' : redactValue(item, depth + 1, keys);
   }
   return result;
 }
