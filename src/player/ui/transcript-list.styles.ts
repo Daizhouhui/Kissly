@@ -65,10 +65,10 @@ export function createTranscriptListStyles(theme: PlayerTheme) {
       gap: 4,
     },
     original: {
-      color: theme.colors.textSecondary,
+      color: theme.colors.text,
     },
     translation: {
-      color: theme.colors.textMuted,
+      color: theme.colors.text,
     },
     empty: {
       flex: 1,

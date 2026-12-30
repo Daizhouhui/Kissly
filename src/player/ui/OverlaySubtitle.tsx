@@ -2,6 +2,7 @@ import { useMemo, useRef, useSyncExternalStore } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 
 import type { Cue } from '../../core/captions';
+import { SUBTITLE_OVERLAY_MAX_LINES } from '../../core/settings';
 import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
@@ -14,11 +15,13 @@ import { CueTokens } from './CueTokens';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
 import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import {
+  PLAYER_RADIUS,
   PLAYER_SPACING,
   SUBTITLE_COLORS,
   createOnVideoTheme,
+  subtitleBlockBackground,
+  subtitleEdgeShadow,
   subtitleFamily,
-  type PlayerTheme,
 } from './theme';
 import { PlayerThemeScope, usePlayerTheme } from './themeContext';
 
@@ -32,7 +35,7 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
   const { controller } = props;
   const baseTheme = usePlayerTheme();
   const theme = useMemo(() => createOnVideoTheme(baseTheme), [baseTheme]);
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(() => createStyles(), []);
   usePlayerT();
   const activeIndex = usePlayerSelector(controller, selectActiveCueIndex);
   const settings = usePlayerSelector(controller, (state) => state.settings.subtitle);
@@ -76,6 +79,9 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
     [props, settings.landscapePosition],
   );
 
+  // showOnVideo=false：不渲染任何叠在视频上的字幕（逐句稿/精听文本不在此层）。
+  if (!settings.showOnVideo) return null;
+
   if (!cue) return null;
   const mode = settings.mode;
   const showOriginal = mode !== 'translation' && revealed;
@@ -108,6 +114,8 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
     .filter(Boolean)
     .join(' · ');
   const adjusting = props.positionAdjusting === true;
+  const edgeShadow = subtitleEdgeShadow(settings.edgeStyle, theme.onVideo.scrimStrong);
+  const blockBackground = subtitleBlockBackground(settings.backgroundOpacity, theme.onVideo.glass);
 
   return (
     <PlayerThemeScope theme={theme}>
@@ -123,42 +131,62 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
         testID="overlay-subtitle"
       >
         {showOriginal ? (
-          <CueTokens
-            cue={cue}
-            currentTime={liveTime}
-            karaokeHighlight={karaokeHighlight}
-            vocabularyHighlight={vocabularyHighlight}
-            vocabularyWords={vocabularyWords}
-            fontSize={originalMetrics.fontSize}
-            color={originalColor}
-            fontFamily={subtitleFamily(settings.originalFont)}
-            fontWeight={originalMetrics.fontWeight}
-            currentTokenColor={theme.colors.primary}
-            style={styles.original}
-            maxFontSizeMultiplier={1.3}
-          />
+          <View
+            style={[
+              styles.lineBlock,
+              blockBackground ? { backgroundColor: blockBackground } : null,
+            ]}
+            testID="overlay-line-block"
+          >
+            <CueTokens
+              cue={cue}
+              currentTime={liveTime}
+              karaokeHighlight={karaokeHighlight}
+              vocabularyHighlight={vocabularyHighlight}
+              vocabularyWords={vocabularyWords}
+              fontSize={originalMetrics.fontSize}
+              color={originalColor}
+              fontFamily={subtitleFamily(settings.originalFont)}
+              fontWeight={originalMetrics.fontWeight}
+              currentTokenColor={theme.colors.primary}
+              style={[styles.original, edgeShadow]}
+              numberOfLines={SUBTITLE_OVERLAY_MAX_LINES}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.3}
+            />
+          </View>
         ) : null}
         {showTranslated && cue.translation ? (
-          <CueTokens
-            cue={{ ...cue, text: cue.translation, tokens: undefined }}
-            currentTime={liveTime}
-            karaokeHighlight={false}
-            vocabularyHighlight={false}
-            vocabularyWords={vocabularyWords}
-            fontSize={translationMetrics.fontSize}
-            color={translationColor}
-            fontFamily={subtitleFamily(settings.translationFont)}
-            fontWeight={translationMetrics.fontWeight}
-            style={styles.translation}
-            maxFontSizeMultiplier={1.3}
-          />
+          <View
+            style={[
+              styles.lineBlock,
+              blockBackground ? { backgroundColor: blockBackground } : null,
+            ]}
+            testID="overlay-line-block"
+          >
+            <CueTokens
+              cue={{ ...cue, text: cue.translation, tokens: undefined }}
+              currentTime={liveTime}
+              karaokeHighlight={false}
+              vocabularyHighlight={false}
+              vocabularyWords={vocabularyWords}
+              fontSize={translationMetrics.fontSize}
+              color={translationColor}
+              fontFamily={subtitleFamily(settings.translationFont)}
+              fontWeight={translationMetrics.fontWeight}
+              style={[styles.translation, edgeShadow]}
+              numberOfLines={SUBTITLE_OVERLAY_MAX_LINES}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.3}
+            />
+          </View>
         ) : null}
       </View>
     </PlayerThemeScope>
   );
 }
 
-const createStyles = (theme: PlayerTheme) =>
+const createStyles = () =>
   StyleSheet.create({
     container: {
       position: 'absolute',
@@ -168,16 +196,17 @@ const createStyles = (theme: PlayerTheme) =>
       gap: PLAYER_SPACING.xxs,
       zIndex: 6,
     },
+    lineBlock: {
+      alignSelf: 'center',
+      maxWidth: '100%',
+      borderRadius: PLAYER_RADIUS.control,
+      paddingHorizontal: PLAYER_SPACING.xs,
+      paddingVertical: 2,
+    },
     original: {
       textAlign: 'center',
-      textShadowColor: theme.onVideo.scrimStrong,
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 6,
     },
     translation: {
       textAlign: 'center',
-      textShadowColor: theme.onVideo.scrimStrong,
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 6,
     },
   });

@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Text, type TextStyle } from 'react-native';
+import { Text, type StyleProp, type TextStyle } from 'react-native';
 
 import type { Cue } from '../../core/captions';
 import { normalizeWord, vocabularyKey } from '../../core/learning';
@@ -18,8 +18,11 @@ export type CueTokensProps = {
   fontWeight: TextStyle['fontWeight'];
   /** Color for the currently spoken token; defaults to the theme ink. */
   currentTokenColor?: string;
-  style?: TextStyle;
+  style?: StyleProp<TextStyle>;
   maxFontSizeMultiplier?: number;
+  /** 最大行数（视频上字幕防溢出）；省略模式随 RN 默认。 */
+  numberOfLines?: number;
+  ellipsizeMode?: 'head' | 'middle' | 'tail' | 'clip';
   onWordLongPress?: (word: string, cue: Cue) => void;
 };
 
@@ -39,6 +42,8 @@ function CueTokensImpl(props: CueTokensProps) {
     <Text
       style={[base, props.style]}
       maxFontSizeMultiplier={props.maxFontSizeMultiplier ?? 1.6}
+      numberOfLines={props.numberOfLines}
+      ellipsizeMode={props.ellipsizeMode}
       testID="cue-tokens"
     >
       {tokens.map((token, index) => {

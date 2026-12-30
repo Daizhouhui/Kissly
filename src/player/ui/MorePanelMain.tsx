@@ -106,6 +106,7 @@ export function MorePanelMain(props: { controller: PlayerController }) {
         />
         <ToggleRow
           label={playerT('more.hideVideo')}
+          description={playerT('more.hideVideoDesc')}
           value={settings.subtitle.hideVideo}
           onToggle={(value) =>
             patch({ kind: 'patchSettings', patch: { subtitle: { hideVideo: value } } })

@@ -36,7 +36,7 @@ function SegmentTokens(props: {
   style: RowStyle;
   onWordLongPress?: (word: string, cue: Cue) => void;
 }) {
-  const { styles } = usePlayerStyles(createTranscriptListStyles);
+  const { theme, styles } = usePlayerStyles(createTranscriptListStyles);
   const { segment, style } = props;
   return (
     <Text
@@ -68,6 +68,7 @@ function SegmentTokens(props: {
               color={style.color}
               fontFamily={style.fontFamily}
               fontWeight={style.fontWeight}
+              currentTokenColor={theme.colors.ai}
               onWordLongPress={props.onWordLongPress}
             />
           </Text>
@@ -164,9 +165,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
               {
                 fontSize: props.translationStyle.fontSize,
                 lineHeight: props.translationStyle.lineHeight,
-                color:
-                  props.translationStyle.color ??
-                  (active ? theme.colors.text : theme.colors.textMuted),
+                color: props.translationStyle.color ?? theme.colors.text,
                 fontFamily: props.translationStyle.fontFamily,
                 fontWeight: props.translationStyle.fontWeight,
               },
@@ -363,7 +362,7 @@ export function TranscriptList(props: {
       ...originalStyle,
       color:
         subtitle.originalColor === 'auto'
-          ? theme.colors.textTertiary
+          ? theme.colors.text
           : subtitleColorInTranscript(subtitle.originalColor, theme.colors),
       fontWeight: '500',
     }),

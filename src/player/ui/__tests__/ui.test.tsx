@@ -5,7 +5,7 @@ import { Pressable } from 'react-native';
 
 import { MemorySubtitleFileSystem } from '../../../core/captions';
 import { createManualClock, createMemoryKeyValueStore } from '../../../core/foundation';
-import { DEFAULT_SETTINGS } from '../../../core/settings';
+import { DEFAULT_SETTINGS, SUBTITLE_OVERLAY_MAX_LINES } from '../../../core/settings';
 import type { TranslationService } from '../../../core/translate/translation';
 import type { TranslationSession } from '../../../core/translate/session/index';
 import type { RawCue } from '../../../core/youtube';
@@ -234,6 +234,13 @@ function findInstance(
     if (hit) return hit;
   }
   return null;
+}
+
+/** 扁平化 RN 数组/对象样式，便于读取内层 color / fontWeight / textShadowColor。 */
+function flattenStyle(style: unknown): Record<string, unknown> {
+  if (!style) return {};
+  if (Array.isArray(style)) return Object.assign({}, ...style.map(flattenStyle));
+  return style as Record<string, unknown>;
 }
 
 describe('player format helpers', () => {
@@ -1179,7 +1186,7 @@ describe('player sheets and panels', () => {
     const decreaseLabel = playerT('common.decrease');
     const increaseLabel = playerT('common.increase');
 
-    // fontSize: step 1, range 16–28
+    // fontSize: step 1, range 14–36（契约 SUBTITLE_APPEARANCE_RANGES）
     expect(subtitle().fontSize).toBe(20);
     await fireEvent.press(
       within(screen.getByTestId('style-font-size')).getByLabelText(increaseLabel),
@@ -1190,14 +1197,14 @@ describe('player sheets and panels', () => {
     );
     expect(subtitle().fontSize).toBe(20);
     await act(async () => {
-      controller.act({ kind: 'patchSettings', patch: { subtitle: { fontSize: 16 } } });
+      controller.act({ kind: 'patchSettings', patch: { subtitle: { fontSize: 14 } } });
     });
     await fireEvent.press(
       within(screen.getByTestId('style-font-size')).getByLabelText(decreaseLabel),
     );
-    expect(subtitle().fontSize).toBe(16);
+    expect(subtitle().fontSize).toBe(14);
 
-    // landscapeFontSize: step 1, range 14–32
+    // landscapeFontSize: step 1, range 12–40
     await fireEvent.press(
       within(screen.getByTestId('style-landscape-font-size')).getByLabelText(decreaseLabel),
     );
@@ -1209,7 +1216,7 @@ describe('player sheets and panels', () => {
     );
     expect(subtitle().landscapePosition).toBeCloseTo(0.95, 12);
 
-    // backgroundOpacity: step 0.05, range 0–1（挂起项：面板只对齐区间/步长，语义未接线）
+    // backgroundOpacity: step 0.05, range 0–1，作用于视频上字幕文字底块（逐句稿无底块）
     await fireEvent.press(
       within(screen.getByTestId('style-background-opacity')).getByLabelText(decreaseLabel),
     );
@@ -1439,5 +1446,166 @@ describe('W7-19 a11y regression additions', () => {
     expect(control?.props.accessibilityLabel).toBe(playerT('progress.seek'));
     expect(control?.props.accessibilityValue.min).toBe(0);
     expect(control?.props.accessibilityValue.now).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('W8-03 subtitle rendering and panel wiring', () => {
+  it('S3: hides the on-video overlay when showOnVideo is off while the transcript stays readable', async () => {
+    const { controller } = await makeController();
+    await act(async () => {
+      controller.act({ kind: 'patchSettings', patch: { subtitle: { showOnVideo: false } } });
+    });
+    await render(
+      <Wrapper>
+        <OverlaySubtitle controller={controller} />
+        <TranscriptList controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => send(controller, tickEvent({ timeSec: 0.5 })));
+    expect(screen.queryByTestId('overlay-subtitle')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+    expect(screen.getByTestId('transcript-row-0')).toBeTruthy();
+  });
+
+  it('S2: overlay text block carries the backgroundOpacity tint; opacity 0 leaves no block; transcript has no tint block', async () => {
+    const { controller } = await makeController();
+    await render(
+      <Wrapper>
+        <OverlaySubtitle controller={controller} />
+        <TranscriptList controller={controller} />
+      </Wrapper>,
+    );
+    await act(async () => send(controller, tickEvent({ timeSec: 0.5 })));
+    await waitFor(() => expect(screen.getByTestId('overlay-subtitle')).toBeTruthy());
+    const blocks = screen.getAllByTestId('overlay-line-block');
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      expect(flattenStyle(block.props.style).backgroundColor).toContain('0.55');
+    }
+    await act(async () => {
+      controller.act({ kind: 'patchSettings', patch: { subtitle: { backgroundOpacity: 0 } } });
+    });
+    for (const block of screen.getAllByTestId('overlay-line-block')) {
+      expect(flattenStyle(block.props.style).backgroundColor).toBeUndefined();
+    }
+    const transcript = screen.getByTestId('transcript-list') as unknown as ReactTestInstance;
+    const transcriptBlock = findInstance(
+      transcript,
+      (n) =>
+        String(n.type) === 'Text' &&
+        typeof flattenStyle(n.props.style).backgroundColor === 'string',
+    );
+    expect(transcriptBlock).toBeNull();
+  });
+
+  it('S5: edgeStyle none renders no shadow; shadow applies a theme scrim shadow on the overlay text', async () => {
+    const { controller } = await makeController();
+    await render(<OverlaySubtitle controller={controller} />);
+    await act(async () => send(controller, tickEvent({ timeSec: 0.5 })));
+    await waitFor(() => expect(screen.getByTestId('cue-tokens')).toBeTruthy());
+    const noneText = findInstance(
+      screen.getByTestId('overlay-subtitle') as unknown as ReactTestInstance,
+      (n) => n.props.testID === 'cue-tokens',
+    );
+    expect(flattenStyle(noneText?.props.style).textShadowColor).toBeUndefined();
+
+    await act(async () => {
+      controller.act({ kind: 'patchSettings', patch: { subtitle: { edgeStyle: 'shadow' } } });
+    });
+    const shadowText = findInstance(
+      screen.getByTestId('overlay-subtitle') as unknown as ReactTestInstance,
+      (n) => n.props.testID === 'cue-tokens',
+    );
+    const shadow = flattenStyle(shadowText?.props.style);
+    expect(shadow.textShadowColor).toBeTruthy();
+    expect(shadow.textShadowRadius).toBeGreaterThan(0);
+  });
+
+  it('S6: overlay subtitle clamps to two lines; quick size presets patch the contract values', async () => {
+    const { controller } = await makeController();
+    await render(<OverlaySubtitle controller={controller} />);
+    await act(async () => send(controller, tickEvent({ timeSec: 0.5 })));
+    await waitFor(() => expect(screen.getByTestId('cue-tokens')).toBeTruthy());
+    expect(screen.getByTestId('cue-tokens').props.numberOfLines).toBe(SUBTITLE_OVERLAY_MAX_LINES);
+
+    await render(<MorePanel controller={controller} />);
+    await act(async () => controller.act({ kind: 'openSheet', sheet: 'more' }));
+    await fireEvent.press(screen.getByTestId('more-entry-style'));
+    await waitFor(() => expect(screen.getByTestId('more-panel-style')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('style-font-size-quick-large'));
+    expect(controller.getState().settings.subtitle.fontSize).toBe(26);
+    await fireEvent.press(screen.getByTestId('style-landscape-font-size-quick-xlarge'));
+    expect(controller.getState().settings.subtitle.landscapeFontSize).toBe(36);
+  });
+
+  it('S7: listening repeat quick presets patch the repeat count', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => controller.act({ kind: 'openSheet', sheet: 'more' }));
+    await fireEvent.press(screen.getByTestId('more-entry-listening'));
+    await waitFor(() => expect(screen.getByTestId('more-panel-listening')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('listening-repeat-quick-5'));
+    expect(controller.getState().settings.subtitle.repeatCount).toBe(5);
+    await fireEvent.press(screen.getByTestId('listening-repeat-quick-10'));
+    expect(controller.getState().settings.subtitle.repeatCount).toBe(10);
+    await fireEvent.press(screen.getByTestId('listening-font-size-quick-large'));
+    expect(controller.getState().settings.subtitle.listeningFontSize).toBe(24);
+  });
+
+  it('S8: inactive transcript rows use theme ink; the active row keeps 700 weight and accent color', async () => {
+    const { controller } = await makeController();
+    await act(async () => {
+      controller.act({
+        kind: 'patchSettings',
+        patch: { subtitle: { sentenceMode: 'whole' } },
+      });
+    });
+    await render(<TranscriptList controller={controller} />);
+    await act(async () => send(controller, tickEvent({ timeSec: 0.5 })));
+    await waitFor(() => expect(screen.getByTestId('transcript-row-0')).toBeTruthy());
+    const theme = DEFAULT_PLAYER_THEME;
+
+    const activeRow = screen.getByTestId('transcript-row-0') as unknown as ReactTestInstance;
+    const activeText = findInstance(activeRow, (n) => n.props.testID === 'cue-tokens');
+    const activeStyle = flattenStyle(activeText?.props.style);
+    expect(activeStyle.fontWeight).toBe('700');
+    expect(activeStyle.color).toBe(theme.colors.ai);
+
+    const inactiveRow = screen.getByTestId('transcript-row-1') as unknown as ReactTestInstance;
+    const inactiveText = findInstance(inactiveRow, (n) => n.props.testID === 'cue-tokens');
+    const inactiveStyle = flattenStyle(inactiveText?.props.style);
+    expect(inactiveStyle.color).toBe(theme.colors.text);
+    expect(inactiveStyle.fontWeight).toBe('500');
+  });
+
+  it('Defect A: hidden video stage shows a tappable restore pill that brings the picture back', async () => {
+    const { controller } = await makeController();
+    await act(async () => {
+      controller.act({ kind: 'patchSettings', patch: { subtitle: { hideVideo: true } } });
+    });
+    await render(<VideoStage controller={controller} fullscreen={false} />);
+    await waitFor(() => expect(screen.getByTestId('stage-restore-video')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('stage-restore-video'));
+    expect(controller.getState().settings.subtitle.hideVideo).toBe(false);
+  });
+
+  it('Defect B: portrait stage card no longer combines width 100% with a horizontal margin', async () => {
+    const { controller } = await makeController();
+    await render(<VideoStage controller={controller} fullscreen={false} />);
+    const stage = screen.getByTestId('video-stage') as unknown as ReactTestInstance;
+    const style = flattenStyle(stage.props.style);
+    expect(style.marginHorizontal).toBeUndefined();
+    expect(style.marginLeft).toBeUndefined();
+    expect(style.marginRight).toBeUndefined();
+  });
+
+  it('D9: style panel exposes a translation weight row that patches translationWeight', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => controller.act({ kind: 'openSheet', sheet: 'more' }));
+    await fireEvent.press(screen.getByTestId('more-entry-style'));
+    await waitFor(() => expect(screen.getByTestId('more-panel-style')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('style-translation-weight-medium'));
+    expect(controller.getState().settings.subtitle.translationWeight).toBe('medium');
   });
 });

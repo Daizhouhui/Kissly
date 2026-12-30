@@ -47,7 +47,7 @@ import { TranscriptList } from './ui/TranscriptList';
 import { usePlayerWordLookup } from './ui/useWordLookup';
 import { VideoStage } from './ui/VideoStage';
 import { WordPanel } from './ui/WordPanel';
-import { createPlayerTheme, type PlayerTheme } from './ui/theme';
+import { createPlayerTheme, PLAYER_SPACING, type PlayerTheme } from './ui/theme';
 import { PlayerThemeProvider, usePlayerTheme } from './ui/themeContext';
 
 export type PlayerRouteParams = {
@@ -179,7 +179,13 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
         />
       )}
       <View style={fullscreen ? styles.stageFullscreen : styles.stagePortrait}>
-        <VideoStage controller={controller} fullscreen={fullscreen} reloadTick={reloadTick} />
+        <VideoStage
+          controller={controller}
+          fullscreen={fullscreen}
+          reloadTick={reloadTick}
+          positionAdjusting={positionAdjusting}
+          onPositionChange={(value) => controller.act({ kind: 'setSubtitlePosition', value })}
+        />
       </View>
       {fullscreen ? (
         <FullscreenChrome
@@ -384,6 +390,7 @@ const createStyles = (theme: PlayerTheme) =>
     },
     stagePortrait: {
       width: '100%',
+      paddingHorizontal: PLAYER_SPACING.md,
     },
     stageFullscreen: {
       flex: 1,

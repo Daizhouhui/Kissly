@@ -2,7 +2,12 @@ import { Platform, type TextStyle } from 'react-native';
 
 import type { BackgroundStyle, ThemeAccent } from '../../core/types';
 import { FONT_SIZE, RADIUS, SPACING, TOUCH_TARGET, Z_INDEX } from '../../core/foundation/tokens';
-import type { SubtitleColorId, SubtitleFont, SubtitleWeight } from '../../core/settings';
+import type {
+  SubtitleColorId,
+  SubtitleEdgeStyle,
+  SubtitleFont,
+  SubtitleWeight,
+} from '../../core/settings';
 import {
   SUBTITLE_FONT_VALUES,
   SUBTITLE_WEIGHT_TO_FONT_WEIGHT,
@@ -261,6 +266,38 @@ export function subtitleColorInTranscript(id: SubtitleColorId, colors: PlayerCol
     default:
       return colors.text;
   }
+}
+
+/** 从 rgba() 主题 token 读取通道，按给定 alpha 重写；通道不写死 hex。 */
+function rgbaWithAlpha(rgba: string, alpha: number): string {
+  const match = rgba.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!match) return rgba;
+  return `rgba(${match[1]},${match[2]},${match[3]},${alpha})`;
+}
+
+/**
+ * 视频上字幕文字底块背景。透明度 <= 0 时返回 undefined（不渲染底块空壳）；
+ * 底块底色取自 onVideo 玻璃 token，alpha 由 backgroundOpacity 设置决定。
+ */
+export function subtitleBlockBackground(
+  backgroundOpacity: number,
+  glass: string,
+): string | undefined {
+  if (!Number.isFinite(backgroundOpacity) || backgroundOpacity <= 0) return undefined;
+  return rgbaWithAlpha(glass, backgroundOpacity);
+}
+
+/**
+ * 边样式 → RN 文本投影。`none` 不挂投影；`shadow` 走主题深色 scrimStrong，
+ * 不写死颜色/偏移。逐句稿列表不调用此投影。
+ */
+export function subtitleEdgeShadow(edgeStyle: SubtitleEdgeStyle, scrimStrong: string): TextStyle {
+  if (edgeStyle !== 'shadow') return {};
+  return {
+    textShadowColor: scrimStrong,
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
+  };
 }
 
 const subtitlePlatform: SubtitleFontPlatform = Platform.OS === 'ios' ? 'ios' : 'android';

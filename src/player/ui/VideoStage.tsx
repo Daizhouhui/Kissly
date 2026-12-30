@@ -38,6 +38,8 @@ export function VideoStage(props: {
   controller: PlayerController;
   fullscreen: boolean;
   reloadTick?: number;
+  positionAdjusting?: boolean;
+  onPositionChange?: (value: number) => void;
 }) {
   const { controller, fullscreen } = props;
   const reloadTick = props.reloadTick ?? 0;
@@ -127,7 +129,29 @@ export function VideoStage(props: {
           />
         </View>
         <GestureLayer controller={controller} enabled={gesturesEnabled} />
-        {fullscreen && !adPlaying ? <OverlaySubtitle controller={controller} /> : null}
+        {fullscreen && !adPlaying ? (
+          <OverlaySubtitle
+            controller={controller}
+            positionAdjusting={props.positionAdjusting}
+            onPositionChange={props.onPositionChange}
+          />
+        ) : null}
+        {hideVideo && errorKind === null ? (
+          <View style={styles.hideVideoOverlay} pointerEvents="box-none">
+            <Pressable
+              accessibilityRole={A11Y_ROLES.button}
+              accessibilityLabel={playerT('video.hideVideoRestore')}
+              onPress={() =>
+                controller.act({ kind: 'patchSettings', patch: { subtitle: { hideVideo: false } } })
+              }
+              style={styles.hideVideoPill}
+              testID="stage-restore-video"
+            >
+              <Ionicons name="eye-outline" size={16} color={theme.colors.text} />
+              <Text style={styles.hideVideoPillText}>{playerT('video.hideVideoRestore')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {lifecycle === 'loading' ? (
           <View style={styles.centerOverlay} testID="stage-loading">
             <View style={styles.statusCard}>
@@ -233,12 +257,14 @@ const createStyles = (theme: PlayerTheme) =>
     },
     stageFullscreen: {
       flex: 1,
+      width: '100%',
+      alignSelf: 'stretch',
       aspectRatio: undefined,
     },
-    // 竖屏非全屏：视频为内缩圆角卡（Trancy 形态），左右 16、r18，页面底色透出。
+    // 竖屏非全屏：内缩由父容器 stagePortrait 的 paddingHorizontal 提供，
+    // 这里不再叠加 marginHorizontal，避免 width 100% + 左右 margin 溢出裁切。
     stagePortraitCard: {
       borderRadius: PLAYER_RADIUS.card,
-      marginHorizontal: PLAYER_SPACING.md,
       boxShadow: theme.shadow.card,
     },
     webviewWrap: {
@@ -342,6 +368,32 @@ const createStyles = (theme: PlayerTheme) =>
     captionIssueText: {
       color: theme.colors.warning,
       fontSize: PLAYER_FONT_SIZE.caption,
+      fontWeight: '600',
+    },
+    hideVideoOverlay: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 7,
+    },
+    hideVideoPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: PLAYER_SPACING.md,
+      paddingVertical: PLAYER_SPACING.sm,
+      borderRadius: PLAYER_RADIUS.pill,
+      backgroundColor: theme.colors.glassStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.hairline,
+    },
+    hideVideoPillText: {
+      color: theme.colors.text,
+      fontSize: PLAYER_FONT_SIZE.body,
       fontWeight: '600',
     },
   });

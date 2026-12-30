@@ -338,19 +338,24 @@ function reduceSettingsAction(
       { type: 'keepAwake', enabled: settings.keepAwake && state.appActive },
     );
     const modeChanged = settings.subtitle.mode !== state.settings.subtitle.mode;
+    const hideVideoOn = settings.subtitle.hideVideo && !state.settings.subtitle.hideVideo;
     const precision = state.precision
       ? {
           ...state.precision,
           totalPasses: Math.max(1, settings.subtitle.repeatCount),
         }
       : null;
-    return {
+    const next: PlayerState = {
       ...state,
       settings,
       precision,
       showTranslation: modeChanged ? settings.subtitle.mode !== 'original' : state.showTranslation,
       keepAwakeEnabled: settings.keepAwake && state.appActive,
     };
+    if (hideVideoOn) {
+      return pushNotice(next, effects, 'info', 'notices.videoHidden');
+    }
+    return next;
   }
   if (action.kind === 'setSubtitleMode') {
     const settings = applySettingsPatch(state.settings, {

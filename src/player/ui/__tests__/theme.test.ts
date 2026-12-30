@@ -13,7 +13,9 @@ import {
   SUBTITLE_FONT_WEIGHT,
   createOnVideoTheme,
   createPlayerTheme,
+  subtitleBlockBackground,
   subtitleColorInTranscript,
+  subtitleEdgeShadow,
   subtitleFamily,
 } from '../theme';
 
@@ -57,6 +59,26 @@ describe('player theme', () => {
     expect(subtitleColorInTranscript('mint', light.colors)).toBe(light.colors.success);
     expect(subtitleColorInTranscript('cyan', light.colors)).toBe(light.colors.primary);
     expect(subtitleColorInTranscript('pink', light.colors)).toBe(light.colors.danger);
+  });
+});
+
+describe('subtitle overlay background block and edge shadow', () => {
+  const glass = 'rgba(11,15,20,0.72)';
+  const scrimStrong = 'rgba(0,0,0,0.78)';
+
+  it('block background uses the setting alpha and keeps the token rgb; zero/opacity-less yields no block', () => {
+    expect(subtitleBlockBackground(0.55, glass)).toBe('rgba(11,15,20,0.55)');
+    expect(subtitleBlockBackground(0, glass)).toBeUndefined();
+    expect(subtitleBlockBackground(-1, glass)).toBeUndefined();
+    expect(subtitleBlockBackground(Number.NaN, glass)).toBeUndefined();
+  });
+
+  it('edgeStyle none carries no shadow; shadow carries a theme scrim shadow', () => {
+    expect(subtitleEdgeShadow('none', scrimStrong)).toEqual({});
+    const shadow = subtitleEdgeShadow('shadow', scrimStrong);
+    expect(shadow.textShadowColor).toBe(scrimStrong);
+    expect(shadow.textShadowOffset).toEqual({ width: 0, height: 1 });
+    expect(shadow.textShadowRadius).toBeGreaterThan(0);
   });
 });
 
