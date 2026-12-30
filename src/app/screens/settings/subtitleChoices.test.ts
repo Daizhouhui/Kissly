@@ -3,6 +3,7 @@ import {
   LISTENING_ORIGINAL_MODE_VALUES,
   LISTENING_TRANSLATION_MODE_VALUES,
   SUBTITLE_COLOR_VALUES,
+  SUBTITLE_EDGE_STYLE_VALUES,
   SUBTITLE_FONT_VALUES,
   SUBTITLE_MODE_VALUES,
   SUBTITLE_SCROLL_MODE_VALUES,
@@ -33,6 +34,7 @@ const KINDS: SubtitleChoiceKind[] = [
   'translationWeight',
   'originalColor',
   'translationColor',
+  'edgeStyle',
   'scrollMode',
   'sentenceMode',
   'listeningOriginalMode',
@@ -47,6 +49,7 @@ const WHITELISTS: Record<Exclude<SubtitleChoiceKind, null>, readonly string[]> =
   translationWeight: SUBTITLE_WEIGHT_VALUES,
   originalColor: SUBTITLE_COLOR_VALUES,
   translationColor: SUBTITLE_COLOR_VALUES,
+  edgeStyle: SUBTITLE_EDGE_STYLE_VALUES,
   scrollMode: SUBTITLE_SCROLL_MODE_VALUES,
   sentenceMode: SUBTITLE_SENTENCE_MODE_VALUES,
   listeningOriginalMode: LISTENING_ORIGINAL_MODE_VALUES,
@@ -90,6 +93,7 @@ describe('subtitleChoices', () => {
       translationWeight: 'heavy',
     });
     expect(subtitleChoicePatch('originalColor', 'yellow')).toEqual({ originalColor: 'yellow' });
+    expect(subtitleChoicePatch('edgeStyle', 'shadow')).toEqual({ edgeStyle: 'shadow' });
     expect(subtitleChoicePatch('scrollMode', 'page')).toEqual({ scrollMode: 'page' });
     expect(subtitleChoicePatch('sentenceMode', 'ai')).toEqual({ sentenceMode: 'ai' });
     expect(subtitleChoicePatch('listeningOriginalMode', 'always')).toEqual({

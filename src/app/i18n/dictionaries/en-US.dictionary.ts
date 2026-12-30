@@ -538,6 +538,10 @@ const enUS: Record<AppKey, string> = {
   'settings.fontSize': 'Portrait font size',
   'settings.landscapeFontSize': 'Landscape font size',
   'settings.listeningFontSize': 'Listening font size',
+  'settings.fontSizeQuickSmall': 'Small',
+  'settings.fontSizeQuickStandard': 'Standard',
+  'settings.fontSizeQuickLarge': 'Large',
+  'settings.fontSizeQuickXlarge': 'Extra large',
   'settings.subtitleMode': 'Subtitle display mode',
   'settings.modeBilingual': 'Bilingual',
   'settings.modeOriginal': 'Original only',
@@ -558,6 +562,9 @@ const enUS: Record<AppKey, string> = {
   'settings.weightHeavy': 'Heavy',
   'settings.originalColor': 'Original color',
   'settings.translationColor': 'Translation color',
+  'settings.edgeStyle': 'Text shadow',
+  'settings.edgeStyleNone': 'None',
+  'settings.edgeStyleShadow': 'Shadow',
   'settings.colorAuto': 'Auto',
   'settings.colorWhite': 'White',
   'settings.colorYellow': 'Yellow',
@@ -565,8 +572,12 @@ const enUS: Record<AppKey, string> = {
   'settings.colorCyan': 'Cyan',
   'settings.colorPink': 'Pink',
   'settings.backgroundOpacity': 'Background opacity',
+  'settings.backgroundOpacityDesc':
+    'Opacity of the subtitle text block over the video; the transcript list has no background.',
   'settings.landscapePosition': 'Landscape subtitle position',
   'settings.showOnVideo': 'Show subtitles over video',
+  'settings.showOnVideoDesc':
+    'When off, subtitles are hidden over the video, but the transcript list stays readable.',
   'settings.karaokeHighlightDesc':
     'Color the current word from word-level timing; falls back to the whole line',
   'settings.vocabularyHighlightDesc': 'Mark saved words in subtitles',

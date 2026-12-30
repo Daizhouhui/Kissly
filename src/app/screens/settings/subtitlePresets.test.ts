@@ -42,15 +42,25 @@ describe('subtitlePresets', () => {
       landscapePosition: defaults.landscapePosition,
       originalColor: defaults.originalColor,
       translationColor: defaults.translationColor,
+      edgeStyle: defaults.edgeStyle,
     });
   });
 
   it('pickSubtitleStyle extracts style fields only and omits behavior switches', () => {
     const style = pickSubtitleStyle(DEFAULT_SETTINGS.subtitle);
     expect(Object.keys(style).sort()).toEqual([...STYLE_PATCH_KEYS].sort());
+    expect(style.edgeStyle).toBe(DEFAULT_SETTINGS.subtitle.edgeStyle);
     expect('showOnVideo' in style).toBe(false);
     expect('autoNext' in style).toBe(false);
     expect('transcript' in style).toBe(false);
+  });
+
+  it('keeps the contract preset edgeStyle: only cinema uses shadow', () => {
+    const byId = new Map(SUBTITLE_PRESETS.map((preset) => [preset.id, preset.patch]));
+    expect(byId.get('default')?.edgeStyle).toBe('none');
+    expect(byId.get('compact')?.edgeStyle).toBe('none');
+    expect(byId.get('cinema')?.edgeStyle).toBe('shadow');
+    expect(byId.get('focus')?.edgeStyle).toBe('none');
   });
 
   it('defaultSubtitleStylePatch equals the default style and omits behavior switches', () => {

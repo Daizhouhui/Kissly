@@ -2,6 +2,7 @@ import {
   LISTENING_ORIGINAL_MODE_VALUES,
   LISTENING_TRANSLATION_MODE_VALUES,
   SUBTITLE_COLOR_VALUES,
+  SUBTITLE_EDGE_STYLE_VALUES,
   SUBTITLE_FONT_MATRIX,
   SUBTITLE_FONT_VALUES,
   SUBTITLE_MODE_VALUES,
@@ -9,6 +10,7 @@ import {
   SUBTITLE_SENTENCE_MODE_VALUES,
   SUBTITLE_WEIGHT_VALUES,
   type SubtitleColorId,
+  type SubtitleEdgeStyle,
   type SubtitleFont,
   type SubtitleMode,
   type SubtitlePrefs,
@@ -25,6 +27,7 @@ export type SubtitleChoiceKind =
   | 'translationWeight'
   | 'originalColor'
   | 'translationColor'
+  | 'edgeStyle'
   | 'scrollMode'
   | 'sentenceMode'
   | 'listeningOriginalMode'
@@ -56,6 +59,11 @@ const COLOR_LABEL_KEYS: Record<SubtitleColorId, AppKey> = {
   mint: 'settings.colorMint',
   cyan: 'settings.colorCyan',
   pink: 'settings.colorPink',
+};
+
+const EDGE_STYLE_LABEL_KEYS: Record<SubtitleEdgeStyle, AppKey> = {
+  none: 'settings.edgeStyleNone',
+  shadow: 'settings.edgeStyleShadow',
 };
 
 /**
@@ -104,6 +112,11 @@ export function subtitleChoiceOptions(
       return SUBTITLE_COLOR_VALUES.map((color) => ({
         value: color,
         label: t(COLOR_LABEL_KEYS[color]),
+      }));
+    case 'edgeStyle':
+      return SUBTITLE_EDGE_STYLE_VALUES.map((edge) => ({
+        value: edge,
+        label: t(EDGE_STYLE_LABEL_KEYS[edge]),
       }));
     case 'scrollMode':
       return SUBTITLE_SCROLL_MODE_VALUES.map((mode) => ({
@@ -164,6 +177,8 @@ export function subtitleChoiceValue(kind: SubtitleChoiceKind, subtitle: Subtitle
       return subtitle.originalColor;
     case 'translationColor':
       return subtitle.translationColor;
+    case 'edgeStyle':
+      return subtitle.edgeStyle;
     case 'scrollMode':
       return subtitle.scrollMode;
     case 'sentenceMode':
@@ -193,6 +208,8 @@ export function subtitleChoiceTitle(kind: SubtitleChoiceKind, t: I18nHook['t']):
       return t('settings.originalColor');
     case 'translationColor':
       return t('settings.translationColor');
+    case 'edgeStyle':
+      return t('settings.edgeStyle');
     case 'scrollMode':
       return t('settings.scrollMode');
     case 'sentenceMode':
@@ -234,6 +251,8 @@ export function subtitleChoicePatch(
       return { originalColor: value as SubtitleColorId };
     case 'translationColor':
       return { translationColor: value as SubtitleColorId };
+    case 'edgeStyle':
+      return { edgeStyle: value as SubtitleEdgeStyle };
     case 'scrollMode':
       return { scrollMode: value === 'page' ? 'page' : 'top' };
     case 'sentenceMode':

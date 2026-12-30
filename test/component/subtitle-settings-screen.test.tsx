@@ -142,4 +142,63 @@ describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => 
     expect(await screen.findAllByText(t('settings.fontFallbackSans'))).toHaveLength(2);
     expect(await screen.findByText(t('settings.fontFallbackSerif'))).toBeTruthy();
   });
+
+  it('竖屏字号快捷档按契约取值，点选大号写入对应字号', async () => {
+    await renderScreen();
+    // 竖屏 large 档 = 20（standard）之上的 26；accessibilityLabel 含档位与数值以便定位。
+    const largeChip = await screen.findByRole('button', { name: '大 · 26' });
+    await act(async () => {
+      fireEvent.press(largeChip);
+    });
+    expect(patch).toHaveBeenCalledWith({
+      subtitle: expect.objectContaining({ fontSize: 26 }),
+    });
+  });
+
+  it('重复次数快捷档渲染 3/5/10，点选 5 写入重复次数', async () => {
+    await renderScreen();
+    await expect(screen.findByRole('button', { name: '3 · 3' })).resolves.toBeTruthy();
+    await expect(screen.findByRole('button', { name: '10 · 10' })).resolves.toBeTruthy();
+    const repeatFive = await screen.findByRole('button', { name: '5 · 5' });
+    await act(async () => {
+      fireEvent.press(repeatFive);
+    });
+    expect(patch).toHaveBeenCalledWith({
+      subtitle: expect.objectContaining({ repeatCount: 5 }),
+    });
+  });
+
+  it('edgeStyle 仅提供无/阴影两档，选择阴影写入 edgeStyle', async () => {
+    await renderScreen();
+    const edgeRow = await screen.findByText(t('settings.edgeStyle'));
+    await act(async () => {
+      fireEvent.press(edgeRow);
+    });
+    await expect(
+      screen.findByRole('header', { name: t('settings.edgeStyle') }),
+    ).resolves.toBeTruthy();
+    const radios = await screen.findAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    const shadowRadio = await screen.findByRole('radio', {
+      name: t('settings.edgeStyleShadow'),
+    });
+    await act(async () => {
+      fireEvent.press(shadowRadio);
+    });
+    expect(patch).toHaveBeenCalledWith({
+      subtitle: expect.objectContaining({ edgeStyle: 'shadow' }),
+    });
+  });
+
+  it('showOnVideo 开关带说明文案，关闭后写入 false', async () => {
+    await renderScreen();
+    await expect(screen.findByText(t('settings.showOnVideoDesc'))).resolves.toBeTruthy();
+    const showRow = await screen.findByText(t('settings.showOnVideo'));
+    await act(async () => {
+      fireEvent.press(showRow);
+    });
+    expect(patch).toHaveBeenCalledWith({
+      subtitle: expect.objectContaining({ showOnVideo: false }),
+    });
+  });
 });
