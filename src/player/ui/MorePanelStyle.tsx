@@ -1,14 +1,30 @@
 import { View } from 'react-native';
 
 import { playerT } from '../i18n';
-import type { SubtitleColorId, SubtitleFont, SubtitleWeight } from '../../core/settings';
+import {
+  SUBTITLE_APPEARANCE_RANGES,
+  SUBTITLE_COLOR_VALUES,
+  SUBTITLE_FONT_VALUES,
+  SUBTITLE_WEIGHT_VALUES,
+  clampSubtitleRange,
+  type SubtitleColorId,
+  type SubtitleFont,
+  type SubtitleRangeField,
+  type SubtitleWeight,
+} from '../../core/settings';
 import type { PlayerController } from '../state/controller';
 import { usePlayerSelector, usePlayerT } from './hooks';
 import { OptionRow, RowGroup, SectionTitle, StepperRow, ToggleRow } from './primitives';
 
-const FONTS: SubtitleFont[] = ['default', 'rounded', 'serif', 'geometric', 'kai'];
-const WEIGHTS: SubtitleWeight[] = ['regular', 'normal', 'medium', 'bold', 'heavy'];
-const COLORS: SubtitleColorId[] = ['auto', 'white', 'yellow', 'mint', 'cyan', 'pink'];
+const FONTS: readonly SubtitleFont[] = SUBTITLE_FONT_VALUES;
+const WEIGHTS: readonly SubtitleWeight[] = SUBTITLE_WEIGHT_VALUES;
+const COLORS: readonly SubtitleColorId[] = SUBTITLE_COLOR_VALUES;
+
+/** 步进值按契约范围表步长计算，越界由契约 clamp 夹回区间端点。 */
+function stepValue(field: SubtitleRangeField, current: number, direction: 1 | -1): number {
+  const spec = SUBTITLE_APPEARANCE_RANGES[field];
+  return clampSubtitleRange(field, current + direction * spec.step, current);
+}
 
 const FONT_KEYS: Record<
   SubtitleFont,
@@ -64,7 +80,6 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
   const learningLang = usePlayerSelector(controller, (state) => state.settings.learningLang);
   const patchSubtitle = (patch: Partial<typeof subtitle>) =>
     controller.act({ kind: 'patchSettings', patch: { subtitle: patch } });
-  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
   const decreaseLabel = playerT('common.decrease');
   const increaseLabel = playerT('common.increase');
 
@@ -77,8 +92,12 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
           valueLabel={playerT('more.fontSizeValue', { size: subtitle.fontSize })}
           decreaseLabel={decreaseLabel}
           increaseLabel={increaseLabel}
-          onDecrease={() => patchSubtitle({ fontSize: clamp(subtitle.fontSize - 2, 12, 40) })}
-          onIncrease={() => patchSubtitle({ fontSize: clamp(subtitle.fontSize + 2, 12, 40) })}
+          onDecrease={() =>
+            patchSubtitle({ fontSize: stepValue('fontSize', subtitle.fontSize, -1) })
+          }
+          onIncrease={() =>
+            patchSubtitle({ fontSize: stepValue('fontSize', subtitle.fontSize, 1) })
+          }
           testID="style-font-size"
         />
         <StepperRow
@@ -87,10 +106,14 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
           decreaseLabel={decreaseLabel}
           increaseLabel={increaseLabel}
           onDecrease={() =>
-            patchSubtitle({ landscapeFontSize: clamp(subtitle.landscapeFontSize - 2, 14, 48) })
+            patchSubtitle({
+              landscapeFontSize: stepValue('landscapeFontSize', subtitle.landscapeFontSize, -1),
+            })
           }
           onIncrease={() =>
-            patchSubtitle({ landscapeFontSize: clamp(subtitle.landscapeFontSize + 2, 14, 48) })
+            patchSubtitle({
+              landscapeFontSize: stepValue('landscapeFontSize', subtitle.landscapeFontSize, 1),
+            })
           }
           testID="style-landscape-font-size"
         />
@@ -102,10 +125,14 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
           decreaseLabel={decreaseLabel}
           increaseLabel={increaseLabel}
           onDecrease={() =>
-            patchSubtitle({ landscapePosition: clamp(subtitle.landscapePosition - 0.05, 0, 0.9) })
+            patchSubtitle({
+              landscapePosition: stepValue('landscapePosition', subtitle.landscapePosition, -1),
+            })
           }
           onIncrease={() =>
-            patchSubtitle({ landscapePosition: clamp(subtitle.landscapePosition + 0.05, 0, 0.9) })
+            patchSubtitle({
+              landscapePosition: stepValue('landscapePosition', subtitle.landscapePosition, 1),
+            })
           }
           testID="style-landscape-position"
         />
@@ -117,10 +144,14 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
           decreaseLabel={decreaseLabel}
           increaseLabel={increaseLabel}
           onDecrease={() =>
-            patchSubtitle({ backgroundOpacity: clamp(subtitle.backgroundOpacity - 0.1, 0, 1) })
+            patchSubtitle({
+              backgroundOpacity: stepValue('backgroundOpacity', subtitle.backgroundOpacity, -1),
+            })
           }
           onIncrease={() =>
-            patchSubtitle({ backgroundOpacity: clamp(subtitle.backgroundOpacity + 0.1, 0, 1) })
+            patchSubtitle({
+              backgroundOpacity: stepValue('backgroundOpacity', subtitle.backgroundOpacity, 1),
+            })
           }
           testID="style-background-opacity"
         />

@@ -15,8 +15,8 @@ import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import {
   PLAYER_SPACING,
   SUBTITLE_COLORS,
-  SUBTITLE_FONT_FAMILY,
   createOnVideoTheme,
+  subtitleFamily,
   type PlayerTheme,
 } from './theme';
 import { PlayerThemeScope, usePlayerTheme } from './themeContext';
@@ -125,7 +125,7 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
             vocabularyWords={vocabularyWords}
             fontSize={originalMetrics.fontSize}
             color={originalColor}
-            fontFamily={SUBTITLE_FONT_FAMILY[settings.originalFont]}
+            fontFamily={subtitleFamily(settings.originalFont)}
             fontWeight={originalMetrics.fontWeight}
             currentTokenColor={theme.colors.primary}
             style={styles.original}
@@ -141,7 +141,7 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
             vocabularyWords={vocabularyWords}
             fontSize={translationMetrics.fontSize}
             color={translationColor}
-            fontFamily={SUBTITLE_FONT_FAMILY[settings.translationFont]}
+            fontFamily={subtitleFamily(settings.translationFont)}
             fontWeight={translationMetrics.fontWeight}
             style={styles.translation}
             maxFontSizeMultiplier={1.3}

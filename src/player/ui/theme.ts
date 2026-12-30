@@ -4,6 +4,12 @@ import type { BackgroundStyle, ThemeAccent } from '../../core/types';
 import { FONT_SIZE, RADIUS, SPACING, TOUCH_TARGET, Z_INDEX } from '../../core/foundation/tokens';
 import type { SubtitleColorId, SubtitleFont, SubtitleWeight } from '../../core/settings';
 import {
+  SUBTITLE_FONT_VALUES,
+  SUBTITLE_WEIGHT_TO_FONT_WEIGHT,
+  subtitleFontFamily,
+  type SubtitleFontPlatform,
+} from '../../core/settings';
+import {
   THEME_ACCENTS,
   getThemeColors,
   type ThemeColors as AppThemeColors,
@@ -257,24 +263,31 @@ export function subtitleColorInTranscript(id: SubtitleColorId, colors: PlayerCol
   }
 }
 
-const SERIF_FAMILY = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
-const KAI_FAMILY = Platform.select({ ios: 'Kaiti SC', android: 'serif', default: 'serif' });
+const subtitlePlatform: SubtitleFontPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
 
-export const SUBTITLE_FONT_FAMILY: Record<SubtitleFont, string | undefined> = {
-  default: undefined,
-  rounded: undefined,
-  serif: SERIF_FAMILY,
-  geometric: undefined,
-  kai: KAI_FAMILY,
-};
+/**
+ * 兼容导出：当前平台字幕字体族投影，唯一数据源为契约字体矩阵
+ * （core/settings/subtitleAppearance.SUBTITLE_FONT_MATRIX / subtitleFontFamily）。
+ * 新代码优先直接调用契约 `subtitleFontFamily(font, platform)`。
+ */
+export const SUBTITLE_FONT_FAMILY: Record<SubtitleFont, string | undefined> = Object.fromEntries(
+  SUBTITLE_FONT_VALUES.map((font) => [font, subtitleFontFamily(font, subtitlePlatform)]),
+) as Record<SubtitleFont, string | undefined>;
 
+/**
+ * 兼容导出：字重枚举 → RN 字重刻度，唯一数据源为契约权重映射。
+ * 新代码优先直接调用契约 `subtitleFontWeight(weight)`。
+ */
 export const SUBTITLE_FONT_WEIGHT: Record<SubtitleWeight, TextStyle['fontWeight']> = {
-  regular: '400',
-  normal: '400',
-  medium: '500',
-  bold: '700',
-  heavy: '800',
+  ...SUBTITLE_WEIGHT_TO_FONT_WEIGHT,
 };
+
+/**
+ * 渲染面入口：按当前平台解析契约字体矩阵（不可用族回退 undefined，由 RN 用系统字体兜底）。
+ */
+export function subtitleFamily(font: SubtitleFont): string | undefined {
+  return subtitleFontFamily(font, subtitlePlatform);
+}
 
 export const CONTROL_SIZE = 44;
 export const RAIL_HEIGHT = 32;
