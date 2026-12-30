@@ -193,7 +193,12 @@ export function VideoCard({
   const metaLines = isGrid ? 1 : 2;
 
   const body = (
-    <View style={variant === 'row' ? styles.bodyRow : styles.bodyColumn}>
+    <View
+      style={[
+        variant === 'row' ? styles.bodyRow : styles.bodyColumn,
+        onMenu ? styles.bodyWithMenu : null,
+      ]}
+    >
       <Text
         style={[
           styles.title,
@@ -348,8 +353,10 @@ const styles = StyleSheet.create({
   durationText: { fontSize: 10.5, fontWeight: FONT_WEIGHT.bold, fontVariant: ['tabular-nums'] },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 },
   progressFill: { height: 3 },
-  bodyRow: { flex: 1, gap: 3, paddingRight: 40 },
-  bodyColumn: { gap: 3, paddingRight: 40 },
+  bodyRow: { flex: 1, gap: 3 },
+  bodyColumn: { gap: 3 },
+  // 仅实际渲染右上角 ⋮ 更多按钮（onMenu 存在）时为按钮预留 40dp 右内边距。
+  bodyWithMenu: { paddingRight: 40 },
   title: { ...TYPE_SCALE.rowTitle, flexShrink: 1 },
   titleGrid: { fontSize: 14, fontWeight: FONT_WEIGHT.semibold, lineHeight: 19 },
   titleLarge: { fontSize: 17, fontWeight: FONT_WEIGHT.semibold, lineHeight: 24 },

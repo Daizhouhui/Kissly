@@ -107,6 +107,42 @@ describe('VideoCard 长按面板（W8-05-1）', () => {
   });
 });
 
+describe('VideoCard 右侧 ⋮ 按钮留白（P1 首页列表返工）', () => {
+  it.each(['row', 'grid', 'large'] as const)(
+    '%s 布局未传 onMenu 时文本列不预留 40dp 右内边距',
+    async (variant) => {
+      await render(
+        <VideoCard
+          variant={variant}
+          video={{ videoId: `no-menu-${variant}`, title: `无菜单${variant}` }}
+          onPress={jest.fn()}
+        />,
+      );
+      const body = screen.getByText(`无菜单${variant}`).parent;
+      const style = StyleSheet.flatten(body?.props.style);
+      expect(style.paddingRight ?? 0).toBe(0);
+    },
+  );
+
+  it('传 onMenu 时渲染 ⋮ 按钮并为文本列保留 40dp 右内边距', async () => {
+    const onMenu = jest.fn();
+    await render(
+      <VideoCard
+        variant="row"
+        video={{ videoId: 'with-menu', title: '有菜单卡片' }}
+        onPress={jest.fn()}
+        onMenu={onMenu}
+        menuLabel="更多操作"
+      />,
+    );
+    const body = screen.getByText('有菜单卡片').parent;
+    expect(StyleSheet.flatten(body?.props.style).paddingRight).toBe(40);
+    const menuButton = screen.getByRole('button', { name: '更多操作' });
+    fireEvent.press(menuButton);
+    expect(onMenu).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('VideoCard 缩略图兜底（W8-06e）', () => {
   const hidden = { includeHiddenElements: true };
 
