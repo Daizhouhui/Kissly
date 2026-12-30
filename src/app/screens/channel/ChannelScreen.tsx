@@ -42,6 +42,9 @@ import {
 } from '@/src/ui/components/index';
 import { ChannelAvatar } from '@/src/app/screens/shared/ChannelAvatar';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
+import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
+import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
 
 type ChannelTab = 'latest' | 'popular' | 'playlists';
 
@@ -114,6 +117,14 @@ export default function ChannelScreen() {
     const items = historyResource.state.status === 'data' ? historyResource.state.value : [];
     return new Map(items.map((item) => [item.videoId, item]));
   }, [historyResource.state]);
+  const favoritesResource = useAsyncResource(() => learning.favorites.list(), []);
+  const favoriteIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (favoritesResource.state.status === 'data') {
+      for (const item of favoritesResource.state.value) ids.add(item.videoId);
+    }
+    return ids;
+  }, [favoritesResource.state]);
 
   useEffect(() => {
     if (!channelId) return;
@@ -221,6 +232,31 @@ export default function ChannelScreen() {
       ),
     );
   };
+
+  const [panelEntity, setPanelEntity] = useState<VideoPanelEntity | null>(null);
+
+  const fallbackEntity: VideoPanelEntity = {
+    kind: 'video',
+    video: { videoId: '', title: '', channelTitle: '', channelId: '', published: 0, thumbnail: '' },
+    isFavorite: false,
+  };
+
+  const { actions: rawActions, dispatch } = useVideoActions({
+    entity: panelEntity ?? fallbackEntity,
+    onFavoriteChanged: () => {
+      void favoritesResource.reload();
+    },
+    onHistoryChanged: () => {
+      void historyResource.reload();
+    },
+  });
+
+  // 频道页自身即频道上下文：「查看频道」动作在此页裁剪，不展示。
+  const actions = useMemo(
+    () => rawActions.filter((action) => action.id !== 'openChannel'),
+    [rawActions],
+  );
+  const panelTitle = panelEntity ? panelEntity.video.title : undefined;
 
   const toggleSubscription = async () => {
     if (!channelId || !params) return;
@@ -405,6 +441,13 @@ export default function ChannelScreen() {
                 published: item.published,
               }}
               onPress={() => openVideo(item)}
+              onLongPress={() =>
+                setPanelEntity({
+                  kind: 'video',
+                  video: item,
+                  isFavorite: favoriteIds.has(item.videoId),
+                })
+              }
             />
           );
         }}
@@ -562,6 +605,13 @@ export default function ChannelScreen() {
                     setOpenPlaylist(null);
                     openVideo(item);
                   }}
+                  onLongPress={() =>
+                    setPanelEntity({
+                      kind: 'video',
+                      video: item,
+                      isFavorite: favoriteIds.has(item.videoId),
+                    })
+                  }
                 />
               )}
               onEndReached={() => {
@@ -583,6 +633,16 @@ export default function ChannelScreen() {
           )}
         </View>
       </Modal>
+      <VideoActionSheet
+        visible={panelEntity !== null}
+        title={panelTitle}
+        actions={actions}
+        onSelect={(actionId) => {
+          if (panelEntity) void dispatch(actionId, panelEntity);
+          setPanelEntity(null);
+        }}
+        onClose={() => setPanelEntity(null)}
+      />
     </View>
   );
 }

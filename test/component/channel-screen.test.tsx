@@ -13,10 +13,12 @@ let mockRouteParams: Record<string, string | undefined> = {
   videos: '350',
 };
 
+const mockPush = jest.fn();
+
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
-    useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+    useRouter: () => ({ back: jest.fn(), push: mockPush, replace: jest.fn() }),
     useLocalSearchParams: () => mockRouteParams,
     useFocusEffect: (callback: () => void) => {
       useEffect(() => {
@@ -51,11 +53,19 @@ jest.mock('@/src/app/i18n/useI18n', () => {
 
 jest.mock('@/src/app/runtime/services', () => ({
   feed: { loadChannelFeed: jest.fn(), loadMoreChannel: jest.fn() },
-  learning: { history: { list: jest.fn() } },
+  learning: {
+    favorites: { list: jest.fn(), toggle: jest.fn(), remove: jest.fn() },
+    history: { list: jest.fn(), remove: jest.fn() },
+  },
   subscriptions: { get: jest.fn(), add: jest.fn(), remove: jest.fn() },
   useSetting: () => undefined,
   settingsStore: { getSnapshot: () => ({ settings: {} }) },
   titleTranslation: { translateTitles: jest.fn() },
+}));
+
+jest.mock('@/src/app/files/shareVideo', () => ({
+  shareVideoLink: jest.fn(async () => true),
+  copyVideoLink: jest.fn(async () => true),
 }));
 
 jest.mock('@/src/app/facades/youtubeFacade', () => ({
@@ -83,7 +93,12 @@ const services = {
     loadChannelFeed: jest.Mock;
     loadMoreChannel: jest.Mock;
   },
-  history: learning.history as unknown as { list: jest.Mock },
+  history: learning.history as unknown as { list: jest.Mock; remove: jest.Mock },
+  favorites: learning.favorites as unknown as {
+    list: jest.Mock;
+    toggle: jest.Mock;
+    remove: jest.Mock;
+  },
   subscriptions: subscriptions as unknown as {
     get: jest.Mock;
     add: jest.Mock;
@@ -130,9 +145,13 @@ function hasThumbBar() {
   });
 }
 
-async function renderChannel() {
+async function renderChannel(options?: { favoritedVideoIds?: string[] }) {
   services.history.list.mockResolvedValue(ok([]));
+  services.favorites.list.mockResolvedValue(
+    ok((options?.favoritedVideoIds ?? []).map((videoId) => ({ videoId, savedAt: 1 }))),
+  );
   services.subscriptions.get.mockResolvedValue(ok({ subscribed: false }));
+  services.favorites.toggle.mockResolvedValue(ok({ added: true, items: [] }));
   await act(async () => {
     render(<ChannelScreen />);
   });
@@ -205,5 +224,122 @@ describe('ChannelScreen（频道页）骨架接入', () => {
     });
     expect(await screen.findByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
     expect(hasThumbBar()).toBe(true);
+  });
+});
+
+describe('ChannelScreen 视频行长按操作面板（W8-05-3）', () => {
+  const playlistItem: VideoItem = {
+    videoId: 'vid-2',
+    title: 'Playlist video',
+    channelId: 'ch-ted',
+    channelTitle: 'TED',
+    thumbnail: 'https://example.com/playlist.jpg',
+    published: 1_700_000_000_000,
+    duration: 240,
+    viewCount: 500,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRouteParams = {
+      channelId: 'ch-ted',
+      title: 'TED',
+      avatar: 'https://example.com/avatar.jpg',
+      handle: '@TED',
+      subscribers: '120万',
+      videos: '350',
+    };
+  });
+
+  async function openPlaylistModal() {
+    services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
+    services.playlists.mockResolvedValue({
+      items: [{ playlistId: 'pl-1', title: 'Talks', videoCount: 12 }],
+      continuation: undefined,
+    });
+    services.playlistVideos.mockResolvedValue({
+      items: [playlistItem],
+      continuation: undefined,
+    });
+    await renderChannel();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('channel.playlists') }));
+    });
+    await screen.findByText('Talks');
+    const row = walk(screen.root as unknown as TestNode, []).find(
+      (n) =>
+        typeof n.props.accessibilityLabel === 'string' &&
+        n.props.accessibilityLabel.includes('Talks'),
+    );
+    await act(async () => {
+      fireEvent.press(row as never);
+    });
+    await screen.findByText('Playlist video');
+  }
+
+  it('V5 最新/热门视频行长按弹出 video 面板，且不出现「查看频道」', async () => {
+    services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
+    await renderChannel();
+    await screen.findByText('Demo video');
+
+    const card = screen.getByRole('button', { name: /Demo video/ });
+    await act(async () => {
+      await fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+
+    expect(screen.getByRole('button', { name: t('feed.actionFavorite') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionMarkWatched') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionRemoveWatching') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionShare') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionCopyLink') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('feed.actionOpenChannel') })).toBeNull();
+  });
+
+  it('V6 播放列表弹窗内视频行长按弹出面板，弹窗保持打开且不跳转播放器', async () => {
+    await openPlaylistModal();
+
+    const card = screen.getByRole('button', { name: /Playlist video/ });
+    await act(async () => {
+      await fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+
+    expect(screen.getByRole('button', { name: t('feed.actionFavorite') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('feed.actionOpenChannel') })).toBeNull();
+    // 播放列表弹窗未被关闭
+    expect(screen.getAllByText('Talks').length).toBeGreaterThan(0);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('点选收藏动作调用 favorites.toggle 并关闭面板', async () => {
+    services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
+    await renderChannel();
+    await screen.findByText('Demo video');
+
+    const card = screen.getByRole('button', { name: /Demo video/ });
+    await act(async () => {
+      await fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: t('feed.actionFavorite') }));
+    });
+
+    expect(services.favorites.toggle).toHaveBeenCalledWith(
+      expect.objectContaining({ videoId: videoItem.videoId }),
+    );
+    expect(screen.queryByRole('button', { name: t('feed.actionFavorite') })).toBeNull();
+  });
+
+  it('长按不触发打开视频跳转', async () => {
+    services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
+    await renderChannel();
+    await screen.findByText('Demo video');
+
+    const card = screen.getByRole('button', { name: /Demo video/ });
+    await act(async () => {
+      await fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

@@ -27,7 +27,7 @@ import {
   type TranslatedTitles,
 } from '@/src/app/hooks/useTranslatedTitles';
 import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
-import { addSubscriptionHref, asHref, playerHref } from '@/src/app/nav/routes';
+import { addSubscriptionHref, asHref, channelHref, playerHref } from '@/src/app/nav/routes';
 import { formatPercent } from '@/src/app/format';
 import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { toast } from '@/src/ui/toast/toast';
@@ -42,6 +42,10 @@ import {
   pressFeedback,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
+import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
+import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
+import { selectionHaptic } from '@/src/app/platform/haptics';
 import type { AmbientSource } from '@/src/ui/theme/useAmbientGradient';
 import { RootBackground, type AmbientConfig } from '@/src/ui/root-background';
 
@@ -55,6 +59,7 @@ type PodcastRowViewProps = {
   translated: TranslatedTitles;
   progress: number | undefined;
   onOpenVideo: (video: VideoItem) => void;
+  onLongPress: () => void;
 };
 
 const PodcastRowView = memo(function PodcastRowView({
@@ -62,6 +67,7 @@ const PodcastRowView = memo(function PodcastRowView({
   translated,
   progress,
   onOpenVideo,
+  onLongPress,
 }: PodcastRowViewProps) {
   const title = displayTitle(item.title, translated);
   return (
@@ -78,6 +84,7 @@ const PodcastRowView = memo(function PodcastRowView({
         published: item.published,
       }}
       onPress={() => onOpenVideo(item)}
+      onLongPress={onLongPress}
     />
   );
 });
@@ -153,6 +160,14 @@ export default function PodcastScreen() {
 
   const subs = useAsyncResource(() => subscriptions.list(), []);
   const history = useAsyncResource(() => learning.history.list(), []);
+  const favorites = useAsyncResource(() => learning.favorites.list(), []);
+  const favoriteIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (favorites.state.status === 'data') {
+      for (const item of favorites.state.value) ids.add(item.videoId);
+    }
+    return ids;
+  }, [favorites.state]);
   const channelIds =
     subs.state.status === 'data' ? subs.state.value.map((item) => item.channelId) : [];
   const channelKey = channelIds.join(',');
@@ -232,6 +247,34 @@ export default function PodcastScreen() {
     [historyById, router],
   );
 
+  const [panelEntity, setPanelEntity] = useState<VideoPanelEntity | null>(null);
+
+  const fallbackEntity: VideoPanelEntity = {
+    kind: 'video',
+    video: { videoId: '', title: '', channelTitle: '', channelId: '', published: 0, thumbnail: '' },
+    isFavorite: false,
+  };
+
+  const { actions, dispatch } = useVideoActions({
+    entity: panelEntity ?? fallbackEntity,
+    onFavoriteChanged: () => {
+      void favorites.reload();
+    },
+    onHistoryChanged: () => {
+      void history.reload();
+    },
+    onOpenChannel: (entity) => {
+      if (entity.kind !== 'video' || !entity.video.channelId) return;
+      router.push(
+        asHref(
+          channelHref({ channelId: entity.video.channelId, title: entity.video.channelTitle }),
+        ),
+      );
+    },
+  });
+
+  const panelTitle = panelEntity ? panelEntity.video.title : undefined;
+
   const onRefresh = async () => {
     if (!channelIds.length || refreshingRef.current) return;
     refreshingRef.current = true;
@@ -256,6 +299,10 @@ export default function PodcastScreen() {
             >
               {continueListening.map((item) => {
                 const percent = formatPercent(item.progress);
+                const handleLongPress = () => {
+                  selectionHaptic();
+                  setPanelEntity({ kind: 'history', video: item });
+                };
                 return (
                   <Pressable
                     key={item.videoId}
@@ -272,11 +319,16 @@ export default function PodcastScreen() {
                         ),
                       )
                     }
+                    onLongPress={handleLongPress}
                     accessibilityRole="button"
                     accessibilityLabel={t('a11y.continueWatchingCard', {
                       title: item.title,
                       percent,
                     })}
+                    accessibilityActions={[{ name: 'longPress', label: t('a11y.videoActions') }]}
+                    onAccessibilityAction={(event) => {
+                      if (event.nativeEvent.actionName === 'longPress') handleLongPress();
+                    }}
                     style={({ pressed }) => [
                       styles.continueCard,
                       { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
@@ -347,10 +399,17 @@ export default function PodcastScreen() {
           translated={translated}
           progress={historyById.get(item.episode.videoId)?.progress}
           onOpenVideo={openVideo}
+          onLongPress={() =>
+            setPanelEntity({
+              kind: 'video',
+              video: item.episode,
+              isFavorite: favoriteIds.has(item.episode.videoId),
+            })
+          }
         />
       );
     },
-    [translated, historyById, openVideo, renderDeckHeader],
+    [translated, historyById, openVideo, favoriteIds, renderDeckHeader],
   );
 
   const body = () => {
@@ -443,6 +502,16 @@ export default function PodcastScreen() {
           <View style={styles.flex}>{body()}</View>
         </>
       )}
+      <VideoActionSheet
+        visible={panelEntity !== null}
+        title={panelTitle}
+        actions={actions}
+        onSelect={(actionId) => {
+          if (panelEntity) void dispatch(actionId, panelEntity);
+          setPanelEntity(null);
+        }}
+        onClose={() => setPanelEntity(null)}
+      />
     </View>
   );
 }
