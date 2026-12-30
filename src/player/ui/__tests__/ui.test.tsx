@@ -384,8 +384,6 @@ describe('player a11y regression', () => {
 describe('player header and chrome', () => {
   it('renders title, author and actions', async () => {
     const onBack = jest.fn();
-    const onShare = jest.fn();
-    const onOpenRate = jest.fn();
     const onToggleFavorite = jest.fn();
     const onOpenMore = jest.fn();
     await render(
@@ -394,22 +392,19 @@ describe('player header and chrome', () => {
         author="Author"
         favorite={false}
         hideTitle={false}
-        rate={1}
         onBack={onBack}
-        onShare={onShare}
         onToggleFavorite={onToggleFavorite}
         onOpenMore={onOpenMore}
-        onOpenRate={onOpenRate}
       />,
     );
     expect(screen.getByText('Video title')).toBeTruthy();
     expect(screen.getByText('Author')).toBeTruthy();
+    expect(screen.queryByTestId('action-rate')).toBeNull();
+    expect(screen.queryByTestId('player-share')).toBeNull();
     await fireEvent.press(screen.getByTestId('player-back'));
-    await fireEvent.press(screen.getByTestId('player-share'));
     await fireEvent.press(screen.getByTestId('player-favorite'));
     await fireEvent.press(screen.getByTestId('player-more'));
     expect(onBack).toHaveBeenCalled();
-    expect(onShare).toHaveBeenCalled();
     expect(onToggleFavorite).toHaveBeenCalled();
     expect(onOpenMore).toHaveBeenCalled();
   });
@@ -421,12 +416,9 @@ describe('player header and chrome', () => {
         author="Author"
         favorite
         hideTitle
-        rate={1}
         onBack={() => undefined}
-        onShare={() => undefined}
         onToggleFavorite={() => undefined}
         onOpenMore={() => undefined}
-        onOpenRate={() => undefined}
       />,
     );
     expect(screen.queryByText('Hidden')).toBeNull();
@@ -1314,12 +1306,9 @@ describe('W7-19 a11y regression additions', () => {
         author="Author"
         favorite={false}
         hideTitle={false}
-        rate={1}
         onBack={() => undefined}
-        onShare={() => undefined}
         onToggleFavorite={() => undefined}
         onOpenMore={() => undefined}
-        onOpenRate={() => undefined}
       />,
     );
     expect(screen.getByRole('header').props.accessibilityLabel).toBe('Video title · Author');

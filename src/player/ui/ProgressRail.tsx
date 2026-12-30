@@ -91,30 +91,6 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
 
   return (
     <View style={[styles.container, compact && styles.containerCompact]} testID="progress-rail">
-      <View style={styles.timeRow}>
-        <Text
-          style={[styles.timeText, dragging && styles.timeTextActive]}
-          maxFontSizeMultiplier={1.3}
-        >
-          {adPlaying ? playerT('video.ad') : formatTime(shownTime)}
-        </Text>
-        {sleepRemaining ? (
-          <View style={styles.sleepChip} testID="sleep-remaining">
-            <Ionicons
-              accessibilityElementsHidden
-              name="moon"
-              size={11}
-              color={theme.colors.primary}
-            />
-            <Text style={styles.sleepText} maxFontSizeMultiplier={1.3}>
-              {playerT('more.sleepRemaining', { time: sleepRemaining })}
-            </Text>
-          </View>
-        ) : null}
-        <Text style={styles.timeText} maxFontSizeMultiplier={1.3}>
-          {adPlaying ? '' : formatTime(duration)}
-        </Text>
-      </View>
       <View
         accessibilityRole="adjustable"
         accessibilityLabel={playerT('progress.seek')}
@@ -147,6 +123,30 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
           ]}
         />
       </View>
+      <View style={styles.timeRow}>
+        <Text
+          style={[styles.timeText, dragging && styles.timeTextActive]}
+          maxFontSizeMultiplier={1.3}
+        >
+          {adPlaying ? playerT('video.ad') : formatTime(shownTime)}
+        </Text>
+        {sleepRemaining ? (
+          <View style={styles.sleepChip} testID="sleep-remaining">
+            <Ionicons
+              accessibilityElementsHidden
+              name="moon"
+              size={11}
+              color={theme.colors.primary}
+            />
+            <Text style={styles.sleepText} maxFontSizeMultiplier={1.3}>
+              {playerT('more.sleepRemaining', { time: sleepRemaining })}
+            </Text>
+          </View>
+        ) : null}
+        <Text style={styles.timeText} maxFontSizeMultiplier={1.3}>
+          {adPlaying ? '' : formatTime(duration)}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -169,7 +169,7 @@ const createStyles = (theme: PlayerTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: PLAYER_SPACING.xxs,
+      marginTop: PLAYER_SPACING.xxs,
       minHeight: 18,
     },
     timeText: {

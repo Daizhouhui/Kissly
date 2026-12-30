@@ -2,8 +2,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
-import { formatRate } from './format';
 import { IconButton } from './primitives';
+import { usePlayerT } from './hooks';
 import { PLAYER_FONT_SIZE, PLAYER_SPACING, TYPE, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 
@@ -12,23 +12,24 @@ export type PlayerHeaderProps = {
   author: string;
   favorite: boolean;
   hideTitle: boolean;
-  rate: number;
   onBack: () => void;
-  onShare: () => void;
   onToggleFavorite: () => void;
   onOpenMore: () => void;
-  onOpenRate: () => void;
 };
 
+/**
+ * 竖屏顶栏（Trancy 精简版）：仅返回 + 收藏 + 更多；倍速、分享从更多面板进入。
+ * 按钮为 plain 风格（无底色/描边），触达尺寸保持 44。
+ */
 export function PlayerHeader(props: PlayerHeaderProps) {
   const { theme, styles } = usePlayerStyles(createStyles);
+  usePlayerT();
   return (
-    <View style={styles.header}>
+    <View style={styles.header} testID="player-header">
       <IconButton
         icon="chevron-back"
         label={playerT('common.back')}
         onPress={props.onBack}
-        style={styles.glassButton}
         testID="player-back"
       />
       {props.hideTitle ? (
@@ -57,33 +58,17 @@ export function PlayerHeader(props: PlayerHeaderProps) {
       )}
       <View style={styles.actions}>
         <IconButton
-          icon="speedometer-outline"
-          label={playerT('actions.rate', { rate: formatRate(props.rate) })}
-          onPress={props.onOpenRate}
-          style={styles.glassButton}
-          testID="action-rate"
-        />
-        <IconButton
           icon={props.favorite ? 'heart' : 'heart-outline'}
           label={playerT(props.favorite ? 'actions.unfavorite' : 'actions.favorite')}
           onPress={props.onToggleFavorite}
           active={props.favorite}
           color={props.favorite ? theme.colors.danger : theme.colors.text}
-          style={styles.glassButton}
           testID="player-favorite"
-        />
-        <IconButton
-          icon="share-outline"
-          label={playerT('more.shareVideo')}
-          onPress={props.onShare}
-          style={styles.glassButton}
-          testID="player-share"
         />
         <IconButton
           icon="ellipsis-horizontal"
           label={playerT('actions.more')}
           onPress={props.onOpenMore}
-          style={styles.glassButton}
           testID="player-more"
         />
       </View>
@@ -102,11 +87,6 @@ const createStyles = (theme: PlayerTheme) =>
       paddingHorizontal: PLAYER_SPACING.sm,
       paddingVertical: PLAYER_SPACING.xs,
       gap: PLAYER_SPACING.xs,
-    },
-    glassButton: {
-      backgroundColor: theme.colors.controlBg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
     },
     titleBlock: {
       flex: 1,
