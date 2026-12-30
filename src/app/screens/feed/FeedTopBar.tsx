@@ -1,9 +1,31 @@
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { FONT_SIZE, FONT_WEIGHT, space } from '@/src/core/foundation/tokens';
+import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { IconButton } from '@/src/ui/components/index';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
+
+/** 展开态头部分段尺寸（dp），列表 / plainBody 占位高度据此计算。 */
+export const FEED_TOPBAR = {
+  titleRowHeight: 48,
+  pillRowHeight: 52,
+  pillGap: space(2),
+  paddingBottom: space(1),
+} as const;
+
+/** 展开态头部总占位高度（含安全区顶距）。 */
+export function feedTopBarExpandedHeight(insetTop: number): number {
+  return (
+    insetTop +
+    space(2) +
+    FEED_TOPBAR.titleRowHeight +
+    FEED_TOPBAR.pillGap +
+    FEED_TOPBAR.pillRowHeight +
+    FEED_TOPBAR.paddingBottom
+  );
+}
 
 export type FeedTopBarProps = {
   /** 0 = 顶部展开态，1 = 上滑收起态（驱动透明度交叉渐隐）。 */
@@ -16,9 +38,10 @@ export type FeedTopBarProps = {
 };
 
 /**
- * 首页全宽吸顶头部：展开态大标题 + 收藏/历史/搜索快捷入口；
- * 上滑后交叉渐隐为紧凑小条（小标题 + 同一组图标按钮），回顶恢复。
- * 背景与页面底色连续、全宽无硬边；头部之外的卡片文本不随滚动缩放。
+ * 首页全宽吸顶头部：根层透明叠在 RootBackground 氛围渐变上，无实色色块分界。
+ * 展开态：大标题 + 收藏/历史图标，下方整宽搜索 pill（跳搜索/添加订阅入口）；
+ * 上滑后交叉渐隐为紧凑小条（小标题 + 收藏/历史/搜索图标钮），回顶恢复。
+ * 双态通过 `collapsed` 控制读屏元素显隐，动画仅驱动 opacity（原生驱动），不每帧 setState。
  */
 export function FeedTopBar({
   collapse,
@@ -38,7 +61,14 @@ export function FeedTopBar({
   });
   const compactOpacity = collapse;
 
-  const actions = (
+  const expandedActions = (
+    <View style={styles.actions}>
+      <IconButton icon="heart-outline" label={t('a11y.openFavorites')} onPress={onOpenFavorites} />
+      <IconButton icon="time-outline" label={t('a11y.openHistory')} onPress={onOpenHistory} />
+    </View>
+  );
+
+  const compactActions = (
     <View style={styles.actions}>
       <IconButton icon="heart-outline" label={t('a11y.openFavorites')} onPress={onOpenFavorites} />
       <IconButton icon="time-outline" label={t('a11y.openHistory')} onPress={onOpenHistory} />
@@ -48,28 +78,46 @@ export function FeedTopBar({
 
   return (
     <Animated.View
-      style={[
-        styles.topBar,
-        { paddingTop: insets.top + space(2), backgroundColor: theme.colors.background },
-      ]}
+      testID="feed-topbar"
+      style={[styles.topBar, { paddingTop: insets.top + space(2) }]}
     >
       <Animated.View
+        testID="feed-topbar-expanded"
         accessibilityElementsHidden={collapsed}
         importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
-        style={[styles.row, styles.expandedRow, { opacity: expandedOpacity }]}
+        style={[styles.expanded, { opacity: expandedOpacity }]}
       >
-        <Text accessibilityRole="header" style={[styles.titleBig, { color: theme.colors.text }]}>
-          {t('feed.title')}
-        </Text>
-        {actions}
+        <View style={styles.titleRow}>
+          <Text accessibilityRole="header" style={[styles.titleBig, { color: theme.colors.text }]}>
+            {t('feed.title')}
+          </Text>
+          {expandedActions}
+        </View>
+        <Pressable
+          testID="feed-search-pill"
+          accessibilityRole="button"
+          accessibilityLabel={t('feed.search')}
+          onPress={onOpenSearch}
+          style={({ pressed }) => [
+            styles.pill,
+            { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+            pressFeedback(pressed, 0.98),
+          ]}
+        >
+          <Ionicons name="search-outline" size={18} color={theme.colors.textTertiary} />
+          <Text numberOfLines={1} style={[styles.pillText, { color: theme.colors.textTertiary }]}>
+            {t('feed.search')}
+          </Text>
+        </Pressable>
       </Animated.View>
       <Animated.View
+        testID="feed-topbar-compact"
         accessibilityElementsHidden={!collapsed}
         importantForAccessibility={!collapsed ? 'no-hide-descendants' : 'auto'}
-        style={[styles.row, styles.compactRow, { opacity: compactOpacity }]}
+        style={[styles.compact, { opacity: compactOpacity }]}
       >
         <Text style={[styles.titleSmall, { color: theme.colors.text }]}>{t('feed.title')}</Text>
-        {actions}
+        {compactActions}
       </Animated.View>
     </Animated.View>
   );
@@ -81,16 +129,35 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingBottom: space(1),
+    paddingBottom: FEED_TOPBAR.paddingBottom,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
-  expandedRow: { minHeight: 48, paddingHorizontal: space(5) },
-  compactRow: {
+  expanded: {
+    gap: FEED_TOPBAR.pillGap,
+    paddingHorizontal: space(5),
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: FEED_TOPBAR.titleRowHeight,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(2),
+    minHeight: FEED_TOPBAR.pillRowHeight,
+    paddingHorizontal: space(3),
+    borderRadius: RADIUS.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  pillText: { flex: 1, fontSize: FONT_SIZE.callout },
+  compact: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: space(1),
+    bottom: FEED_TOPBAR.paddingBottom,
     minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: space(5),
   },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space(1), marginLeft: 'auto' },

@@ -62,7 +62,7 @@ import {
 } from '@/src/ui/root-background';
 import { FeedChannelChips } from './FeedChannelChips';
 import { FeedListHeader } from './FeedListHeader';
-import { FeedTopBar } from './FeedTopBar';
+import { FeedTopBar, feedTopBarExpandedHeight } from './FeedTopBar';
 import { FeedLayoutMenu, type FeedLayoutMenuAnchor } from './FeedLayoutMenu';
 
 /** 上滑多少 dp 后头部由展开态收成紧凑条（插值区间上限）。 */
@@ -556,8 +556,7 @@ export default function FeedScreen() {
     [router],
   );
 
-  const headerTop = insets.top + space(2);
-  const headerExpandedHeight = headerTop + 48 + space(1);
+  const headerExpandedHeight = feedTopBarExpandedHeight(insets.top);
 
   const chipsRow = (
     <FeedChannelChips
