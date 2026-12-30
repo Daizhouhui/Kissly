@@ -276,6 +276,7 @@ const zhCN = {
   'me.appearanceValueDark': '深色',
   'me.subtitle': '字幕样式',
   'me.subtitleSubtitle': '字号、显示方式与位置',
+  'me.subtitleSizes': '字号 {main} · 听 {listening} · 竖屏 {landscape}',
   'me.playback': '播放设置',
   'me.playbackSubtitle': '画质与播放行为',
   'me.titleTranslation': '标题翻译',
@@ -744,6 +745,7 @@ const zhCN = {
   'settings.aboutStorageFailures': '本地缓存写入失败 {count} 次（仅本次运行期间统计）',
   'settings.aboutStorageFailuresNone': '本次运行没有本地缓存写入失败',
   'settings.aboutLatestBuild': '查看最新构建',
+  'settings.aboutLatestBuildSubtitle': 'GitHub Releases 页面',
   'settings.aboutExplainer':
     '把 YouTube 的双语字幕做成一个安静的阅读器：竖屏逐句跟读，横屏沉浸观看，订阅、收藏与播放进度随 WebDAV 走。',
   'settings.aboutVersion': 'v{version}{build}',

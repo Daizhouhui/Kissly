@@ -1,6 +1,7 @@
 export * from './types';
 export * from './defaults';
 export * from './subtitleAppearance';
+export * from './speech';
 export * from './normalize';
 export * from './stabilize';
 export * from './migrate';

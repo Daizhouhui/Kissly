@@ -267,6 +267,7 @@ const zhTW: Record<AppKey, string> = {
   'me.appearanceValueDark': '深色',
   'me.subtitle': '字幕樣式',
   'me.subtitleSubtitle': '字號、顯示方式與位置',
+  'me.subtitleSizes': '字號 {main} · 聽 {listening} · 豎屏 {landscape}',
   'me.playback': '播放設定',
   'me.playbackSubtitle': '畫質與播放行為',
   'me.titleTranslation': '標題翻譯',
@@ -734,6 +735,7 @@ const zhTW: Record<AppKey, string> = {
   'settings.aboutStorageFailures': '本地快取寫入失敗 {count} 次（僅本次運行期間統計）',
   'settings.aboutStorageFailuresNone': '本次運行沒有本地快取寫入失敗',
   'settings.aboutLatestBuild': '查看最新構建',
+  'settings.aboutLatestBuildSubtitle': 'GitHub Releases 頁面',
   'settings.aboutExplainer':
     '把 YouTube 的雙語字幕做成一個安靜的閱讀器：豎屏逐句跟讀，橫屏沉浸觀看，訂閱、收藏與播放進度隨 WebDAV 走。',
   'settings.aboutVersion': 'v{version}{build}',

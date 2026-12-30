@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
 jest.mock('expo-router', () => {
@@ -63,11 +64,38 @@ import YoutubeAccountScreen from '@/src/app/screens/settings/YoutubeAccountScree
 const t = (key: string, vars?: Record<string, unknown>) =>
   translateApp('zh-CN', key as never, vars as never);
 
+type TestNode = {
+  props?: Record<string, unknown>;
+  children?: TestNode[];
+  instance?: TestNode;
+};
+
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = (node as TestNode).instance ?? (node as TestNode);
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+
 describe('YoutubeAccountScreen 渲染冒烟', () => {
   it('标题与主导入按钮可见，复核弹层默认关闭', async () => {
     await render(<YoutubeAccountScreen />);
     expect(screen.getByText(t('youtube.title'))).toBeTruthy();
     expect(screen.getByLabelText(t('a11y.importYoutubeButton'))).toBeTruthy();
     expect(screen.queryByText(t('youtube.importTitle'))).toBeNull();
+  });
+
+  it('登录进度条用 scaleX 变换 + 左侧原点，不随进度改宽度百分比', async () => {
+    await render(<YoutubeAccountScreen />);
+    const fill = walk(screen.root, []).find((node) => {
+      const style = StyleSheet.flatten((node.props?.style ?? {}) as never);
+      return style.transformOrigin === 'left';
+    });
+    expect(fill).toBeTruthy();
+    const style = StyleSheet.flatten((fill!.props?.style ?? {}) as never);
+    expect(style.transformOrigin).toBe('left');
+    expect(style.width).toBe('100%');
+    expect(style.transform?.[0]?.scaleX).toBeCloseTo(0.06, 2);
   });
 });

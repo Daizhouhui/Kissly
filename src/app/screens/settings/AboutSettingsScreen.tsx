@@ -76,7 +76,7 @@ export default function AboutSettingsScreen() {
         />
         <SettingActionRow
           label={t('settings.aboutLatestBuild')}
-          description={RELEASES_URL}
+          description={t('settings.aboutLatestBuildSubtitle')}
           onPress={() => open(RELEASES_URL)}
           last
         />

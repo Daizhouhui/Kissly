@@ -20,7 +20,7 @@ import type { AppKey } from '@/src/app/i18n/i18nFacade';
 import { settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
 import { toast } from '@/src/ui/toast/toast';
-import { useTheme } from '@/src/ui/theme/useTheme';
+import { useTheme, type AppTheme } from '@/src/ui/theme/useTheme';
 import {
   AppButton,
   Card,
@@ -86,12 +86,14 @@ function QuickChips({
   );
 }
 
-/** 预览样例的文字阴影（edgeStyle=shadow）；真实投影样式由渲染层按契约映射。 */
-const PREVIEW_SHADOW = {
-  textShadowColor: 'rgba(0, 0, 0, 0.85)',
-  textShadowOffset: { width: 0, height: 1 },
-  textShadowRadius: 3,
-};
+/** 预览样例的文字阴影（edgeStyle=shadow）；颜色取主题 overlay 语义 token，深浅主题各自可读。 */
+function previewShadow(theme: AppTheme) {
+  return {
+    textShadowColor: theme.colors.overlay,
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  };
+}
 
 export default function SubtitleSettingsScreen() {
   const { t } = useI18n();
@@ -253,10 +255,13 @@ export default function SubtitleSettingsScreen() {
                 pressFeedback(pressed, 0.98),
               ]}
             >
-              <Text style={[styles.presetName, { color: theme.colors.text }]}>
+              <Text numberOfLines={1} style={[styles.presetName, { color: theme.colors.text }]}>
                 {t(preset.nameKey)}
               </Text>
-              <Text style={[styles.presetDesc, { color: theme.colors.textSecondary }]}>
+              <Text
+                numberOfLines={2}
+                style={[styles.presetDesc, { color: theme.colors.textSecondary }]}
+              >
                 {t(preset.descKey)}
               </Text>
             </Pressable>
@@ -291,30 +296,43 @@ export default function SubtitleSettingsScreen() {
             {t('settings.templateEmpty')}
           </Text>
         ) : (
-          settings.customSubtitleTemplates.map((template) => (
-            <View
-              key={template.id}
-              style={[styles.templateRow, { borderBottomColor: theme.colors.divider }]}
-            >
-              <Pressable
-                onPress={() => void patchSubtitle(template.patch)}
-                accessibilityRole="button"
-                accessibilityLabel={t('a11y.templateCard', { name: template.name })}
-                style={({ pressed }) => [styles.templateMain, { opacity: pressed ? 0.7 : 1 }]}
+          settings.customSubtitleTemplates.map((template, index) => {
+            const isLast = index === settings.customSubtitleTemplates.length - 1;
+            return (
+              <View
+                key={template.id}
+                style={[
+                  styles.templateRow,
+                  !isLast && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: theme.colors.divider,
+                  },
+                ]}
               >
-                <Text style={[styles.templateName, { color: theme.colors.text }]}>
-                  {template.name}
-                </Text>
-              </Pressable>
-              <IconButton
-                icon="trash-outline"
-                label={t('a11y.templateDelete', { name: template.name })}
-                size={18}
-                color={theme.colors.danger}
-                onPress={() => setPendingDelete(template)}
-              />
-            </View>
-          ))
+                <Pressable
+                  onPress={() => void patchSubtitle(template.patch)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('a11y.templateCard', { name: template.name })}
+                  style={({ pressed }) => [styles.templateMain, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.templateName, { color: theme.colors.text }]}
+                  >
+                    {template.name}
+                  </Text>
+                </Pressable>
+                <IconButton
+                  icon="trash-outline"
+                  label={t('a11y.templateDelete', { name: template.name })}
+                  size={18}
+                  color={theme.colors.danger}
+                  style={styles.templateDelete}
+                  onPress={() => setPendingDelete(template)}
+                />
+              </View>
+            );
+          })
         )}
         <View style={styles.templateForm}>
           <FormField
@@ -348,7 +366,7 @@ export default function SubtitleSettingsScreen() {
               fontWeight: originalMetrics.fontWeight,
               fontFamily: subtitleFontFamily(subtitle.originalFont, platform),
               textAlign: 'center',
-              ...(subtitle.edgeStyle === 'shadow' ? PREVIEW_SHADOW : null),
+              ...(subtitle.edgeStyle === 'shadow' ? previewShadow(theme) : null),
             }}
           >
             {t('settings.previewOriginal')}
@@ -364,7 +382,7 @@ export default function SubtitleSettingsScreen() {
               fontFamily: subtitleFontFamily(subtitle.translationFont, platform),
               textAlign: 'center',
               marginTop: previewOriginal ? 6 : 0,
-              ...(subtitle.edgeStyle === 'shadow' ? PREVIEW_SHADOW : null),
+              ...(subtitle.edgeStyle === 'shadow' ? previewShadow(theme) : null),
             }}
           >
             {t('settings.previewTranslation')}
@@ -657,11 +675,11 @@ const styles = StyleSheet.create({
   templateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
     minHeight: 64,
   },
-  templateMain: { flex: 1, minHeight: 44, justifyContent: 'center' },
-  templateName: TYPE_SCALE.rowTitle,
+  templateMain: { flex: 1, flexShrink: 1, minHeight: 44, justifyContent: 'center' },
+  templateName: { ...TYPE_SCALE.rowTitle, flexShrink: 1 },
+  templateDelete: { flexShrink: 0 },
   templateForm: { alignItems: 'stretch', gap: 8, paddingTop: 10, paddingBottom: 8 },
   previewCard: { padding: 16, gap: 2, marginBottom: 10 },
   quickChips: {

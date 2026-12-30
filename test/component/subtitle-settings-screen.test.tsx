@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 import { DEFAULT_SETTINGS } from '@/src/core/settings';
+
+const mockSeedTemplates: Array<{ id: string; name: string; patch: Record<string, unknown> }> =
+  [];
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
@@ -33,7 +37,7 @@ jest.mock('@/src/app/runtime/services', () => ({
   settingsStore: { patch: jest.fn() },
   useSettings: (selector?: (value: unknown) => unknown) => {
     const { normalizeSettings } = jest.requireActual('@/src/core/settings');
-    const value = normalizeSettings({});
+    const value = normalizeSettings({ customSubtitleTemplates: mockSeedTemplates });
     return selector ? selector(value) : value;
   },
 }));
@@ -62,6 +66,19 @@ async function renderScreen() {
   await act(async () => {
     await Promise.resolve();
   });
+}
+
+type TestNode = {
+  props?: Record<string, unknown>;
+  children?: TestNode[];
+  instance?: TestNode;
+};
+
+function walk(node: unknown, parent: TestNode | null, out: Array<{ node: TestNode; parent: TestNode | null }>): void {
+  if (!node || typeof node !== 'object') return;
+  const current = (node as TestNode).instance ?? (node as TestNode);
+  if (current.props) out.push({ node: current, parent });
+  (current.children ?? []).forEach((child) => walk(child, current, out));
 }
 
 describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => {
@@ -188,6 +205,51 @@ describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => 
     expect(patch).toHaveBeenCalledWith({
       subtitle: expect.objectContaining({ edgeStyle: 'shadow' }),
     });
+  });
+
+  it('自定义模板列表末行不绘制分隔线，首行保留 hairline 分隔线', async () => {
+    mockSeedTemplates.push(
+      { id: 'tpl-1', name: '模板一', patch: {} },
+      { id: 'tpl-2', name: '模板二', patch: {} },
+    );
+    await renderScreen();
+
+    const nodes: Array<{ node: TestNode; parent: TestNode | null }> = [];
+    walk(screen.root, null, nodes);
+
+    const byName = (name: string) =>
+      nodes.find(({ node }) => node.props?.children === name);
+    const climb = (entry: { node: TestNode; parent: TestNode | null } | undefined) => {
+      let current: TestNode | null = entry?.parent ?? null;
+      while (current) {
+        const style = StyleSheet.flatten(
+          (current.props?.style ?? {}) as Record<string, unknown>,
+        ) as Record<string, unknown>;
+        if (style.minHeight === 64) return current;
+        current = nodes.find((n) => n.node === current)?.parent ?? null;
+      }
+      return null;
+    };
+
+    const last = byName('模板二');
+    expect(last).toBeTruthy();
+    const lastRow = climb(last);
+    expect(lastRow).toBeTruthy();
+    const lastRowStyle = StyleSheet.flatten(
+      (lastRow?.props?.style ?? {}) as Record<string, unknown>,
+    ) as Record<string, unknown>;
+    expect(lastRowStyle.borderBottomWidth).toBeFalsy();
+
+    const first = byName('模板一');
+    expect(first).toBeTruthy();
+    const firstRow = climb(first);
+    expect(firstRow).toBeTruthy();
+    const firstRowStyle = StyleSheet.flatten(
+      (firstRow?.props?.style ?? {}) as Record<string, unknown>,
+    ) as Record<string, unknown>;
+    expect(firstRowStyle.borderBottomWidth).toBe(StyleSheet.hairlineWidth);
+
+    mockSeedTemplates.length = 0;
   });
 
   it('showOnVideo 开关带说明文案，关闭后写入 false', async () => {

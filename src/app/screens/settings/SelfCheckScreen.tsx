@@ -4,11 +4,12 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { presentError } from '@/src/app/errors/presentError';
 import { http, kv, sync, useSettings } from '@/src/app/runtime/services';
 import { checkReleaseSource } from '@/src/app/root/UpdateCheckService';
 import { runSelfCheck, type SelfCheckItem, type SelfCheckStatus } from '@/src/app/root/selfCheck';
 import { isAllowedYoutubeProbeUrl, YOUTUBE_LOGIN_PROBE_URL } from '@/src/app/facades/youtubeProbe';
-import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { AppButton, Card } from '@/src/ui/components/index';
@@ -46,6 +47,8 @@ export default function SelfCheckScreen() {
         t,
       );
       setItems(results);
+    } catch (error) {
+      toast.error(presentError(error, t).message);
     } finally {
       setRunning(false);
     }
@@ -138,7 +141,10 @@ export default function SelfCheckScreen() {
                 <Ionicons name={STATUS_ICON[item.status]} size={22} color={color} />
                 <View style={styles.flex}>
                   <View style={styles.itemHeader}>
-                    <Text style={[styles.itemLabel, { color: theme.colors.text }]}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.itemLabel, { color: theme.colors.text }]}
+                    >
                       {t(item.labelKey)}
                     </Text>
                     <Text style={[styles.itemStatus, { color }]}>{statusLabel(item.status)}</Text>
@@ -175,9 +181,13 @@ export default function SelfCheckScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   introCard: { gap: 10, marginBottom: 10 },
-  intro: { fontSize: 13.5, lineHeight: 20 },
+  intro: { ...TYPE_SCALE.rowDescription },
   runButton: { alignSelf: 'flex-start' },
-  summary: { fontSize: 13.5, fontWeight: FONT_WEIGHT.bold, fontVariant: ['tabular-nums'] },
+  summary: {
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.bold,
+    fontVariant: ['tabular-nums'],
+  },
   card: { paddingVertical: 2, marginBottom: 10 },
   itemRow: {
     flexDirection: 'row',
@@ -191,9 +201,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  itemLabel: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold, flex: 1 },
-  itemStatus: { fontSize: 12.5, fontWeight: FONT_WEIGHT.heavy },
+  itemLabel: { ...TYPE_SCALE.rowTitle, fontWeight: FONT_WEIGHT.bold, flex: 1 },
+  itemStatus: {
+    ...TYPE_SCALE.fieldLabel,
+    fontWeight: FONT_WEIGHT.heavy,
+    flexShrink: 0,
+  },
   itemDetail: { ...TYPE_SCALE.rowDescription, lineHeight: 19, marginTop: 3 },
-  itemDuration: { fontSize: 11.5, marginTop: 3, fontVariant: ['tabular-nums'] },
+  itemDuration: { fontSize: FONT_SIZE.caption, marginTop: 3, fontVariant: ['tabular-nums'] },
   copyButton: { marginTop: 2 },
 });

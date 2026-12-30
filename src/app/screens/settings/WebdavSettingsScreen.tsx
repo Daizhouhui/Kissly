@@ -46,6 +46,15 @@ const profileRepository = createWebdavProfileRepository({
   logger: logger.child('webdav-profiles'),
 });
 
+/** 档案行描述只展示协议+域名，完整 URL 在编辑表单中可见，避免长链接折行撑高行高。 */
+function webdavHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 type TestState =
   | { status: 'idle' }
   | { status: 'testing' }
@@ -266,7 +275,7 @@ export default function WebdavSettingsScreen() {
             <SettingActionRow
               key={item.id}
               label={item.name}
-              description={`${item.url} · ${item.username}`}
+              description={`${webdavHost(item.url)} · ${item.username}`}
               onPress={() => selectProfile(item)}
               last={index === profiles.length - 1}
             />
