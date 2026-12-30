@@ -35,6 +35,8 @@ export type SubtitleWeight = 'regular' | 'normal' | 'medium' | 'bold' | 'heavy';
 
 export type SubtitleColorId = 'auto' | 'white' | 'yellow' | 'mint' | 'cyan' | 'pink';
 
+export type SubtitleEdgeStyle = 'none' | 'shadow';
+
 export type ListeningOriginalMode = 'after' | 'always' | 'tap';
 
 export type ListeningTranslationMode = 'always' | 'together' | 'tap';
@@ -71,6 +73,7 @@ export type SubtitlePrefs = {
   translationWeight: SubtitleWeight;
   originalColor: SubtitleColorId;
   translationColor: SubtitleColorId;
+  edgeStyle: SubtitleEdgeStyle;
   autoNext: boolean;
   hideVideo: boolean;
   hideTitle: boolean;
@@ -93,7 +96,10 @@ export type SubtitleStylePatch = Pick<
   | 'landscapePosition'
   | 'originalColor'
   | 'translationColor'
->;
+> & {
+  /** Old custom-template snapshots may predate this field; normalize fills the default. */
+  edgeStyle?: SubtitleEdgeStyle;
+};
 
 export type SubtitleCustomTemplate = {
   id: string;

@@ -11,4 +11,8 @@ describe('settings defaults', () => {
   it('keeps a non-empty default OpenAI profile name', () => {
     expect(DEFAULT_SETTINGS.openaiProfiles[0].name.length).toBeGreaterThan(0);
   });
+
+  it('defaults subtitle edge style to none', () => {
+    expect(DEFAULT_SETTINGS.subtitle.edgeStyle).toBe('none');
+  });
 });

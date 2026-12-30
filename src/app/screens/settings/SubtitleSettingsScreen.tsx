@@ -4,15 +4,19 @@ import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens
 import {
   MAX_CUSTOM_SUBTITLE_TEMPLATES,
   SUBTITLE_APPEARANCE_RANGES,
+  SUBTITLE_FONT_SIZE_QUICK_PRESETS,
+  SUBTITLE_REPEAT_COUNT_QUICK,
   subtitleFontFamily,
   type Settings,
   type SubtitleColorId,
   type SubtitleCustomTemplate,
   type SubtitleFontPlatform,
+  type SubtitleFontSizeQuickId,
   type SubtitlePrefs,
 } from '@/src/core/settings';
 import { subtitleTextMetrics } from '@/src/core/subtitleTypography';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import type { AppKey } from '@/src/app/i18n/i18nFacade';
 import { settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
 import { toast } from '@/src/ui/toast/toast';
@@ -20,6 +24,7 @@ import { useTheme } from '@/src/ui/theme/useTheme';
 import {
   AppButton,
   Card,
+  Chip,
   ChoiceSheet,
   ConfirmDialog,
   FormField,
@@ -49,6 +54,45 @@ import {
 
 const RANGES = SUBTITLE_APPEARANCE_RANGES;
 
+/** 字号快捷档文案键；档位 id 与取值单一来源在 core 契约 SUBTITLE_FONT_SIZE_QUICK_PRESETS。 */
+const SIZE_QUICK_LABEL_KEYS: Record<SubtitleFontSizeQuickId, AppKey> = {
+  small: 'settings.fontSizeQuickSmall',
+  standard: 'settings.fontSizeQuickStandard',
+  large: 'settings.fontSizeQuickLarge',
+  xlarge: 'settings.fontSizeQuickXlarge',
+};
+
+function QuickChips({
+  options,
+  current,
+  onPick,
+}: {
+  options: ReadonlyArray<{ id: string; label: string; value: number }>;
+  current: number;
+  onPick: (value: number) => void;
+}) {
+  return (
+    <View style={styles.quickChips}>
+      {options.map((option) => (
+        <Chip
+          key={option.id}
+          label={option.label}
+          selected={option.value === current}
+          accessibilityLabel={`${option.label} · ${option.value}`}
+          onPress={() => onPick(option.value)}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** 预览样例的文字阴影（edgeStyle=shadow）；真实投影样式由渲染层按契约映射。 */
+const PREVIEW_SHADOW = {
+  textShadowColor: 'rgba(0, 0, 0, 0.85)',
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 3,
+};
+
 export default function SubtitleSettingsScreen() {
   const { t } = useI18n();
   const theme = useTheme();
@@ -62,6 +106,19 @@ export default function SubtitleSettingsScreen() {
   const [resetting, setResetting] = useState(false);
 
   const platform: SubtitleFontPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
+
+  const sizeQuickOptions = (surface: keyof typeof SUBTITLE_FONT_SIZE_QUICK_PRESETS) =>
+    SUBTITLE_FONT_SIZE_QUICK_PRESETS[surface].map((preset) => ({
+      id: preset.id,
+      label: t(SIZE_QUICK_LABEL_KEYS[preset.id]),
+      value: preset.value,
+    }));
+
+  const repeatQuickOptions = SUBTITLE_REPEAT_COUNT_QUICK.map((value) => ({
+    id: `repeat-${value}`,
+    label: String(value),
+    value,
+  }));
 
   const patchSetting = async (patch: Partial<Settings>) => {
     const result = await settingsStore.patch(patch);
@@ -291,6 +348,7 @@ export default function SubtitleSettingsScreen() {
               fontWeight: originalMetrics.fontWeight,
               fontFamily: subtitleFontFamily(subtitle.originalFont, platform),
               textAlign: 'center',
+              ...(subtitle.edgeStyle === 'shadow' ? PREVIEW_SHADOW : null),
             }}
           >
             {t('settings.previewOriginal')}
@@ -306,6 +364,7 @@ export default function SubtitleSettingsScreen() {
               fontFamily: subtitleFontFamily(subtitle.translationFont, platform),
               textAlign: 'center',
               marginTop: previewOriginal ? 6 : 0,
+              ...(subtitle.edgeStyle === 'shadow' ? PREVIEW_SHADOW : null),
             }}
           >
             {t('settings.previewTranslation')}
@@ -339,6 +398,11 @@ export default function SubtitleSettingsScreen() {
             onChange={(value) => void patchSubtitle({ fontSize: value })}
           />
         </SettingCustomRow>
+        <QuickChips
+          options={sizeQuickOptions('portrait')}
+          current={subtitle.fontSize}
+          onPick={(value) => void patchSubtitle({ fontSize: value })}
+        />
         <SettingCustomRow label={t('settings.listeningFontSize')}>
           <Stepper
             label={t('settings.listeningFontSize')}
@@ -349,6 +413,11 @@ export default function SubtitleSettingsScreen() {
             onChange={(value) => void patchSubtitle({ listeningFontSize: value })}
           />
         </SettingCustomRow>
+        <QuickChips
+          options={sizeQuickOptions('listening')}
+          current={subtitle.listeningFontSize}
+          onPick={(value) => void patchSubtitle({ listeningFontSize: value })}
+        />
         <SettingCustomRow label={t('settings.landscapeFontSize')} last>
           <Stepper
             label={t('settings.landscapeFontSize')}
@@ -359,6 +428,11 @@ export default function SubtitleSettingsScreen() {
             onChange={(value) => void patchSubtitle({ landscapeFontSize: value })}
           />
         </SettingCustomRow>
+        <QuickChips
+          options={sizeQuickOptions('landscape')}
+          current={subtitle.landscapeFontSize}
+          onPick={(value) => void patchSubtitle({ landscapeFontSize: value })}
+        />
       </Card>
 
       <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
@@ -395,7 +469,15 @@ export default function SubtitleSettingsScreen() {
           valueLabel={subtitleChoiceLabel('translationColor', subtitle, t)}
           onPress={() => setChoice('translationColor')}
         />
-        <SettingCustomRow label={t('settings.backgroundOpacity')}>
+        <SettingChoiceRow
+          label={t('settings.edgeStyle')}
+          valueLabel={subtitleChoiceLabel('edgeStyle', subtitle, t)}
+          onPress={() => setChoice('edgeStyle')}
+        />
+        <SettingCustomRow
+          label={t('settings.backgroundOpacity')}
+          description={t('settings.backgroundOpacityDesc')}
+        >
           <Stepper
             label={t('settings.backgroundOpacity')}
             value={subtitle.backgroundOpacity}
@@ -432,6 +514,7 @@ export default function SubtitleSettingsScreen() {
       <Card style={styles.card}>
         <SettingSwitchRow
           label={t('settings.showOnVideo')}
+          description={t('settings.showOnVideoDesc')}
           value={subtitle.showOnVideo}
           onValueChange={(value) => void patchSubtitle({ showOnVideo: value })}
         />
@@ -484,6 +567,11 @@ export default function SubtitleSettingsScreen() {
             onChange={(value) => void patchSubtitle({ repeatCount: value })}
           />
         </SettingCustomRow>
+        <QuickChips
+          options={repeatQuickOptions}
+          current={subtitle.repeatCount}
+          onPick={(value) => void patchSubtitle({ repeatCount: value })}
+        />
         <SettingCustomRow label={t('settings.repeatInterval')}>
           <Stepper
             label={t('settings.repeatInterval')}
@@ -576,4 +664,12 @@ const styles = StyleSheet.create({
   templateName: TYPE_SCALE.rowTitle,
   templateForm: { alignItems: 'stretch', gap: 8, paddingTop: 10, paddingBottom: 8 },
   previewCard: { padding: 16, gap: 2, marginBottom: 10 },
+  quickChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+  },
 });

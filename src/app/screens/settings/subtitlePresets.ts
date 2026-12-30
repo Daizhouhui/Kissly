@@ -43,6 +43,7 @@ export const STYLE_PATCH_KEYS: ReadonlyArray<keyof SubtitleStylePatch> = [
   'landscapePosition',
   'originalColor',
   'translationColor',
+  'edgeStyle',
 ];
 
 export function pickSubtitleStyle(subtitle: SubtitlePrefs): SubtitleStylePatch {
@@ -58,6 +59,7 @@ export function pickSubtitleStyle(subtitle: SubtitlePrefs): SubtitleStylePatch {
     landscapePosition: subtitle.landscapePosition,
     originalColor: subtitle.originalColor,
     translationColor: subtitle.translationColor,
+    edgeStyle: subtitle.edgeStyle,
   };
 }
 

@@ -21,6 +21,7 @@ import {
   LISTENING_TRANSLATION_MODE_VALUES,
   normalizeSubtitleEnum,
   SUBTITLE_COLOR_VALUES,
+  SUBTITLE_EDGE_STYLE_VALUES,
   SUBTITLE_FONT_VALUES,
   SUBTITLE_MODE_VALUES,
   SUBTITLE_SCROLL_MODE_VALUES,
@@ -247,6 +248,7 @@ function normalizeSubtitleStylePatch(value: unknown): SubtitleStylePatch {
       SUBTITLE_COLOR_VALUES,
       fallback.translationColor,
     ),
+    edgeStyle: normalizeSubtitleEnum(raw.edgeStyle, SUBTITLE_EDGE_STYLE_VALUES, fallback.edgeStyle),
   };
 }
 
@@ -344,6 +346,7 @@ function normalizeSubtitle(value: unknown): Settings['subtitle'] {
       SUBTITLE_COLOR_VALUES,
       fallback.translationColor,
     ),
+    edgeStyle: normalizeSubtitleEnum(raw.edgeStyle, SUBTITLE_EDGE_STYLE_VALUES, fallback.edgeStyle),
     autoNext: boolOr(raw.autoNext, fallback.autoNext),
     hideVideo: boolOr(raw.hideVideo, fallback.hideVideo),
     hideTitle: boolOr(raw.hideTitle, fallback.hideTitle),

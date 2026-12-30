@@ -4,11 +4,15 @@ import {
   LISTENING_TRANSLATION_MODE_VALUES,
   SUBTITLE_APPEARANCE_RANGES,
   SUBTITLE_COLOR_VALUES,
+  SUBTITLE_EDGE_STYLE_VALUES,
   SUBTITLE_FONT_MATRIX,
+  SUBTITLE_FONT_SIZE_QUICK_PRESETS,
   SUBTITLE_FONT_VALUES,
   SUBTITLE_MODE_VALUES,
   SUBTITLE_METRICS_RULES,
+  SUBTITLE_OVERLAY_MAX_LINES,
   SUBTITLE_PRESETS,
+  SUBTITLE_REPEAT_COUNT_QUICK,
   SUBTITLE_SCROLL_MODE_VALUES,
   SUBTITLE_SENTENCE_MODE_VALUES,
   SUBTITLE_WEIGHT_TO_FONT_WEIGHT,
@@ -30,6 +34,7 @@ const STYLE_PATCH_KEYS: ReadonlyArray<keyof SubtitleStylePatch> = [
   'landscapePosition',
   'originalColor',
   'translationColor',
+  'edgeStyle',
 ];
 
 describe('subtitleAppearance 契约：枚举白名单', () => {
@@ -74,8 +79,8 @@ describe('subtitleAppearance 契约：枚举白名单', () => {
 describe('subtitleAppearance 契约：范围 / 步进表', () => {
   it('数值字段区间与现有 normalize 夹取口径一致', () => {
     expect(SUBTITLE_APPEARANCE_RANGES.fontSize).toEqual({
-      min: 16,
-      max: 28,
+      min: 14,
+      max: 36,
       step: 1,
       integer: true,
     });
@@ -86,8 +91,8 @@ describe('subtitleAppearance 契约：范围 / 步进表', () => {
       integer: true,
     });
     expect(SUBTITLE_APPEARANCE_RANGES.landscapeFontSize).toEqual({
-      min: 14,
-      max: 32,
+      min: 12,
+      max: 40,
       step: 1,
       integer: true,
     });
@@ -124,12 +129,14 @@ describe('subtitleAppearance 契约：范围 / 步进表', () => {
         subtitle: { ...DEFAULT_SETTINGS.subtitle, ...patch },
       }).subtitle;
 
-    expect(clamp({ fontSize: 999 }).fontSize).toBe(28);
-    expect(clamp({ fontSize: 0 }).fontSize).toBe(16);
+    expect(clamp({ fontSize: 999 }).fontSize).toBe(36);
+    expect(clamp({ fontSize: 13 }).fontSize).toBe(14);
+    expect(clamp({ fontSize: 37 }).fontSize).toBe(36);
     expect(clamp({ listeningFontSize: 999 }).listeningFontSize).toBe(28);
     expect(clamp({ listeningFontSize: 0 }).listeningFontSize).toBe(16);
-    expect(clamp({ landscapeFontSize: 999 }).landscapeFontSize).toBe(32);
-    expect(clamp({ landscapeFontSize: 1 }).landscapeFontSize).toBe(14);
+    expect(clamp({ landscapeFontSize: 999 }).landscapeFontSize).toBe(40);
+    expect(clamp({ landscapeFontSize: 11 }).landscapeFontSize).toBe(12);
+    expect(clamp({ landscapeFontSize: 41 }).landscapeFontSize).toBe(40);
     expect(clamp({ backgroundOpacity: 2 }).backgroundOpacity).toBe(1);
     expect(clamp({ backgroundOpacity: -1 }).backgroundOpacity).toBe(0);
     expect(clamp({ landscapePosition: 9 }).landscapePosition).toBe(1);
@@ -156,6 +163,7 @@ describe('subtitleAppearance 契约：范围 / 步进表', () => {
         sentenceMode: 'ai',
         listeningOriginalMode: 'always',
         listeningTranslationMode: 'together',
+        edgeStyle: 'shadow',
       },
     }).subtitle;
     expect(fixed.mode).toBe('original');
@@ -169,6 +177,75 @@ describe('subtitleAppearance 契约：范围 / 步进表', () => {
     expect(fixed.sentenceMode).toBe('ai');
     expect(fixed.listeningOriginalMode).toBe('always');
     expect(fixed.listeningTranslationMode).toBe('together');
+    expect(fixed.edgeStyle).toBe('shadow');
+  });
+
+  it('edgeStyle 白名单为 none / shadow，默认 none', () => {
+    expect([...SUBTITLE_EDGE_STYLE_VALUES]).toEqual(['none', 'shadow']);
+    expect(DEFAULT_SETTINGS.subtitle.edgeStyle).toBe('none');
+  });
+
+  it('edgeStyle 越界或缺字段时回填 none，合法值原样保留', () => {
+    const clamp = (patch: { edgeStyle?: unknown }) =>
+      normalizeSettings({
+        ...DEFAULT_SETTINGS,
+        subtitle: { ...DEFAULT_SETTINGS.subtitle, ...patch },
+      }).subtitle;
+    expect(clamp({ edgeStyle: 'outline' }).edgeStyle).toBe('none');
+    expect(clamp({ edgeStyle: null }).edgeStyle).toBe('none');
+    expect(clamp({ edgeStyle: undefined }).edgeStyle).toBe('none');
+    expect(clamp({ edgeStyle: 'shadow' }).edgeStyle).toBe('shadow');
+    expect(clamp({}).edgeStyle).toBe('none');
+  });
+});
+
+describe('subtitleAppearance 契约：字号快捷档与重复次数快捷档', () => {
+  const QUICK_IDS = ['small', 'standard', 'large', 'xlarge'] as const;
+
+  it('字号快捷档覆盖 portrait / landscape / listening，档位 id 固定且严格递增落在区间内', () => {
+    const rangeKeys = {
+      portrait: 'fontSize',
+      landscape: 'landscapeFontSize',
+      listening: 'listeningFontSize',
+    } as const;
+    for (const surface of ['portrait', 'landscape', 'listening'] as const) {
+      const presets = SUBTITLE_FONT_SIZE_QUICK_PRESETS[surface];
+      expect(presets.map((item) => item.id)).toEqual([...QUICK_IDS]);
+      const range = SUBTITLE_APPEARANCE_RANGES[rangeKeys[surface]];
+      let previous = Number.NEGATIVE_INFINITY;
+      for (const item of presets) {
+        expect(item.value).toBeGreaterThanOrEqual(range.min);
+        expect(item.value).toBeLessThanOrEqual(range.max);
+        expect(item.value).toBeGreaterThan(previous);
+        previous = item.value;
+      }
+    }
+  });
+
+  it('重复次数快捷档 3 / 5 / 10，全部落在 1–20 区间内', () => {
+    expect([...SUBTITLE_REPEAT_COUNT_QUICK]).toEqual([3, 5, 10]);
+    const range = SUBTITLE_APPEARANCE_RANGES.repeatCount;
+    for (const count of SUBTITLE_REPEAT_COUNT_QUICK) {
+      expect(count).toBeGreaterThanOrEqual(range.min);
+      expect(count).toBeLessThanOrEqual(range.max);
+    }
+  });
+});
+
+describe('subtitleAppearance 契约：最多行数与预设 edgeStyle', () => {
+  it('overlay 字幕最多两行防溢出', () => {
+    expect(SUBTITLE_OVERLAY_MAX_LINES).toBe(2);
+  });
+
+  it('四个内置预设 patch 携带合法 edgeStyle：cinema 为 shadow，其余为 none', () => {
+    for (const preset of SUBTITLE_PRESETS) {
+      expect(SUBTITLE_EDGE_STYLE_VALUES).toContain(preset.patch.edgeStyle);
+    }
+    const byId = Object.fromEntries(SUBTITLE_PRESETS.map((preset) => [preset.id, preset.patch]));
+    expect(byId.default.edgeStyle).toBe('none');
+    expect(byId.compact.edgeStyle).toBe('none');
+    expect(byId.cinema.edgeStyle).toBe('shadow');
+    expect(byId.focus.edgeStyle).toBe('none');
   });
 });
 
@@ -250,6 +327,7 @@ describe('subtitleAppearance 契约：内置预设', () => {
       translationWeight: defaults.translationWeight,
       landscapePosition: defaults.landscapePosition,
       originalColor: defaults.originalColor,
+      edgeStyle: defaults.edgeStyle,
       translationColor: defaults.translationColor,
     });
   });
@@ -278,5 +356,15 @@ describe('subtitleAppearance 契约：旧存档兼容', () => {
     expect(fixed.originalColor).toBe(DEFAULT_SETTINGS.subtitle.originalColor);
     expect(fixed.mode).toBe(DEFAULT_SETTINGS.subtitle.mode);
     expect('unknownField' in fixed).toBe(false);
+  });
+
+  it('旧存档缺 edgeStyle 且字号越界时不抛错并按新区间回填', () => {
+    const fixed = normalizeSettings({
+      subtitle: { fontSize: 0, landscapeFontSize: 99, listeningFontSize: 999 },
+    }).subtitle;
+    expect(fixed.edgeStyle).toBe('none');
+    expect(fixed.fontSize).toBe(14);
+    expect(fixed.landscapeFontSize).toBe(40);
+    expect(fixed.listeningFontSize).toBe(28);
   });
 });
