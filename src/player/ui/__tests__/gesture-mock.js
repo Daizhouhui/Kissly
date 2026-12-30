@@ -74,7 +74,8 @@ jest.mock('react-native-gesture-handler', () => {
 
   function createGesture() {
     const handlers = {};
-    const api = { handlers };
+    const config = {};
+    const api = { handlers, config, children: [] };
     for (const method of CHAINABLE_METHODS) {
       api[method] = (callback) => {
         handlers[method] = callback;
@@ -82,12 +83,18 @@ jest.mock('react-native-gesture-handler', () => {
       };
     }
     for (const method of CONFIG_METHODS) {
-      api[method] = () => api;
+      // 记录配置项（含 runOnJS），不吞掉，供回归断言读取。
+      api[method] = (value) => {
+        config[method] = value;
+        return api;
+      };
     }
     return api;
   }
 
-  const first = (gestures) => (gestures.length > 0 ? gestures[0] : createGesture());
+  function compose(...gestures) {
+    return { handlers: {}, config: {}, children: gestures };
+  }
 
   return {
     GestureHandlerRootView: RN.View,
@@ -99,8 +106,8 @@ jest.mock('react-native-gesture-handler', () => {
       Pan: createGesture,
       Tap: createGesture,
       LongPress: createGesture,
-      Exclusive: first,
-      Simultaneous: first,
+      Exclusive: compose,
+      Simultaneous: compose,
     },
   };
 });

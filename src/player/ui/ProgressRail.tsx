@@ -76,6 +76,8 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
 
   const panGesture = Gesture.Pan()
     .enabled(duration > 0)
+    // 手势回调内调 controller.act / setState / 选择触觉等 JS 函数，必须走 JS 线程，避免 Worklets 跨线程同步调用崩溃。
+    .runOnJS(true)
     .onBegin((event) => {
       const target = targetFromX(event.x);
       dragTargetRef.current = target;
