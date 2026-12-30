@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { resolveSpeechOptions } from '@/src/core/learning';
+import { SPEECH_PITCH_RANGE, SPEECH_RATE_RANGE } from '@/src/core/settings';
 import { TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { settingsStore, speech, useSettings } from '@/src/app/runtime/services';
@@ -53,9 +54,9 @@ export default function VoiceSettingsScreen() {
           <Stepper
             label={t('settings.speechRate')}
             value={settings.speechRate}
-            min={0.5}
-            max={1.5}
-            step={0.05}
+            min={SPEECH_RATE_RANGE.min}
+            max={SPEECH_RATE_RANGE.max}
+            step={SPEECH_RATE_RANGE.step}
             format={(value) => `${value.toFixed(2)}x`}
             onChange={(value) => void patch({ speechRate: value })}
           />
@@ -67,9 +68,9 @@ export default function VoiceSettingsScreen() {
           <Stepper
             label={t('settings.speechPitch')}
             value={settings.speechPitch}
-            min={0.8}
-            max={1.3}
-            step={0.05}
+            min={SPEECH_PITCH_RANGE.min}
+            max={SPEECH_PITCH_RANGE.max}
+            step={SPEECH_PITCH_RANGE.step}
             format={(value) => value.toFixed(2)}
             onChange={(value) => void patch({ speechPitch: value })}
           />

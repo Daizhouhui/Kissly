@@ -336,7 +336,7 @@ export default function ExportSettingsScreen() {
 
 const styles = StyleSheet.create({
   card: { paddingVertical: 2, marginBottom: 10 },
-  inlineButtons: { flexDirection: 'row', gap: 6 },
+  inlineButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   hintWrap: { paddingHorizontal: 6, paddingTop: 4 },
   hint: { ...TYPE_SCALE.fieldHelper, lineHeight: 19 },
 });

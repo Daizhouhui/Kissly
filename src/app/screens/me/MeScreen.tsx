@@ -48,6 +48,7 @@ import {
   AppButton,
   Card,
   ChoiceSheet,
+  ErrorState,
   SectionTitle,
   SettingActionRow,
   SettingChoiceRow,
@@ -245,6 +246,8 @@ export default function MeScreen() {
         >
           {overview.state.status === 'loading' ? (
             <SkeletonGrid columns={3} count={3} variant="statCard" showIcon gap={10} />
+          ) : overview.state.status === 'error' ? (
+            <ErrorState error={overview.state.error} onRetry={overview.reload} compact />
           ) : (
             <>
               <StatCard
@@ -349,8 +352,12 @@ export default function MeScreen() {
           />
           <SettingChoiceRow
             label={t('me.subtitle')}
-            description={t('me.subtitleSubtitle')}
-            valueLabel={`${settings.subtitle.fontSize} / ${settings.subtitle.listeningFontSize} / ${settings.subtitle.landscapeFontSize}`}
+            description={t('me.subtitleSizes', {
+              main: settings.subtitle.fontSize,
+              listening: settings.subtitle.listeningFontSize,
+              landscape: settings.subtitle.landscapeFontSize,
+            })}
+            valueLabel={String(settings.subtitle.fontSize)}
             icon="text-outline"
             iconTone="primary"
             onPress={() => router.push(asHref(settingsHref('subtitle')))}
@@ -485,7 +492,12 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  title: { fontSize: 34, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.8, marginBottom: 12 },
+  title: {
+    fontSize: FONT_SIZE.hero,
+    fontWeight: FONT_WEIGHT.heavy,
+    letterSpacing: -0.4,
+    marginBottom: 12,
+  },
   searchEntry: {
     minHeight: 48,
     flexDirection: 'row',
@@ -516,5 +528,5 @@ const styles = StyleSheet.create({
   group: { marginBottom: 12, paddingVertical: 2 },
   syncButton: { marginTop: 2 },
   avatar: { width: 36, height: 36, borderRadius: 18 },
-  footer: { fontSize: 11.5, textAlign: 'center', marginTop: 18 },
+  footer: { fontSize: FONT_SIZE.caption, textAlign: 'center', marginTop: 18 },
 });

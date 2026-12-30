@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
-import { ok } from '@/src/core/foundation';
+import { err, ok, toAppError } from '@/src/core/foundation';
 import type { HistoryItem, SentenceFavorite, WordEntry } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
@@ -182,6 +182,23 @@ describe('MeScreen（W5-13a 我的页视觉与统计卡）', () => {
     expect(screen.getByTestId('me-stats-skeleton')).toBeTruthy();
     expect(screen.queryByText(t('me.statStreak'))).toBeNull();
     expect(screen.getByText(t('me.title'))).toBeTruthy();
+  });
+
+  it('学习总览加载失败时显示错误说明与重试入口，重试后重新拉取', async () => {
+    const overviewError = toAppError(new Error('boom'), 'network');
+    repositories.vocabulary.list.mockResolvedValue(err(overviewError));
+    repositories.sentences.list.mockResolvedValue(ok([]));
+    repositories.history.list.mockResolvedValue(ok([]));
+
+    await render(<MeScreen />);
+
+    expect(await screen.findByText(t('errors.network'))).toBeTruthy();
+    expect(screen.getByTestId('me-stats-row')).toBeTruthy();
+    expect(screen.queryByTestId('me-stats-skeleton')).toBeNull();
+
+    const callsBefore = repositories.vocabulary.list.mock.calls.length;
+    await fireEvent.press(screen.getByText(t('common.retry')));
+    expect(repositories.vocabulary.list.mock.calls.length).toBeGreaterThan(callsBefore);
   });
 
   it('统计骨架并入共享 statCard 变体：3 张卡各带 24×24 图标占位', async () => {

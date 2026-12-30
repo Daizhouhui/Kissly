@@ -272,6 +272,7 @@ const enUS: Record<AppKey, string> = {
   'me.appearanceValueDark': 'Dark',
   'me.subtitle': 'Subtitle style',
   'me.subtitleSubtitle': 'Font size, display mode and position',
+  'me.subtitleSizes': 'Size {main} · Listen {listening} · Landscape {landscape}',
   'me.playback': 'Playback',
   'me.playbackSubtitle': 'Quality and playback behavior',
   'me.titleTranslation': 'Title translation',
@@ -754,6 +755,7 @@ const enUS: Record<AppKey, string> = {
   'settings.aboutStorageFailures': '{count} local cache write failures (this run only)',
   'settings.aboutStorageFailuresNone': 'No local cache write failures this run',
   'settings.aboutLatestBuild': 'View latest build',
+  'settings.aboutLatestBuildSubtitle': 'GitHub Releases page',
   'settings.aboutExplainer':
     'Turns YouTube’s bilingual subtitles into a quiet reader: follow sentence by sentence in portrait, immerse in landscape, and carry subscriptions, favorites and progress with WebDAV.',
   'settings.aboutVersion': 'v{version}{build}',

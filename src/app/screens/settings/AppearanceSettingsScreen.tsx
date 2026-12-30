@@ -117,11 +117,14 @@ export default function AppearanceSettingsScreen() {
                     { backgroundColor: theme.dark ? preset.dark : preset.light },
                   ]}
                 />
-                <Text style={[styles.accentLabel, { color: theme.colors.text }]}>{label}</Text>
+                <Text numberOfLines={1} style={[styles.accentLabel, { color: theme.colors.text }]}>
+                  {label}
+                </Text>
                 <Ionicons
                   name="checkmark-circle"
                   size={20}
                   color={selected ? theme.colors.primary : 'transparent'}
+                  style={styles.accentCheck}
                 />
               </Pressable>
             );
@@ -229,12 +232,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: RADIUS.pill,
     borderCurve: 'continuous',
-    borderWidth: 1.5,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   accentDot: { width: 24, height: 24, borderRadius: 12 },
   accentLabel: {
     flex: 1,
+    flexShrink: 1,
     fontSize: FONT_SIZE.body,
     fontWeight: FONT_WEIGHT.semibold,
   },
+  accentCheck: { flexShrink: 0 },
 });

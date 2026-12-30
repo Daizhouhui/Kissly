@@ -71,8 +71,9 @@ export default function YoutubeAccountScreen() {
               style={[
                 styles.progressFill,
                 {
-                  width: `${Math.max(2, Math.min(100, Math.round(flow.progress * 100)))}%`,
                   backgroundColor: theme.colors.primary,
+                  transform: [{ scaleX: Math.max(0.02, Math.min(1, flow.progress)) }],
+                  transformOrigin: 'left',
                 },
               ]}
             />
@@ -281,7 +282,10 @@ export default function YoutubeAccountScreen() {
                       </Text>
                     </View>
                     {existing ? (
-                      <Text style={[styles.existingBadge, { color: theme.colors.success }]}>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.existingBadge, { color: theme.colors.success }]}
+                      >
                         {t('youtube.alreadySubscribed')}
                       </Text>
                     ) : null}
@@ -317,7 +321,7 @@ const styles = StyleSheet.create({
   },
   progressSlot: { height: 4, paddingHorizontal: 16 },
   progressTrack: { height: 4, borderRadius: 999, overflow: 'hidden' },
-  progressFill: { height: 4, borderRadius: 999 },
+  progressFill: { height: 4, width: '100%', borderRadius: 999 },
   webCard: {
     flex: 1,
     marginHorizontal: 12,
@@ -384,5 +388,5 @@ const styles = StyleSheet.create({
   },
   reviewName: { ...TYPE_SCALE.rowTitle },
   reviewMeta: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
-  existingBadge: { ...TYPE_SCALE.fieldLabel },
+  existingBadge: { ...TYPE_SCALE.fieldLabel, flexShrink: 0 },
 });

@@ -203,7 +203,7 @@ export default function TranslationSettingsScreen() {
         accessibilityRole="header"
         style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
       >
-        DeepSeek
+        {t('settings.providerDeepseek')}
       </Text>
       <Card style={styles.engineCard}>
         <FormField
@@ -235,7 +235,7 @@ export default function TranslationSettingsScreen() {
         accessibilityRole="header"
         style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
       >
-        SiliconFlow
+        {t('settings.providerSiliconflow')}
       </Text>
       <Card style={styles.engineCard}>
         <FormField
@@ -260,7 +260,7 @@ export default function TranslationSettingsScreen() {
         accessibilityRole="header"
         style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
       >
-        OpenRouter
+        {t('settings.providerOpenrouter')}
       </Text>
       <Card style={styles.engineCard}>
         <FormField

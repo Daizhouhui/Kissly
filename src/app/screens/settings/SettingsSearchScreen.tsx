@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { asHref } from '@/src/app/nav/routes';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { EmptyState, NavHeader, SearchField } from '@/src/ui/components/index';
@@ -84,8 +84,10 @@ export default function SettingsSearchScreen() {
         ]}
       >
         <View style={styles.rowTexts}>
-          <Text style={[styles.rowLabel, { color: theme.colors.text }]}>{item.label}</Text>
-          <Text style={[styles.rowMeta, { color: theme.colors.textTertiary }]}>
+          <Text numberOfLines={1} style={[styles.rowLabel, { color: theme.colors.text }]}>
+            {item.label}
+          </Text>
+          <Text numberOfLines={1} style={[styles.rowMeta, { color: theme.colors.textTertiary }]}>
             {t('settings.searchCurrent', { value: item.valueLabel })}
           </Text>
         </View>
@@ -156,6 +158,6 @@ const styles = StyleSheet.create({
     minHeight: 60,
   },
   rowTexts: { flex: 1 },
-  rowLabel: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold },
-  rowMeta: { fontSize: FONT_SIZE.small, marginTop: 3 },
+  rowLabel: { ...TYPE_SCALE.rowTitle, fontWeight: FONT_WEIGHT.bold },
+  rowMeta: { ...TYPE_SCALE.rowDescription, marginTop: 3 },
 });
