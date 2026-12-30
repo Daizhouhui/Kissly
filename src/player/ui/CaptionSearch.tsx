@@ -6,7 +6,13 @@ import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { formatTime } from './format';
 import { usePlayerT } from './hooks';
-import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
+import {
+  PLAYER_FONT_SIZE,
+  PLAYER_RADIUS,
+  PLAYER_SPACING,
+  PLAYER_TOUCH_TARGET,
+  type PlayerTheme,
+} from './theme';
 import { usePlayerStyles } from './themeContext';
 
 export function CaptionSearch(props: { controller: PlayerController; onJump?: () => void }) {
@@ -66,6 +72,7 @@ export function CaptionSearch(props: { controller: PlayerController; onJump?: ()
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         returnKeyType="search"
+        maxFontSizeMultiplier={1.3}
         testID="caption-search-input"
       />
       {!query.trim() ? (
@@ -156,7 +163,9 @@ const createStyles = (theme: PlayerTheme) =>
     },
     match: {
       flexDirection: 'row',
+      alignItems: 'center',
       gap: PLAYER_SPACING.sm,
+      minHeight: PLAYER_TOUCH_TARGET.minimum,
       paddingVertical: PLAYER_SPACING.xs,
       paddingHorizontal: PLAYER_SPACING.xs,
       borderRadius: PLAYER_RADIUS.control,

@@ -327,6 +327,7 @@ export function subtitleFamily(font: SubtitleFont): string | undefined {
 }
 
 export const CONTROL_SIZE = 44;
-export const RAIL_HEIGHT = 32;
+/** 进度轨命中区高度（视觉轨道保持 4px，命中区按 44pt 触控目标）。 */
+export const RAIL_HIT_HEIGHT = PLAYER_TOUCH_TARGET.minimum;
 export const SHEET_MAX_HEIGHT_RATIO = 0.86;
 export const MAX_FONT_SCALE = 1.5;

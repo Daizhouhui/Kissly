@@ -228,6 +228,7 @@ export function VideoStage(props: {
             accessibilityRole="button"
             accessibilityLabel={playerT('captions.retry')}
             onPress={() => controller.act({ kind: 'retryCaptions' })}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={styles.captionIssue}
             testID="stage-caption-issue"
           >

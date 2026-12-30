@@ -10,7 +10,7 @@ import { selectSeekDisplayTime } from '../state/selectors';
 import { formatSleepRemaining } from '../state/sleep';
 import { formatTime } from './format';
 import { useBuffer, usePlaybackClock, usePlayerSelector, usePlayerT } from './hooks';
-import { PLAYER_FONT_SIZE, PLAYER_SPACING, RAIL_HEIGHT, TYPE, type PlayerTheme } from './theme';
+import { PLAYER_FONT_SIZE, PLAYER_SPACING, RAIL_HIT_HEIGHT, TYPE, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
@@ -214,7 +214,7 @@ const createStyles = (theme: PlayerTheme) =>
       fontVariant: ['tabular-nums'],
     },
     trackHit: {
-      height: RAIL_HEIGHT,
+      height: RAIL_HIT_HEIGHT,
       justifyContent: 'center',
     },
     track: {

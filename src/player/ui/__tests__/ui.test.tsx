@@ -36,6 +36,7 @@ import {
 } from '../primitives';
 import { PRESS_FEEDBACK, PRESS_FEEDBACK_MS } from '../pressFeedback';
 import { ProgressRail } from '../ProgressRail';
+import { RAIL_HIT_HEIGHT } from '../theme';
 import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
@@ -1528,6 +1529,53 @@ describe('W11-B3 press feedback', () => {
     await fireEvent.press(screen.getByTestId('fb-text'));
     await fireEvent.press(screen.getByTestId('fb-chip'));
     expect(onPress).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('W11-B3 touch targets', () => {
+  it('progress rail hit area reaches the 44pt minimum', () => {
+    expect(RAIL_HIT_HEIGHT).toBeGreaterThanOrEqual(44);
+  });
+
+  it('search input caps font scale and match rows have a 44pt minimum height', async () => {
+    const { controller } = await makeController();
+    await render(<CaptionSearch controller={controller} onJump={() => undefined} />);
+    const input = screen.getByTestId('caption-search-input');
+    expect(input.props.maxFontSizeMultiplier).toBe(1.3);
+    await fireEvent.changeText(input, 'second');
+    await waitFor(() => expect(screen.getByTestId('search-match-1')).toBeTruthy(), {
+      timeout: 2000,
+    });
+    const row = screen.getByTestId('search-match-1');
+    const style = Array.isArray(row.props.style) ? row.props.style[0] : row.props.style;
+    expect(style.minHeight).toBeGreaterThanOrEqual(44);
+  });
+
+  it('cue token words carry a read-screen label with the sentence', async () => {
+    await render(
+      <CueTokens
+        cue={{
+          start: 0,
+          end: 2,
+          text: 'Hello world',
+          tokens: [
+            { text: 'Hello', start: 0, end: 1 },
+            { text: ' world', start: 1, end: 2 },
+          ],
+        }}
+        currentTime={0.5}
+        karaokeHighlight={false}
+        vocabularyHighlight={false}
+        vocabularyWords={new Set()}
+        fontSize={20}
+        color="#fff"
+        fontWeight="500"
+        onWordLongPress={() => undefined}
+      />,
+    );
+    const word = screen.getByText('Hello');
+    expect(word.props.accessibilityRole).toBe('button');
+    expect(word.props.accessibilityLabel).toBe('Hello · Hello world');
   });
 });
 
