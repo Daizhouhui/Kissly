@@ -3,9 +3,11 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { formatDuration, formatPercent, relativeTime } from '@/src/app/format';
+import { selectionHaptic } from '@/src/app/platform/haptics';
 import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
+import type { VideoAction, VideoActionId } from './videoActions';
 
 export type VideoCardData = {
   videoId: string;
@@ -27,6 +29,12 @@ export type VideoCardProps = {
   onMenu?: () => void;
   menuLabel?: string;
   subtitle?: string;
+  /** 长按整卡触发动作面板（替代右侧 ⋮ 的主路径）；长按不触发 onPress。 */
+  onLongPress?: () => void;
+  /** 面板动作集（契约透传给接入卡；为空时不挂长按/无障碍动作）。 */
+  actions?: ReadonlyArray<VideoAction>;
+  /** 面板动作分发（契约透传给接入卡）。 */
+  onAction?: (action: VideoActionId) => void;
 };
 
 const YT_THUMB_BASE = 'https://i.ytimg.com/vi';
@@ -68,6 +76,7 @@ export function VideoCard({
   onMenu,
   menuLabel,
   subtitle,
+  onLongPress,
 }: VideoCardProps) {
   const theme = useTheme();
   const { t } = useI18n();
@@ -170,12 +179,28 @@ export function VideoCard({
     </View>
   );
 
+  const handleLongPress = () => {
+    selectionHaptic();
+    onLongPress?.();
+  };
+
   return (
     <View style={variant === 'grid' ? styles.gridCell : undefined}>
       <Pressable
         onPress={onPress}
+        onLongPress={onLongPress ? handleLongPress : undefined}
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityActions={
+          onLongPress ? [{ name: 'longPress', label: t('a11y.videoActions') }] : undefined
+        }
+        onAccessibilityAction={
+          onLongPress
+            ? (event) => {
+                if (event.nativeEvent.actionName === 'longPress') handleLongPress();
+              }
+            : undefined
+        }
         style={({ pressed }) => [
           variant === 'row' ? styles.row : styles.column,
           pressFeedback(pressed, 0.98),
