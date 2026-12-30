@@ -38,7 +38,13 @@ export function SearchField({
         },
       ]}
     >
-      <Ionicons name="search" size={18} color={theme.colors.textTertiary} />
+      <Ionicons
+        name="search"
+        size={18}
+        color={theme.colors.textTertiary}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
       <TextInput
         value={value}
         onChangeText={onChangeText}

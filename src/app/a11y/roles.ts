@@ -9,4 +9,6 @@ export const A11Y_ROLES = {
   radio: 'radio',
   radioGroup: 'radiogroup',
   progressbar: 'progressbar',
+  adjustable: 'adjustable',
+  checkbox: 'checkbox',
 } as const;

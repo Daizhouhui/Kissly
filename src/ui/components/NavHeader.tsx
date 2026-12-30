@@ -15,6 +15,10 @@ export type NavHeaderProps = {
 export function NavHeader({ title, subtitle, onBack, right }: NavHeaderProps) {
   const theme = useTheme();
   const { t } = useI18n();
+  const subtitleText = subtitle?.trim();
+  const headerLabel = subtitleText
+    ? t('a11y.headerWithSubtitle', { title, subtitle: subtitleText })
+    : title;
   return (
     <View style={[styles.row, { paddingHorizontal: onBack ? 8 : 16 }]}>
       {onBack ? (
@@ -28,14 +32,19 @@ export function NavHeader({ title, subtitle, onBack, right }: NavHeaderProps) {
       <View style={styles.titles}>
         <Text
           accessibilityRole={A11Y_ROLES.header}
-          accessibilityLabel={title}
+          accessibilityLabel={headerLabel}
           style={[styles.title, { color: theme.colors.text }]}
           numberOfLines={2}
         >
           {title}
         </Text>
-        {subtitle ? (
-          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+        {subtitleText ? (
+          <Text
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.subtitle, { color: theme.colors.textSecondary }]}
+            numberOfLines={2}
+          >
             {subtitle}
           </Text>
         ) : null}

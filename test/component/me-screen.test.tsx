@@ -209,7 +209,7 @@ describe('MeScreen（W5-13a 我的页视觉与统计卡）', () => {
     await fireEvent.press(screen.getByLabelText(t('a11y.settingsSearchEntry')));
     expect(mockPush).toHaveBeenLastCalledWith('/settings/search');
 
-    await fireEvent.press(screen.getByLabelText(/^账号，当前/));
+    await fireEvent.press(screen.getByLabelText(/^账号，/));
     expect(mockPush).toHaveBeenLastCalledWith('/youtube-account');
 
     await fireEvent.press(screen.getByLabelText(/^历史记录，当前/));
@@ -221,10 +221,10 @@ describe('MeScreen（W5-13a 我的页视觉与统计卡）', () => {
     await fireEvent.press(screen.getByLabelText(/^外观，当前/));
     expect(mockPush).toHaveBeenLastCalledWith('/settings/appearance');
 
-    await fireEvent.press(screen.getByLabelText(/^WebDAV 同步，当前/));
+    await fireEvent.press(screen.getByLabelText(/^WebDAV 同步，/));
     expect(mockPush).toHaveBeenLastCalledWith('/settings/webdav');
 
-    await fireEvent.press(screen.getByLabelText(t('me.more')));
+    await fireEvent.press(screen.getByLabelText(new RegExp(`^${t('me.more')}，`)));
     expect(mockPush).toHaveBeenLastCalledWith('/settings/more');
   });
 });
