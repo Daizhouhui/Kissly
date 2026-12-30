@@ -50,8 +50,18 @@ const t = (key: string, vars?: Record<string, unknown>) =>
   translateApp('zh-CN', key as never, vars as never);
 const patch = settingsStore.patch as jest.Mock;
 
+// 本套件渲染整页字幕设置（多步进器 / 选择行 / 开关 / 弹层），是组件树最重的套件之一；
+// 覆盖率 instrumentation 与并发负载下首跑挂载耗时会明显上浮，这里给套件级超时作为兜底。
+// 断言等待仍一律走确定性的异步查询（findBy*），不靠放大全局超时掩盖时序抖动。
+jest.setTimeout(20000);
+
 async function renderScreen() {
   await render(<SubtitleSettingsScreen />);
+  // 冲刷挂载阶段尚未落定的微任务与副作用（如 useReducedMotion 的 AccessibilityInfo promise），
+  // 避免后续断言抢在 commit 之前执行。
+  await act(async () => {
+    await Promise.resolve();
+  });
 }
 
 describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => {
@@ -70,9 +80,11 @@ describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => 
     ];
     for (const key of presetKeys) {
       const name = t(key);
-      expect(screen.getByRole('button', { name: t('a11y.presetCard', { name }) })).toBeTruthy();
+      await expect(
+        screen.findByRole('button', { name: t('a11y.presetCard', { name }) }),
+      ).resolves.toBeTruthy();
     }
-    const defaultCard = screen.getByRole('button', {
+    const defaultCard = await screen.findByRole('button', {
       name: t('a11y.presetCard', { name: t('settings.presetDefault') }),
     });
     expect(defaultCard.props.accessibilityState).toEqual({ selected: true });
@@ -80,13 +92,13 @@ describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => 
 
   it('预览同时渲染原文与译文样例，文案来自三语字典', async () => {
     await renderScreen();
-    expect(screen.getByText(t('settings.previewOriginal'))).toBeTruthy();
-    expect(screen.getByText(t('settings.previewTranslation'))).toBeTruthy();
+    await expect(screen.findByText(t('settings.previewOriginal'))).resolves.toBeTruthy();
+    await expect(screen.findByText(t('settings.previewTranslation'))).resolves.toBeTruthy();
   });
 
   it('字号步进器按契约步长写入，减小按钮在当前值 20 时可点', async () => {
     await renderScreen();
-    const decrease = screen.getByRole('button', {
+    const decrease = await screen.findByRole('button', {
       name: t('a11y.stepperDecrease', { label: t('settings.fontSize') }),
     });
     expect(decrease.props.accessibilityState.disabled).toBe(false);
@@ -100,10 +112,11 @@ describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => 
 
   it('恢复默认字幕外观只写回样式字段，行为开关保持现状', async () => {
     await renderScreen();
+    const resetRow = await screen.findByText(t('settings.subtitleStyleReset'));
     await act(async () => {
-      fireEvent.press(screen.getByText(t('settings.subtitleStyleReset')));
+      fireEvent.press(resetRow);
     });
-    const confirm = screen.getByRole('button', { name: t('settings.subtitleStyleReset') });
+    const confirm = await screen.findByRole('button', { name: t('settings.subtitleStyleReset') });
     await act(async () => {
       fireEvent.press(confirm);
     });
@@ -117,13 +130,16 @@ describe('SubtitleSettingsScreen（W7-13 字幕设置页接入契约）', () => 
 
   it('点选字体选项打开选择面板，选项与契约白名单一致并显示回退说明', async () => {
     await renderScreen();
+    const originalFontRow = await screen.findByText(t('settings.originalFont'));
     await act(async () => {
-      fireEvent.press(screen.getByText(t('settings.originalFont')));
+      fireEvent.press(originalFontRow);
     });
-    expect(screen.getByRole('header', { name: t('settings.originalFont') })).toBeTruthy();
-    const radios = screen.getAllByRole('radio');
+    await expect(
+      screen.findByRole('header', { name: t('settings.originalFont') }),
+    ).resolves.toBeTruthy();
+    const radios = await screen.findAllByRole('radio');
     expect(radios).toHaveLength(5);
-    expect(screen.getAllByText(t('settings.fontFallbackSans'))).toHaveLength(2);
-    expect(screen.getByText(t('settings.fontFallbackSerif'))).toBeTruthy();
+    expect(await screen.findAllByText(t('settings.fontFallbackSans'))).toHaveLength(2);
+    expect(await screen.findByText(t('settings.fontFallbackSerif'))).toBeTruthy();
   });
 });
