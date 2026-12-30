@@ -175,8 +175,7 @@ export default function YoutubeAccountScreen() {
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => flow.setReviewOpen(false)}
-            accessibilityRole="button"
-            accessibilityLabel={t('a11y.closeSheet')}
+            accessible={false}
           />
           <View
             accessibilityViewIsModal

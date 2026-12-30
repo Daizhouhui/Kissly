@@ -85,6 +85,9 @@ export function VideoCard({
   const label = [
     video.title,
     video.channelTitle,
+    showMetaDuration && duration ? duration : '',
+    video.published ? relativeTime(video.published, t) : '',
+    subtitle ?? '',
     percent > 0 ? t('feed.watchedPercent', { percent }) : '',
   ]
     .filter(Boolean)

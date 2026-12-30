@@ -328,6 +328,12 @@ export default function SubscriptionsScreen() {
         renderItem={({ item }) => {
           const realIndex = indexById.get(item.channelId) ?? -1;
           const checked = selected.has(item.channelId);
+          const rowMeta = [item.handle, item.subscriberCount, item.videoCount]
+            .filter(Boolean)
+            .join(' · ');
+          const rowLabel = [t('a11y.openChannelButton', { title: item.title }), rowMeta]
+            .filter(Boolean)
+            .join('，');
           return (
             <View style={[styles.row, { borderBottomColor: theme.colors.divider }]}>
               {manage ? (
@@ -349,7 +355,7 @@ export default function SubscriptionsScreen() {
               <Pressable
                 onPress={() => (manage ? toggleSelected(item.channelId) : openChannel(item))}
                 accessibilityRole="button"
-                accessibilityLabel={t('a11y.openChannelButton', { title: item.title })}
+                accessibilityLabel={rowLabel}
                 style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.7 : 1 }]}
               >
                 <ChannelAvatar uri={item.avatar} name={item.title} size={48} />

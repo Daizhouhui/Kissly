@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ElementRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -27,6 +27,7 @@ import {
   type ChannelPlaylist,
 } from '@/src/app/facades/youtubeFacade';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
+import { focusView } from '@/src/app/a11y/focus';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -82,6 +83,11 @@ export default function ChannelScreen() {
   const [playlistVideoMore, setPlaylistVideoMore] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const loadingMoreRef = useRef(false);
+  const playlistModalRef = useRef<ElementRef<typeof View> | null>(null);
+
+  useEffect(() => {
+    if (openPlaylist) focusView(playlistModalRef);
+  }, [openPlaylist]);
 
   useAndroidBackHandler(() => {
     if (openPlaylist) {
@@ -437,7 +443,12 @@ export default function ChannelScreen() {
               void loadPlaylistVideos(item, false);
             }}
             accessibilityRole="button"
-            accessibilityLabel={t('a11y.playlistButton', { title: item.title })}
+            accessibilityLabel={[
+              t('a11y.playlistButton', { title: item.title }),
+              item.videoCount ? t('channel.playlistVideos', { count: item.videoCount }) : '',
+            ]
+              .filter(Boolean)
+              .join('，')}
             style={({ pressed }) => [
               styles.playlistRow,
               { borderBottomColor: theme.colors.divider, opacity: pressed ? 0.8 : 1 },
@@ -491,6 +502,8 @@ export default function ChannelScreen() {
         onRequestClose={() => setOpenPlaylist(null)}
       >
         <View
+          ref={playlistModalRef}
+          accessibilityViewIsModal
           style={[
             styles.modalRoot,
             { backgroundColor: theme.colors.background, paddingTop: insets.top },

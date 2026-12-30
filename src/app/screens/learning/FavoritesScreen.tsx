@@ -11,6 +11,7 @@ import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { asHref, parseFavoritesTab, playerHref, type FavoritesTab } from '@/src/app/nav/routes';
 import { formatDuration, relativeTime } from '@/src/app/format';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -215,6 +216,14 @@ export default function FavoritesScreen() {
 
   const renderSentence = (item: SentenceFavorite) => {
     const checked = selected.has(item.id);
+    const sentenceLabel = [
+      t('a11y.sentenceRow', { text: item.text }),
+      item.translation,
+      item.videoTitle,
+      t('favorites.savedAt', { time: relativeTime(item.savedAt, t) }),
+    ]
+      .filter(Boolean)
+      .join('，');
     return (
       <Pressable
         onPress={() =>
@@ -228,9 +237,9 @@ export default function FavoritesScreen() {
                 resumeAt: item.start,
               })
         }
-        accessibilityRole="button"
-        accessibilityLabel={t('a11y.sentenceRow', { text: item.text })}
-        accessibilityState={{ selected: checked }}
+        accessibilityRole={manage ? A11Y_ROLES.checkbox : A11Y_ROLES.button}
+        accessibilityLabel={sentenceLabel}
+        accessibilityState={manage ? { checked } : undefined}
         style={({ pressed }) => [
           styles.sentenceCard,
           {

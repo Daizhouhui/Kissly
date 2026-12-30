@@ -139,6 +139,35 @@ describe('FavoritesScreen（B8 收藏管理页）', () => {
     expect(screen.getByText(/喜欢的视频/)).toBeTruthy();
   });
 
+  it('句子收藏行：普通态为 button，可读标签含原文/译文/视频标题/收藏时间', async () => {
+    await renderFavorites({ videos: [], sentences: [sentenceItem] });
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('favorites.tabSentence') }));
+    });
+    const row = screen.getByRole('button', { name: /Hello world/ });
+    const label = String(row.props.accessibilityLabel);
+    expect(label).toContain('Hello world');
+    expect(label).toContain('你好世界');
+    expect(label).toContain('喜欢的视频');
+    expect(label).toContain(t('favorites.savedAt', { time: '' }));
+  });
+
+  it('句子收藏行：管理态角色为 checkbox 并暴露 checked 态', async () => {
+    await renderFavorites({ videos: [], sentences: [sentenceItem] });
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('favorites.tabSentence') }));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('a11y.manageButton')));
+    });
+    const row = screen.getByRole('checkbox');
+    expect(row.props.accessibilityState).toEqual({ checked: false });
+    await act(async () => {
+      fireEvent.press(row);
+    });
+    expect(row.props.accessibilityState).toEqual({ checked: true });
+  });
+
   it('管理流程：进入管理 → 全选 → 删除确认 → 调用 removeMany', async () => {
     favorites.removeMany.mockResolvedValue(ok([] as FavoriteItem[]));
     await renderFavorites({ videos: [videoItem], sentences: [] });
