@@ -179,9 +179,7 @@ export function VideoCard({
         {thumbMedia}
         {duration ? (
           <View style={[styles.duration, { backgroundColor: theme.colors.overlay }]}>
-            <Text style={[styles.durationText, { color: theme.colors.textInverse }]}>
-              {duration}
-            </Text>
+            <Text style={[styles.durationText, { color: theme.colors.onOverlay }]}>{duration}</Text>
           </View>
         ) : null}
         {progressTrack}

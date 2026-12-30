@@ -184,11 +184,11 @@ export function WatchingStackDeck({
             </Text>
             {remaining !== null ? (
               <View style={[styles.pill, { backgroundColor: theme.colors.overlay }]}>
-                <Ionicons name="play" size={11} color={theme.colors.textInverse} />
+                <Ionicons name="play" size={11} color={theme.colors.onOverlay} />
                 <View
                   style={[
                     styles.miniTrack,
-                    { backgroundColor: withAlpha(theme.colors.textInverse, 0.3) },
+                    { backgroundColor: withAlpha(theme.colors.onOverlay, 0.3) },
                   ]}
                 >
                   <View
@@ -198,7 +198,7 @@ export function WatchingStackDeck({
                     ]}
                   />
                 </View>
-                <Text style={[styles.pillText, { color: theme.colors.textInverse }]}>
+                <Text style={[styles.pillText, { color: theme.colors.onOverlay }]}>
                   {t('feed.remainingMinutes', { count: remaining })}
                 </Text>
               </View>
