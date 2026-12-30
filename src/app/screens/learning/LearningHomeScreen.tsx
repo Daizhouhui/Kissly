@@ -98,17 +98,30 @@ export default function LearningHomeScreen() {
 
   const body = () => {
     if (resource.state.status === 'loading') {
-      return <LearningHomeSkeleton bottomInset={insets.bottom} />;
+      return (
+        <>
+          <LearningHeader />
+          <LearningHomeSkeleton bottomInset={insets.bottom} />
+        </>
+      );
     }
     if (resource.state.status === 'error') {
-      return <ErrorState error={resource.state.error} onRetry={resource.reload} />;
+      return (
+        <>
+          <LearningHeader />
+          <ErrorState error={resource.state.error} onRetry={resource.reload} />
+        </>
+      );
     }
     return (
       <ScrollView
         ref={scrollRef}
+        testID="learning-home-scroll"
+        stickyHeaderIndices={[0]}
         contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
+        <LearningHeader />
         <Card style={styles.heroCard}>
           <View style={styles.heroHeader}>
             <View style={styles.flex}>
@@ -356,21 +369,34 @@ export default function LearningHomeScreen() {
   };
 
   return (
+    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+      <View style={styles.flex}>{body()}</View>
+    </View>
+  );
+}
+
+function LearningHeader() {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const insets = useSafeAreaInsets();
+  return (
     <View
+      testID="learning-home-header"
       style={[
-        styles.root,
-        { backgroundColor: theme.colors.background, paddingTop: insets.top + 8 },
+        styles.stickyHeader,
+        {
+          backgroundColor: theme.colors.background,
+          borderBottomColor: theme.colors.border,
+          paddingTop: insets.top + 8,
+        },
       ]}
     >
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
-          {t('learning.title')}
-        </Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          {t('learning.subtitle')}
-        </Text>
-      </View>
-      <View style={styles.flex}>{body()}</View>
+      <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+        {t('learning.title')}
+      </Text>
+      <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+        {t('learning.subtitle')}
+      </Text>
     </View>
   );
 }
@@ -488,7 +514,11 @@ function LinkCard(props: {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: 4 },
+  stickyHeader: {
+    paddingHorizontal: 16,
+    paddingBottom: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   title: { fontSize: 34, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.8 },
   subtitle: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
   content: {

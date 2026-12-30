@@ -1,5 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ok } from '@/src/core/foundation';
+import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import type {
   HistoryItem,
   SentenceFavorite,
@@ -69,6 +71,8 @@ const repositories = learning as unknown as {
 
 const t = (key: string, vars?: Record<string, unknown>) =>
   translateApp('zh-CN', key as never, vars as never);
+
+const lightTheme = buildAppTheme('light', 'blue', 'subtle');
 
 const now = Date.now();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -140,6 +144,7 @@ describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
     expect(
       screen.getByTestId('learning-home-skeleton', { includeHiddenElements: true }),
     ).toBeTruthy();
+    expect(screen.getByTestId('learning-home-header')).toBeTruthy();
     expect(screen.queryByText(t('learning.queueTitle'))).toBeNull();
     expect(screen.queryByText(t('common.loading'))).toBeNull();
   });
@@ -222,6 +227,22 @@ describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
     expect(screen.queryByText(/AI Talk/)).toBeNull();
     expect(screen.queryByText('跟读')).toBeNull();
     // 页面标题「学习」只出现一次：不保留重复的旧分区标题
+    expect(screen.getAllByText(t('learning.title'))).toHaveLength(1);
+  });
+
+  it('标题行作为 ScrollView 首行吸顶：不透明底色、安全区顶部留白，ScrollView 声明 stickyHeaderIndices', async () => {
+    await renderLoaded([word('w-learning', 'learning', now + DAY_MS)], [], [historyItem]);
+
+    const scroll = screen.getByTestId('learning-home-scroll');
+    expect(scroll.props.stickyHeaderIndices).toEqual([0]);
+
+    const header = screen.getByTestId('learning-home-header');
+    const headerStyle = StyleSheet.flatten(header.props.style);
+    expect(headerStyle.backgroundColor).toBe(lightTheme.colors.background);
+    expect(headerStyle.borderBottomColor).toBeTruthy();
+    expect(headerStyle.paddingTop).toBeGreaterThanOrEqual(8);
+
+    // 标题文字仍只渲染一次，标题行位于滚动内容首行
     expect(screen.getAllByText(t('learning.title'))).toHaveLength(1);
   });
 });
