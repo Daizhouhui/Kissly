@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { ok, err, AppError } from '@/src/core/foundation';
 import type { HistoryItem } from '@/src/core/learning';
@@ -6,10 +6,12 @@ import type { VideoItem } from '@/src/core/library';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
 
+const mockPush = jest.fn();
+
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
-    useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+    useRouter: () => ({ back: jest.fn(), push: mockPush, replace: jest.fn() }),
     useLocalSearchParams: () => ({}),
     useFocusEffect: (callback: () => void) => {
       useEffect(() => {
@@ -44,8 +46,16 @@ jest.mock('@/src/app/i18n/useI18n', () => {
 
 jest.mock('@/src/app/runtime/services', () => ({
   subscriptions: { list: jest.fn() },
-  learning: { history: { list: jest.fn() } },
+  learning: {
+    favorites: { list: jest.fn(), toggle: jest.fn(), remove: jest.fn() },
+    history: { list: jest.fn(), remove: jest.fn() },
+  },
   feed: { loadPodcastFeed: jest.fn() },
+}));
+
+jest.mock('@/src/app/files/shareVideo', () => ({
+  shareVideoLink: jest.fn(async () => true),
+  copyVideoLink: jest.fn(async () => true),
 }));
 
 jest.mock('@/src/app/hooks/useTranslatedTitles', () => {
@@ -63,7 +73,10 @@ import { feed, learning, subscriptions } from '@/src/app/runtime/services';
 import PodcastScreen from '@/src/app/screens/podcast/PodcastScreen';
 
 const subs = subscriptions as unknown as { list: jest.Mock };
-const history = learning as unknown as { history: { list: jest.Mock } };
+const history = learning as unknown as { history: { list: jest.Mock; remove: jest.Mock } };
+const favorites = learning as unknown as {
+  favorites: { list: jest.Mock; toggle: jest.Mock; remove: jest.Mock };
+};
 const feedRepo = feed as unknown as { loadPodcastFeed: jest.Mock };
 
 const t = (key: string, vars?: Record<string, unknown>) =>
@@ -96,9 +109,12 @@ const historyItem: HistoryItem = {
 
 const light = buildAppTheme('light', 'blue', 'subtle');
 
-async function renderPodcast() {
+async function renderPodcast(options?: { favoritedVideoIds?: string[] }) {
   subs.list.mockResolvedValue(ok([subscription]));
   history.history.list.mockResolvedValue(ok([historyItem]));
+  favorites.favorites.list.mockResolvedValue(
+    ok((options?.favoritedVideoIds ?? []).map((videoId) => ({ videoId, savedAt: 1 }))),
+  );
   feedRepo.loadPodcastFeed.mockResolvedValue(ok([episode]));
   await act(async () => {
     render(<PodcastScreen />);
@@ -170,5 +186,107 @@ describe('PodcastScreen（W8-06c 播客标题行 sticky 吸顶）', () => {
 
     expect(screen.queryByTestId('podcast-episode-list')).toBeNull();
     expect(screen.getByText(t('common.error'))).toBeTruthy();
+  });
+});
+
+describe('PodcastScreen 视频行长按操作面板（W8-05-3）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    favorites.favorites.toggle.mockResolvedValue(ok({ added: true, items: [] }));
+    history.history.remove.mockResolvedValue(ok(undefined));
+  });
+
+  async function longPressEpisodeCard() {
+    const card = screen.getByRole('button', { name: /长访谈节目，频道 A/ });
+    await act(async () => {
+      await fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+  }
+
+  async function longPressContinueCard() {
+    const card = screen.getByRole('button', { name: /继续观看/ });
+    await act(async () => {
+      await fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+  }
+
+  it('V3 集数行长按弹出 video 实体面板：收藏/标已看/移除继续看/查看频道/分享/复制链接', async () => {
+    await renderPodcast();
+
+    await longPressEpisodeCard();
+
+    expect(screen.getAllByText(episode.title).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: t('feed.actionFavorite') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionMarkWatched') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionRemoveWatching') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionOpenChannel') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionShare') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionCopyLink') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('feed.actionUnfavorite') })).toBeNull();
+  });
+
+  it('已收藏的集数行长按：面板首动作为取消收藏', async () => {
+    await renderPodcast({ favoritedVideoIds: [episode.videoId] });
+
+    await longPressEpisodeCard();
+
+    expect(screen.getByRole('button', { name: t('feed.actionUnfavorite') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('feed.actionFavorite') })).toBeNull();
+  });
+
+  it('V4 继续收听横卡长按弹出 history 实体面板：删除历史/分享/复制链接，无收藏与查看频道', async () => {
+    await renderPodcast();
+
+    await longPressContinueCard();
+
+    expect(screen.getByRole('button', { name: t('feed.actionRemoveHistory') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionShare') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionCopyLink') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('feed.actionOpenChannel') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('feed.actionFavorite') })).toBeNull();
+  });
+
+  it('点选收藏动作调用 favorites.toggle 并关闭面板', async () => {
+    await renderPodcast();
+    await longPressEpisodeCard();
+
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: t('feed.actionFavorite') }));
+    });
+
+    expect(favorites.favorites.toggle).toHaveBeenCalledWith(
+      expect.objectContaining({ videoId: episode.videoId }),
+    );
+    expect(screen.queryByRole('button', { name: t('feed.actionFavorite') })).toBeNull();
+  });
+
+  it('V4 点选删除历史记录调用 history.remove 并关闭面板', async () => {
+    await renderPodcast();
+    await longPressContinueCard();
+
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: t('feed.actionRemoveHistory') }));
+    });
+
+    expect(history.history.remove).toHaveBeenCalledWith([historyItem.videoId]);
+    expect(screen.queryByRole('button', { name: t('feed.actionRemoveHistory') })).toBeNull();
+  });
+
+  it('点取消按钮关闭面板', async () => {
+    await renderPodcast();
+    await longPressEpisodeCard();
+
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: t('common.cancel') }));
+    });
+
+    expect(screen.queryByRole('button', { name: t('feed.actionFavorite') })).toBeNull();
+  });
+
+  it('长按不触发打开视频跳转', async () => {
+    await renderPodcast();
+    await longPressEpisodeCard();
+
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
