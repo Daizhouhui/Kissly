@@ -1464,6 +1464,19 @@ function mockGestureHandlers(): MockPanGestureHandlers {
   return registry.current!.handlers;
 }
 
+function mockGestureRegistry(): unknown {
+  const registry = (
+    globalThis as unknown as { __playerGestureRegistry: { current: unknown } | null }
+  ).__playerGestureRegistry;
+  return registry?.current ?? null;
+}
+
+function flattenGestures(gesture: { children?: unknown[] } | null): unknown[] {
+  if (!gesture) return [];
+  const children = Array.isArray(gesture.children) ? gesture.children : [];
+  return [gesture, ...children.flatMap((child) => flattenGestures(child as never))];
+}
+
 describe('W11-B3 gesture migration', () => {
   it('progress rail previews during drag and commits on release', async () => {
     const { controller } = await makeController();
@@ -1509,6 +1522,59 @@ describe('W11-B3 gesture migration', () => {
     const reported = onPositionChange.mock.lastCall?.[0] as number;
     expect(reported).toBeGreaterThanOrEqual(0);
     expect(reported).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('W11-B3 runOnJS regression (真机 Worklets 崩溃修复)', () => {
+  it('progress rail pan dispatches callbacks on the JS thread', async () => {
+    const { controller } = await makeController();
+    await render(<ProgressRail controller={controller} />);
+    const gestures = flattenGestures(mockGestureRegistry() as never);
+    expect(gestures.length).toBeGreaterThan(0);
+    for (const gesture of gestures) {
+      expect((gesture as { config: { runOnJS: boolean } }).config.runOnJS).toBe(true);
+    }
+  });
+
+  it('gesture layer longPress / tap / movePan all run on the JS thread', async () => {
+    const { controller } = await makeController();
+    await render(
+      <Wrapper>
+        <GestureLayer controller={controller} enabled />
+      </Wrapper>,
+    );
+    const gestures = flattenGestures(mockGestureRegistry() as never);
+    // longPress + tap + movePan 三条独立手势，外加两个组合节点。
+    expect(gestures.filter((g) => (g as { config: unknown }).config).length).toBeGreaterThanOrEqual(
+      3,
+    );
+    for (const gesture of gestures) {
+      const config = (gesture as { config: { runOnJS?: boolean } }).config;
+      if (Object.keys(config).length === 0) continue;
+      expect(config.runOnJS).toBe(true);
+    }
+  });
+
+  it('overlay subtitle positionPan dispatches callbacks on the JS thread', async () => {
+    const { controller } = await makeController();
+    await render(
+      <OverlaySubtitle
+        controller={controller}
+        positionAdjusting
+        onPositionChange={() => undefined}
+      />,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    screen.getByTestId('overlay-subtitle').props.onLayout({
+      nativeEvent: { layout: { height: 100 } },
+    });
+    const gestures = flattenGestures(mockGestureRegistry() as never);
+    expect(gestures.length).toBeGreaterThan(0);
+    for (const gesture of gestures) {
+      expect((gesture as { config: { runOnJS: boolean } }).config.runOnJS).toBe(true);
+    }
   });
 });
 

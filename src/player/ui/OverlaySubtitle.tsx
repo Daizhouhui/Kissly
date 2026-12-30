@@ -71,8 +71,10 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
   const adjusting = positionAdjusting === true;
 
   // 位置拖动：位移增量在手势回调内计算，仅把目标位置回传 RN；依赖为稳定标量，避免 responder 重建。
+  // 回调内调 onPositionChange / ref，走 JS 线程，避免 Worklets 跨线程同步调用崩溃。
   const positionPan = Gesture.Pan()
     .enabled(adjusting)
+    .runOnJS(true)
     .onBegin((event) => {
       landscapePositionRef.current = settings.landscapePosition;
       void event;

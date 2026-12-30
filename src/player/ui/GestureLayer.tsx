@@ -90,16 +90,19 @@ export function GestureLayer(props: { controller: PlayerController; enabled: boo
     }
   };
 
+  // 回调内调 controller.act / ref / 选择触觉等 JS 函数，全部走 JS 线程，避免 Worklets 跨线程同步调用崩溃。
   const longPress = Gesture.LongPress()
     .minDuration(LONG_PRESS_MS)
     .maxDistance(MOVE_CANCEL_DP)
+    .runOnJS(true)
     .onStart(holdStart)
     .onEnd(holdEnd);
 
-  const tap = Gesture.Tap().enabled(!sheetOpen).onEnd(decideTap);
+  const tap = Gesture.Tap().enabled(!sheetOpen).runOnJS(true).onEnd(decideTap);
 
   const movePan = Gesture.Pan()
     .enabled(!sheetOpen)
+    .runOnJS(true)
     .onUpdate((event: GestureUpdateEvent<PanGestureHandlerEventPayload>) => {
       ref.current.movedDy = event.translationY;
     });
