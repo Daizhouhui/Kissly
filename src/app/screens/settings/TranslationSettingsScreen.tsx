@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import {
@@ -34,6 +34,9 @@ export default function TranslationSettingsScreen() {
   const [providerOpen, setProviderOpen] = useState(false);
   const [timeoutOpen, setTimeoutOpen] = useState(false);
   const [pendingProfileDelete, setPendingProfileDelete] = useState<string | null>(null);
+  const providerTriggerRef = useRef<unknown>(null);
+  const timeoutTriggerRef = useRef<unknown>(null);
+  const profileDeleteTriggerRef = useRef<unknown>(null);
 
   const healthLabel = (id: ProviderId): string => {
     const snapshot = vm.healthFor(id);
@@ -144,6 +147,7 @@ export default function TranslationSettingsScreen() {
           icon="language-outline"
           iconTone="primary"
           onPress={() => setProviderOpen(true)}
+          triggerRef={providerTriggerRef}
         />
         <SettingChoiceRow
           label={t('settings.requestTimeout')}
@@ -152,6 +156,7 @@ export default function TranslationSettingsScreen() {
           icon="timer-outline"
           onPress={() => setTimeoutOpen(true)}
           last
+          triggerRef={timeoutTriggerRef}
         />
       </Card>
 
@@ -347,6 +352,7 @@ export default function TranslationSettingsScreen() {
                 compact
                 onPress={() => setPendingProfileDelete(vm.activeProfile.id)}
                 accessibilityLabel={t('a11y.deleteProfile', { name: vm.activeProfile.name })}
+                triggerRef={profileDeleteTriggerRef}
               />
             </View>
           </>
@@ -378,6 +384,7 @@ export default function TranslationSettingsScreen() {
         ]}
         onSelect={(value) => vm.setProvider(value as ProviderId)}
         onClose={() => setProviderOpen(false)}
+        returnFocusRef={providerTriggerRef}
       />
       <ChoiceSheet
         visible={timeoutOpen}
@@ -389,6 +396,7 @@ export default function TranslationSettingsScreen() {
         }))}
         onSelect={(value) => vm.setTimeoutMs(Number(value))}
         onClose={() => setTimeoutOpen(false)}
+        returnFocusRef={timeoutTriggerRef}
       />
       <ConfirmDialog
         visible={pendingProfileDelete !== null}
@@ -403,6 +411,7 @@ export default function TranslationSettingsScreen() {
           setPendingProfileDelete(null);
         }}
         onCancel={() => setPendingProfileDelete(null)}
+        returnFocusRef={profileDeleteTriggerRef}
       />
     </SettingsScaffold>
   );

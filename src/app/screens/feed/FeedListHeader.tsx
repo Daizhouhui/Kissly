@@ -3,6 +3,7 @@ import type { ElementRef, RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { FeedFilter, VideoItem } from '@/src/core/library';
 import type { DiscoverLayout } from '@/src/core/settings';
+import type { TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { relativeTime } from '@/src/app/format';
 import { FONT_SIZE, space } from '@/src/core/foundation/tokens';
@@ -27,6 +28,7 @@ export type FeedListHeaderProps = {
   updatedAt?: number;
   onOpenVideo: (video: VideoItem) => void;
   onLongPressVideo?: (video: VideoItem) => void;
+  triggerRefFor?: (videoId: string) => TriggerRef;
 };
 
 /**
@@ -44,6 +46,7 @@ export function FeedListHeader({
   updatedAt,
   onOpenVideo,
   onLongPressVideo,
+  triggerRefFor,
 }: FeedListHeaderProps) {
   const { t } = useI18n();
   const theme = useTheme();
@@ -56,6 +59,7 @@ export function FeedListHeader({
           historyById={historyById}
           onOpenVideo={onOpenVideo}
           onLongPressVideo={onLongPressVideo}
+          triggerRefFor={triggerRefFor}
         />
       ) : null}
       <View style={styles.filterRow}>

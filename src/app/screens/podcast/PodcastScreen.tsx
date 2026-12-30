@@ -45,6 +45,7 @@ import { VideoCard } from '@/src/app/screens/shared/VideoCard';
 import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
 import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
 import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
+import { useTriggerRefs, type TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { selectionHaptic } from '@/src/app/platform/haptics';
 import type { AmbientSource } from '@/src/ui/theme/useAmbientGradient';
 import { RootBackground, type AmbientConfig } from '@/src/ui/root-background';
@@ -60,6 +61,7 @@ type PodcastRowViewProps = {
   progress: number | undefined;
   onOpenVideo: (video: VideoItem) => void;
   onLongPress: () => void;
+  triggerRef?: TriggerRef;
 };
 
 const PodcastRowView = memo(function PodcastRowView({
@@ -68,6 +70,7 @@ const PodcastRowView = memo(function PodcastRowView({
   progress,
   onOpenVideo,
   onLongPress,
+  triggerRef,
 }: PodcastRowViewProps) {
   const title = displayTitle(item.title, translated);
   return (
@@ -85,6 +88,7 @@ const PodcastRowView = memo(function PodcastRowView({
       }}
       onPress={() => onOpenVideo(item)}
       onLongPress={onLongPress}
+      triggerRef={triggerRef}
     />
   );
 });
@@ -157,6 +161,7 @@ export default function PodcastScreen() {
   // Refreshing re-entry guard: a second pull-to-refresh must not stack on the
   // in-flight podcast load.
   const refreshingRef = useRef(false);
+  const { getRef, setRef } = useTriggerRefs();
 
   const subs = useAsyncResource(() => subscriptions.list(), []);
   const history = useAsyncResource(() => learning.history.list(), []);
@@ -307,6 +312,7 @@ export default function PodcastScreen() {
                 return (
                   <Pressable
                     key={item.videoId}
+                    ref={setRef(item.videoId)}
                     onPress={() =>
                       router.push(
                         asHref(
@@ -388,7 +394,7 @@ export default function PodcastScreen() {
         />
       </View>
     ),
-    [continueListening, channelOptions, channelFilter, visibleEpisodes, theme, router, t],
+    [continueListening, channelOptions, channelFilter, visibleEpisodes, theme, router, t, setRef],
   );
 
   const renderItem = useCallback(
@@ -401,6 +407,7 @@ export default function PodcastScreen() {
           translated={translated}
           progress={historyById.get(item.episode.videoId)?.progress}
           onOpenVideo={openVideo}
+          triggerRef={getRef(item.episode.videoId)}
           onLongPress={() =>
             setPanelEntity({
               kind: 'video',
@@ -411,7 +418,7 @@ export default function PodcastScreen() {
         />
       );
     },
-    [translated, historyById, openVideo, favoriteIds, renderDeckHeader],
+    [translated, historyById, openVideo, favoriteIds, renderDeckHeader, getRef],
   );
 
   const body = () => {
@@ -513,6 +520,7 @@ export default function PodcastScreen() {
           setPanelEntity(null);
         }}
         onClose={() => setPanelEntity(null)}
+        returnFocusRef={panelEntity ? getRef(panelEntity.video.videoId) : undefined}
       />
     </View>
   );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { INTERFACE_LANGUAGES } from '@/src/core/foundation';
 import { TYPE_SCALE } from '@/src/core/foundation/tokens';
@@ -19,6 +19,14 @@ export default function LanguageSettingsScreen() {
   const theme = useTheme();
   const settings = useSettings((value) => value);
   const [picker, setPicker] = useState<PickerKind>(null);
+  const learningTriggerRef = useRef<unknown>(null);
+  const targetTriggerRef = useRef<unknown>(null);
+  const interfaceTriggerRef = useRef<unknown>(null);
+  const pickerTriggerRefs: Record<NonNullable<PickerKind>, typeof learningTriggerRef> = {
+    learning: learningTriggerRef,
+    target: targetTriggerRef,
+    interface: interfaceTriggerRef,
+  };
 
   const patch = async (
     value: Partial<{ learningLang: string; targetLang: string; interfaceLang: string }>,
@@ -46,17 +54,20 @@ export default function LanguageSettingsScreen() {
           label={t('settings.learningLang')}
           valueLabel={languageLabel(settings.learningLang)}
           onPress={() => setPicker('learning')}
+          triggerRef={learningTriggerRef}
         />
         <SettingChoiceRow
           label={t('settings.targetLang')}
           valueLabel={languageLabel(settings.targetLang)}
           onPress={() => setPicker('target')}
+          triggerRef={targetTriggerRef}
         />
         <SettingChoiceRow
           label={t('settings.interfaceLang')}
           valueLabel={interfaceLanguageLabel(settings.interfaceLang)}
           onPress={() => setPicker('interface')}
           last
+          triggerRef={interfaceTriggerRef}
         />
       </Card>
       <View style={styles.explainer}>
@@ -72,6 +83,7 @@ export default function LanguageSettingsScreen() {
         options={languageOptions}
         onSelect={(value) => void patch({ learningLang: value })}
         onClose={() => setPicker(null)}
+        returnFocusRef={pickerTriggerRefs.learning}
       />
       <ChoiceSheet
         visible={picker === 'target'}
@@ -80,6 +92,7 @@ export default function LanguageSettingsScreen() {
         options={languageOptions}
         onSelect={(value) => void patch({ targetLang: value })}
         onClose={() => setPicker(null)}
+        returnFocusRef={pickerTriggerRefs.target}
       />
       <ChoiceSheet
         visible={picker === 'interface'}
@@ -88,6 +101,7 @@ export default function LanguageSettingsScreen() {
         options={interfaceOptions}
         onSelect={(value) => void patch({ interfaceLang: value })}
         onClose={() => setPicker(null)}
+        returnFocusRef={pickerTriggerRefs.interface}
       />
     </SettingsScaffold>
   );

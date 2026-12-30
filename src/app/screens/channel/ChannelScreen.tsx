@@ -27,6 +27,7 @@ import {
   type ChannelPlaylist,
 } from '@/src/app/facades/youtubeFacade';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import { focusView } from '@/src/app/a11y/focus';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -88,6 +89,7 @@ export default function ChannelScreen() {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const loadingMoreRef = useRef(false);
   const playlistModalRef = useRef<ElementRef<typeof View> | null>(null);
+  const { getRef } = useTriggerRefs();
 
   useEffect(() => {
     if (openPlaylist) focusView(playlistModalRef);
@@ -454,6 +456,7 @@ export default function ChannelScreen() {
                   isFavorite: favoriteIds.has(item.videoId),
                 })
               }
+              triggerRef={getRef(item.videoId)}
             />
           );
         }}
@@ -618,6 +621,7 @@ export default function ChannelScreen() {
                       isFavorite: favoriteIds.has(item.videoId),
                     })
                   }
+                  triggerRef={getRef(item.videoId)}
                 />
               )}
               onEndReached={() => {
@@ -648,6 +652,7 @@ export default function ChannelScreen() {
           setPanelEntity(null);
         }}
         onClose={() => setPanelEntity(null)}
+        returnFocusRef={panelEntity ? getRef(panelEntity.video.videoId) : undefined}
       />
     </View>
   );

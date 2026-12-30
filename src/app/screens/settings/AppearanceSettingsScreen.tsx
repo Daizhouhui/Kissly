@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   FONT_SIZE,
@@ -44,6 +44,7 @@ export default function AppearanceSettingsScreen() {
   const theme = useTheme();
   const settings = useSettings((value) => value);
   const [bgOpen, setBgOpen] = useState(false);
+  const bgTriggerRef = useRef<unknown>(null);
 
   const modeOptions: ReadonlyArray<SegmentOption<Settings['theme']>> = [
     { value: 'light', label: t('settings.modeLight') },
@@ -139,6 +140,7 @@ export default function AppearanceSettingsScreen() {
           icon="image-outline"
           onPress={() => setBgOpen(true)}
           last
+          triggerRef={bgTriggerRef}
         />
       </Card>
       {settings.showExplainerCopy ? (
@@ -202,6 +204,7 @@ export default function AppearanceSettingsScreen() {
         ]}
         onSelect={(value) => void patch({ bgStyle: value as BackgroundStyle })}
         onClose={() => setBgOpen(false)}
+        returnFocusRef={bgTriggerRef}
       />
     </SettingsScaffold>
   );

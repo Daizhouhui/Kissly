@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { LayoutChangeEvent, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import type { VideoItem } from '@/src/core/library';
+import type { TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { formatPercent } from '@/src/app/format';
 import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
 import { selectionHaptic } from '@/src/app/platform/haptics';
@@ -42,11 +43,13 @@ export function WatchingStackDeck({
   historyById,
   onOpenVideo,
   onLongPressVideo,
+  triggerRefFor,
 }: {
   watching: VideoItem[];
   historyById: Map<string, WatchingEntry>;
   onOpenVideo: (video: VideoItem) => void;
   onLongPressVideo?: (video: VideoItem) => void;
+  triggerRefFor?: (videoId: string) => TriggerRef;
 }) {
   const theme = useTheme();
   const { t } = useI18n();
@@ -124,6 +127,10 @@ export function WatchingStackDeck({
           : null}
         <Pressable
           testID={active ? 'watching-main-card' : `watching-card-page-${index}`}
+          ref={(node) => {
+            const ref = triggerRefFor?.(item.videoId);
+            if (ref) ref.current = node;
+          }}
           pointerEvents={active ? 'auto' : 'none'}
           accessibilityElementsHidden={!active}
           importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}

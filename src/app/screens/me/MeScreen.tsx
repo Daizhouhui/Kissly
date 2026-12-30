@@ -70,6 +70,8 @@ export default function MeScreen() {
   const syncStatus = useSyncStatus();
   const [dialog, setDialog] = useState<'tab' | 'title' | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const titleTriggerRef = useRef<unknown>(null);
+  const tabTriggerRef = useRef<unknown>(null);
   const [qualityPref, setQualityPref] = useState<QualityPref>('auto');
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -376,6 +378,7 @@ export default function MeScreen() {
             icon="globe-outline"
             iconTone="success"
             onPress={() => setDialog('title')}
+            triggerRef={titleTriggerRef}
           />
           <SettingChoiceRow
             label={t('me.defaultTab')}
@@ -384,6 +387,7 @@ export default function MeScreen() {
             iconTone="danger"
             onPress={() => setDialog('tab')}
             last
+            triggerRef={tabTriggerRef}
           />
         </Card>
 
@@ -434,6 +438,7 @@ export default function MeScreen() {
         ]}
         onSelect={selectDefaultTab}
         onClose={() => setDialog(null)}
+        returnFocusRef={tabTriggerRef}
       />
       <ChoiceSheet
         visible={dialog === 'title'}
@@ -446,6 +451,7 @@ export default function MeScreen() {
         ]}
         onSelect={selectTitleMode}
         onClose={() => setDialog(null)}
+        returnFocusRef={titleTriggerRef}
       />
     </View>
   );

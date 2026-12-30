@@ -85,6 +85,11 @@ jest.mock('@/src/app/facades/youtubeProbe', () => ({
   upgradeYoutubeAvatarUrl: (url: string) => url,
 }));
 
+jest.mock('@/src/app/a11y/focus', () => ({
+  focusView: jest.fn(),
+}));
+
+import { focusView } from '@/src/app/a11y/focus';
 import { learning } from '@/src/app/runtime/services';
 import MeScreen from '@/src/app/screens/me/MeScreen';
 
@@ -276,5 +281,21 @@ describe('MeScreen（W5-13a 我的页视觉与统计卡）', () => {
 
     await fireEvent.press(screen.getByLabelText(new RegExp(`^${t('me.more')}，`)));
     expect(mockPush).toHaveBeenLastCalledWith('/settings/more');
+  });
+
+  it('A2 标题翻译弹层关闭后焦点回落触发行', async () => {
+    await mockData([], [], [historyItem]);
+    await render(<MeScreen />);
+    (focusView as jest.Mock).mockClear();
+
+    await fireEvent.press(
+      screen.getByLabelText(new RegExp(`^${t('me.titleTranslation')}，`)),
+    );
+    expect(focusView).toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: t('common.cancel') }));
+    const lastCall = (focusView as jest.Mock).mock.lastCall?.[0];
+    expect(lastCall).toBeTruthy();
+    expect(lastCall.current).toBeTruthy();
   });
 });

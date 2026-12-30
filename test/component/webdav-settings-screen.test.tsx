@@ -39,7 +39,21 @@ jest.mock('@/src/app/i18n/useI18n', () => {
 jest.mock('@/src/app/runtime/services', () => ({
   http: {},
   kv: {
-    get: jest.fn().mockResolvedValue(null),
+    get: jest.fn().mockImplementation((key: string) =>
+      key === 'webdavProfiles:v1'
+        ? Promise.resolve([
+            {
+              id: 'p1',
+              name: '坚果云',
+              providerId: 'nutstore',
+              url: 'https://dav.jianguoyun.com/dav/files/me',
+              username: 'me@example.com',
+              folder: 'Kissly',
+              updatedAt: 1,
+            },
+          ])
+        : Promise.resolve(null),
+    ),
     set: jest.fn().mockResolvedValue({ ok: true }),
     delete: jest.fn(),
     keys: jest.fn().mockResolvedValue([]),
@@ -89,7 +103,7 @@ describe('WebdavSettingsScreen（W7-06 WebDAV 设置页视觉对齐）', () => {
     expect(screen.getByLabelText(t('a11y.webdavUsername'))).toBeTruthy();
     expect(screen.getByLabelText(t('a11y.webdavPassword'))).toBeTruthy();
     expect(screen.getByLabelText(t('a11y.webdavFolder'))).toBeTruthy();
-    expect(screen.getByText('坚果云')).toBeTruthy();
+    expect(screen.getAllByText('坚果云').length).toBeGreaterThan(0);
     expect(screen.getByRole('switch')).toBeTruthy();
   });
 
@@ -109,5 +123,16 @@ describe('WebdavSettingsScreen（W7-06 WebDAV 设置页视觉对齐）', () => {
     expect(secrets.getSecret).toHaveBeenCalled();
     expect(screen.getByText(t('errors.auth'))).toBeTruthy();
     expect(settingsStore.patch).not.toHaveBeenCalled();
+  });
+
+  it('已存档案行描述限 2 行，完整 URL 纳入无障碍播报', async () => {
+    await renderScreen();
+    const row = screen.getByLabelText(/https:\/\/dav\.jianguoyun\.com\/dav\/files\/me/);
+    const label = row.props.accessibilityLabel as string;
+    expect(label).toContain('坚果云');
+    expect(label).toContain('me@example.com');
+    expect(label).toContain('https://dav.jianguoyun.com/dav/files/me');
+    const desc = screen.getByText('dav.jianguoyun.com · me@example.com');
+    expect(desc.props.numberOfLines).toBe(2);
   });
 });

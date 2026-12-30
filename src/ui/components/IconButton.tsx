@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import type { TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
@@ -13,6 +14,7 @@ export type IconButtonProps = {
   size?: number;
   color?: string;
   style?: StyleProp<ViewStyle>;
+  triggerRef?: TriggerRef;
 };
 
 export function IconButton({
@@ -24,11 +26,15 @@ export function IconButton({
   size = 22,
   color,
   style,
+  triggerRef,
 }: IconButtonProps) {
   const theme = useTheme();
   const inactive = disabled || busy;
   return (
     <Pressable
+      ref={(node) => {
+        if (triggerRef) triggerRef.current = node;
+      }}
       onPress={onPress}
       disabled={inactive}
       accessibilityRole={A11Y_ROLES.button}

@@ -77,6 +77,13 @@ export default function AboutSettingsScreen() {
         <SettingActionRow
           label={t('settings.aboutLatestBuild')}
           description={t('settings.aboutLatestBuildSubtitle')}
+          accessibilityLabel={[
+            t('settings.aboutLatestBuild'),
+            t('settings.aboutLatestBuildSubtitle'),
+            RELEASES_URL,
+          ]
+            .filter(Boolean)
+            .join('，')}
           onPress={() => open(RELEASES_URL)}
           last
         />

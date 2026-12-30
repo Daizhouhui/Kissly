@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Share, StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
@@ -29,6 +29,7 @@ export default function MoreSettingsScreen() {
   const theme = useTheme();
   const usePreview = useSetting('updateUsePreview');
   const [resetOpen, setResetOpen] = useState(false);
+  const resetTriggerRef = useRef<unknown>(null);
   const [resetting, setResetting] = useState(false);
   const [checking, setChecking] = useState(false);
 
@@ -155,6 +156,7 @@ export default function MoreSettingsScreen() {
           description={t('settings.resetDefaultsSubtitle')}
           onPress={() => setResetOpen(true)}
           last
+          triggerRef={resetTriggerRef}
         />
       </Card>
 
@@ -208,6 +210,7 @@ export default function MoreSettingsScreen() {
         busy={resetting}
         onConfirm={() => void resetDefaults()}
         onCancel={() => setResetOpen(false)}
+        returnFocusRef={resetTriggerRef}
       />
     </SettingsScaffold>
   );

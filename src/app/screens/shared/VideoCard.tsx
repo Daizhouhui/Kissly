@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import type { TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { formatDuration, formatPercent, relativeTime } from '@/src/app/format';
 import { selectionHaptic } from '@/src/app/platform/haptics';
 import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
@@ -37,6 +38,8 @@ export type VideoCardProps = {
   actions?: ReadonlyArray<VideoAction>;
   /** 面板动作分发（契约透传给接入卡）。 */
   onAction?: (action: VideoActionId) => void;
+  /** 长按面板关闭后焦点回落的卡片 ref（可选，无障碍用）。 */
+  triggerRef?: TriggerRef;
 };
 
 type ThumbStatus = 'loading' | 'loaded' | 'error';
@@ -84,6 +87,7 @@ export function VideoCard({
   menuLabel,
   subtitle,
   onLongPress,
+  triggerRef,
 }: VideoCardProps) {
   const theme = useTheme();
   const { t } = useI18n();
@@ -255,7 +259,12 @@ export function VideoCard({
   };
 
   return (
-    <View style={variant === 'grid' ? styles.gridCell : undefined}>
+    <View
+      ref={(node) => {
+        if (triggerRef) triggerRef.current = node;
+      }}
+      style={variant === 'grid' ? styles.gridCell : undefined}
+    >
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress ? handleLongPress : undefined}

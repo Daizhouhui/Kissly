@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { asHref, parseFavoritesTab, playerHref, type FavoritesTab } from '@/src/app/nav/routes';
 import { formatDuration, relativeTime } from '@/src/app/format';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -69,6 +70,8 @@ export default function FavoritesScreen() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const batchDeleteTriggerRef = useRef<unknown>(null);
+  const { getRef, setRef } = useTriggerRefs();
 
   const resource = useAsyncResource(async (): Promise<Result<FavoritesData>> => {
     const [videos, sentences] = await Promise.all([
@@ -205,7 +208,7 @@ export default function FavoritesScreen() {
   const renderVideo = (item: FavoriteItem) => {
     const checked = selected.has(item.videoId);
     return (
-      <View style={styles.videoRow}>
+      <View ref={setRef(item.videoId)} style={styles.videoRow}>
         {manage ? (
           <Pressable
             onPress={() => toggleSelected(item.videoId)}
@@ -237,6 +240,7 @@ export default function FavoritesScreen() {
             onLongPress={
               manage ? undefined : () => setPanelEntity({ kind: 'favorite', video: item })
             }
+            triggerRef={getRef(item.videoId)}
           />
         </View>
       </View>
@@ -326,6 +330,7 @@ export default function FavoritesScreen() {
           disabled={selected.size === 0}
           onPress={() => setConfirmOpen(true)}
           accessibilityLabel={t('a11y.batchDeleteButton')}
+          triggerRef={batchDeleteTriggerRef}
         />
         <HeaderTextButton
           label={t('favorites.done')}
@@ -439,6 +444,7 @@ export default function FavoritesScreen() {
         busy={busy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setConfirmOpen(false)}
+        returnFocusRef={batchDeleteTriggerRef}
       />
       <VideoActionSheet
         visible={panelEntity !== null}
@@ -449,6 +455,7 @@ export default function FavoritesScreen() {
           setPanelEntity(null);
         }}
         onClose={() => setPanelEntity(null)}
+        returnFocusRef={panelEntity ? getRef(panelEntity.video.videoId) : undefined}
       />
     </View>
   );

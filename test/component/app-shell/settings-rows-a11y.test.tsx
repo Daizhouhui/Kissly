@@ -102,6 +102,44 @@ describe('共享设置行与标题组件无障碍（W7-08 卡 W7-04-A）', () =>
       expect(row.props.accessibilityLabel).toContain('删除全部离线缓存');
       expect(row.props.accessibilityState).toMatchObject({ disabled: false, busy: false });
     });
+
+    it('descNumberOfLines 默认沿用 2 行，显式覆盖时透传到描述文本', async () => {
+      await render(
+        <SettingActionRow
+          label="WebDAV 档案"
+          description="https://dav.example.com/remote.php/dav/files/me · user"
+          onPress={() => {}}
+        />,
+      );
+      const defaultDesc = screen.getByText('https://dav.example.com/remote.php/dav/files/me · user');
+      expect(defaultDesc.props.numberOfLines).toBe(2);
+
+      await render(
+        <SettingActionRow
+          label="更新日志"
+          description="https://github.com/Daizhouhui/Kissly/releases"
+          descNumberOfLines={1}
+          onPress={() => {}}
+        />,
+      );
+      const overrideDesc = screen.getByText('https://github.com/Daizhouhui/Kissly/releases');
+      expect(overrideDesc.props.numberOfLines).toBe(1);
+    });
+
+    it('accessibilityLabel 传入后覆盖默认 label+desc 拼接，纳入完整 URL 播报', async () => {
+      await render(
+        <SettingActionRow
+          label="更新日志"
+          description="最新版本"
+          accessibilityLabel="更新日志，最新版本，https://github.com/Daizhouhui/Kissly/releases"
+          onPress={() => {}}
+        />,
+      );
+      const row = screen.getByRole(A11Y_ROLES.button);
+      expect(row.props.accessibilityLabel).toBe(
+        '更新日志，最新版本，https://github.com/Daizhouhui/Kissly/releases',
+      );
+    });
   });
 
   describe('NavHeader', () => {

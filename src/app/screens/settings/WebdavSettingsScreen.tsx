@@ -276,6 +276,14 @@ export default function WebdavSettingsScreen() {
               key={item.id}
               label={item.name}
               description={`${webdavHost(item.url)} · ${item.username}`}
+              descNumberOfLines={2}
+              accessibilityLabel={[
+                item.name,
+                `${webdavHost(item.url)} · ${item.username}`,
+                item.url,
+              ]
+                .filter(Boolean)
+                .join('，')}
               onPress={() => selectProfile(item)}
               last={index === profiles.length - 1}
             />
