@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ok } from '@/src/core/foundation';
 import type { HistoryItem } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
@@ -65,6 +66,26 @@ const history = (learning as unknown as { history: { list: jest.Mock; remove: je
 const t = (key: string, vars?: Record<string, unknown>) =>
   translateApp('zh-CN', key as never, vars as never);
 
+type TestNode = { props?: Record<string, unknown>; children?: TestNode[]; instance?: TestNode };
+
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = (node as TestNode).instance ?? (node as TestNode);
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+
+function hiddenBars(): TestNode[] {
+  return walk(screen.root, []).filter(
+    (n) => n.props?.accessibilityElementsHidden === true,
+  );
+}
+
+function styleWidth(node: TestNode): number | undefined {
+  return StyleSheet.flatten((node.props?.style ?? {}) as never)?.width as number | undefined;
+}
+
 const historyItem: HistoryItem = {
   videoId: 'vid-9',
   title: '看过的视频',
@@ -96,6 +117,15 @@ describe('HistoryScreen（B9 历史页）', () => {
     });
     expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
     expect(screen.queryByText(t('common.loading'))).toBeNull();
+  });
+
+  it('骨架按首屏 6 条 videoRow 行卡渲染（168×94 缩略位 ×6）', async () => {
+    history.list.mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      render(<HistoryScreen />);
+    });
+    const thumbs = hiddenBars().filter((bar) => styleWidth(bar) === 168);
+    expect(thumbs).toHaveLength(6);
   });
 
   it('渲染标题、限额说明与历史行卡', async () => {

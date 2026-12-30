@@ -72,6 +72,25 @@ const repositories = learning as unknown as {
 const t = (key: string, vars?: Record<string, unknown>) =>
   translateApp('zh-CN', key as never, vars as never);
 
+type TestNode = { props?: Record<string, unknown>; children?: TestNode[]; instance?: TestNode };
+
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = (node as TestNode).instance ?? (node as TestNode);
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+
+function hiddenBars(): TestNode[] {
+  return walk(screen.root, []).filter((n) => n.props?.accessibilityElementsHidden === true);
+}
+
+function barSize(node: TestNode): { width?: number; height?: number } {
+  const style = StyleSheet.flatten((node.props?.style ?? {}) as never) as Record<string, number>;
+  return { width: style.width, height: style.height };
+}
+
 const lightTheme = buildAppTheme('light', 'blue', 'subtle');
 
 const now = Date.now();
@@ -147,6 +166,19 @@ describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
     expect(screen.getByTestId('learning-home-header')).toBeTruthy();
     expect(screen.queryByText(t('learning.queueTitle'))).toBeNull();
     expect(screen.queryByText(t('common.loading'))).toBeNull();
+  });
+
+  it('四个链接行骨架各带 56×56 图标块占位 + 右侧文本条', async () => {
+    repositories.vocabulary.list.mockImplementation(() => new Promise(() => {}));
+    repositories.sentences.list.mockImplementation(() => new Promise(() => {}));
+    repositories.history.list.mockImplementation(() => new Promise(() => {}));
+
+    await render(<LearningHomeScreen />);
+    const iconBlocks = hiddenBars().filter((bar) => {
+      const { width, height } = barSize(bar);
+      return width === 56 && height === 56;
+    });
+    expect(iconBlocks).toHaveLength(4);
   });
 
   it('due>0 时展示真实 SRS 计数、开始复习 CTA 与 7 天活动条', async () => {
