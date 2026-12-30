@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { ok } from '@/src/core/foundation';
 import { DEFAULT_SETTINGS } from '@/src/core/settings';
 import type { Subscription, VideoItem } from '@/src/core/library';
@@ -7,6 +8,8 @@ import type { HistoryItem } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
 const mockPush = jest.fn();
+
+jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn().mockResolvedValue(undefined) }));
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
@@ -58,7 +61,7 @@ jest.mock('@/src/app/runtime/services', () => ({
     loadMoreHome: jest.fn(),
     watchingItems: jest.fn(() => []),
   },
-  settingsStore: { patch: jest.fn() },
+  settingsStore: { patch: jest.fn().mockResolvedValue({ ok: true }) },
 }));
 
 jest.mock('@/src/app/files/shareVideo', () => ({
@@ -84,7 +87,7 @@ jest.mock('@/src/ui/root-background', () => ({
   DEFAULT_AMBIENT_FADE_DISTANCE: 200,
 }));
 
-import { learning, subscriptions, feed } from '@/src/app/runtime/services';
+import { learning, settingsStore, subscriptions, feed } from '@/src/app/runtime/services';
 import { copyVideoLink, shareVideoLink } from '@/src/app/files/shareVideo';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import FeedScreen from '@/src/app/screens/feed/FeedScreen';
@@ -102,24 +105,38 @@ const videoItem: VideoItem = {
   duration: 600,
 };
 
+const videoItemB: VideoItem = {
+  videoId: 'vid-2',
+  title: '另一频道视频',
+  channelId: 'ch-b',
+  channelTitle: 'Sydney',
+  published: 1_700_000_000_000,
+  thumbnail: 'https://example.com/thumb-b.jpg',
+  duration: 420,
+};
+
 const sub: Subscription = { channelId: 'ch-a', title: 'TED', addedAt: 1 };
+const subB: Subscription = { channelId: 'ch-b', title: 'Sydney', addedAt: 2 };
 
 async function renderFeed(options?: {
   subscriptions?: Subscription[];
   watching?: VideoItem[];
   historyEntry?: HistoryItem;
+  items?: VideoItem[];
 }) {
+  mockSettings.discoverLayout = 'list';
   (subscriptions.list as jest.Mock).mockResolvedValue(ok(options?.subscriptions ?? [sub]));
   (learning.history.list as jest.Mock).mockResolvedValue(
     ok(options?.historyEntry ? [options.historyEntry] : []),
   );
   (learning.favorites.list as jest.Mock).mockResolvedValue(ok([]));
   (feed.watchingItems as jest.Mock).mockReturnValue(options?.watching ?? []);
+  const items = options?.items ?? [videoItem];
   (feed.loadHomeFeed as jest.Mock).mockResolvedValue(
     ok({
-      items: [videoItem],
-      pool: [videoItem],
-      visibleCount: 1,
+      items,
+      pool: items,
+      visibleCount: items.length,
       hasMore: false,
       footer: 'end' as const,
       fromCache: false,
@@ -222,13 +239,9 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
     jest.clearAllMocks();
   });
 
-  it('loaded 列表态：标题行吸顶配置仅作用于首行，且标题行有不透明底色与安全区留白', async () => {
+  it('loaded 列表态：全宽吸顶头部与页面底色连续，头部容器不带横向内边距，收藏/历史/搜索入口可达', async () => {
     await renderFeed();
     const theme = buildAppTheme('light', 'blue', 'subtle');
-
-    const lists = findAll(screen.root, (n) => n.props?.stickyHeaderIndices !== undefined);
-    expect(lists.length).toBeGreaterThan(0);
-    expect(lists[0].props?.stickyHeaderIndices).toEqual([0]);
 
     const bars = findAll(screen.root, (n) => {
       const style = StyleSheet.flatten((n.props?.style ?? {}) as never);
@@ -237,8 +250,17 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
     const bar = bars.find((b) => subtreeText(b).includes(t('feed.title')));
     expect(bar).toBeTruthy();
     const barStyle = StyleSheet.flatten((bar?.props?.style ?? {}) as never);
-    expect(barStyle.backgroundColor).toBe(theme.colors.background);
+    expect(barStyle.paddingHorizontal).toBeUndefined();
+    expect(barStyle.paddingLeft).toBeUndefined();
+    expect(barStyle.paddingRight).toBeUndefined();
     expect(barStyle.paddingTop).toBe(12 + 8);
+    expect(screen.getAllByLabelText(t('a11y.openFavorites')).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(t('a11y.openHistory')).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(t('feed.emptyAction')).length).toBeGreaterThan(0);
+    // 头部不再作为列表 sticky 行：列表本身不挂 stickyHeaderIndices（空数组/未挂载）
+    const lists = findAll(screen.root, (n) => n.props?.stickyHeaderIndices !== undefined);
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists[0].props?.stickyHeaderIndices ?? []).toEqual([]);
   });
 
   it('标题行右侧「搜索频道」图标钮跳转添加订阅页，且不渲染整宽搜索 pill', async () => {
@@ -263,6 +285,98 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
     await renderFeed({ subscriptions: [] });
     expect(screen.getByText(t('feed.channelFilterAll'))).toBeTruthy();
     expect(screen.getAllByLabelText(t('feed.emptyAction')).length).toBeGreaterThan(0);
+  });
+});
+
+describe('FeedScreen 首页壳层（W9-01）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('继续观看区块不再渲染「继续观看」标题，叠放主卡保留', async () => {
+    await renderFeed({ watching: [videoItem] });
+    expect(screen.queryByText(t('feed.continueWatching'))).toBeNull();
+    expect(screen.getByTestId('watching-main-card')).toBeTruthy();
+  });
+
+  it('筛选行渲染「全部」「观看中」两枚 Chip；观看中筛选只列出在看集合', async () => {
+    await renderFeed({
+      subscriptions: [sub, subB],
+      items: [videoItem, videoItemB],
+      watching: [videoItem],
+    });
+    expect(screen.getByText(t('feed.filterAll'))).toBeTruthy();
+    expect(screen.getByText(t('feed.filterWatching'))).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /测试视频标题/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /另一频道视频/ }).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      fireEvent.press(screen.getByText(t('feed.filterWatching')));
+    });
+    expect(screen.getAllByRole('button', { name: /测试视频标题/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /另一频道视频/ })).toBeNull();
+  });
+
+  it('观看中筛选与频道筛选叠加：无结果走既有 noMatch 空态', async () => {
+    await renderFeed({
+      subscriptions: [sub, subB],
+      items: [videoItem, videoItemB],
+      watching: [videoItem],
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('a11y.channelChip', { title: 'Sydney' })));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText(t('feed.filterWatching')));
+    });
+    expect(screen.getByText(t('feed.noMatch'))).toBeTruthy();
+  });
+
+  it('布局按钮浮出锚定面板：当前项 soft 高亮 + ✓，点选直接持久化不循环，先触觉后关闭', async () => {
+    await renderFeed();
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('feed.layoutSwitch')));
+    });
+
+    const theme = buildAppTheme('light', 'blue', 'subtle');
+    const listRow = screen.getByLabelText(t('feed.layoutList'));
+    const gridRow = screen.getByLabelText(t('feed.layoutGrid'));
+    const largeRow = screen.getByLabelText(t('feed.layoutLarge'));
+    expect(listRow.props.accessibilityState?.selected).toBe(true);
+    expect(gridRow.props.accessibilityState?.selected).toBe(false);
+    expect(largeRow.props.accessibilityState?.selected).toBe(false);
+    const listStyle = StyleSheet.flatten(listRow.props?.style ?? {});
+    expect(listStyle.backgroundColor).toBe(theme.colors.primarySoft);
+
+    await act(async () => {
+      fireEvent.press(gridRow);
+    });
+    expect(settingsStore.patch).toHaveBeenCalledTimes(1);
+    expect(settingsStore.patch).toHaveBeenCalledWith({ discoverLayout: 'grid' });
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText(t('feed.layoutGrid'))).toBeNull();
+  });
+
+  it('点按遮罩关闭布局面板，不触发持久化', async () => {
+    await renderFeed();
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('feed.layoutSwitch')));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('feed-layout-menu-backdrop'));
+    });
+    expect(screen.queryByLabelText(t('feed.layoutGrid'))).toBeNull();
+    expect(settingsStore.patch).not.toHaveBeenCalled();
+  });
+
+  it('视频卡片文本不绑定滚动动画缩放（transform 仅为静态数值）', async () => {
+    await renderFeed();
+    const card = screen.getByRole('button', { name: /测试视频标题/ });
+    const cardStyle = StyleSheet.flatten(card.props?.style ?? {});
+    const transforms = Array.isArray(cardStyle.transform) ? cardStyle.transform : [];
+    for (const entry of transforms) {
+      expect(typeof entry?.scale).toBe('number');
+    }
   });
 });
 

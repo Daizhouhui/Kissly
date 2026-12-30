@@ -59,6 +59,8 @@ const zhTW: Record<AppKey, string> = {
   'feed.updatedAt': '{time}更新',
   'feed.noMatch': '沒有找到匹配的影片',
   'feed.channelFilterAll': '全部頻道',
+  'feed.filterAll': '全部',
+  'feed.filterWatching': '觀看中',
   'feed.videoActions': '影片操作',
   'feed.actionFavorite': '收藏影片',
   'feed.actionUnfavorite': '取消收藏',

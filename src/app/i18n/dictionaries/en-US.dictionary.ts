@@ -60,6 +60,8 @@ const enUS: Record<AppKey, string> = {
   'feed.updatedAt': 'Updated {time}',
   'feed.noMatch': 'No matching videos',
   'feed.channelFilterAll': 'All channels',
+  'feed.filterAll': 'All',
+  'feed.filterWatching': 'Watching',
   'feed.videoActions': 'Video actions',
   'feed.actionFavorite': 'Save video',
   'feed.actionUnfavorite': 'Remove favorite',
