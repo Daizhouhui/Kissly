@@ -46,6 +46,9 @@ import { RootBackground, type AmbientConfig } from '@/src/ui/root-background';
 
 const PODCAST_AMBIENT_FADE_DISTANCE = 240;
 
+type PodcastListItem =
+  { kind: 'header' } | { kind: 'deck' } | { kind: 'episode'; episode: VideoItem };
+
 type PodcastRowViewProps = {
   item: VideoItem;
   translated: TranslatedTitles;
@@ -78,12 +81,44 @@ const PodcastRowView = memo(function PodcastRowView({
   );
 });
 
+const PodcastHeaderRow = memo(function PodcastHeaderRow({
+  variant,
+}: {
+  variant: 'sticky' | 'plain';
+}) {
+  const { t } = useI18n();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const sticky = variant === 'sticky';
+  return (
+    <View
+      testID="podcast-sticky-header"
+      style={[
+        sticky ? styles.stickyHeader : styles.header,
+        {
+          paddingTop: insets.top + 8,
+          backgroundColor: sticky ? theme.colors.background : undefined,
+          borderBottomColor: theme.colors.border,
+          borderBottomWidth: sticky ? StyleSheet.hairlineWidth : 0,
+        },
+      ]}
+    >
+      <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
+        {t('podcast.title')}
+      </Text>
+      <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+        {t('podcast.subtitle')}
+      </Text>
+    </View>
+  );
+});
+
 export default function PodcastScreen() {
   const router = useRouter();
   const { t } = useI18n();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const listRef = useRef<FlatList<VideoItem>>(null);
+  const listRef = useRef<FlatList<PodcastListItem>>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
   const onListScroll = useMemo(
     () =>
@@ -133,6 +168,16 @@ export default function PodcastScreen() {
   const continueListening = useMemo(() => continueListeningList(historyItems), [historyItems]);
   const translated = useTranslatedTitles(visibleEpisodes.map((item) => item.title));
 
+  // 列表行结构：0=标题+副标题（sticky 吸顶），1=继续收听 deck + 频道 chips（随内容滚走），其后为节目行。
+  const listData = useMemo<PodcastListItem[]>(
+    () => [
+      { kind: 'header' },
+      { kind: 'deck' },
+      ...visibleEpisodes.map((episode) => ({ kind: 'episode' as const, episode })),
+    ],
+    [visibleEpisodes],
+  );
+
   // §7 dynamic ambient (strong): first podcast cover, else first continue-listening cover.
   const ambientSource = useMemo<AmbientSource>(() => {
     const first = visibleEpisodes[0] ?? continueListening[0];
@@ -169,18 +214,6 @@ export default function PodcastScreen() {
     [historyById, router],
   );
 
-  const renderEpisode = useCallback(
-    ({ item }: { item: VideoItem }) => (
-      <PodcastRowView
-        item={item}
-        translated={translated}
-        progress={historyById.get(item.videoId)?.progress}
-        onOpenVideo={openVideo}
-      />
-    ),
-    [translated, historyById, openVideo],
-  );
-
   const onRefresh = async () => {
     if (!channelIds.length || refreshingRef.current) return;
     refreshingRef.current = true;
@@ -192,95 +225,114 @@ export default function PodcastScreen() {
     else toast.error(t('podcast.errorTitle'));
   };
 
-  const listHeader = (
-    <View>
-      {continueListening.length > 0 ? (
-        <View>
-          <SectionTitle title={t('podcast.continueListening')} />
+  const renderDeckHeader = useCallback(
+    () => (
+      <View>
+        {continueListening.length > 0 ? (
+          <View>
+            <SectionTitle title={t('podcast.continueListening')} />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.continueRow}
+            >
+              {continueListening.map((item) => {
+                const percent = formatPercent(item.progress);
+                return (
+                  <Pressable
+                    key={item.videoId}
+                    onPress={() =>
+                      router.push(
+                        asHref(
+                          playerHref({
+                            videoId: item.videoId,
+                            title: item.title,
+                            author: item.author,
+                            poster: item.thumbnail,
+                            startAt: item.resumeAt ? String(Math.floor(item.resumeAt)) : undefined,
+                          }),
+                        ),
+                      )
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={t('a11y.continueWatchingCard', {
+                      title: item.title,
+                      percent,
+                    })}
+                    style={({ pressed }) => [
+                      styles.continueCard,
+                      { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+                      pressFeedback(pressed, 0.98),
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.continueTitle, { color: theme.colors.text }]}
+                    >
+                      {item.title}
+                    </Text>
+                    <Text style={[styles.continueMeta, { color: theme.colors.textTertiary }]}>
+                      {t('podcast.listened', { percent })}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
+        {channelOptions.length > 1 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.continueRow}
+            contentContainerStyle={styles.chips}
           >
-            {continueListening.map((item) => {
-              const percent = formatPercent(item.progress);
+            <Chip
+              label={t('podcast.allChannels')}
+              selected={channelFilter === null}
+              accessibilityLabel={t('a11y.channelChipAll')}
+              onPress={() => setChannelFilter(null)}
+            />
+            {channelOptions.map((option) => {
+              const selected = channelFilter === option.id;
               return (
-                <Pressable
-                  key={item.videoId}
-                  onPress={() =>
-                    router.push(
-                      asHref(
-                        playerHref({
-                          videoId: item.videoId,
-                          title: item.title,
-                          author: item.author,
-                          poster: item.thumbnail,
-                          startAt: item.resumeAt ? String(Math.floor(item.resumeAt)) : undefined,
-                        }),
-                      ),
-                    )
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={t('a11y.continueWatchingCard', {
-                    title: item.title,
-                    percent,
-                  })}
-                  style={({ pressed }) => [
-                    styles.continueCard,
-                    { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
-                    pressFeedback(pressed, 0.98),
-                  ]}
-                >
-                  <Text
-                    numberOfLines={2}
-                    style={[styles.continueTitle, { color: theme.colors.text }]}
-                  >
-                    {item.title}
-                  </Text>
-                  <Text style={[styles.continueMeta, { color: theme.colors.textTertiary }]}>
-                    {t('podcast.listened', { percent })}
-                  </Text>
-                </Pressable>
+                <Chip
+                  key={option.id}
+                  label={option.title}
+                  selected={selected}
+                  accessibilityLabel={t('a11y.channelChip', { title: option.title })}
+                  onPress={() => setChannelFilter(selected ? null : option.id)}
+                />
               );
             })}
           </ScrollView>
-        </View>
-      ) : null}
-      {channelOptions.length > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-        >
-          <Chip
-            label={t('podcast.allChannels')}
-            selected={channelFilter === null}
-            accessibilityLabel={t('a11y.channelChipAll')}
-            onPress={() => setChannelFilter(null)}
-          />
-          {channelOptions.map((option) => {
-            const selected = channelFilter === option.id;
-            return (
-              <Chip
-                key={option.id}
-                label={option.title}
-                selected={selected}
-                accessibilityLabel={t('a11y.channelChip', { title: option.title })}
-                onPress={() => setChannelFilter(selected ? null : option.id)}
-              />
-            );
-          })}
-        </ScrollView>
-      ) : null}
-      <SectionTitle
-        title={t('podcast.episodesTitle')}
-        right={
-          <Text style={[styles.count, { color: theme.colors.textTertiary }]}>
-            {t('podcast.count', { count: visibleEpisodes.length })}
-          </Text>
-        }
-      />
-    </View>
+        ) : null}
+        <SectionTitle
+          title={t('podcast.episodesTitle')}
+          right={
+            <Text style={[styles.count, { color: theme.colors.textTertiary }]}>
+              {t('podcast.count', { count: visibleEpisodes.length })}
+            </Text>
+          }
+        />
+      </View>
+    ),
+    [continueListening, channelOptions, channelFilter, visibleEpisodes, theme, router, t],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: PodcastListItem }) => {
+      if (item.kind === 'header') return <PodcastHeaderRow variant="sticky" />;
+      if (item.kind === 'deck') return renderDeckHeader();
+      return (
+        <PodcastRowView
+          item={item.episode}
+          translated={translated}
+          progress={historyById.get(item.episode.videoId)?.progress}
+          onOpenVideo={openVideo}
+        />
+      );
+    },
+    [translated, historyById, openVideo, renderDeckHeader],
   );
 
   const body = () => {
@@ -324,9 +376,13 @@ export default function PodcastScreen() {
     return (
       <Animated.FlatList
         ref={listRef}
-        data={visibleEpisodes}
-        keyExtractor={(item) => item.videoId}
-        ListHeaderComponent={listHeader}
+        testID="podcast-episode-list"
+        data={listData}
+        keyExtractor={(item) =>
+          item.kind === 'episode' ? item.episode.videoId : `podcast-${item.kind}`
+        }
+        stickyHeaderIndices={[0]}
+        renderItem={renderItem}
         onScroll={onListScroll}
         scrollEventThrottle={16}
         ListFooterComponent={
@@ -334,7 +390,6 @@ export default function PodcastScreen() {
             {t('common.endOfList')}
           </Text>
         }
-        renderItem={renderEpisode}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
         windowSize={7}
@@ -353,23 +408,23 @@ export default function PodcastScreen() {
     );
   };
 
+  const showList =
+    subs.state.status === 'data' &&
+    podcast.state.status === 'data' &&
+    channelIds.length > 0 &&
+    visibleEpisodes.length > 0;
+
   return (
-    <View
-      style={[
-        styles.root,
-        { backgroundColor: theme.colors.background, paddingTop: insets.top + 8 },
-      ]}
-    >
+    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <RootBackground config={ambientConfig} />
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
-          {t('podcast.title')}
-        </Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          {t('podcast.subtitle')}
-        </Text>
-      </View>
-      <View style={styles.flex}>{body()}</View>
+      {showList ? (
+        <View style={styles.flex}>{body()}</View>
+      ) : (
+        <>
+          <PodcastHeaderRow variant="plain" />
+          <View style={styles.flex}>{body()}</View>
+        </>
+      )}
     </View>
   );
 }
@@ -378,6 +433,8 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   header: { paddingHorizontal: 20, paddingBottom: 4 },
+  // sticky 行位于列表内容容器内，水平 20dp 内边距由 listContent 提供，不再叠加。
+  stickyHeader: { paddingBottom: 4 },
   title: { fontSize: 34, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.8 },
   subtitle: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
   listContent: {
