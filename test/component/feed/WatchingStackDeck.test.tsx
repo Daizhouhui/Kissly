@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import type { VideoItem } from '@/src/core/library';
 
@@ -174,6 +174,44 @@ describe('WatchingStackDeck 渲染', () => {
     );
     expect(screen.getByText('已看 72%')).toBeTruthy();
     expect(screen.queryByText(/分钟/)).toBeNull();
+  });
+
+  it('提供 onLongPressVideo 时主卡暴露 longPress 无障碍动作，长按回调对应条目；点击仍续播', async () => {
+    const onLongPressVideo = jest.fn();
+    const onOpenVideo = jest.fn();
+    const item = makeVideo('v8', '长按叠放卡', 1800);
+    await render(
+      <WatchingStackDeck
+        watching={[item]}
+        historyById={new Map([['v8', history(0.6)]])}
+        onOpenVideo={onOpenVideo}
+        onLongPressVideo={onLongPressVideo}
+      />,
+    );
+    const card = screen.getByTestId('watching-main-card');
+    const actions = card.props.accessibilityActions as Array<{ name: string }>;
+    expect(actions.some((action) => action.name === 'longPress')).toBe(true);
+
+    await act(async () => {
+      fireEvent(card, 'longPress');
+    });
+    expect(onLongPressVideo).toHaveBeenCalledWith(item);
+
+    fireEvent.press(card);
+    expect(onOpenVideo).toHaveBeenCalledWith(item);
+  });
+
+  it('未提供 onLongPressVideo 时不挂长按无障碍动作', async () => {
+    const item = makeVideo('v7', '普通叠放卡', 1800);
+    await render(
+      <WatchingStackDeck
+        watching={[item]}
+        historyById={new Map([['v7', history(0.6)]])}
+        onOpenVideo={() => {}}
+      />,
+    );
+    const card = screen.getByTestId('watching-main-card');
+    expect(card.props.accessibilityActions).toBeUndefined();
   });
 
   it('主卡与幽灵层背景分别使用 card / skeleton wash 主题 token，不写死色值', async () => {

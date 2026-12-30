@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import { ok } from '@/src/core/foundation';
 import { DEFAULT_SETTINGS } from '@/src/core/settings';
 import type { Subscription, VideoItem } from '@/src/core/library';
+import type { HistoryItem } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
 const mockPush = jest.fn();
@@ -48,8 +49,8 @@ const mockSettings = { ...DEFAULT_SETTINGS };
 jest.mock('@/src/app/runtime/services', () => ({
   useSetting: (key: string) => (mockSettings as Record<string, unknown>)[key],
   learning: {
-    favorites: { list: jest.fn() },
-    history: { list: jest.fn() },
+    favorites: { list: jest.fn(), toggle: jest.fn(), remove: jest.fn() },
+    history: { list: jest.fn(), record: jest.fn(), remove: jest.fn() },
   },
   subscriptions: { list: jest.fn() },
   feed: {
@@ -58,6 +59,11 @@ jest.mock('@/src/app/runtime/services', () => ({
     watchingItems: jest.fn(() => []),
   },
   settingsStore: { patch: jest.fn() },
+}));
+
+jest.mock('@/src/app/files/shareVideo', () => ({
+  shareVideoLink: jest.fn(async () => true),
+  copyVideoLink: jest.fn(async () => true),
 }));
 
 jest.mock('@/src/app/hooks/useTranslatedTitles', () => ({
@@ -79,6 +85,7 @@ jest.mock('@/src/ui/root-background', () => ({
 }));
 
 import { learning, subscriptions, feed } from '@/src/app/runtime/services';
+import { copyVideoLink, shareVideoLink } from '@/src/app/files/shareVideo';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import FeedScreen from '@/src/app/screens/feed/FeedScreen';
 
@@ -97,10 +104,17 @@ const videoItem: VideoItem = {
 
 const sub: Subscription = { channelId: 'ch-a', title: 'TED', addedAt: 1 };
 
-async function renderFeed(options?: { subscriptions?: Subscription[] }) {
+async function renderFeed(options?: {
+  subscriptions?: Subscription[];
+  watching?: VideoItem[];
+  historyEntry?: HistoryItem;
+}) {
   (subscriptions.list as jest.Mock).mockResolvedValue(ok(options?.subscriptions ?? [sub]));
-  (learning.history.list as jest.Mock).mockResolvedValue(ok([]));
+  (learning.history.list as jest.Mock).mockResolvedValue(
+    ok(options?.historyEntry ? [options.historyEntry] : []),
+  );
   (learning.favorites.list as jest.Mock).mockResolvedValue(ok([]));
+  (feed.watchingItems as jest.Mock).mockReturnValue(options?.watching ?? []);
   (feed.loadHomeFeed as jest.Mock).mockResolvedValue(
     ok({
       items: [videoItem],
@@ -249,5 +263,137 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
     await renderFeed({ subscriptions: [] });
     expect(screen.getByText(t('feed.channelFilterAll'))).toBeTruthy();
     expect(screen.getAllByLabelText(t('feed.emptyAction')).length).toBeGreaterThan(0);
+  });
+});
+
+describe('FeedScreen 长按操作面板（W8-05-2）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const historyEntry: HistoryItem = {
+    videoId: 'vid-1',
+    title: '测试视频标题',
+    author: 'TED',
+    savedAt: 1_700_000_000_000,
+    lastWatchedAt: 1_700_000_000_000,
+    progress: 0.4,
+    resumeAt: 120,
+    duration: 600,
+  };
+
+  async function longPressCard(name: RegExp) {
+    await act(async () => {
+      fireEvent(screen.getByRole('button', { name }), 'longPress');
+    });
+  }
+
+  async function pressPanelAction(label: string) {
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: label }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  it('长按整卡打开底部面板：出收藏/标已看/移除继续看/查看频道/分享/复制链接；旧 ⋮ 入口移除，卡片保留 longPress 读屏动作', async () => {
+    await renderFeed();
+    // 旧右侧 ⋮ 菜单的无障碍标签不再渲染
+    expect(
+      screen.queryByLabelText(t('a11y.videoMenuButton', { title: videoItem.title })),
+    ).toBeNull();
+
+    const card = screen.getByRole('button', { name: /测试视频标题/ });
+    const cardActions = card.props.accessibilityActions as Array<{ name: string }>;
+    expect(cardActions.some((action) => action.name === 'longPress')).toBe(true);
+
+    await longPressCard(/测试视频标题/);
+    expect(screen.getByRole('header', { name: videoItem.title })).toBeTruthy();
+    for (const key of [
+      'feed.actionFavorite',
+      'feed.actionMarkWatched',
+      'feed.actionRemoveWatching',
+      'feed.actionOpenChannel',
+      'feed.actionShare',
+      'feed.actionCopyLink',
+    ]) {
+      expect(screen.getByRole('button', { name: t(key) })).toBeTruthy();
+    }
+  });
+
+  it('点选「收藏」调用 toggle、面板关闭；收藏态回写后再次打开为取消收藏', async () => {
+    (learning.favorites.toggle as jest.Mock).mockResolvedValue(
+      ok({
+        added: true,
+        items: [
+          {
+            videoId: videoItem.videoId,
+            title: videoItem.title,
+            author: videoItem.channelTitle,
+            thumbnail: videoItem.thumbnail,
+            savedAt: 1,
+          },
+        ],
+      }),
+    );
+    await renderFeed();
+    await longPressCard(/测试视频标题/);
+
+    await pressPanelAction(t('feed.actionFavorite'));
+    expect(learning.favorites.toggle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        videoId: 'vid-1',
+        title: '测试视频标题',
+        author: 'TED',
+      }),
+    );
+    expect(screen.queryByRole('button', { name: t('feed.actionFavorite') })).toBeNull();
+
+    // 收藏态已回写，再次长按首动作为「取消收藏」
+    await longPressCard(/测试视频标题/);
+    expect(screen.getByRole('button', { name: t('feed.actionUnfavorite') })).toBeTruthy();
+  });
+
+  it('点选「查看频道」跳频道页并关闭面板', async () => {
+    await renderFeed();
+    await longPressCard(/测试视频标题/);
+    await pressPanelAction(t('feed.actionOpenChannel'));
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('/channel?channelId=ch-a'));
+    expect(screen.queryByRole('button', { name: t('feed.actionOpenChannel') })).toBeNull();
+  });
+
+  it('点选「分享」调起系统分享 helper，点选「复制链接」写入剪贴板 helper', async () => {
+    await renderFeed();
+    await longPressCard(/测试视频标题/);
+    await pressPanelAction(t('feed.actionShare'));
+    expect(shareVideoLink).toHaveBeenCalledWith({
+      videoId: 'vid-1',
+      title: '测试视频标题',
+    });
+    expect(screen.queryByRole('button', { name: t('feed.actionShare') })).toBeNull();
+
+    await longPressCard(/测试视频标题/);
+    await pressPanelAction(t('feed.actionCopyLink'));
+    expect(copyVideoLink).toHaveBeenCalledWith('vid-1');
+  });
+
+  it('点选「取消」关闭面板，不触发任何仓库动作', async () => {
+    await renderFeed();
+    await longPressCard(/测试视频标题/);
+    await pressPanelAction(t('common.cancel'));
+    expect(screen.queryByRole('button', { name: t('feed.actionFavorite') })).toBeNull();
+    expect(learning.favorites.toggle).not.toHaveBeenCalled();
+    expect(learning.history.remove).not.toHaveBeenCalled();
+    expect(learning.history.record).not.toHaveBeenCalled();
+  });
+
+  it('继续观看叠放主卡长按同样打开面板', async () => {
+    await renderFeed({ watching: [videoItem], historyEntry });
+    const deckCard = screen.getByTestId('watching-main-card');
+    await act(async () => {
+      fireEvent(deckCard, 'longPress');
+    });
+    expect(screen.getByRole('button', { name: t('feed.actionFavorite') })).toBeTruthy();
   });
 });

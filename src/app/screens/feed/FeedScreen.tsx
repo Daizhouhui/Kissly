@@ -23,6 +23,9 @@ import {
   subscriptions,
   settingsStore,
 } from '@/src/app/runtime/services';
+import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
+import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
+import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import {
   displayTitle,
@@ -42,7 +45,6 @@ import { presentError } from '@/src/app/errors/presentError';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
-  ChoiceSheet,
   EmptyState,
   ErrorState,
   IconButton,
@@ -70,7 +72,7 @@ type FeedRowViewProps = {
   historyById: Map<string, HistoryItem>;
   showChannelNickname: boolean;
   onOpenVideo: (video: VideoItem) => void;
-  onMenuVideo: (video: VideoItem) => void;
+  onLongPressVideo: (video: VideoItem) => void;
 };
 
 type SectionRow =
@@ -83,9 +85,8 @@ const FeedRowView = memo(function FeedRowView({
   historyById,
   showChannelNickname,
   onOpenVideo,
-  onMenuVideo,
+  onLongPressVideo,
 }: FeedRowViewProps) {
-  const { t } = useI18n();
   if (layout === 'grid') {
     return (
       <View style={styles.gridRow}>
@@ -105,8 +106,7 @@ const FeedRowView = memo(function FeedRowView({
                 progress: historyById.get(video.videoId)?.progress,
               }}
               onPress={() => onOpenVideo(video)}
-              onMenu={() => onMenuVideo(video)}
-              menuLabel={t('a11y.videoMenuButton', { title: video.title })}
+              onLongPress={() => onLongPressVideo(video)}
             />
           );
         })}
@@ -130,11 +130,50 @@ const FeedRowView = memo(function FeedRowView({
         published: video.published,
       }}
       onPress={() => onOpenVideo(video)}
-      onMenu={() => onMenuVideo(video)}
-      menuLabel={t('a11y.videoMenuButton', { title: video.title })}
+      onLongPress={() => onLongPressVideo(video)}
     />
   );
 });
+
+type FeedPanelCallbacks = {
+  onFavoriteChanged: (added: boolean) => void;
+  onHistoryChanged: () => void;
+  onOpenChannel: (entity: VideoPanelEntity) => void;
+};
+
+/**
+ * 首页视频长按动作面板。仅在有目标实体时挂载，hook 拿到非空实体；
+ * 动作执行后由接入卡关闭面板（dispatch 自身不关面板）。
+ */
+function FeedVideoActionPanel({
+  entity,
+  onFavoriteChanged,
+  onHistoryChanged,
+  onOpenChannel,
+  onRequestClose,
+}: {
+  entity: VideoPanelEntity;
+  onRequestClose: () => void;
+} & FeedPanelCallbacks) {
+  const { actions, dispatch } = useVideoActions({
+    entity,
+    onFavoriteChanged,
+    onHistoryChanged,
+    onOpenChannel,
+  });
+  return (
+    <VideoActionSheet
+      visible
+      title={entity.kind === 'video' ? entity.video.title : undefined}
+      actions={actions}
+      onSelect={(action) => {
+        dispatch(action, entity);
+        onRequestClose();
+      }}
+      onClose={onRequestClose}
+    />
+  );
+}
 
 function FeedDeckSkeleton() {
   const theme = useTheme();
@@ -275,7 +314,7 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<unknown>(null);
-  const [menuVideo, setMenuVideo] = useState<VideoItem | null>(null);
+  const [panelEntity, setPanelEntity] = useState<VideoPanelEntity | null>(null);
   // Mutex between pull-to-refresh and load-more: the two must not run concurrently
   // and neither may re-enter while an in-flight request is already pending.
   const busyRef = useRef({ refresh: false, more: false });
@@ -430,10 +469,43 @@ export default function FeedScreen() {
     [historyById, router],
   );
 
-  const runMenuAction = async (action: string) => {
-    const video = menuVideo;
-    if (!video) return;
-    if (action === 'channel') {
+  const handleLongPressVideo = useCallback(
+    (video: VideoItem) => {
+      setPanelEntity({ kind: 'video', video, isFavorite: favoriteIds.has(video.videoId) });
+    },
+    [favoriteIds],
+  );
+
+  const handleFavoriteChanged = useCallback(
+    (added: boolean) => {
+      const current = favorites.state.status === 'data' ? favorites.state.value : [];
+      const target = panelEntity?.kind === 'video' ? panelEntity.video : null;
+      if (!target) return;
+      const next = added
+        ? [
+            ...current.filter((item) => item.videoId !== target.videoId),
+            {
+              videoId: target.videoId,
+              title: target.title,
+              author: target.channelTitle,
+              thumbnail: target.thumbnail,
+              savedAt: Date.now(),
+            },
+          ]
+        : current.filter((item) => item.videoId !== target.videoId);
+      favorites.setData(next);
+    },
+    [favorites, panelEntity],
+  );
+
+  const handleHistoryChanged = useCallback(() => {
+    history.reload();
+  }, [history]);
+
+  const handleOpenChannel = useCallback(
+    (entity: VideoPanelEntity) => {
+      if (entity.kind !== 'video') return;
+      const video = entity.video;
       router.push(
         asHref(
           channelHref({
@@ -443,66 +515,9 @@ export default function FeedScreen() {
           }),
         ),
       );
-      return;
-    }
-    if (action === 'favorite') {
-      const result = await learning.favorites.toggle({
-        videoId: video.videoId,
-        title: video.title,
-        author: video.channelTitle,
-        thumbnail: video.thumbnail,
-        savedAt: Date.now(),
-      });
-      if (result.ok) {
-        favorites.setData(result.value.items);
-        toast.success(t(result.value.added ? 'feed.favoriteAdded' : 'feed.favoriteRemoved'));
-      } else {
-        toast.error(presentError(result.error, t).message);
-      }
-      return;
-    }
-    if (action === 'watched') {
-      const result = await learning.history.record({
-        videoId: video.videoId,
-        title: video.title,
-        author: video.channelTitle,
-        thumbnail: video.thumbnail,
-        progress: 1,
-        resumeAt: 0,
-        lastWatchedAt: Date.now(),
-      });
-      if (result.ok) {
-        history.setData(result.value);
-        toast.success(t('feed.markWatched'));
-      } else {
-        toast.error(presentError(result.error, t).message);
-      }
-      return;
-    }
-    if (action === 'remove-watching') {
-      const result = await learning.history.remove([video.videoId]);
-      if (result.ok) {
-        history.setData(result.value);
-        toast.info(t('feed.removedFromWatching'));
-      } else {
-        toast.error(presentError(result.error, t).message);
-      }
-    }
-  };
-
-  const menuOptions = menuVideo
-    ? [
-        {
-          value: 'favorite',
-          label: favoriteIds.has(menuVideo.videoId)
-            ? t('feed.actionUnfavorite')
-            : t('feed.actionFavorite'),
-        },
-        { value: 'watched', label: t('feed.actionMarkWatched') },
-        { value: 'remove-watching', label: t('feed.actionRemoveWatching') },
-        { value: 'channel', label: t('feed.actionOpenChannel') },
-      ]
-    : [];
+    },
+    [router],
+  );
 
   const titleRow = (
     <View
@@ -562,6 +577,7 @@ export default function FeedScreen() {
         layoutLabel={`${t('feed.layoutSwitch')}：${t(layout === 'grid' ? 'feed.layoutGrid' : layout === 'large' ? 'feed.layoutLarge' : 'feed.layoutList')}`}
         onToggleLayout={cycleLayout}
         onOpenVideo={openVideo}
+        onLongPressVideo={handleLongPressVideo}
         onOpenCategory={(category: FeedCategory) =>
           router.push(asHref(addSubscriptionHref(category.queries[0] ?? category.id)))
         }
@@ -636,7 +652,7 @@ export default function FeedScreen() {
         historyById={historyById}
         showChannelNickname={showChannelNickname}
         onOpenVideo={openVideo}
-        onMenuVideo={setMenuVideo}
+        onLongPressVideo={handleLongPressVideo}
       />
     );
   };
@@ -717,16 +733,15 @@ export default function FeedScreen() {
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <RootBackground config={ambientConfig} />
       <View style={styles.flex}>{body()}</View>
-      <ChoiceSheet
-        visible={menuVideo !== null}
-        title={menuVideo?.title ?? t('feed.videoActions')}
-        options={menuOptions}
-        onSelect={(value) => {
-          setMenuVideo(null);
-          void runMenuAction(value);
-        }}
-        onClose={() => setMenuVideo(null)}
-      />
+      {panelEntity ? (
+        <FeedVideoActionPanel
+          entity={panelEntity}
+          onFavoriteChanged={handleFavoriteChanged}
+          onHistoryChanged={handleHistoryChanged}
+          onOpenChannel={handleOpenChannel}
+          onRequestClose={() => setPanelEntity(null)}
+        />
+      ) : null}
     </View>
   );
 }
