@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ElementRef } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,8 @@ import {
   type WordEntry,
 } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { focusView } from '@/src/app/a11y/focus';
+import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { learning, settingsStore, speech } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
@@ -63,6 +65,11 @@ export default function VocabularyScreen() {
   const [newBookName, setNewBookName] = useState('');
   const [newBookError, setNewBookError] = useState('');
   const [savingBook, setSavingBook] = useState(false);
+  const newBookModalRef = useRef<ElementRef<typeof View> | null>(null);
+
+  useEffect(() => {
+    if (creatingBook) focusView(newBookModalRef);
+  }, [creatingBook]);
 
   const resource = useAsyncResource(
     (): Promise<Result<WordEntry[]>> => learning.vocabulary.list(),
@@ -711,12 +718,17 @@ export default function VocabularyScreen() {
             accessible={false}
           />
           <View
+            ref={newBookModalRef}
+            accessibilityViewIsModal
             style={[
               styles.bookModalSheet,
               { backgroundColor: theme.colors.cardElevated, borderColor: theme.colors.border },
             ]}
           >
-            <Text style={[styles.bookModalTitle, { color: theme.colors.text }]}>
+            <Text
+              accessibilityRole={A11Y_ROLES.header}
+              style={[styles.bookModalTitle, { color: theme.colors.text }]}
+            >
               {t('vocabulary.bookNewTitle')}
             </Text>
             <FormField

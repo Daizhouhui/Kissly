@@ -267,10 +267,16 @@ export default function LearningHomeScreen() {
               )
             }
             accessibilityRole="button"
-            accessibilityLabel={t('a11y.continueWatchingCard', {
-              title: lastWatched.title,
-              percent: formatPercent(lastWatched.progress),
-            })}
+            accessibilityLabel={[
+              t('a11y.continueWatchingCard', {
+                title: lastWatched.title,
+                percent: formatPercent(lastWatched.progress),
+              }),
+              lastWatched.author,
+              relativeTime(lastWatched.lastWatchedAt, t),
+            ]
+              .filter(Boolean)
+              .join('，')}
             style={({ pressed }) => [
               styles.lastCard,
               { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
@@ -303,10 +309,16 @@ export default function LearningHomeScreen() {
             key={item.videoId}
             onPress={() => openVideo(item.videoId, item.title, item.author, item.resumeAt)}
             accessibilityRole="button"
-            accessibilityLabel={t('a11y.historyRow', {
-              title: item.title,
-              percent: formatPercent(item.progress),
-            })}
+            accessibilityLabel={[
+              t('a11y.historyRow', {
+                title: item.title,
+                percent: formatPercent(item.progress),
+              }),
+              item.author,
+              relativeTime(item.lastWatchedAt, t),
+            ]
+              .filter(Boolean)
+              .join('，')}
             style={({ pressed }) => [
               styles.historyRow,
               { borderBottomColor: theme.colors.border, opacity: pressed ? 0.7 : 1 },
@@ -451,7 +463,7 @@ function LinkCard(props: {
     <Pressable
       onPress={props.onPress}
       accessibilityRole="button"
-      accessibilityLabel={props.title}
+      accessibilityLabel={[props.title, props.subtitle].filter(Boolean).join('，')}
       style={({ pressed }) => [
         styles.linkCard,
         { backgroundColor: theme.colors.card, borderColor: theme.colors.border },

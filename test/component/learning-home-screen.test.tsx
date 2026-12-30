@@ -8,6 +8,10 @@ import type {
 } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const mockPush = jest.fn();
 
 jest.mock('expo-router', () => {
@@ -197,15 +201,23 @@ describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
   it('保留四个入口 tile、最近观看卡与 44dp 学习计划圆钮，不新增 AI Talk/跟读假入口', async () => {
     await renderLoaded([word('w-learning', 'learning', now + DAY_MS)], [], [historyItem]);
 
-    expect(screen.getByLabelText(t('learning.vocabulary'))).toBeTruthy();
-    expect(screen.getByLabelText(t('learning.sentenceFavorites'))).toBeTruthy();
-    expect(screen.getByLabelText(t('learning.myFavorites'))).toBeTruthy();
-    expect(screen.getByLabelText(t('learning.stats'))).toBeTruthy();
-    expect(screen.getByLabelText(t('a11y.openStudyPlan'))).toBeTruthy();
+    // W7-15：入口 tile 标签在标题后拼接了副标题；继续观看卡在标题/进度后拼接作者与时间，
+    // 断言改为按标题子串匹配，保留原「四个入口 + 最近观看卡」的意图。
+    expect(screen.getByLabelText(new RegExp(escapeRegex(t('learning.vocabulary'))))).toBeTruthy();
     expect(
-      screen.getByLabelText(
-        t('a11y.continueWatchingCard', { title: historyItem.title, percent: 50 }),
-      ),
+      screen.getByLabelText(new RegExp(escapeRegex(t('learning.sentenceFavorites')))),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(new RegExp(escapeRegex(t('learning.myFavorites')))),
+    ).toBeTruthy();
+    expect(screen.getByLabelText(new RegExp(escapeRegex(t('learning.stats'))))).toBeTruthy();
+    expect(screen.getByLabelText(t('a11y.openStudyPlan'))).toBeTruthy();
+    const expectedContinue = t('a11y.continueWatchingCard', {
+      title: historyItem.title,
+      percent: 50,
+    });
+    expect(
+      screen.getByLabelText(new RegExp(escapeRegex(expectedContinue))),
     ).toBeTruthy();
     expect(screen.queryByText(/AI Talk/)).toBeNull();
     expect(screen.queryByText('跟读')).toBeNull();

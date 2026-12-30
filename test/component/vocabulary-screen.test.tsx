@@ -196,6 +196,15 @@ describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
     expect(screen.getByText(t('vocabulary.emptyBody'))).toBeTruthy();
   });
 
+  it('新建生词本 Modal：面板隔离背景并挂 header 标题（W7-15）', async () => {
+    await renderVocabulary([]);
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('vocabulary.bookNew')));
+    });
+    const header = screen.getByRole('header', { name: t('vocabulary.bookNewTitle') });
+    expect(header.parent?.props.accessibilityViewIsModal).toBe(true);
+  });
+
   it('筛选后无匹配时展示无结果空态并可清除筛选', async () => {
     await renderVocabulary([learningWord]);
     await act(async () => {

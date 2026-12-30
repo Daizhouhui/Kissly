@@ -308,12 +308,19 @@ export default function AddSubscriptionScreen() {
 
   const renderItem = (item: ChannelSearchResult) => {
     const subscribed = subscribedIds.has(item.channelId);
+    const rowMeta = [item.handle, item.subscriberCount, item.videoCount]
+      .filter(Boolean)
+      .join(' · ');
+    const rowLabel = [t('a11y.openChannelButton', { title: item.title }), rowMeta]
+      .filter(Boolean)
+      .join('，');
+    const addLabel = [t('a11y.addSubscriptionButton'), item.title].filter(Boolean).join('，');
     return (
       <View style={[styles.row, { borderBottomColor: theme.colors.divider }]}>
         <Pressable
           onPress={() => openChannel(item)}
           accessibilityRole="button"
-          accessibilityLabel={t('a11y.openChannelButton', { title: item.title })}
+          accessibilityLabel={rowLabel}
           style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.7 : 1 }]}
         >
           <ChannelAvatar uri={item.avatar} name={item.title} size={48} />
@@ -338,7 +345,7 @@ export default function AddSubscriptionScreen() {
             compact
             busy={addingId === item.channelId}
             onPress={() => void addChannel(item)}
-            accessibilityLabel={t('a11y.addSubscriptionButton')}
+            accessibilityLabel={addLabel}
           />
         )}
       </View>
