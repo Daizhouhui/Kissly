@@ -240,9 +240,10 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
 
 ### 6.3 滚动策略（`TranscriptList`）
 
-- `scrollMode='top'`：活跃句始终滚动到列表顶部（`viewPosition: 0`），边听边看下一句。
+- `scrollMode='top'`：活跃句跟随到列表上部（`viewPosition: 0.12`），越过顶部 16dp alpha 遮罩区，保证活跃句首行完整清晰。
 - `scrollMode='page'`（默认）：活跃句离开可视区才翻页（`viewPosition: 0.35`），减少滚动次数。
-- 跟随/手动：只有用户触摸拖动才触发 `manualScroll`（`userTouchingRef`），程序滚动不关闭跟随；`pinnedCueIndex` 点击跳转后定位；`onScrollToIndexFailed` 先 `scrollToOffset` 估算再 80ms 重试（最多 2 次），修复首次进入/窗口切换时活跃句未滚动。
+- 首尾安全留白：列表 `paddingTop: 32dp`、`paddingBottom: 72dp`；上下边缘只用 `MaskedView` + `LinearGradient` 做 alpha 遮罩（顶部 16dp / 底部 24dp），让列表内容淡出到透明并露出真实氛围底，禁止叠加 `theme.colors.background` 等不透明纯色遮罩（会在氛围渐变上形成黑带硬边）。
+- 跟随/手动：只有用户触摸拖动才触发 `manualScroll`（`userTouchingRef`），程序滚动不关闭跟随；`pinnedCueIndex` 点击跳转后定位；`onScrollToIndexFailed` 先 `scrollToOffset` 估算再 120ms 间隔重试（最多 3 次），修复首次进入/窗口切换时活跃句未滚动。
 - 性能：`FlatList` `initialNumToRender=16`、`maxToRenderPerBatch=16`、`windowSize=7`；`TranscriptRow` memo；非活跃行不订阅时钟。
 
 ### 6.4 性能设计（B7 验收依据）
