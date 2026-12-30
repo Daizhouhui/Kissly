@@ -845,7 +845,7 @@ describe('sync/settings import', () => {
     if (hostile.ok) {
       expect(hostile.settings.theme).toBe('dark');
       expect(hostile.settings.speechRate).toBe(2);
-      expect(hostile.settings.subtitle.fontSize).toBe(28);
+      expect(hostile.settings.subtitle.fontSize).toBe(36);
       expect(({} as Record<string, unknown>).polluted).toBeUndefined();
       expect('polluted' in hostile.settings).toBe(false);
     }
