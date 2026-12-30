@@ -298,6 +298,27 @@ describe('WatchingStackDeck 横滑分页（W10-03）', () => {
     expect(inactive.props.importantForAccessibility).toBe('no-hide-descendants');
   });
 
+  it('onLayout 后按视口实测宽度固定每页宽度，避免横向百分比分页错位', async () => {
+    const items = makeItems();
+    await renderDeck(
+      <WatchingStackDeck
+        watching={items}
+        historyById={new Map(items.map((v) => [v.videoId, history(0.3)]))}
+        onOpenVideo={() => {}}
+      />,
+    );
+    const list = screen.getByTestId('watching-deck-list');
+    await act(async () => {
+      list.props.onLayout?.({
+        nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 200 } },
+      });
+    });
+    const main = screen.getByTestId('watching-main-card');
+    const page = main.parent;
+    expect(page).not.toBeNull();
+    expect(StyleSheet.flatten(page?.props.style).width).toBe(360);
+  });
+
   it('单条记录只渲染一个卡片页，不出现额外空滑页；幽灵层仍为固定 2 层', async () => {
     const item = makeVideo('v1', '单条记录', 1800);
     await renderDeck(

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import type { LayoutChangeEvent, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import type { VideoItem } from '@/src/core/library';
 import { formatPercent } from '@/src/app/format';
 import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
@@ -52,14 +52,22 @@ export function WatchingStackDeck({
   const { t } = useI18n();
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [activeIndex, setActiveIndex] = useState(0);
+  // 横向 ScrollView 内的百分比宽度在 Android 上会按未约束的滚动内容测量，
+  // 导致分页宽错位；这里用视口实测宽度固定每页宽度，保证 pagingEnabled 精准吸附。
+  const [pageWidth, setPageWidth] = useState<number | null>(null);
 
   if (watching.length === 0) return null;
 
   const safeIndex = Math.min(activeIndex, watching.length - 1);
 
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    if (width > 0 && width !== pageWidth) setPageWidth(width);
+  };
+
   const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, layoutMeasurement } = event.nativeEvent;
-    const width = layoutMeasurement.width || 1;
+    const width = pageWidth ?? layoutMeasurement.width ?? 1;
     const next = Math.round(contentOffset.x / width);
     if (next >= 0 && next < watching.length) setActiveIndex(next);
   };
@@ -91,7 +99,7 @@ export function WatchingStackDeck({
     }));
 
     return (
-      <View key={item.videoId} style={styles.page}>
+      <View key={item.videoId} style={[styles.page, pageWidth !== null && { width: pageWidth }]}>
         {active
           ? ghosts.map((ghost) => (
               <View
@@ -210,6 +218,7 @@ export function WatchingStackDeck({
         nestedScrollEnabled
         directionalLockEnabled
         scrollEventThrottle={16}
+        onLayout={handleLayout}
         onMomentumScrollEnd={handleMomentumScrollEnd}
         style={styles.deckList}
         contentContainerStyle={styles.deckContent}
@@ -239,6 +248,7 @@ const styles = StyleSheet.create({
   },
   mainCard: {
     position: 'relative',
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: space(3),
