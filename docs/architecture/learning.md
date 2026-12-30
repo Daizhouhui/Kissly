@@ -1,6 +1,6 @@
 # learning —— 边界与不变式
 
-- 状态：波次 1（T4，2026-12-26）落地。
+- 状态：波次 1（T4，2026-12-26）落地；波次 6 增补多词本、五态掌握度、闪卡会话与词详情提示词拆分（见文末「波次 6 更新」）。
 - 位置：`src/core/learning/`
 - 依赖：`foundation`（Result/AppError、KeyValueStore、Clock、Logger）、`settings`（仅 `Settings` 类型，用于朗读参数）。对 `youtube-data` 只依赖类型：用本地结构类型 `CueLike` / `CueTokenLike` 对齐 `RawCue` / `Cue` / `CueToken`，不 import youtube-data 运行时代码（分支独立、无循环依赖）。
 
@@ -77,3 +77,12 @@
 - `src/core/learning/__tests__/wordLookup.test.ts`：G6 查词（词形校验、释义清理、音标解析、缓存命中/过期/强制刷新、翻译与音标失败降级、存储失败日志）。
 - `src/core/learning/__tests__/wordDetail.test.ts`：G6 AI 词详情（缓存键与提示词、provider 可用性、缓存命中/过期/强制刷新、空响应与错误传播、存储失败日志）。
 - 行覆盖率 95%+（门 80%）。
+
+## 波次 6 更新（W6-11 / W6-12 / W6-24）
+
+- **多词本**：新增 `wordBooks.ts`，存储键 `learning.books.v1`（旧 `learning.vocabulary.v1` 兼容）；导出 `normalizeWordBook*`、`resolveBookId`、`mergeWordBooks`、`booksChanged`。`WordBook` 与 `WordEntry.bookId?`、`CreateWordBookInput` 等类型在 `types.ts`。
+- **五态掌握度**：`VocabularyMastery = 'new' | 'learning' | 'reviewing' | 'familiar' | 'known'`；`VocabularySummary` 增加 `reviewing` / `familiar` 计数；旧词条按归一化规则映射，不破坏既有生词数据。
+- **闪卡 / 复习界面**：学习页闪卡会话基于 learning 仓库与 SRS 调度器，不把复习状态塞进 UI 持久化。
+- **词详情提示词**：`wordDetail.prompts.ts` 从 `wordDetail.ts` 拆为纯数据 / 提示词模块，是 CJK lint 的精确豁免文件之一（见 [`i18n-and-gates.md`](i18n-and-gates.md)）。
+- **文案 key 化**：学习统计、缓存分类、词本名 / 提示等由 `src/core/i18n.ts` 的 key catalog 提供三语，不再在 core 里拼中文原句。
+- 同步：多词本与生词集合进入既有 WebDAV 合并链路（见 [`sync.md`](sync.md)）；修改多词本合并必须补纯函数单测。

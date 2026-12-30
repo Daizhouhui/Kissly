@@ -1,5 +1,5 @@
-> 说明：本文件是 Kissly 重构波次 4 的设计文档原件（Capy 线程 KISA-21，v1.2，2026-12-27），随《Kissly 重构交接文档》一并交付给接手的 AI。
-> 文中出现的线程编号、工作树路径、截图路径是当时 Capy 协作环境的历史记录，外部 AI 无需访问；设备分工以交接文档 §7.1 为准（小米15 Pro = b12d7be2，红米K50 = XWM74DI7TGV4MVU4）。
+> 说明：设计深参考（原 Capy KISA-21 Trancy 对齐设计规格 v1.2，2026-12-27）。仅视觉 / 样式 / 动效对齐任务读取，读取路由见 [`../index.md`](../index.md)。
+> 文中线程编号、工作树路径、旧截图路径是历史记录，不需要访问；设备绑定只认当前工作树 `.kissly-local.md`。
 
 # KISA-21 · Trancy 对齐设计规格（波次4 全局设计权威）
 
@@ -7,11 +7,9 @@
 > 任何线程与本文件冲突时以本文件为准；修改请在下方登记。
 > **版本记录**：v1.0 首版（tokens+逐屏映射）；v1.1 增加 themePalette 令牌映射、Trancy 各屏形态文字描述；v1.2（2026-12-27）按用户补充与 KISA-22 盘点校准：新增 §7 动态背景（内容取色，扩展首页氛围光注册机制）、§8 双端适配、§1.5 缺失语义键（aiAccent 系/计数三色/chip 双态）、§1.6 与现状机制的校准（37 键 + OKLCH 派生、三条明暗不变量、播放器深色优先例外）。
 >
-> **配套文档**：KISA-22《样式系统机制说明》`handoffs/KISA-22/style-system.md`（+ inventory.json / screen-impact.json）描述现状机制与硬编码热点，本文只定目标；实现线程两份对照使用。
+> **配套文档**：现状机制盘点见 [`style-system.md`](style-system.md)（同目录 `inventory.json` / `screen-impact.json`，如存在）描述历史现状与热点，本文只定目标；实现时以当前源码为准。
 
-- Trancy 参考截图（本线程已采，19+ 张）：`C:\Users\KNNY\.capy\worktrees\jam_01MAVR3YMFJNE1WEVDCKXY3AKQ\kissly\.artifacts\trancy-ref\`（本线程不再用真机，24/25 补采的同名文件放各自 worktree `.artifacts/trancy-ref/`，以本目录为初始权威）。
-- Captain artifacts 镜像：`~/.capy/artifacts/captain-captain-etwzk8/renders/KISA-21/`（trancy-ref/ + kissly-current/）。
-- Kissly 现状截图（本线程采）：同 renders 镜像 kissly-current/；验收期旧图 172 张在 `C:\Users\KNNY\.capy\worktrees\jam_01MAVA8HQ1W3HN6JM75CVWQ16Y\kissly\.artifacts\acceptance-20261227\`。
+- Trancy 参考截图与旧验收截图路径属于历史环境记录，不要依赖；需要截图时在当前工作树 `.artifacts/` 下重新采集。
 - 色值为 PowerShell 位图采样实测；文字像素受抗锯齿影响，标 (≈) 的允许 ±10 内微调。
 
 ## 0. 采到/没采到

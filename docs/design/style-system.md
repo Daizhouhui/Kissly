@@ -1,11 +1,11 @@
-> 说明：本文件是 Kissly 重构波次 4 的样式系统机制说明原件（Capy 线程 KISA-22，2026-12-27），随《Kissly 重构交接文档》一并交付给接手的 AI。
-> 文中出现的线程编号、工作路径是当时 Capy 协作环境的历史记录，外部 AI 无需访问；文中描述的「现状」是波次4 开始前的状态（波次4 已完成 P1 播放器 + P2 首页组的改造，见交接文档 §3）。
+> 说明：设计深参考（原 Capy KISA-22 样式系统机制盘点，2026-12-27）。仅在视觉 / 样式 / 动效对齐任务读取，读取路由见 [`../index.md`](../index.md)。
+> 文中线程编号、旧工作路径、旧截图路径均为历史记录，不需要访问；当前实现与 token 以源码为准（共享组件 token 已经 W6-16 收敛）。
 
 # KISA-22 · Kissly 样式系统机制说明（Trancy 风格重构前置）
 
 > 数据基线：`origin/refactor/main` @ `73789a1`（2026-12-27 fetch；dev @ `6ecd5eb`）。只读分析，未改任何业务代码。
 > 机读清单同目录：`inventory.json`（路由 30 条 / 共享组件 62 个 / 硬编码热点 80 文件 / 色值频率）、`screen-impact.json`（每屏两跳依赖图）。
-> Trancy 实测目标值见 KISA-21 的 `handoffs/KISA-21/design-spec.md`，本文只描述"现状机制"，实现线程以 KISA-21 色值为准。
+> Trancy 实测目标值见 [`trancy-design-spec.md`](trancy-design-spec.md)；本文只描述历史现状机制，目标以设计规格与当前源码为准。
 
 ## 1. 主题 token 体系（全部已存在，且自带 Trancy 基线）
 

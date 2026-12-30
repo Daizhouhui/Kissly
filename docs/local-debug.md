@@ -1,6 +1,7 @@
 # 本地真机调试指南（Android + iOS）
 
-本文记录 Kissly 在本地 Android / iOS 真机上的构建、热更新、adb、WebView CDP 调试流程，以及构建产物的归档约定。AI 协作入口见根目录 [`AGENTS.md`](../AGENTS.md)，开发规范见 [`development.md`](development.md)。
+> 读取时机：只在任务涉及真机、Metro 热更新、adb、WebView CDP、Debug/Release 构建或产物归档时读取本文；普通 core/UI 开发不需要读。文档总路由见 [`index.md`](index.md)。
+> 本文记录 Kissly 在本地 Android / iOS 真机上的构建、热更新、adb、WebView CDP 调试流程，以及构建产物的归档约定。AI 协作入口见根目录 [`AGENTS.md`](../AGENTS.md)，开发规范见 [`development.md`](development.md)。
 
 配套脚本在 [`scripts/dev/`](../scripts/dev/)：
 

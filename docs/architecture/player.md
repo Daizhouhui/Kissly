@@ -360,7 +360,7 @@ UI 全程遵循 4 个技能：`expo-native-ui`、`frontend-design`、`emil-desig
 
 ### 8.3 真机验证结果与修复记录
 
-证据目录：`.artifacts/player-device-20261226/`（K50 与小米15 Pro 截图、gfxinfo/meminfo/framestats 原始输出）；逐项结果见 `handoffs/<线程代码>/player-真机验证结果-20261226.md` 与 `results.csv`。
+证据目录：`.artifacts/player-device-20261226/`（如仍在，K50 与小米15 Pro 截图与原始输出）及 `.artifacts/wave6/` 合并记录；旧 `handoffs/` 过程文档已清理，不再引用。
 
 真机发现并已修复：
 
