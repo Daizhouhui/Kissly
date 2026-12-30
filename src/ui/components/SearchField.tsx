@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { FONT_SIZE, TOUCH_TARGET } from '@/src/core/foundation/tokens';
+import { FONT_SIZE, RADIUS, TOUCH_TARGET, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
 export type SearchFieldProps = {
   value: string;
@@ -67,7 +68,7 @@ export function SearchField({
           onPress={() => onChangeText('')}
           accessibilityRole={A11Y_ROLES.button}
           accessibilityLabel={clearLabel ?? t('a11y.clearSearch')}
-          style={({ pressed }) => [styles.clear, { opacity: pressed ? 0.6 : 1 }]}
+          style={({ pressed }) => [styles.clear, pressFeedback(pressed, 0.97)]}
         >
           <Ionicons name="close-circle" size={20} color={theme.colors.textTertiary} />
         </Pressable>
@@ -80,12 +81,12 @@ const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: space(2),
     minHeight: 52,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderCurve: 'continuous',
-    borderWidth: 1,
-    paddingHorizontal: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space(4),
   },
   input: { flex: 1, fontSize: FONT_SIZE.callout, paddingVertical: 8 },
   clear: {

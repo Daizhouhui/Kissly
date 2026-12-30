@@ -759,6 +759,7 @@ export default function FeedScreen() {
           current={layout}
           onSelect={selectLayout}
           onClose={() => setLayoutMenuOpen(false)}
+          returnFocusRef={layoutButtonRef}
         />
       ) : null}
       {panelEntity ? (

@@ -179,7 +179,7 @@ export function VideoCard({
         {thumbMedia}
         {duration ? (
           <View style={[styles.duration, { backgroundColor: theme.colors.overlay }]}>
-            <Text style={[styles.durationText, { color: '#FFFFFF' }]}>{duration}</Text>
+            <Text style={[styles.durationText, { color: theme.colors.onOverlay }]}>{duration}</Text>
           </View>
         ) : null}
         {progressTrack}
@@ -287,10 +287,8 @@ export function VideoCard({
           hitSlop={6}
           style={({ pressed }) => [
             styles.menu,
-            {
-              backgroundColor: pressed ? theme.colors.pressed : 'transparent',
-              opacity: pressed ? 0.85 : 1,
-            },
+            { backgroundColor: pressed ? theme.colors.pressed : 'transparent' },
+            pressFeedback(pressed, 0.97),
           ]}
         >
           <Ionicons name="ellipsis-vertical" size={18} color={theme.colors.textSecondary} />

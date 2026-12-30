@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, View as MockView } from 'react-native';
+import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
 jest.mock('@/src/ui/theme/useTheme', () => {
@@ -199,6 +200,22 @@ describe('VideoCard 缩略图兜底（W8-06e）', () => {
     for (const entry of transforms) {
       expect(typeof entry?.scale).toBe('number');
     }
+  });
+
+  it('P1-1 时长角标文字取 onOverlay 固定反白 token；dark 板 onOverlay 恒为 #FFFFFF 不翻转', async () => {
+    const light = buildAppTheme('light', 'blue', 'subtle');
+    const dark = buildAppTheme('dark', 'blue', 'subtle');
+    expect(light.colors.onOverlay).toBe('#FFFFFF');
+    expect(dark.colors.onOverlay).toBe('#FFFFFF');
+    await render(
+      <VideoCard
+        variant="grid"
+        video={{ videoId: 'v-on-overlay', title: '角标前景', duration: 300 }}
+        onPress={jest.fn()}
+      />,
+    );
+    const cap = screen.getByText('5:00');
+    expect(StyleSheet.flatten(cap.props.style).color).toBe(light.colors.onOverlay);
   });
 
   it('videoId 变化时重置候选索引与失败状态，不复用其他视频的失败占位', async () => {

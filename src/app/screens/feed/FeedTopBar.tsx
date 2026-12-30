@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
 import { useTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import { IconButton } from '@/src/ui/components/index';
@@ -57,13 +58,19 @@ export function FeedTopBar({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t } = useI18n();
+  const reducedMotion = useReducedMotion();
 
-  const expandedOpacity = collapse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-  const compactOpacity = collapse;
+  const expandedOpacity = reducedMotion
+    ? collapsed
+      ? 0
+      : 1
+    : collapse.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 0],
+        extrapolate: 'clamp',
+      });
+  const compactOpacity = reducedMotion ? (collapsed ? 1 : 0) : collapse;
+  const scrimOpacity = reducedMotion ? (collapsed ? 1 : 0) : collapse;
   const scrimPlateauHeight = insets.top + FEED_TOPBAR.pillGap + FEED_TOPBAR.compactRowHeight;
   const scrimHeight = scrimPlateauHeight + FEED_TOPBAR.scrimTail;
   // 平台段（安全区 + 紧凑行）保持近实底，仅最底部 tail 段渐隐到透明。
@@ -80,7 +87,7 @@ export function FeedTopBar({
     <View style={styles.actions}>
       <IconButton icon="heart-outline" label={t('a11y.openFavorites')} onPress={onOpenFavorites} />
       <IconButton icon="time-outline" label={t('a11y.openHistory')} onPress={onOpenHistory} />
-      <IconButton icon="search-outline" label={t('feed.emptyAction')} onPress={onOpenSearch} />
+      <IconButton icon="search-outline" label={t('a11y.searchChannel')} onPress={onOpenSearch} />
     </View>
   );
 
@@ -93,7 +100,7 @@ export function FeedTopBar({
       <Animated.View
         testID="feed-topbar-scrim"
         pointerEvents="none"
-        style={[styles.scrim, { opacity: collapse, height: scrimHeight }]}
+        style={[styles.scrim, { opacity: scrimOpacity, height: scrimHeight }]}
       >
         <LinearGradient
           colors={[
@@ -109,6 +116,7 @@ export function FeedTopBar({
         testID="feed-topbar-expanded"
         accessibilityElementsHidden={collapsed}
         importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={collapsed ? 'none' : 'auto'}
         style={[styles.expanded, { opacity: expandedOpacity }]}
       >
         <View style={styles.titleRow}>
@@ -120,7 +128,7 @@ export function FeedTopBar({
         <Pressable
           testID="feed-search-pill"
           accessibilityRole="button"
-          accessibilityLabel={t('feed.search')}
+          accessibilityLabel={t('a11y.searchChannel')}
           onPress={onOpenSearch}
           style={({ pressed }) => [
             styles.pill,
@@ -138,6 +146,7 @@ export function FeedTopBar({
         testID="feed-topbar-compact"
         accessibilityElementsHidden={!collapsed}
         importantForAccessibility={!collapsed ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={collapsed ? 'auto' : 'none'}
         style={[styles.compact, { opacity: compactOpacity, top: insets.top + FEED_TOPBAR.pillGap }]}
       >
         <Text style={[styles.titleSmall, { color: theme.colors.text }]}>{t('feed.title')}</Text>

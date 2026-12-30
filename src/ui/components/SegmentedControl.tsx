@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
-import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
+import { FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
 export type SegmentOption<T extends string> = {
   value: T;
@@ -44,8 +45,8 @@ export function SegmentedControl<T extends string>({
               styles.item,
               {
                 backgroundColor: selected ? theme.colors.primary : 'transparent',
-                opacity: pressed ? 0.85 : 1,
               },
+              pressFeedback(pressed, 0.97),
             ]}
           >
             <Text
@@ -67,11 +68,11 @@ export function SegmentedControl<T extends string>({
 const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
-    borderRadius: 13,
+    borderRadius: RADIUS.control,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 4,
-    gap: 4,
+    padding: space(1),
+    gap: space(1),
   },
   item: {
     flex: 1,

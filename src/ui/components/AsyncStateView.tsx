@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useI18n } from '@/src/app/i18n/useI18n';
 import { EmptyState } from './EmptyState';
 import { ErrorState } from './ErrorState';
 import { LoadingState } from './LoadingState';
@@ -25,6 +26,7 @@ export function AsyncStateView<T>({
   onSettings,
   children,
 }: AsyncStateViewProps<T>) {
+  const { t } = useI18n();
   if (state.status === 'loading') return <>{loading ?? <LoadingState />}</>;
   if (state.status === 'error') {
     if (state.error.kind === 'cancelled') return null;
@@ -33,7 +35,9 @@ export function AsyncStateView<T>({
     return <ErrorState error={state.error} onRetry={retry} onSettings={onSettings} />;
   }
   if (empty && empty(state.value)) {
-    return <>{emptyView ?? <EmptyState title="" />}</>;
+    return (
+      <>{emptyView ?? <EmptyState title={t('common.emptyTitle')} body={t('common.emptyBody')} />}</>
+    );
   }
   return <>{children(state.value)}</>;
 }

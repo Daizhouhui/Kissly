@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { FONT_WEIGHT, TYPE_SCALE, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 import { IconButton } from './IconButton';
 import { IconTile, type IconTileTone } from './IconTile';
 
@@ -67,6 +68,7 @@ function RowShell({
           backgroundColor: pressed ? theme.colors.pressed : 'transparent',
           opacity: disabled ? 0.45 : 1,
         },
+        disabled ? null : pressFeedback(pressed, 0.97),
       ]}
     >
       {children}
@@ -109,9 +111,13 @@ export function SettingSwitchRow({
     >
       <RowLeading icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
-        <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
+        <Text numberOfLines={1} style={[styles.label, { color: theme.colors.text }]}>
+          {label}
+        </Text>
         {description ? (
-          <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>{description}</Text>
+          <Text numberOfLines={2} style={[styles.desc, { color: theme.colors.textSecondary }]}>
+            {description}
+          </Text>
         ) : null}
       </View>
       <Switch
@@ -163,9 +169,13 @@ export function SettingChoiceRow({
     >
       <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
-        <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
+        <Text numberOfLines={1} style={[styles.label, { color: theme.colors.text }]}>
+          {label}
+        </Text>
         {description ? (
-          <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>{description}</Text>
+          <Text numberOfLines={2} style={[styles.desc, { color: theme.colors.textSecondary }]}>
+            {description}
+          </Text>
         ) : null}
       </View>
       <Text style={[styles.value, { color: theme.colors.textSecondary }]} numberOfLines={1}>
@@ -198,7 +208,9 @@ export function SettingValueRow({
       accessibilityLabel={t('a11y.valueRow', { label, value })}
     >
       <RowLeading icon={icon} iconTone={iconTone} />
-      <Text style={[styles.label, styles.flex, { color: theme.colors.text }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.label, styles.flex, { color: theme.colors.text }]}>
+        {label}
+      </Text>
       <Text style={[styles.value, { color: theme.colors.textSecondary }]} numberOfLines={2}>
         {value}
       </Text>
@@ -247,12 +259,15 @@ export function SettingActionRow({
       <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
         <Text
+          numberOfLines={1}
           style={[styles.label, { color: destructive ? theme.colors.danger : theme.colors.text }]}
         >
           {label}
         </Text>
         {description ? (
-          <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>{description}</Text>
+          <Text numberOfLines={2} style={[styles.desc, { color: theme.colors.textSecondary }]}>
+            {description}
+          </Text>
         ) : null}
       </View>
       <Ionicons
@@ -282,9 +297,13 @@ export function SettingCustomRow({
     <RowShell last={last}>
       <RowLeading icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
-        <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
+        <Text numberOfLines={1} style={[styles.label, { color: theme.colors.text }]}>
+          {label}
+        </Text>
         {description ? (
-          <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>{description}</Text>
+          <Text numberOfLines={2} style={[styles.desc, { color: theme.colors.textSecondary }]}>
+            {description}
+          </Text>
         ) : null}
       </View>
       {children}
@@ -348,10 +367,10 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: space(3),
     minHeight: 64,
-    paddingVertical: 12,
-    paddingHorizontal: 4,
+    paddingVertical: space(3),
+    paddingHorizontal: space(1),
   },
   texts: { flex: 1 },
   flex: { flex: 1 },

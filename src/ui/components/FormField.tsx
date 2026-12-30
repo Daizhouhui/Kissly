@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: RADIUS.control,
     borderCurve: 'continuous',
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     paddingVertical: 10,
     textAlignVertical: 'center',
