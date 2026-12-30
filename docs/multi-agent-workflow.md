@@ -10,6 +10,14 @@
 3. 默认高并发多智能体模式；用户已明确表示不在意 Token 消耗，不要为了省消耗削减并发或改成单线程。上下文控制只通过文档分层路由实现（见 [`index.md`](index.md)），不做截断式偷工。
 4. 旧总控线程被取消后不可恢复；用户再次说开始时新建总控，并把 `docs/handoff.md` 与本文件作为初始上下文。
 5. 开工先核对当前 `git status`、分支、基线提交、工作树 `.kissly-local.md`、在线设备、Metro 与实际进程；不把历史交接里的状态当当前事实。
+6. 未获用户明确发版指令前，不更新版本号、不递增构建号、不打 `v*` tag、不手动触发 Release；当前预览版冻结时只做开发与验证。
+
+## 1.1 波次与批次闭环（借鉴 Capy Captain）
+
+- 每波开工前，总控先产出**批次简报**：范围、成功标准、验证方式、涉及子智能体、分支/文件所有权、风险与依赖；写入 `.artifacts/waveN/NOTES.md`（如使用 GitHub Issues，在任务卡附 issue 号）。
+- 波次内按任务卡派单、开发、审查、QA；每波结束由合并负责人统一合流回归，总控汇报产出物、验证证据、未验证项与遗留问题。
+- 除用户明确授权“连续跑完多波”外，**经用户确认后再开下一波**；小修/低风险批次可合并成批确认，不逐条打断用户。
+- 批次规划与跟踪文件是过程产物，放 `.artifacts/waveN/NOTES.md`，不提交 Git，也不要把旧看板当长期规范。
 
 ## 2. 角色与职责
 
@@ -42,12 +50,30 @@
   - 编码阶段尽量多并发、分工均衡、避免文件冲突。
 - 若当前客户端/模型没有对应选项，按可用最高档执行并在回传中说明，不编造模型名或等级。
 
-## 4. 任务分级、派单与契约
+### 专项 Skill 前置（按任务类型）
 
+动代码前先读对应专项 Skill（本机工作台有则读本地 Skill；云主机没有本地 Skill 时，本机读规范后通过 InstaBox CLI 执行）：
+
+| 任务类型 | 先读 / 使用 |
+|---|---|
+| 新功能 / 跨模块重构 | `incremental-implementation`（薄切片）、`test-driven-development`（先立回归安全网） |
+| UI / Expo 原生界面 / 样式 | `frontend-ui-engineering`、`frontend-design`、`expo-native-ui`、`emil-design-eng` / `improve-animations`（动效） |
+| 接口 / 数据模型 / 模块边界 | `api-and-interface-design`、`spec-driven-development`、`constraint-driven-development` |
+| 疑难 Bug / 崩溃 / 回归 | `debugging-and-error-recovery`（或本工作台 `doubao-coding-diagnose-and-fix-bugs`） |
+| UI / WebView 走查 | `browser-testing-with-devtools`、`chrome-devtools` 或 `scripts/dev/cdp.mjs`，最终以真机为准 |
+| 性能 / 安全 / 质量门禁 | `performance-optimization`、`security-and-hardening`、`code-review-and-quality` |
+| 单测 / 回归测试 | `doubao-coding-develop-unit-tests` 或 `test-driven-development` |
+
+- 每个线程在开工与回传中记录实际使用的 Skill；没有对应 Skill 时按 `docs/development.md` 与任务领域文档执行，不假装使用。
+
+## 4. 任务分级、派单、契约与波次管理
+
+- 波次管理：每波先写批次简报与 `.artifacts/waveN/NOTES.md`（范围内/验收/分支/子智能体）；波次结束统一合流回归并汇报证据，除明确授权连续跑外，下一波等用户确认（见 §1.1）。
 - 优先级：`P0` 阻断/安全/数据风险 → `P1` 核心功能与主流程 → `P2` 体验优化、技术债、走查收尾。
 - 状态：`TODO → DOING → REVIEW → ACCEPT → DONE`，异常标 `BLOCKED` 并写清阻塞点。
 - 派单包至少包含：任务号、优先级、目标/范围、**文件所有权**、验收标准、验证命令、分支/worktree、设备通道（如需）、产物路径、风险与依赖。
 - 文件所有权不重叠才能并行；跨组重叠先停手向总控申请越界；共享文件由总控指定单写者。
+- 线程间**不互拉代码、不合并对方分支、不动对方 worktree / node_modules**；每波结束由合并负责人统一合流回归。
 - 强阻塞项（不得自动放行）：数据模型/存储键、WebDAV 合并语义、bridge 协议、深链兼容、原生依赖/包体、门禁配置、安全边界。决策门（选型、产品口径、原生包体、许可）挂起待裁决/用户拍板。
 - 非强阻塞异步项可由总控限时默认放行，并在合并前做 diff 复核兜底；强阻塞超时不得放行，升级总控/用户裁决。
 - 新功能或跨模块改动先出半页契约 + 验收卡，再进开发池；小修按 DoD 直接派单。
@@ -60,23 +86,23 @@
 - `dev-b`/`dev-c` 共享主目录 `node_modules`：禁止在副线执行 `npm install`/`npm ci`/`npm update` 或替换依赖；依赖变更只在 `dev` 处理。
 - 重型测试（全量 jest、覆盖率、构建）全局并发 ≤2，由 CI/门禁岗串行排程，避免互相拖慢导致假超时。
 - 合并权：`dev` 由合并负责人/总控在四门+独立审查+QA 通过后合入并推送；子智能体只推自己的任务分支。冲突由合并负责人解决；冲突涉及契约/数据语义时回退总控/契约岗裁决。
-- 真机通道：`dev`=小米15 Pro，`dev-b`=红米K50，`dev-c` 不绑定设备；所有 adb 必须带 `-s <serial>`，优先 `scripts/dev/device.sh`。**当前用户要求真机只保留 1 条热更新通道，红米K50 暂不开启热更新；需使用 K50 时先向用户确认。**
+- 真机纪律：`dev`=小米15 Pro，`dev-b`=红米K50，`dev-c` 不绑定设备；**每线程只绑一台设备**，所有 adb 必须带 `-s <serial>`，优先 `scripts/dev/device.sh`。Metro / CDP 端口按当前工作树 `.kissly-local.md` 分配，多线程错开不抢端口。**当前用户要求真机只保留 1 条热更新通道，红米K50 暂不开启热更新；需使用 K50 时先向用户确认。**
 - InstaBox `knny-linux`：仓库 `/data/src/Kissly` 与 `/data/src/Kissly-wave6/*` 为既有工作区；凭 Deploy key 操作 GitHub；运行任务注意 30 分钟活动窗口、满 480 分钟前续跑，避免自动关机。
 - 产物只落 `.artifacts/`（已 gitignore）；结束自查桌面、Downloads、`%TEMP%` 无遗留。
 
 ## 6. 单任务执行流程
 
-1. **总控派单**：写清边界、文件所有权、验收、分支/设备与期望回传格式。
+1. **总控派单**：写清边界、文件所有权、验收、分支/设备与期望回传格式；先产出本波批次简报。
 2. **子 Agent 开工**：按 `AGENTS.md` 完成 git root/branch/status 与 `.kissly-local.md` 检查，第一条进度回复写 `分支：<branch>｜设备：<device_name>｜Metro：<metro_port>`。
-3. **按需读文档**：只读 `AGENTS.md` + `docs/index.md` 路由到的 1~2 份文档；精听只读 `speaking.md`，不读 `learning.md`，以此类推。新会话首次才读 `docs/handoff.md`。
-4. **证据与实现**：先读源码/测试/日志；最小复现或失败用例；小步实现，同类问题按问题类型全 App 排查；字幕公式/字号冻结，不动无关业务。
+3. **按需读文档与 Skill**：只读 `AGENTS.md` + `docs/index.md` 路由到的 1~2 份文档 + 对应专项 Skill；精听只读 `speaking.md`，不读 `learning.md`，以此类推。新会话首次才读 `docs/handoff.md`。
+4. **证据与实现**：先读源码/测试/日志；最小复现或失败用例；**测试先行、薄切片、小步提交、每步全绿**；同类问题按问题类型全 App 排查；字幕公式/字号冻结，不动无关业务；跳过的流程阶段（如真机/设计）必须在报告说明原因。
 5. **自测**：补/改纯逻辑测试与回归断言；至少跑相关 jest 用例与 `npx tsc --noEmit`；需要真机时按 `local-debug.md`，只测相关页面并留证。
 6. **四门报告**：CI/门禁岗运行 `npx tsc --noEmit`、`npm test`、`npm run lint`、`npm run check:arch`；涉及门禁/覆盖率改动追加 `npm run test:coverage`。失败修根因并重跑，附命令/结果/日志路径。
 7. **独立审查**：审查岗只读 diff 与验收标准；有 P0/P1 缺陷或范围漂移退回返工；P2 建议可记录后由总控决定。
 8. **QA/真机验收**：按任务类型执行集成冒烟和真机走查（同类入口至少覆盖两个不同类型）；恢复竖屏/退出全屏/关弹层/清测试脏数据。
-9. **合并**：合并负责人确认准入后合入目标分支、处理冲突、复验受影响用例、推送；普通推送不触发构建。
-10. **收口与文档**：总控汇总结果、未验证项、证据路径；稳定架构变化更新 `docs/architecture/` + `docs/architecture/README.md`；临时状态/待办更新 `docs/handoff.md`；过程产物留 `.artifacts/`。
-11. **关闭任务**：更新看板状态为 `DONE`，记录合并 commit 与未验证风险；总控向用户给出简洁汇总。
+9. **PR 与合并**：有 PR 时一律先开 **draft**；测试全绿 + review findings 清零后自动批准并合并；无 PR 的本地集合同样满足门禁后由合并负责人合入目标分支、处理冲突、复验受影响用例、推送。普通推送不触发构建。
+10. **收口与文档**：总控汇总结果、未验证项、证据路径；稳定架构变化更新 `docs/architecture/` + `docs/architecture/README.md`；临时状态/待办更新 `docs/handoff.md`；过程产物留 `.artifacts/waveN/`，完成报告写 `.artifacts/waveN/reports/<task-id>.md`（结论/commit 或 PR/遗留/验证证据/教训）。
+11. **关闭任务**：更新 `.artifacts/waveN/NOTES.md` 状态为 `DONE`，记录合并 commit 与未验证风险；波次结束由合并负责人统一合流回归，总控汇报产出物与证据，除用户授权连跑外等用户确认后再开下一波。
 
 ## 7. 门禁与合并准入
 
@@ -88,15 +114,15 @@
 - 独立审查通过；涉及真机/交互的改动有 QA/真机证据或明确说明未验证原因；
 - 新增/变更无密钥、Cookie、隐私数据入库；无 `git add -A` 混入用户文件；
 - 文档/交接已按影响更新（稳定信息进 docs，临时信息进 handoff/artifacts）。
-
-用户已明确：**PR 检查通过后自动合并，无需用户手动确认**；但遇到强阻塞、冲突语义或用户叫停时停下等待裁决。
+- PR 门禁：一律先 **draft** → 测试全绿 + review agent findings 清零 → **自动批准并 merge**；遇到强阻塞、冲突语义或用户叫停时停下等待裁决。
 
 ## 8. 沟通、决策与上报
 
 - 总控向用户汇报只讲结论和必要证据：完成了什么、改了哪些模块、验证结果、未验证/阻塞、下一步；不堆长篇过程。
 - 用户明确的小问题、布局瑕疵、实现细节：按成熟产品标准直接给方案落地，不反复打断用户确认。
 - 重大功能、实现难度高/范围大、涉及数据兼容/原生依赖/产品口径的改动：先整理方案请用户确认。
-- 子 Agent 回传固定包含：任务号、分支/commit、改动摘要、验证命令与结果、未验证风险、所用 Skill 清单；没有证据的结论不得写成已验证。
+- 子 Agent 回传固定包含：任务号、分支/commit、改动摘要、验证命令与结果、未验证风险、所用 Skill 清单；没有证据的结论不得写成已验证。完成报告同步写入 `.artifacts/waveN/reports/<task-id>.md`（结论 / commit 或 PR / 遗留风险 / 证据 / 教训）。
+- **单回合连续执行**：子线程在已授权范围内一口气做完再结束回合，不在中途停下等指示或反复向用户发问；遇到硬阻塞先记录，继续处理其余不依赖部分，最后在报告统一列出。**不得绕过门禁、安全、数据兼容红线或用户叫停**；必须由用户决策的门禁项直接挂起上报。
 - 用户说“停/先别开始”时立即停止派单和新增任务，保留现有分支/文件/产物；未获明确继续指令前不重启。
 
 ## 9. 中断、失败与恢复
@@ -114,7 +140,8 @@
 | 稳定架构/领域规范 | `docs/architecture/*.md` + `README.md` 索引 | 是 |
 | 多 Agent 流程 | `docs/multi-agent-workflow.md` | 是 |
 | 新会话交接 | `docs/handoff.md`（单页、只写当前有效信息） | 是 |
-| 任务看板/派单计划/契约草稿/审查报告/QA 证据 | `.artifacts/waveN/` | 否（gitignore） |
+| 任务看板/派单计划/契约草稿/审查报告/QA 证据 | `.artifacts/waveN/`（批次跟踪 `NOTES.md`） | 否（gitignore） |
+| 任务完成报告 | `.artifacts/waveN/reports/<task-id>.md`（结论/PR 或 commit/遗留/证据/教训） | 否（gitignore） |
 | 构建/调试/截图/日志 | `.artifacts/` 对应子目录 | 否 |
 | 旧 Capy 交接/旧 `handoffs/` | 已清理，不再恢复 | — |
 
