@@ -70,7 +70,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={playerT('more.sentenceMode')}
-        accessibilityState={{ selected: loopSentence }}
+        accessibilityState={{ selected: loopSentence, disabled: !hasCue }}
         onPress={toggleLoop}
         disabled={!hasCue}
         testID="action-loop"

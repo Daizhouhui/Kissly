@@ -100,7 +100,12 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
         </Text>
         {sleepRemaining ? (
           <View style={styles.sleepChip} testID="sleep-remaining">
-            <Ionicons name="moon" size={11} color={theme.colors.primary} />
+            <Ionicons
+              accessibilityElementsHidden
+              name="moon"
+              size={11}
+              color={theme.colors.primary}
+            />
             <Text style={styles.sleepText} maxFontSizeMultiplier={1.3}>
               {playerT('more.sleepRemaining', { time: sleepRemaining })}
             </Text>
@@ -133,6 +138,7 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
           <View style={[styles.played, { width: `${ratio * 100}%` }]} />
         </View>
         <View
+          accessibilityElementsHidden
           pointerEvents="none"
           style={[
             styles.knob,

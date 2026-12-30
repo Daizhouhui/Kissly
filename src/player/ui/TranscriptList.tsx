@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { FlatList, Pressable, Text, View, type TextStyle } from 'react-native';
 import type { Cue } from '../../core/captions';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
@@ -17,15 +17,8 @@ import { CueTokens } from './CueTokens';
 import { formatTime } from './format';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
 import { IconButton, TextButton } from './primitives';
-import {
-  PLAYER_FONT_SIZE,
-  PLAYER_RADIUS,
-  PLAYER_SPACING,
-  TYPE,
-  subtitleColorInTranscript,
-  subtitleFamily,
-  type PlayerTheme,
-} from './theme';
+import { subtitleColorInTranscript, subtitleFamily } from './theme';
+import { createTranscriptListStyles } from './transcript-list.styles';
 import { usePlayerStyles } from './themeContext';
 type RowStyle = {
   fontSize: number;
@@ -43,7 +36,7 @@ function SegmentTokens(props: {
   style: RowStyle;
   onWordLongPress?: (word: string, cue: Cue) => void;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { styles } = usePlayerStyles(createTranscriptListStyles);
   const { segment, style } = props;
   return (
     <Text
@@ -121,13 +114,15 @@ const TranscriptRow = memo(function TranscriptRow(props: {
   onPress: (segment: SentenceSegment) => void;
   onWordLongPress?: (word: string, cue: Cue) => void;
 }) {
-  const { theme, styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createTranscriptListStyles);
   const { segment, active } = props;
   const rowStyle = active ? props.originalStyle : props.mutedStyle;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${formatTime(segment.start)} ${segment.text}`}
+      accessibilityLabel={[formatTime(segment.start), segment.text, segment.translation]
+        .filter(Boolean)
+        .join(' · ')}
       accessibilityState={{ selected: active }}
       onPress={() => props.onPress(segment)}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
@@ -189,7 +184,7 @@ export function TranscriptList(props: {
   onWordLongPress?: (word: string, cue: Cue) => void;
 }) {
   const { controller, onWordLongPress } = props;
-  const { theme, styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createTranscriptListStyles);
   usePlayerT();
   const windowVersion = usePlayerSelector(controller, (state) => state.captionWindowVersion);
   const activeIndex = usePlayerSelector(controller, selectActiveCueIndex);
@@ -506,94 +501,3 @@ export function TranscriptList(props: {
     </View>
   );
 }
-
-const createStyles = (theme: PlayerTheme) =>
-  StyleSheet.create({
-    container: {
-      flex: 1,
-      width: '100%',
-      maxWidth: 720,
-      alignSelf: 'center',
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'flex-end',
-      paddingHorizontal: PLAYER_SPACING.lg,
-      paddingTop: PLAYER_SPACING.sm,
-      paddingBottom: PLAYER_SPACING.xs,
-    },
-    headerRight: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: PLAYER_SPACING.xxs,
-    },
-    followingChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      paddingHorizontal: PLAYER_SPACING.xs,
-      paddingVertical: 3,
-      borderRadius: 999,
-      backgroundColor: theme.colors.accentSoft,
-    },
-    followingDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: theme.colors.primary,
-    },
-    following: {
-      color: theme.colors.primary,
-      fontSize: PLAYER_FONT_SIZE.caption,
-      fontWeight: '700',
-    },
-    content: {
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingBottom: PLAYER_SPACING.xxl,
-    },
-    row: {
-      alignItems: 'stretch',
-      paddingVertical: 6,
-      borderRadius: PLAYER_RADIUS.control,
-    },
-    rowPressed: {
-      opacity: 0.82,
-    },
-    metaTime: {
-      ...TYPE.caption,
-      fontSize: PLAYER_FONT_SIZE.body,
-      color: theme.colors.textMuted,
-      fontVariant: ['tabular-nums'],
-    },
-    rowText: {
-      gap: 4,
-    },
-    original: {
-      color: theme.colors.textSecondary,
-    },
-    translation: {
-      color: theme.colors.textMuted,
-    },
-    empty: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: PLAYER_SPACING.sm,
-      padding: PLAYER_SPACING.xl,
-    },
-    emptyIcon: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.amberSoft,
-    },
-    emptyText: {
-      color: theme.colors.textMuted,
-      fontSize: PLAYER_FONT_SIZE.body,
-      lineHeight: 20,
-      textAlign: 'center',
-    },
-  });

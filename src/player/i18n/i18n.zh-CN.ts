@@ -261,6 +261,7 @@ export const ZH_CN = {
   'captions.browserUnsupported': '浏览器环境不支持播放器字幕回读',
 
   'video.loading': '正在加载视频…',
+  'video.buffering': '缓冲中…',
   'video.ad': '广告',
   'video.unavailableTitle': '无法播放此视频',
   'video.unavailable': '这个视频限制了站内播放，可能需要登录、年龄验证或作者关闭了外站播放。',
@@ -385,6 +386,8 @@ export const ZH_CN = {
   'word.save': '收藏到生词本',
   'word.remove': '移出生词本',
   'word.saving': '保存中…',
+  'word.speakUs': '{word} 美式发音',
+  'word.speakUk': '{word} 英式发音',
   'word.hint': '长按逐句稿中的单词可查词',
   'player.missingVideo': '缺少视频参数',
   'player.missingVideoHint': '链接中没有有效的视频 ID。',
