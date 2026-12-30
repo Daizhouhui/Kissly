@@ -1,9 +1,9 @@
 # translation —— 边界与不变式
 
-- 状态：波次 1（T3，2026-12-26）落地。
-- 位置：`src/core/translate/`（新模块文件与遗留 `src/core/translate/*.ts` 并存；遗留文件由 app-shell/player 重写后移除，本模块不修改它们）。
-- 依赖：`foundation`（Result/AppError、HttpClient、KeyValueStore、SecretsService、Clock、Logger）、`settings`（`ProviderId`、`Settings` 类型、`TARGET_LANGUAGES`）。不依赖 `youtube-data`：`refactor/youtube-data` 尚未包含 foundation，本分支从 `refactor/foundation` 切出，按 T2 对齐报告在 `types.ts` 内联 `RawCue` 形状（`{ start, end, text, tokens?, timingPrecision? }`）。
-- 公共入口：`src/core/translate/translation.ts`（`createTranslationService`、`translateCues(service, options)` 及全部类型/纯函数再导出）。注意：目录内遗留 `index.ts` 仍被老 app 代码引用，新模块入口刻意命名为 `translation.ts`，避免与遗留 `index.ts` 冲突。
+- 状态：已实现（2026-12-26 起落地并合入 `dev`）。
+- 位置：`src/core/translate/`
+- 依赖：`foundation`（Result/AppError、HttpClient、KeyValueStore、SecretsService、Clock、Logger）、`settings`（`ProviderId`、`Settings` 类型、`TARGET_LANGUAGES`）。与 `youtube-data` 通过结构类型对接，在 `types.ts` 内联 `RawCue` 形状（`{ start, end, text, tokens?, timingPrecision? }`）。
+- 公共入口：`src/core/translate/translation.ts`（`createTranslationService`、`translateCues(service, options)` 及全部类型/纯函数再导出）。
 
 ## 组件边界
 
@@ -32,7 +32,7 @@
 | `engines/ai.ts` | DeepSeek 系 AI 引擎（deepseek/siliconflow/openrouter/openai） | `createAiEngine`、`aiTranslate`、`aiRawCompletion`、`deepseekConfig`/`siliconflowConfig`/`openrouterConfig`/`openaiConfig`、`parseArray`、`splitAiBatches`、`shouldSplitAiError` |
 | `engines/index.ts` | 引擎注册表 | `createEngineRegistry(deps)` → 8 个具体引擎 |
 | `aiCompletion.ts` | 非会话 AI 补全（断句/词详情共用） | `createAiCompletion(deps)`：`complete({ system, user, temperature?, providerOrder? })`、`hasProvider(providerOrder?)`；按 provider 顺序解析 Key/端点，复用 provider 闸门与 `aiRawCompletion` |
-| `segmentation.ts` | AI 断句（G5） | `createAiSegmentationService({ ...engineDeps, kv, cache? })`：`createPlan(cues, contextTitle?)`、`getPlan(videoId, trackKey, cues, contextTitle?)`；纯函数 `parseSegmentationResponse`、`segmentationBatches`、`segmentationCacheKey`、`normalizeSegmentationText`、`compactSegmentationText`；缓存键 `ai-seg:v1:<videoId>:<trackKey>:<hash>`、TTL 30 天 |
+| `segmentation.ts` | AI 断句 | `createAiSegmentationService({ ...engineDeps, kv, cache? })`：`createPlan(cues, contextTitle?)`、`getPlan(videoId, trackKey, cues, contextTitle?)`；纯函数 `parseSegmentationResponse`、`segmentationBatches`、`segmentationCacheKey`、`normalizeSegmentationText`、`compactSegmentationText`；缓存键 `ai-seg:v1:<videoId>:<trackKey>:<hash>`、TTL 30 天 |
 | `session/window.ts` | 翻译窗口 | `computeWindow`、`extendWindow`、`needsWindowRefill`、`isSeekJump`、`isAnchorOutsideWindow`、`videoEndSeconds` |
 | `session/batching.ts` | 窗口批处理 | `collectPendingCueIndices`、`planForegroundTasks`、`planBackgroundTask`、`translationCoverage`、`shouldStartAutoFill` |
 | `session/schedule.ts` | 整稿批调度 | `cueBatchRanges`、`batchIndexAtAnchor`、`pickNextCueBatch` |
@@ -67,7 +67,7 @@
 - 缓存键：`cues:v4:<videoId>:<trackKey>:<from>:<to>:<providerScope>`；auto 模式读取全部引擎键 + 所有 OpenAI profile 键，写入 `auto` 与实际引擎键；手动免费引擎兜底付费时同时写手动选择键与实际引擎键；TTL 30 天。
 - 整稿翻译 `translateCueList`：12 段固定批、2 worker、锚点优先向前扫、seek 重排未开始批次、每批最多 2 次尝试、全局 1 次延迟重试、缓存写串行化、返回 `untranslated` 计数。
 
-## AI 断句（`segmentation.ts`，G5）
+## AI 断句（`segmentation.ts`）
 
 - 接入点：`createTranslationService` 暴露 `service.segmentation`（`AiSegmentationService`），与 `translateCues` 会话并列；也可独立 `createAiSegmentationService({ ...engineDeps, kv, cache? })`。调用方在 `sentenceMode === 'ai'` 时调用 `getPlan(videoId, trackKey, cues, contextTitle?)`，失败/无 provider 时回退本地智能断句。
 - 触发条件：只在用户明确选择付费 AI 引擎（`resolveSegmentationProvider(settings)` 非空）且该引擎有 Key 时运行；`auto` / 免费引擎 / 缺 Key 返回 `ok(null)`，由本地智能断句兜底，不后台遍历其它付费引擎。
@@ -87,10 +87,10 @@
 ## 不变式
 
 1. **L0 纯逻辑**：新模块不 import `react` / `react-native` / `expo-*`；平台能力全部经 `HttpClient`、`KeyValueStore`、`SecretsService`、`Clock`、`SystemTranslateBridge` 注入。
-2. **依赖方向**：translation 只依赖 `foundation` 与 `settings`；不反向依赖 player/library/app-shell，也不 import 遗留 `src/core/*.ts`。
+2. **依赖方向**：translation 只依赖 `foundation` 与 `settings`；不反向依赖 player/library/app-shell，也不 import 应用层或其他领域运行时。
 3. **错误模型唯一**：引擎与门面失败统一为 `Result<T, AppError>`；HTTP 状态映射到六类 `AppError` 并携带 `details.status`；禁止空 catch（每个 catch 至少 `logger.warn`/`debug` 或转成错误态）；零 `console.log`。
 4. **密钥只进 SecureStore**：源码零 API Key（含 google2 公共预设 key，改为注入）；测试全部使用 `createMemorySecretStore` 假实现；日志脱敏由 foundation logger 负责。
-5. **缓存兼容**：键格式 `cues:v4:…`、`title-cache:…` 与载荷 `{ at, value }` 与老版本一致；`hashString` 与遗留实现一致；KV 逻辑键经 foundation 的 `kissmobile:` 命名空间适配，老数据直接可读。
+5. **缓存兼容**：键格式 `cues:v4:…`、`title-cache:…` 与载荷 `{ at, value }` 与旧版本一致；`hashString` 保持与旧缓存兼容；KV 逻辑键经 foundation 的 `kissmobile:` 命名空间适配，老数据直接可读。
 6. **结果按 cue 下标合并**：任何重排/并发/seek 都不能打乱字幕顺序；空行不请求、不覆盖。
 7. **付费纪律**：首次付费兜底前确认一次；手动付费引擎不静默切换；缺 Key 引擎跳过且不记为失败。
 8. **限流全局化**：闸门状态按 provider 在服务实例内共享（跨视频/跨会话不重置）；429 冷却上限 30s；全冷却时等最早恢复，否则跳过冷却引擎。
@@ -109,25 +109,8 @@
 - `google2ApiKey`：由 app 配置注入公共预设 key（源码不落密钥）。
 - `createSecretsSnapshot`：翻译设置页冷启动预热与首帧渲染用。
 
-## 老接口对照
-
-| 遗留文件 | 新位置 |
-|---|---|
-| `translate/index.ts` | `translation.ts`（`translateTexts`/`translateOne`/`translateCueList`/`translateTitles`/`testTranslation`/`providerDisplayName`） |
-| `translate/session.ts` | `session/session.ts` + `session/{window,batching,schedule,quickSwitch}.ts` |
-| `translate/ai.ts` | `engines/ai.ts`（`aiAnalyzeSentence`/`aiRawCompletion` 属学习/词详情模块，不在本模块范围） |
-| `translate/google.ts` / `google2.ts` / `microsoft.ts` / `system.ts` / `googleBatch.ts` | `engines/*` |
-| `translate/autoOrder.ts` / `dragLayout.ts` | `routing.ts` / `engineDragLayout.ts` |
-| `translate/cacheKey.ts` / `cacheSelection.ts` | `cache/cacheKey.ts` / `cache/cacheSelection.ts` |
-| `translate/requestGate.ts` / `engineHealth.ts` | `providerGate.ts` / `health.ts` |
-| `translate/openaiProfiles.ts` / `credentials.ts` / `settingsSecrets.ts` | `openaiEndpoints.ts` / `apiKeys.ts` |
-| `translate/language.ts` | `systemLanguage.ts` |
-| `translate/config.ts` | `constants.ts` |
-| `translate/aiSegmentation.ts` | `segmentation.ts`（G5 已吸收：复用 `splitByBudget` / `shouldSplitAiError` / `createTranslationCache` / `resolveSegmentationProvider` / `createAiCompletion`，不复制会话窗口与自动补全调度） |
-| `translate/ai.ts` 的 `aiRawCompletion` | `engines/ai.ts` 的 `aiRawCompletion`（Result 化）+ `aiCompletion.ts`（provider 顺序解析，供断句与 learning 词详情注入） |
-
 ## 测试与覆盖
 
-- 套件：`src/core/translate/__tests__/` 下 13 个 jest 套件（routing、cacheKey、language-and-endpoints、providerGate、health-and-constants、cache、apiKeys、engines-free、engines-ai、service、session-pure、session、aiCompletion、segmentation），迁移并扩展了遗留 oracle：`test-translation-batching`、`test-cue-translation-scheduler`、`test-session-stop-cache`、`test-auto-complete`、`test-translation-cache-key`、`test-auto-translation-order`、`test-google-batching`、`test-request-gate`、`test-rate-limit-fallback`、`test-translate-engine-health`、`test-translate-cooldown-skip`、`test-paid-fallback-confirm`、`test-ai-retry`、`test-deepseek-thinking`、`test-openai-profiles`、`test-system-language`、`test-engine-drag-layout`、`test-title-cache-debounce`、`test-cue-schedule`、`test-subtitle-window`、`test-openrouter-config`；G5 新增 `segmentation.test.ts` 与 `aiCompletion.test.ts`。
+- 套件：`src/core/translate/__tests__/` 覆盖 routing、cacheKey、language-and-endpoints、providerGate、health-and-constants、cache、apiKeys、engines-free、engines-ai、service、session-pure、session、aiCompletion、segmentation；具体清单以目录为准。
 - 无凭据引擎（microsoft/google/google2/system）用假 `HttpClient` / 假 `SystemTranslateBridge` 做真实请求与解析测试；依赖凭据的 AI 引擎用假 `SecretStore` 做契约测试，绝不使用真实 key。
 - 覆盖率门：`config/quality/coverage-baseline.json` 注册 `translation`（`src/core/translate/`，门 85%）；实测行覆盖 96%+，`session/session.ts` 91%+。

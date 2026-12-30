@@ -1,8 +1,8 @@
 # app-shell —— 壳页面、路由与通用 UI
 
-- 状态：波次 2（T6，2026-12-26）落地。
+- 状态：已实现（2026-12-26 起逐步落地并合入 `dev`）。
 - 位置：`app/**`（expo-router 路由薄适配）、`src/app/**`（页面组合、壳服务、门面、i18n）、`src/ui/**`（主题、通用组件、toast/alert/error-boundary）。
-- 依赖：`@/src/core/foundation`、`@/src/core/settings`、`@/src/core/learning`、`@/src/core/library`、`@/src/core/translate/translation`、`@/src/core/sync/facade`、`@/src/core/youtube`、`@/modules/kissly-system-translate`；不依赖 `src/player/**`。
+- 依赖：`@/src/core/foundation`、`@/src/core/settings`、`@/src/core/learning`、`@/src/core/library`、`@/src/core/translate/translation`、`@/src/core/sync/facade`、`@/src/core/youtube`、`@/modules/kissly-system-translate`；壳源码不直接依赖 `src/player/**`（`app/player.tsx` 薄挂载除外）。
 
 ## 路由表
 
@@ -38,11 +38,11 @@
 | `/settings/study-plan` | `app/settings/study-plan.tsx` | `StudyPlanSettingsScreen` |
 | `/settings/search`（新增） | `app/settings/search.tsx` | `SettingsSearchScreen` |
 | `+not-found` | `app/+not-found.tsx` | `NotFoundScreen` |
-| `/player` | `app/player.tsx` | **未改动，由 T5 提供**；本分支不重写播放页 |
+| `/player` | `app/player.tsx` | 薄挂载 `src/player/PlayerScreen`（参数解析 + `onBack`） |
 | 设置子栈 | `app/settings/_layout.tsx`（新增） | `Stack` 子栈，统一转场 |
 | 根布局 | `app/_layout.tsx` | 仅 `preventAutoHideAsync` + 导出 `src/app/root/RootLayout.tsx` |
 
-`app/**` 路由文件均为薄适配（逐页 `<ScreenErrorBoundary><XScreen /></ScreenErrorBoundary>`，≤ 30 行；`app/player.tsx` 除外，归 T5）。`app/(tabs)/_layout.tsx` 直接 re-export `src/app/nav/TabsLayout.tsx`（Android 自绘 TabBar，iOS 使用 `NativeTabs`）。
+`app/**` 路由文件均为薄适配（逐页 `<ScreenErrorBoundary><XScreen /></ScreenErrorBoundary>`；`app/player.tsx` 同样只做参数解析、主题读取与 `onBack` 转交）。`app/(tabs)/_layout.tsx` 直接 re-export `src/app/nav/TabsLayout.tsx`（Android 自绘 TabBar，iOS 使用 `NativeTabs`）。
 
 **路由根修复**：Expo Router 默认会把 `src/app` 也识别为路由目录（与 `app/` 并存），导致 `src/app/**` 下的测试文件被打进 bundle 并在启动时报 `describe is not defined`。`app.json` 增加 `"extra": { "router": { "root": "./app" } }` 显式指定路由根，`src/app` 仅作为普通源码目录。
 
@@ -140,23 +140,18 @@
 
 1. **i18n**：foundation 的 `TranslationKey` 为封闭联合类型，app-shell 自建 `i18nFacade`（`AppKey = AppDictionaryKey | TranslationKey`），`translateApp` 先查 app 字典，缺失时回落 foundation `CORE_MESSAGES`，再回落 key 本身。`setActiveLanguage` 由 `StartupTasks`/`LanguageSettingsScreen` 同步。
 2. **sync / youtube 深导入**：`@/src/core/sync/facade` 未导出 WebDAV transport/profile 与 import 解析，`@/src/core/youtube` 未导出登录探测脚本与频道/播放列表分页；分别经 `src/app/facades/syncFacade.ts`、`youtubeFacade.ts` 深导入并收口，后续模块补导出后可删除门面。
-3. **画质偏好（G2）**：settings 注册表无画质键，`qualityFacade` 读写 kv 键 `playerQualityPref`（与旧 player 约定一致）；`/settings/playback` 与「我的」页共用该门面。
-4. **应用更新检查（G8）**：归壳 `UpdateCheckService`，仅检查 GitHub release 并打开 release 页，不做应用内 APK 下载安装。
+3. **画质偏好**：settings 注册表已包含 `playerQualityPref` 字段；部分设置页/我的页仍通过 `qualityFacade` 读写旧 KV 键保持兼容，播放器侧按 settings 字段优先、旧 KV 键兜底。
+4. **应用更新检查**：归壳 `UpdateCheckService`，仅检查 GitHub release 并打开 release 页，不做应用内 APK 下载安装。
 5. **WebDAV 测试连接**：用表单当前值创建临时 transport 调 `test()`，不落盘、不改设置。
 6. **订阅排序**：用上移/下移按钮（IconButton，44×44）替代拖拽，避免引入手势库；`subscriptions.reorder` 持久化顺序。
 7. **旧设置迁移**：`StartupTasks` 从 kv `app` 键读取旧设置并写入 `settings` 键（一次性 flag），不改变存储格式。
-8. **旧 `src/ui/settings-shell.tsx`**：仍 import 旧 `app/settings/*.tsx` 路径（现已改为薄适配），旧 player 的 `openSettings` 在新 `app/settings/_layout.tsx` 下没有宿主；属过渡态，待 T5 播放页重写后移除。
-9. **旧 player 依赖**：`app/player.tsx` 仍依赖旧 store（本分支未 hydrate），本分支播放页可能不可用；走查跳过 `/player`，由 T5 负责。
-10. **主题 accent**：foundation `createThemeBase` 当前忽略 `accent` 参数（返回基础色板）；`useTheme` 已透传 `themeAccent`，待 foundation 实现 accent 色板后自动生效。
-11. **播客页时长**：T2 `VideoSummary` 无 `duration` 字段，播客列表可能不显示时长；已记录为上游缺口。
-12. **字典文件行数**：三份字典按规格各为单文件（907 键，约 900 行），属数据文件，不受 600 行代码预算约束。
-13. **注册表分组与页面归属不一致（报总控/架构裁决，未改 registry）**：`speechRate`/`speechPitch`/`speechAccent` 在 registry 归 `playback` 区，但 UI 与旧版一致放在「发音与朗读」页；`showTranslationBadge` 归 `playback` 区，UI 放在「外观」页；`showExplainerCopy`/`showChannelNickname` 归 `general` 区，UI 放在「外观」页；`karaokeHighlight`/`vocabularyHighlight` 归 `subtitle` 区，UI 已放回「字幕样式」页。`settingsRoutes.ts` 的搜索跳转按语义页面映射，未改 `src/core/settings/registry.ts` 分组。
+8. **主题 accent**：foundation `createThemeBase` 当前忽略 `accent` 参数（返回基础色板）；`useTheme` 已透传 `themeAccent`，待 foundation 实现 accent 色板后自动生效。
+9. **播客页时长**：基础 `VideoSummary` 类型暂无 `duration` 字段；部分频道/列表解析结果会附带时长，类型尚未统一收录。
+10. **字典文件行数**：三份字典为单文件数据文件，不受单文件行数预算约束。
+11. **注册表分组与页面归属不一致（未改 registry）**：`speechRate`/`speechPitch`/`speechAccent` 在 registry 归 `playback` 区，但 UI 放在「发音与朗读」页；`showTranslationBadge` 归 `playback` 区，UI 放在「外观」页；`showExplainerCopy`/`showChannelNickname` 归 `general` 区，UI 放在「外观」页；`karaokeHighlight`/`vocabularyHighlight` 归 `subtitle` 区，UI 在「字幕样式」页。`settingsRoutes.ts` 的搜索跳转按语义页面映射，未改 `src/core/settings/registry.ts` 分组。
 
 ## 质量门与测试
 
-- `npx tsc --noEmit`：0 错。
-- `npm run lint`（ESLint + Prettier）：0 违规（`app/**`、`src/app/**`、`src/ui/**` 零 CJK 字面量、零 `any`、零 `console.log`、零空 catch、零 hex/rgb 字面量——仅 `useTheme.ts` 定义 token 时使用 rgba）。
-- `npm test`：71 套 / 704 测试全绿；app-shell 新增 15 套单元测试（i18n、字典一致性、路由、深链、错误呈现、格式化、设置存储、旧数据迁移、自检、更新检查、提醒核心、画质门面、字幕选项、主题对比度）+ 4 套组件测试（ErrorBoundary、AsyncStateView、SettingsSearchScreen、NotFoundScreen）。
-- `npx jest --coverage && node scripts/quality/check-coverage.mjs`：app-shell 73.27%（488/666 行，门 70%），其余模块均 ≥ 门限。
-- 架构测试：`test/architecture/single-webview.test.ts` 基线由旧 `app/youtube-account.tsx` 更新为新 `src/app/screens/settings/YoutubeAccountScreen.tsx`（WebView 实例数不变，仍为 6 个文件）。
-- 单文件 ≤ 600 行：业务代码全部满足（最大 `ChannelScreen.tsx` 567 行）；`app/player.tsx`（4367 行）与三份字典为既有/数据文件例外。
+- 验证命令与门禁见 [`../development.md`](../development.md)；改动后以实际运行的 `tsc`、`lint`、`test`、`check:arch`、`test:coverage` 结果为准。
+- app-shell 覆盖 i18n、路由/深链、错误呈现、格式化、设置存储、旧数据迁移、自检、更新检查、画质门面、字幕选项、主题对比度，以及 ErrorBoundary / AsyncStateView / SettingsSearchScreen / NotFoundScreen 等组件测试。
+- 架构测试 `test/architecture/single-webview.test.ts` 约束 WebView 实例数量；单文件行数预算按当前 lint/arch 门禁执行，三语字典作为数据文件例外。

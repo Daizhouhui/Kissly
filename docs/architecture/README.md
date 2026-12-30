@@ -34,5 +34,5 @@
 ## 维护约定
 
 - 新模块或稳定架构变化：新增/更新对应领域文档，并更新本索引。
-- 多 Agent 协同流程见 [`../multi-agent-workflow.md`](../multi-agent-workflow.md)；过程性报告、审查记录、任务看板、验收卡统一放 `.artifacts/`（已 gitignore），不再放入 `docs/` 或 `handoffs/`。
+- 多 Agent 协同流程见 [`../multi-agent-workflow.md`](../multi-agent-workflow.md)；过程性报告、审查记录、任务看板、验收卡统一放 `.artifacts/`（已 gitignore），不放入 `docs/`。
 - 文档只描述稳定事实与边界；临时状态放 `docs/handoff.md`。

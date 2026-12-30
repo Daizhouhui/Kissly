@@ -1,6 +1,6 @@
 # foundation —— 边界与不变式
 
-- 状态：波次 1（T1，2026-12-26）落地并冻结接口契约。
+- 状态：已实现（2026-12-26 起落地并合入 `dev`，接口契约冻结）。
 - 位置：`src/core/foundation/`
 - 依赖：无（仅 `secure-store-adapter.ts` 允许 import `expo-secure-store`，作为平台适配入口）。
 

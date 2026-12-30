@@ -27,6 +27,7 @@
 | 生词本 / 单词卡 / 闪卡 / SRS / 学习计划 / 学习统计 | `architecture/learning.md` | 查词加 `architecture/dictionary.md` | `architecture/speaking.md` |
 | 查词 / 词典 / 释义 / 音标 | `architecture/dictionary.md` | 查词接入看 `learning.md` wordLookup 段 | `translation.md`（除非做在线翻译 / AI 详解） |
 | 播放器 / 字幕 / 全屏 / 手势 / 逐句稿 | `architecture/player.md` | 字幕抓取/缓存看 `captions-store.md`；翻译看 `translation.md` | `learning.md`、`sync.md` |
+| YouTube 元数据 / 频道 / 视频解析 | `architecture/youtube-data.md` | 首页 feed 看 `library.md` | 播放器 UI |
 | 翻译 / AI 断句 / 引擎路由 | `architecture/translation.md` | 网络错误看 `network-errors.md` | `speaking.md` |
 | 首页 / 播客 / 订阅 / 收藏 / 历史 / 壳导航 | `architecture/library.md` | UI/路由看 `app-shell.md` | `player.md`（除非改播放器） |
 | WebDAV 同步 / 设置同步 / 导入导出 | `architecture/sync.md` | 存储键看 `settings.md` | `player.md`、`speaking.md` |

@@ -30,7 +30,7 @@ $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Par
 ## 2. 前提
 
 - Android SDK（`platform-tools`、`build-tools`、CMake）
-- JDK 17+（Gradle 9 需要；JDK 8 会直接失败）
+- JDK 17+（推荐 Android Studio 自带 JBR 21；JDK 8 会直接失败）
 - Node.js（项目已 `npm install`）
 - 一台开启 USB 调试的 Android 设备（小米 / HyperOS 还需要开启 “USB 调试（安全设置）”）
 
@@ -140,7 +140,7 @@ npx expo start --port <metro_port>
 
 ```powershell
 & $bash scripts/dev/device.sh devices
-& $bash scripts/dev/device.sh screenshot /tmp/screen.png
+& $bash scripts/dev/device.sh screenshot .artifacts/screen.png
 & $bash scripts/dev/device.sh tap 500 1200
 & $bash scripts/dev/device.sh swipe 100 800 100 300 300
 & $bash scripts/dev/device.sh key 4
@@ -199,7 +199,7 @@ node scripts/dev/cdp.mjs console 10      # 监听 10 秒 console/异常
 | `adb devices` 看不到设备 | 换数据线 / 端口，确认 USB 调试和 “USB 调试（安全设置）” 已开 |
 | `device.sh forward` 后 `/json` 为空 | App/WebView 未显示，或 App 重启后 pid 变了，重新 forward |
 | `dl.google.com` 超时 | 使用阿里云 init script，或改用 GitHub Actions 构建 |
-| Gradle 报 JDK 版本错误 | `JAVA_HOME` 指向 JDK 8；改成 Android Studio 的 JBR 21 或安装 JDK 17 |
+| Gradle 报 JDK 版本错误 | `JAVA_HOME` 指向旧 JDK；改成 JDK 17+ 或 Android Studio 的 JBR 21 |
 | ninja `mkdir ... No such file` | Windows 260 字符限制：换 Ninja 1.12.1（见第 3 节） |
 
 ## 8. 安全提醒
@@ -217,7 +217,7 @@ node scripts/dev/cdp.mjs console 10      # 监听 10 秒 console/异常
 | APK / IPA | `.artifacts/<日期>/` 或 `.artifacts/ios-debug/<run>-<sha>/` | 需要留给用户下载、重签的产物 |
 | 构建日志 | `.artifacts/<日期>/` | 含 gradle / xcodebuild 输出 |
 | 截图、录屏 | `.artifacts/<日期>/` | 真机验证截图、对比图 |
-| 解包目录、导出中间件 | `$env:TEMP` | 会话内用完即弃，任务结束删除 |
+| 解包目录、导出中间件 | `.artifacts/<日期>/tmp/` | 会话内用完即弃，任务结束删除 |
 | git bundle / 发布备份 | `.artifacts/<日期>/` | 不当成仓库备份，只做短期回溯 |
 
 禁止落在：桌面、`C:\Users\KNNY\Downloads`、用户主目录、仓库根目录（除 `.artifacts/` 内）。收尾前自查：

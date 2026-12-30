@@ -43,9 +43,11 @@
 | 生词本 / 闪卡 / SRS / 学习计划 / 学习统计 | `docs/architecture/learning.md` | `speaking.md` |
 | 查词 / 词典 / 释义 / 音标 | `docs/architecture/dictionary.md`（查词接入再看 `learning.md` 的 wordLookup 段） | `translation.md`（除非做在线翻译/AI 详解） |
 | 播放器 / 字幕 / 全屏 / 逐句稿 / 手势 | `docs/architecture/player.md`；字幕抓取/缓存再加 `captions-store.md` | `learning.md`、`sync.md` |
+| YouTube 元数据 / 频道 / 视频解析 | `docs/architecture/youtube-data.md` | 播放器 UI |
 | 翻译 / AI 断句 / 引擎路由 | `docs/architecture/translation.md` | `speaking.md` |
 | 首页 / 播客 / 订阅 / 收藏 / 历史 / 壳导航 | `docs/architecture/library.md`（UI/路由再加 `app-shell.md`） | `player.md`（除非改播放器） |
 | WebDAV 同步 / 设置同步 / 导入导出 | `docs/architecture/sync.md`；存储键再加 `settings.md` | `player.md`、`speaking.md` |
+| 设置项 / 存储键 / 画质偏好 | `docs/architecture/settings.md` | `player.md`（除非改播放器设置接入） |
 | i18n / CJK 门禁 / lint / 架构门禁 | `docs/architecture/i18n-and-gates.md` | 业务领域文档 |
 | 网络异常 / 重试 / 错误态 | `docs/architecture/network-errors.md` | 其他文档 |
 | 主题 / 视觉 / 动效 / 组件样式 | `docs/design/style-system.md`、`docs/design/trancy-design-spec.md`（仅设计类任务） | `sync.md` 等无关领域 |

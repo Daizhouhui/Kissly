@@ -1,8 +1,8 @@
-# Player 模块架构（波次 2 · T5）
+# Player 模块架构
 
-> 状态：已实现（`refactor/player`，基于 `origin/refactor/main@d096ccc`，已 rebase 解决与 app-shell 的冲突）
-> 决策人：用户（整库重写方向、不换原生播放器、不新增用户可见功能、零新依赖；现行裁决归用户/总控/架构岗）
-> 实施：T5 播放器线程，2026-12-26
+> 状态：已实现并合入 `dev`（2026-12-26 起）
+> 决策人：用户（不换原生播放器、不新增用户可见功能、零新依赖；现行裁决归用户/总控/架构岗）
+> 实施：2026-12-26 首版落地
 
 ## 1. 边界与目录
 
@@ -25,7 +25,7 @@ src/player/
 │   ├── reducer*.ts          bridge / user / system 三组纯 reducer，返回 [nextState, Effect[]]
 │   ├── controller.ts        持有 state、定时器、字幕协调器、历史持久化；执行 Effect
 │   ├── effects.ts           Effect → 平台/桥/字幕/历史副作用
-│   ├── captions.ts          字幕加载、T2 SubtitleStore 窗口、T3 翻译会话协调
+│   ├── captions.ts          字幕加载、SubtitleStore 窗口、翻译会话协调
 │   ├── clock.ts             播放时钟 / 缓冲 / 卡拉 OK 外推
 │   ├── history.ts           续播落盘节流（5s + 0.5s 位移；暂停/结束/离开强制）
 │   ├── quality.ts           画质偏好（settings 门面优先 + 老 KV 键兜底）、可用档位、自动档位范围、稳定去抖
@@ -61,7 +61,7 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
                                                    │
    UI（useSyncExternalStore）◀── controller.subscribe / clockStore / bufferStore
                                                    │
-   captionCoordinator ──▶ T2 SubtitleStore（≤128 段窗口）──▶ T3 TranslationSession
+   captionCoordinator ──▶ SubtitleStore（≤128 段窗口）──▶ TranslationSession
 ```
 
 - 高频值（`timeSec`、`buffered`、卡拉 OK 时间）不进 `PlayerState`，分别走 `clockStore`、`bufferStore` 与 `useKaraokeClock`，避免每 tick 触发整棵组件树重渲染。
@@ -76,12 +76,12 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
 | I2 | **续播落盘**：每 5s 且位移 ≥0.5s 写一次；暂停/结束/离开立即写；`time<1s` 且未达过播放不建档；`duration` 变化 >20% 跳帧；`resumeTarget` 规则由 `core/learning` 提供；`ready` 后按 `startAt` 补 seek。 | `state/__tests__/pure.test.ts`（history）、`controller.test.ts`（history/leave）、`reducer.test.ts`（ready 补 seek） |
 | I3 | **播放意图归 App**：桥内 `wantPlay/userPaused` + 暂停守卫；RN `toggle` 以 `<video>` 真实状态为准；`AppState` 变化只镜像状态与 keep-awake，不暂停。 | `bridge/__tests__/script.test.ts`、`reducer-system.test.ts`（appStateChanged） |
 | I4 | **暂停边界在桥内**：逐句循环与精听由桥 16ms 轮询到 `endSec` 后暂停并上报 `cue-ended`；RN 负责下发 `pauseAt` 并在重注入/恢复后补发；范围用 `precisionRangeForCue`（pre 0.15s / post 0.30s）。 | `bridge/__tests__/script.test.ts`（loop/seek）、`reducer.test.ts`（cue-ended）、`pure.test.ts`（precision） |
-| I5 | **字幕窗口永不整稿进内存**：player 只消费 `SubtitleStore.readWindow` 的 ≤128 段窗口与 `activeCueIndex`；搜索/导出/翻译经 T2/T3 门面；`state` 不持有全量 `Cue[]`（仅协调器持有 T3 progress 的 `translationCues` 引用用于 overlay）。 | `state/__tests__/captions.test.ts`、`__tests__/architecture.test.ts`（PlayerState 字段） |
+| I5 | **字幕窗口永不整稿进内存**：player 只消费 `SubtitleStore.readWindow` 的 ≤128 段窗口与 `activeCueIndex`；搜索/导出/翻译经 captions-store / translation 门面；`state` 不持有全量 `Cue[]`（仅协调器持有 translation progress 的 `translationCues` 引用用于 overlay）。 | `state/__tests__/captions.test.ts`、`__tests__/architecture.test.ts`（PlayerState 字段） |
 | I6 | **单 WebView**：全 App 仅 `src/player/bridge/webview.tsx` import `react-native-webview`；`VideoStage` 卸载时 `setBridge(null)`；`controller.dispose/leave` 清空全部定时器与监听。 | `test/architecture/single-webview.test.ts`、`src/player/__tests__/architecture.test.ts`、`controller.test.ts` |
 | I7 | **错误三态**：加载/字幕/翻译/音频轨均可从 state 推导 loading / error(+retry) / data；`problem` 先 `probeNetwork` 再定性（offline/blocked/slow/unavailable）；桥内错误以 `kind:'error'` 到达并记日志。 | `reducer.test.ts`（problem/blocked）、`reducer-system.test.ts`（networkProbe/captions）、`controller.test.ts`（webview error） |
 | I8 | **精度模式**：精听卡由 `precision.cueIndex` 决定，独立字号 `listeningFontSize`；揭示时机由 `listeningOriginalMode` / `listeningTranslationMode` 决定；`autoNext` 控制自动下一句；循环次数/间隔来自 `repeatCount/repeatInterval`；退出必须 `pauseAt(-1)`。 | `reducer-user.test.ts`（precision）、`pure.test.ts`（precision helpers）、`ui.test.tsx`（PrecisionCard） |
 | I9 | **睡眠定时**：5/10/15/30/end-of-video；到点 pause + 提示；`end-of-video` 在 `ended` tick 触发；切视频/离开清空。 | `pure.test.ts`（sleep）、`reducer.test.ts`（ended + sleep）、`reducer-system.test.ts`（sleepTick）、`controller.test.ts` |
-| I10 | **后台/前台与翻译调度**：`session.setPlaybackState({ playing, foreground: appActive, ad: adPlaying, seeking })` 与 `session.setAnchor(time)` 是 player 与 T3 的契约；暂停不中断已开始批次、后台不发新请求、广告/拖动暂停队列。 | `controller.test.ts`（translation progress / setPlaybackState）、`captions.test.ts`（setAnchor/setPlaybackState） |
+| I10 | **后台/前台与翻译调度**：`session.setPlaybackState({ playing, foreground: appActive, ad: adPlaying, seeking })` 与 `session.setAnchor(time)` 是 player 与 translation 的契约；暂停不中断已开始批次、后台不发新请求、广告/拖动暂停队列。 | `controller.test.ts`（translation progress / setPlaybackState）、`captions.test.ts`（setAnchor/setPlaybackState） |
 | I11 | **断句只是视图分组**：cue 索引仍是高亮、逐词高亮、精听、循环、收藏的真相；`segmentCues(window, sentenceMode)` 在 ≤128 段窗口内按语义/停顿/时长/字数合并，`sentenceMode` 取 `smart`（默认）/ `whole` / `ai`（当前同 smart，为未来 AI 标点预留）。 | `state/__tests__/segmentation.test.ts`、`ui.test.tsx`（smart 合并 / whole 每 cue 一行） |
 | I12 | **逐词高亮**：优先使用字幕真实 `tokens`（文本与时间范围必须与 cue 一致），否则按字母数 +1 权重在 cue 语音窗口内比例估算；`activeWordIndex` 带 75ms 提前量，词间保持上一词避免闪烁；无词时间时整句高亮。 | `state/__tests__/segmentation.test.ts`（karaoke timing） |
 | I13 | **快慢分离**：高频时钟（`clockStore`/`bufferStore`/`useKaraokeClock`）只被进度条、活跃句、overlay 订阅；非活跃句为纯文本、不订阅时钟；`PlayerState` 不持有全稿 `Cue[]`；动效只用 opacity/transform/boxShadow。 | `__tests__/architecture.test.ts`、`ui.test.tsx` |
@@ -201,17 +201,17 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
 | D2 | 续播落盘 5s + 0.5s 位移，暂停/结束/离开强制写 | 重构期 / 2026-12-26 | 对齐参考应用，替代老代码 15s 周期 |
 | D3 | 协议守卫手写零依赖 | 重构期 / 2026-12-26 | `bridge/protocol.ts` 不引入 zod 等依赖 |
 | D4 | 画质偏好沿用老 KV 键 `playerQualityPref` | 重构期 / 2026-12-26 | 兼容老数据；设置仍走 `kissmobile:settings` |
-| D5 | 播放器自带 `platform/` 适配层与本地 i18n 字典 | T5 实施 / 2026-12-26 | 不改 foundation 字典与其他模块；KV 键与命名空间兼容 |
-| D6 | `PlayerState` 不保存高频值（`timeSec`/`buffered`/`karaoke`） | T5 实施 / 2026-12-26 | 走 `clockStore`/`bufferStore`/`useKaraokeClock`，减少重渲染 |
-| D7 | `jest.config.js` 的 `testMatch` 由 `<rootDir>/...` 改为 `**/...` | T5 实施 / 2026-12-26 | 历史 worktree 路径含点目录，micromatch 默认不匹配点目录导致 0 测试；正常路径下等价 |
-| D8 | 设计 token 在共享主题体系之上扩展语义层 | 重构期 / T5 实施 / 2026-12-26 | 见 §7；不修改 `core/foundation/tokens.ts` 与 `src/themePalette.ts` |
-| D9 | 断句采用启发式合并（参考 dual-sub-replay 的 `SubtitleMerger` 规则并优化） | 用户方向 / T5 实施 / 2026-12-26 | MAX_GAP 1.2s、MAX_DURATION 6s、MAX_CHARS 96、clause 32 字 + 连词切分；映射到已有设置 `subtitle.sentenceMode`，不新增用户可见开关 |
-| D10 | 逐词高亮无真实词时间时按比例估算 | 用户方向 / T5 实施 / 2026-12-26 | 字母数 +1 权重、75ms 提前量、词间保持；真实 tokens 一致时优先 |
-| D11 | 字幕滚动提供 `top`（置顶）/ `page`（翻页）两种策略 | 用户方向 / T5 实施 / 2026-12-26 | 映射到已有 `subtitle.scrollMode`；默认 `page` 保持旧行为；仅活跃句订阅 karaoke 时钟 |
-| D12 | 播放器主题走 app 自有 token 体系（明暗双主题 × 8 色 accent） | 用户方向 / T5 实施 / 2026-12-26 | `createPlayerTheme(mode, accent)` 基于 `themePalette.getThemeColors`；视频层始终使用 `onVideo` 暗色玻璃；不复制参考项目配色 |
-| D13 | 旧 `kissmobile.app` 数据首次导入 | T5 实施 / 2026-12-26 | settings 以旧 store 为底、KV 覆盖，主题/主题色跟随旧 store；learning 四集合 `importLegacy` 后写 `legacyImported` 标记 |
-| D14 | 音轨选择吸收旧 `core/youtube/audioTrackSelection.ts` | 重构期 / T5 实施 / 2026-12-26 | 落在 `state/audio.ts`，经 B0 协议（`audioTracks`/`audioTrack`）、B1 脚本、B5 reducer 自动切换与通知 |
-| D15 | 画质偏好按 settings 门面读，注册表缺失时兜底老 KV 键 | 重构期 / T5 实施 / 2026-12-26 | `loadQualityPref(kv, settings)` 先读 `playerQualityPref`/`qualityPref`，否则读 `kissmobile:playerQualityPref`；保存仍写老 KV 键（D4） |
+| D5 | 播放器自带 `platform/` 适配层与本地 i18n 字典 | 2026-12-26 实施 | 不改 foundation 字典与其他模块；KV 键与命名空间兼容 |
+| D6 | `PlayerState` 不保存高频值（`timeSec`/`buffered`/`karaoke`） | 2026-12-26 实施 | 走 `clockStore`/`bufferStore`/`useKaraokeClock`，减少重渲染 |
+| D7 | `jest.config.js` 的 `testMatch` 由 `<rootDir>/...` 改为 `**/...` | 2026-12-26 实施 | 历史 worktree 路径含点目录，micromatch 默认不匹配点目录导致 0 测试；正常路径下等价 |
+| D8 | 设计 token 在共享主题体系之上扩展语义层 | 重构期 / 2026-12-26 | 见 §7；不修改 `core/foundation/tokens.ts` 与 `src/themePalette.ts` |
+| D9 | 断句采用启发式合并（参考 dual-sub-replay 的 `SubtitleMerger` 规则并优化） | 用户方向 / 2026-12-26 | MAX_GAP 1.2s、MAX_DURATION 6s、MAX_CHARS 96、clause 32 字 + 连词切分；映射到已有设置 `subtitle.sentenceMode`，不新增用户可见开关 |
+| D10 | 逐词高亮无真实词时间时按比例估算 | 用户方向 / 2026-12-26 | 字母数 +1 权重、75ms 提前量、词间保持；真实 tokens 一致时优先 |
+| D11 | 字幕滚动提供 `top`（置顶）/ `page`（翻页）两种策略 | 用户方向 / 2026-12-26 | 映射到已有 `subtitle.scrollMode`；默认 `page` 保持旧行为；仅活跃句订阅 karaoke 时钟 |
+| D12 | 播放器主题走 app 自有 token 体系（明暗双主题 × 8 色 accent） | 用户方向 / 2026-12-26 | `createPlayerTheme(mode, accent)` 基于 `themePalette.getThemeColors`；视频层始终使用 `onVideo` 暗色玻璃；不复制参考项目配色 |
+| D13 | 旧 `kissmobile.app` 数据首次导入 | 2026-12-26 实施 | settings 以旧 store 为底、KV 覆盖，主题/主题色跟随旧 store；learning 四集合 `importLegacy` 后写 `legacyImported` 标记 |
+| D14 | 音轨选择吸收旧 `core/youtube/audioTrackSelection.ts` | 重构期 / 2026-12-26 | 落在 `state/audio.ts`，经 B0 协议（`audioTracks`/`audioTrack`）、B1 脚本、B5 reducer 自动切换与通知 |
+| D15 | 画质偏好按 settings 门面读，注册表缺失时兜底老 KV 键 | 重构期 / 2026-12-26 | `loadQualityPref(kv, settings)` 先读 `playerQualityPref`/`qualityPref`，否则读 `kissmobile:playerQualityPref`；保存仍写老 KV 键（D4） |
 
 ## 6. 字幕断句、逐词高亮与滚动策略
 
@@ -244,7 +244,7 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
 
 - 快慢分离：`PlayerState` 只放离散状态；`timeSec`/`buffered`/`karaoke` 走外部 store；`ProgressRail` 只订阅 clock/buffer/seek；`ActiveSentenceText` 只订阅 karaoke 时钟；`VideoStage` 不因 tick 重渲染。
 - 不整 state 订阅：`usePlayerSelector` 按 selector + 相等比较缓存；`useSyncExternalStore` 订阅 controller。
-- 窗口读取：字幕只读 ≤128 段窗口；搜索/导出/翻译走 T2/T3 门面；不持有全稿 `Cue[]`。
+- 窗口读取：字幕只读 ≤128 段窗口；搜索/导出/翻译走 captions-store / translation 门面；不持有全稿 `Cue[]`。
 - 动效：只用 opacity/transform/boxShadow；`MOTION` 全部 ≤320ms；无布局动画。
 - 交互：进度条 `PanResponder` 仅本地 `dragTarget` state；拖动预览不触发 seek 命令直到 release；`FlatList` 虚拟化。
 - B7 验收项（真机量化）：字幕滚动与进度条拖动期间 janky frames < 10%、p95 帧时间 ≤ 16ms、触摸到首帧 ≤ 50ms；内存 PSS 记录基线。结果见 §8.2。
@@ -340,7 +340,7 @@ UI 全程遵循 4 个技能：`expo-native-ui`、`frontend-design`、`emil-desig
 | 单测 | `npm test` | 84 passed + 1 skipped suites / 1006 passed + 11 skipped tests（player 13 suites / 301 tests） |
 | 覆盖率 | `npx jest --coverage && node scripts/quality/check-coverage.mjs` | `player-bridge` 100%（门 85%）、`player-state` 95.94%（门 80%），全模块 PASS |
 | 架构 | `test/architecture/*` + `src/player/__tests__/architecture.test.ts` | 全绿 |
-| 依赖 | `git diff origin/refactor/main -- package.json package-lock.json` | 无变更（零新依赖） |
+| 依赖 | 零新增第三方依赖（`package.json`/`package-lock.json` 无新增） | 无变更 |
 
 ### 8.2 B7 真机性能量化（2026-12-26，红米 K50 / 小米15 Pro）
 
@@ -360,7 +360,7 @@ UI 全程遵循 4 个技能：`expo-native-ui`、`frontend-design`、`emil-desig
 
 ### 8.3 真机验证结果与修复记录
 
-证据目录：`.artifacts/player-device-20261226/`（如仍在，K50 与小米15 Pro 截图与原始输出）及 `.artifacts/wave6/` 合并记录；旧 `handoffs/` 过程文档已清理，不再引用。
+证据目录：`.artifacts/player-device-20261226/`（如仍在，历史真机截图与原始输出）。
 
 真机发现并已修复：
 
@@ -385,13 +385,9 @@ UI 全程遵循 4 个技能：`expo-native-ui`、`frontend-design`、`emil-desig
 - 全屏广告态未在真机复现（YouTube 广告投放非确定；竖屏广告态已截图验证，全屏广告隐藏底栏/字幕由单测覆盖）。
 - 小米15 Pro 的 `gfxinfo` 不统计帧，B7 帧率用 `SurfaceFlinger --latency`；触摸延迟量化以 K50 为准。
 - iOS 无真机，双端适配以平台分支与单测/类型检查验证（未做 iOS 真机截图）。
-- 旧 debug APK 壳的 `_layout.tsx` 仍使用旧 zustand store；新播放器通过 `platform/legacy.ts` 桥接旧数据，待 app-shell 线程统一接线后改为直接读写新仓库。
-- 历史记录（已过期，不可作为规则）：早期某次验证曾在当前 worktree 缺少 `.kissly-local.md` 时按简报使用指定 serial；**现在必须按 `AGENTS.md` 读取当前工作树 `.kissly-local.md`，字段不一致或缺失就停止真机操作**。
-
-## 9. 已知限制
-
-- 旧 debug APK 与 `refactor/main` 的原生配置/依赖兼容性需真机确认；旧壳路由仍引用旧 store 时，新播放器通过 `platform/legacy.ts` 与独立 `platform/` 适配层工作。
-- `google2ApiKey` 在仓库中被 redacted，平台适配层未传时 `google2` 引擎会被跳过（由 T3 路由自动降级）。
+- 旧 debug APK 壳的历史环境记录不再作为现状；当前路由、壳与播放器连接方式以源码为准。
+- 播放器通过 `platform/legacy.ts` 读取旧设置做兼容初始化，其余平台适配收敛在 `platform/` 层。
+- `google2ApiKey` 在仓库中被 redacted，平台适配层未传时 `google2` 引擎会被跳过（由 translation 路由自动降级）。
 - 桥内手势段保留代码但默认关闭（D1），仅 RN 手势层生效。
-- `playerQualityPref` 尚未进入 settings 注册表；当前按 settings 门面字段优先、老 KV 键兜底（D15），待 settings 模块补注册表条目后自动切换。
+- `playerQualityPref` 已注册在 settings 中；播放器按 settings 字段优先、旧 KV 键兜底（D15）。
 - 播放中 `gfxinfo` 的 janky 比例受视频 30fps 节奏影响，B7 判定以 UI 交互单独采样与 framestats 触摸延迟为准。

@@ -1,6 +1,6 @@
 # settings —— 边界与不变式
 
-- 状态：波次 1（T1，2026-12-26）落地并冻结接口契约。
+- 状态：已实现（2026-12-26 起落地并合入 `dev`，接口契约冻结）。
 - 位置：`src/core/settings/`
 - 依赖：仅 `src/core/foundation/`。
 
@@ -20,12 +20,12 @@
 
 ## 数据模型
 
-`Settings` 字段与老版本 `src/core/types.ts` 的 `Settings` 一一对应，并补入 G7 的 `playerQualityPref`（43 个顶层键），保证老 AsyncStorage / WebDAV 数据形状兼容。
+`Settings` 字段与老版本 `src/core/types.ts` 的 `Settings` 一一对应，并补入 `playerQualityPref`（43 个顶层键），保证老 AsyncStorage / WebDAV 数据形状兼容。
 
 - `playerQualityPref: PlayerQualityPref`：取值与老 `src/core/playerQuality.ts` 一致（`auto` / `highres` / `hd2880` / `hd2160` / `hd1440` / `hd1080` / `hd720` / `large` / `medium` / `small` / `tiny`），默认 `auto`；注册表分组 `playback`、`sync: false`、`reset: true`、`searchable: true`。
 - 注册表分组跟随 UI 语义：`speechRate` / `speechPitch` / `speechAccent` 归 `voice`（朗读），`showTranslationBadge` / `showExplainerCopy` / `showChannelNickname` 归 `appearance`（外观），`playerQualityPref` 归 `playback`。
 
-## 遗留存储键归属（G7 / G10）
+## 遗留存储键归属
 
 逻辑键经 foundation KV 适配器加 `kissmobile:` 命名空间；`LEGACY_STORAGE_KEYS` 是唯一归属声明，供 app-shell / player 与清理计划对照：
 
@@ -57,6 +57,6 @@
 
 ## 遗留说明
 
-- 老版本 `src/core/settingsImport.ts`（JSON 导入解析）与 `src/core/settingsSync.ts`（字段级合并）语义已由 legacy 测试 `test-settings-import.mjs`、`test-settings-sync.mjs` 覆盖；它们属于 `sync`（T4）与 `app-shell`（T6）职责，待对应线程在 jest 中迁移。
+- 设置导入导出的解析与字段级合并由 `sync` 与 `app-shell` 负责，并已有对应 jest 测试覆盖。
 - 老 `src/core/playerQuality.ts` 的 `QualityPref` 值域与默认值已由 `settings.playerQualityPref` 承接；播放器侧画质档位展示/选档逻辑归 player 模块，本模块只负责偏好字段、归一化与旧键迁移读取。
 - 测试：`test/unit/settings-legacy-keys.test.ts`（`playerQualityPref` 值域/默认值/分组/同步/重置/旧键迁移与键归属）、`test/unit/settings-registry-grouping.test.ts`（分组语义归位）。

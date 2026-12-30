@@ -47,14 +47,7 @@ interface SubtitleStore {
 9. **错误模型**：非法输入（空 `videoId`）抛 `AppError(kind: 'parse', code: 'invalid_video_id')`；清理失败记录到 `lastCleanupFailure()`，不静默吞错。
 10. **零 `any`、零 `console.log`、零新增依赖**；CJK 字面量只出现在测试数据与导出内容，不进入 UI 层。
 
-## 4. 遗留测试迁移
+## 4. 测试与覆盖率
 
-- `test-cue-index.mjs` → `cueIndex.test.ts`（全部 7 条断言）。
-- `test-f-batch1.mjs` F-06 搜索断言 → `search.test.ts`。
-- `test-f-export-full.mjs` 导出计数断言 → `export.test.ts`。
-- 新增 `window.test.ts`、`store.test.ts`、`cache.test.ts`、`fileSystem.test.ts`。
-
-## 5. 测试与覆盖率
-
-- 测试：`src/core/captions/__tests__/*.test.ts`（7 套件，61 用例）。
+- 测试：`src/core/captions/__tests__/*.test.ts` 覆盖索引、窗口、搜索、导出、文件抽象、磁盘存储与缓存。
 - 模块覆盖率：语句 95%+、行 97%+、分支 87%+（阈值 ≥80%）。

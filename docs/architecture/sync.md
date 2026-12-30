@@ -1,9 +1,9 @@
 # sync —— 边界与不变式
 
-- 状态：波次 1（T4，2026-12-26）落地。
+- 状态：已实现（2026-12-26 起落地并合入 `dev`）。
 - 位置：`src/core/sync/`
-- 依赖：`foundation`（Result/AppError、HttpClient、KeyValueStore、Clock、Logger、SecretsService）、`settings`（`Settings` 类型、`SETTINGS_SYNCED_KEYS`、`DEFAULT_SETTINGS`/`normalizeSettings` 用于备份导入）。对 `learning` 只做 `import type`（数据形状）；对 `library` 的 `Subscription` 用本地结构类型对齐（library 在依赖顺序上后建，字段与老 `src/core/types.ts` 一致）。
-- 新模块入口：`src/core/sync/facade.ts`（`createSyncFacade`）。老 `src/core/sync/index.ts` 及 7 个老文件（`collection/favorites/progress/sentences/subscriptions/vocabulary/webdav.ts`）原样保留给旧 App 编译，等 app-shell 迁移后删除；它们仍在 `config/quality/legacy-baseline.json` 的显式豁免清单中，新文件全部受 ESLint/Prettier 执法。
+- 依赖：`foundation`（Result/AppError、HttpClient、KeyValueStore、Clock、Logger、SecretsService）、`settings`（`Settings` 类型、`SETTINGS_SYNCED_KEYS`、`DEFAULT_SETTINGS`/`normalizeSettings` 用于备份导入）。对 `learning` 只做 `import type`（数据形状）；对 `library` 的 `Subscription` 用本地结构类型对齐。
+- 入口：`src/core/sync/facade.ts`（`createSyncFacade`）；模块文件受 ESLint/Prettier 执法。
 
 ## 组件边界
 

@@ -1,9 +1,8 @@
 # library —— 边界与不变式
 
-- 状态：波次 1（T4，2026-12-26）落地。
+- 状态：已实现（2026-12-26 起落地并合入 `dev`）。
 - 位置：`src/core/library/`
-- 依赖：`foundation`（Result/AppError、KeyValueStore、Clock、Logger）、`learning`（`HistoryItem`/`FavoriteItem` 类型与 `inContinueWatching` 续播判定）。对 `youtube-data` 用本地结构类型 `ChannelSourceLike`/`VideoSummaryLike`/`ChannelSummaryLike`（与 T2 的 `ChannelSource`/`VideoSummary`/`ChannelSummary` 字段对齐，不 import 其运行时）；对 `translation` 用 `TitleTranslator` 门面形状（`translate(texts, { sourceLang, targetLang, signal? }): Promise<Result<string[]>>`），不 import 引擎与凭据。不依赖 `sync`、`app-shell`、`react`/`react-native`/`expo-*`。
-- 旧代码对照（仅参考，保留给旧 App）：`src/core/feedPolicy.ts`、`feedBatches.ts`、`feedFooter.ts`、`feed/feedSelectors.ts`、`podcastPolicy.ts`、`subscriptions/subscriptionList.ts`、`subscriptions/recommendations.ts`、`titleTranslation.ts`、`videoAdapters.ts`、`videoThumbnails.ts`、`cacheKeys.ts`、`youtube/takeout.ts`、`youtube/constants.ts`、`translate/index.ts`、`translate/cacheKey.ts`、`utils.ts`。新目录全部受 ESLint/Prettier 执法，无需 legacy 豁免。
+- 依赖：`foundation`（Result/AppError、KeyValueStore、Clock、Logger）、`learning`（`HistoryItem`/`FavoriteItem` 类型与 `inContinueWatching` 续播判定）。对 `youtube-data` 用本地结构类型 `ChannelSourceLike`/`VideoSummaryLike`/`ChannelSummaryLike`（与 `ChannelSource`/`VideoSummary`/`ChannelSummary` 字段对齐，不 import 其运行时）；对 `translation` 用 `TitleTranslator` 门面形状（`translate(texts, { sourceLang, targetLang, signal? }): Promise<Result<string[]>>`），不 import 引擎与凭据。不依赖 `sync`、`app-shell`、`react`/`react-native`/`expo-*`。
 
 ## 组件边界
 
@@ -48,14 +47,13 @@
 8. **CSV 兼容**：导出表头固定 `Channel ID,Channel Title,Channel URL,Group`，可被 `parseTakeoutCsv` 无损读回；解析器把 Channel URL 只用于推导 `handle`，绝不写入 `group`；无 Channel ID 列或无可导入行返回 `parse` 错误。
 9. **标题缓存隔离**：缓存键包含 `titleScopeOf(settings)`（开关、模式、引擎、模型、语言、OpenAI 档案、自动顺序），任一配置变化即自然失效；缓存只存译文，不存凭据。
 10. **订阅顺序稳定**：`order` 为 0..n-1 连续序号；`reconcileFrozenIds` 保持冻结 DOM 顺序（删除消失项、新项追加末尾），避免原生列表重排闪烁。
-11. **老文件共存**：不修改旧 `src/core/*` 老文件；新目录独立，app-shell 迁移时替换调用点。
 
 ## 与其它模块的对齐点
 
 - **learning**：`HistoryItem`/`FavoriteItem` 直接复用 learning 类型；`inContinueWatching` 复用 learning 续播判定；`watchingItems` 与 `continueListeningList` 消费 learning 历史记录。
-- **youtube-data（T2）**：`ChannelSourceLike` 与 `ChannelSource` 对齐（`getChannel`/`listVideos(channelId, { limit?, force? })`/`listFeed(channelIds, { limit?, force? })`），`VideoSummaryLike` 是 `VideoSummary` 的结构子集并额外接受可选 `channelAvatar`/`duration`/`viewCount`（T2 当前不提供时这些字段为 `undefined`）。**对齐点**：T2 的 `ChannelSource` 没有 continuation 游标，因此 `loadMoreChannel` 采用「重新拉取 + 去重 + 无新增即 exhausted」策略；若后续 T2 暴露 continuation，可在 `ChannelSourceLike` 增加可选参数后替换该策略。播客过滤依赖 `duration`，T2 的 `VideoSummary` 目前不含时长，app-shell 需在接入时补充（或由 T2 扩展 `VideoSummary`）。
-- **translation（T3）**：`TitleTranslator` 门面形状与 T3 翻译服务对齐（`translate(texts, { sourceLang, targetLang, signal? }) → Result<string[]>`）；library 只负责缓存/去重/debounce/scope 编排，引擎、密钥、重试、限流归 translation。旧 `test-title-cache-debounce.mjs` 的缓存/debounce 语义迁到本模块，引擎侧行为由 T3 测试覆盖。
-- **sync（T4）**：`SubscriptionRepository.snapshot()` 返回 `{ items, tombstones, orderUpdatedAt }`，`replaceFromSync(items, tombstones, orderUpdatedAt)` 供 sync 写回，字段与 `src/core/sync/subscriptionsMerge.ts` 对齐；`importLegacy` 读取老 App 的 `subscriptions`/`subscriptionTombstones`/`subscriptionOrderUpdatedAt`。
+- **youtube-data**：`ChannelSourceLike` 与 `ChannelSource` 对齐（`getChannel`/`listVideos(channelId, { limit?, force? })`/`listFeed(channelIds, { limit?, force? })`）；`VideoSummaryLike` 是 `VideoSummary` 的结构扩展，额外接受可选 `channelAvatar`/`duration`/`viewCount`。**对齐点**：频道翻页按返回项去重、无新增即 `exhausted`；若后续 `ChannelSource` 暴露 continuation 游标，可在 `ChannelSourceLike` 增加可选参数后替换该策略。
+- **translation**：`TitleTranslator` 门面形状与翻译服务对齐（`translate(texts, { sourceLang, targetLang, signal? }) → Result<string[]>`）；library 只负责缓存/去重/debounce/scope 编排，引擎、密钥、重试、限流归 translation。
+- **sync**：`SubscriptionRepository.snapshot()` 返回 `{ items, tombstones, orderUpdatedAt }`，`replaceFromSync(items, tombstones, orderUpdatedAt)` 供 sync 写回，字段与 `src/core/sync/subscriptionsMerge.ts` 对齐；`importLegacy` 读取老 App 的 `subscriptions`/`subscriptionTombstones`/`subscriptionOrderUpdatedAt`。
 - **settings**：`TitleTranslationSettings` 是 settings 中翻译相关字段的结构子集，app-shell 直接传 settings 对象即可；`titleScopeOf` 读取 `translateTitles/titleTranslationMode/provider/sourceLang/targetLang/deepseekModel/deepseekThinking/siliconflowModel/openrouterModel/openaiProfiles/openaiProfileId/autoFreeOrder/autoPaidOrder`。
 - **app-shell**：首页/频道/播客/在看页调用 `createFeedRepository` 与 `createTitleTranslationService`；订阅页调用 `createSubscriptionRepository` 与 `subscriptions.ts` 的列表纯函数；推荐页调用 `buildCategories`；封面用 `videoThumbnailCandidates`；全局清缓存用 `GLOBAL_CACHE_PREFIXES`。
 

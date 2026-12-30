@@ -49,7 +49,7 @@
 
 - 子 Agent 必须遵守工作台上下文规范与 Skill 规范；每次回传附**使用的 Skill 清单**。
 - 子 Agent 不得再次转包；确实需要拆分时回报总控重新派单。
-- 文档官维护的稳定文档放 `docs/`；过程看板/任务单/契约草稿/审查报告/QA 证据放 `.artifacts/waveN/`（已 gitignore），不恢复旧 `handoffs/` 跟踪目录。
+- 文档官维护的稳定文档放 `docs/`；过程看板/任务单/契约草稿/审查报告/QA 证据放 `.artifacts/waveN/`（已 gitignore）。
 
 ## 3. 工作台、Skill 与模型配置偏好
 
