@@ -35,7 +35,7 @@ function RowShell({
   children: ReactNode;
   last?: boolean;
   onPress?: () => void;
-  accessibilityRole?: 'button' | 'switch';
+  accessibilityRole?: (typeof A11Y_ROLES)['button'] | (typeof A11Y_ROLES)['switch'];
   accessibilityLabel?: string;
   accessibilityState?: {
     checked?: boolean;
@@ -58,7 +58,7 @@ function RowShell({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole={accessibilityRole ?? 'button'}
+      accessibilityRole={accessibilityRole ?? A11Y_ROLES.button}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
       style={({ pressed }) => [
@@ -94,13 +94,17 @@ export function SettingSwitchRow({
   const theme = useTheme();
   const { t } = useI18n();
   const state = value ? t('a11y.switchOn') : t('a11y.switchOff');
+  const desc = description?.trim();
+  const accessibilityLabel = desc
+    ? t('a11y.switchRowWithDesc', { label, state, desc })
+    : t('a11y.switchRow', { label, state });
   return (
     <RowShell
       last={last}
       onPress={() => onValueChange(!value)}
       disabled={disabled}
       accessibilityRole={A11Y_ROLES.switch}
-      accessibilityLabel={t('a11y.switchRow', { label, state })}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value, disabled }}
     >
       <RowLeading icon={icon} iconTone={iconTone} />
@@ -145,12 +149,16 @@ export function SettingChoiceRow({
 } & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
+  const desc = description?.trim();
+  const accessibilityLabel = desc
+    ? t('a11y.choiceRowWithDesc', { label, desc, value: valueLabel })
+    : t('a11y.choiceRow', { label, value: valueLabel });
   return (
     <RowShell
       last={last}
       onPress={onPress}
       disabled={disabled}
-      accessibilityLabel={t('a11y.choiceRow', { label, value: valueLabel })}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
     >
       <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
@@ -224,12 +232,16 @@ export function SettingActionRow({
 } & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
+  const desc = description?.trim();
+  const accessibilityLabel = desc
+    ? t('a11y.actionRowWithDesc', { label, desc })
+    : t('a11y.actionRow', { label });
   return (
     <RowShell
       last={last}
       onPress={onPress}
       disabled={disabled || busy}
-      accessibilityLabel={t('a11y.actionRow', { label })}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: disabled || busy, busy }}
     >
       <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
