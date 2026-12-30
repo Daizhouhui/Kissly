@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FONT_SIZE, FONT_WEIGHT, RADIUS, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { buildCategories, profileFor } from '@/src/core/library';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { kv, subscriptions, useSetting } from '@/src/app/runtime/services';
@@ -418,13 +419,13 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   loadingWrap: { flex: 1, paddingHorizontal: 20 },
   headerBlock: { gap: 8, paddingTop: 8, paddingBottom: 6 },
-  inputHint: { fontSize: 12 },
+  inputHint: { fontSize: FONT_SIZE.small },
   historyBlock: { gap: 4 },
   historyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  historyTitle: { fontSize: 13, fontWeight: '600' },
+  historyTitle: { ...TYPE_SCALE.rowDescription, fontWeight: FONT_WEIGHT.semibold },
   categoryBlock: { gap: 4 },
   chips: { gap: 8, paddingVertical: 4 },
-  sectionLabel: { fontSize: 13, fontWeight: '600', marginTop: 6 },
+  sectionLabel: { ...TYPE_SCALE.rowDescription, fontWeight: FONT_WEIGHT.semibold, marginTop: 6 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -435,15 +436,15 @@ const styles = StyleSheet.create({
   },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   rowTexts: { flex: 1 },
-  rowTitle: { fontSize: 16, fontWeight: '600' },
-  rowMeta: { fontSize: 13, marginTop: 2 },
+  rowTitle: { ...TYPE_SCALE.rowTitle },
+  rowMeta: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
   subscribedBadge: {
     minHeight: 30,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  subscribedBadgeText: { fontSize: 12.5, fontWeight: '600' },
-  footer: { textAlign: 'center', fontSize: 12.5, paddingVertical: 16 },
+  subscribedBadgeText: { ...TYPE_SCALE.fieldHelper, fontWeight: FONT_WEIGHT.semibold },
+  footer: { textAlign: 'center', ...TYPE_SCALE.fieldHelper, paddingVertical: 16 },
 });

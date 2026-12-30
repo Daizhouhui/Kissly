@@ -12,6 +12,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { err, ok, type Result } from '@/src/core/foundation';
+import { FONT_SIZE, FONT_WEIGHT, RADIUS, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import type { VideoItem } from '@/src/core/library';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { feed, learning, subscriptions } from '@/src/app/runtime/services';
@@ -559,26 +560,26 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   profile: { alignItems: 'center', paddingTop: 8, paddingBottom: 18, gap: 6 },
   channelTitle: {
-    fontSize: 24,
-    fontWeight: '800',
+    fontSize: FONT_SIZE.display,
+    fontWeight: FONT_WEIGHT.heavy,
     textAlign: 'center',
     marginTop: 8,
     letterSpacing: -0.5,
   },
-  channelMeta: { fontSize: 13, textAlign: 'center' },
+  channelMeta: { ...TYPE_SCALE.rowDescription, textAlign: 'center' },
   subscribeButton: { marginTop: 12, minWidth: 150 },
-  pillButton: { borderRadius: 999 },
+  pillButton: { borderRadius: RADIUS.pill },
   footer: { alignItems: 'center', paddingVertical: 18, gap: 8 },
-  footerText: { fontSize: 12.5 },
+  footerText: { ...TYPE_SCALE.fieldHelper },
   playlistRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingVertical: 14,
-    minHeight: 56,
+    minHeight: 64,
   },
-  playlistTitle: { fontSize: 16, fontWeight: '600', lineHeight: 21 },
-  playlistMeta: { fontSize: 13, marginTop: 3 },
+  playlistTitle: { ...TYPE_SCALE.rowTitle },
+  playlistMeta: { ...TYPE_SCALE.rowDescription, marginTop: 3 },
   modalRoot: { flex: 1 },
 });

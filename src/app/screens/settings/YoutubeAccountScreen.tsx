@@ -1,22 +1,15 @@
 import { useRef } from 'react';
-import {
-  Linking,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
+import { FONT_SIZE, FONT_WEIGHT, RADIUS, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { openExternalUrl } from '@/src/app/files/openExternal';
 import { useTheme } from '@/src/ui/theme/useTheme';
-import { AppButton, NavHeader } from '@/src/ui/components/index';
+import { AppButton, IconButton, NavHeader } from '@/src/ui/components/index';
 import { ChannelAvatar } from '@/src/app/screens/shared/ChannelAvatar';
 import {
   ANDROID_UA,
@@ -44,7 +37,7 @@ export default function YoutubeAccountScreen() {
       : t('youtube.loggedOut');
 
   const openExternal = (url: string) => {
-    void Linking.openURL(url).catch(() => undefined);
+    void openExternalUrl(url);
   };
 
   return (
@@ -196,6 +189,7 @@ export default function YoutubeAccountScreen() {
               },
             ]}
           >
+            <View style={[styles.reviewGrabber, { backgroundColor: theme.colors.border }]} />
             <View style={styles.reviewHeader}>
               <View style={styles.flex}>
                 <Text
@@ -211,18 +205,12 @@ export default function YoutubeAccountScreen() {
                   })}
                 </Text>
               </View>
-              <Pressable
+              <IconButton
+                icon="close"
+                label={t('youtube.cancel')}
+                size={19}
                 onPress={() => flow.setReviewOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel={t('youtube.cancel')}
-                hitSlop={4}
-                style={({ pressed }) => [
-                  styles.closeButton,
-                  { backgroundColor: theme.colors.surface, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <Ionicons name="close" size={19} color={theme.colors.text} />
-              </Pressable>
+              />
             </View>
 
             <View style={styles.reviewActions}>
@@ -266,10 +254,10 @@ export default function YoutubeAccountScreen() {
                     style={({ pressed }) => [
                       styles.reviewRow,
                       {
-                        backgroundColor: theme.colors.surface,
+                        backgroundColor: pressed ? theme.colors.pressed : theme.colors.surface,
                         borderColor:
                           checked && !existing ? theme.colors.primary : theme.colors.border,
-                        opacity: existing ? 0.55 : pressed ? 0.75 : 1,
+                        opacity: existing ? 0.55 : 1,
                       },
                     ]}
                   >
@@ -335,7 +323,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginHorizontal: 12,
     marginTop: 8,
-    borderRadius: 16,
+    borderRadius: RADIUS.card,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
@@ -347,12 +335,12 @@ const styles = StyleSheet.create({
     gap: 8,
     marginHorizontal: 12,
     marginTop: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.control,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     padding: 10,
   },
-  bannerText: { flex: 1, fontSize: 12.5, lineHeight: 17 },
+  bannerText: { flex: 1, ...TYPE_SCALE.fieldHelper },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -361,43 +349,41 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   footerTexts: { flex: 1 },
-  statusText: { fontSize: 12.5, lineHeight: 18 },
-  countText: { fontSize: 11.5, marginTop: 2, fontVariant: ['tabular-nums'] },
+  statusText: { ...TYPE_SCALE.fieldHelper },
+  countText: { fontSize: FONT_SIZE.caption, marginTop: 2, fontVariant: ['tabular-nums'] },
   reviewMask: { flex: 1, justifyContent: 'flex-end' },
   reviewSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: RADIUS.modal,
+    borderTopRightRadius: RADIUS.modal,
     borderCurve: 'continuous',
     padding: 18,
     maxHeight: '86%',
     gap: 10,
   },
+  reviewGrabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2 },
   reviewHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  reviewTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.2 },
-  reviewSubtitle: { fontSize: 12.5, marginTop: 2 },
-  closeButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  reviewTitle: { fontSize: 18, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.2 },
+  reviewSubtitle: { ...TYPE_SCALE.fieldHelper, marginTop: 2 },
   reviewActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  selectedText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  selectedText: {
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
+    fontVariant: ['tabular-nums'],
+  },
   reviewList: { flexGrow: 0 },
   reviewListContent: { gap: 8 },
   reviewRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 13,
+    borderRadius: RADIUS.control,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    minHeight: 56,
+    minHeight: 64,
   },
-  reviewName: { fontSize: 14, fontWeight: '700' },
-  reviewMeta: { fontSize: 11.5, marginTop: 2 },
-  existingBadge: { fontSize: 11.5, fontWeight: '700' },
+  reviewName: { ...TYPE_SCALE.rowTitle },
+  reviewMeta: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
+  existingBadge: { ...TYPE_SCALE.fieldLabel },
 });
