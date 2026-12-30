@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import type { ReactTestInstance } from 'react-test-renderer';
 import { Pressable } from 'react-native';
 
 import { MemorySubtitleFileSystem } from '../../../core/captions';
@@ -39,7 +40,7 @@ import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
 import { DEFAULT_PLAYER_THEME } from '../theme';
 import { PlayerThemeScope } from '../themeContext';
-import { usePlayerWordLookup } from '../useWordLookup';
+import { usePlayerWordLookup, type PlayerWordCardView } from '../useWordLookup';
 import { VideoStage } from '../VideoStage';
 import { splitSentenceHit, WordPanel } from '../WordPanel';
 
@@ -69,6 +70,10 @@ jest.mock('expo-audio', () => {
 jest.mock('expo-speech', () => ({
   speak: jest.fn(),
   stop: jest.fn(async () => undefined),
+}));
+
+jest.mock('../../../app/a11y/liveRegion', () => ({
+  announce: jest.fn(),
 }));
 
 jest.mock('../../bridge/webview', () => {
@@ -215,6 +220,20 @@ function send(controller: PlayerController, event: BridgeEvent) {
 
 function Wrapper(props: { children: ReactNode }) {
   return <>{props.children}</>;
+}
+
+/** 沿测试实例子树查找满足条件的节点，用于读取未挂 accessible 的内层 View/指示器 a11y 属性。 */
+function findInstance(
+  node: ReactTestInstance,
+  predicate: (node: ReactTestInstance) => boolean,
+): ReactTestInstance | null {
+  if (node.props && predicate(node)) return node;
+  for (const child of node.children ?? []) {
+    if (typeof child === 'string') continue;
+    const hit = findInstance(child, predicate);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 describe('player format helpers', () => {
@@ -1266,5 +1285,159 @@ describe('player UI robustness (C-20 / C-26 / C-30)', () => {
       </PlayerThemeScope>,
     );
     expect(await screen.findByTestId('video-stage')).toBeTruthy();
+  });
+});
+
+describe('W7-19 a11y regression additions', () => {
+  it('NoticeToast announces its message through the live region and keeps an alert label', async () => {
+    const liveRegion = jest.requireMock('../../../app/a11y/liveRegion') as { announce: jest.Mock };
+    liveRegion.announce.mockClear();
+    const message = playerT('notices.favorited');
+    await render(
+      <NoticeToast tone="success" messageKey="notices.favorited" onDismiss={() => undefined} />,
+    );
+    expect(liveRegion.announce).toHaveBeenCalledWith(message);
+    expect(screen.getByRole('alert').props.accessibilityLabel).toBe(message);
+  });
+
+  it('player header heading combines title and author in its accessible label', async () => {
+    await render(
+      <PlayerHeader
+        title="Video title"
+        author="Author"
+        favorite={false}
+        hideTitle={false}
+        rate={1}
+        onBack={() => undefined}
+        onShare={() => undefined}
+        onToggleFavorite={() => undefined}
+        onOpenMore={() => undefined}
+        onOpenRate={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('header').props.accessibilityLabel).toBe('Video title · Author');
+  });
+
+  it('fullscreen chrome heading exposes the video title', async () => {
+    const { controller } = await makeController();
+    await render(
+      <FullscreenChrome
+        controller={controller}
+        onBack={() => undefined}
+        positionAdjusting={false}
+        onTogglePositionAdjusting={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('header').props.accessibilityLabel).toBe('Title');
+  });
+
+  it('precision card heading combines the card title and pass progress', async () => {
+    const { controller } = await makeController();
+    await render(<PrecisionCard controller={controller} />);
+    await act(async () => {
+      controller.act({ kind: 'precisionEnter', cueIndex: 0, range: { start: 0, end: 2 } });
+    });
+    const header = await screen.findByRole('header');
+    expect(header.props.accessibilityLabel).toContain(playerT('precision.title'));
+  });
+
+  it('word panel marks the word head as a heading and labels the pronunciation buttons', async () => {
+    const card: PlayerWordCardView = {
+      word: 'hello',
+      sentence: 'hello world',
+      loading: false,
+      saving: false,
+      saved: false,
+      meaning: '你好',
+      phoneticUs: 'həˈloʊ',
+      phoneticUk: 'həˈləʊ',
+    };
+    await render(
+      <WordPanel
+        card={card}
+        onClose={() => undefined}
+        onToggleSave={() => undefined}
+        onRetry={() => undefined}
+        onSpeak={() => undefined}
+      />,
+    );
+    expect(screen.getByTestId('word-panel-word').props.accessibilityRole).toBe('header');
+    expect(screen.getByTestId('word-panel-speak-us').props.accessibilityLabel).toBe(
+      playerT('word.speakUs', { word: 'hello' }),
+    );
+    expect(screen.getByTestId('word-panel-speak-uk').props.accessibilityLabel).toBe(
+      playerT('word.speakUk', { word: 'hello' }),
+    );
+  });
+
+  it('word panel loading state exposes a progressbar with a label', async () => {
+    const card: PlayerWordCardView = {
+      word: 'hello',
+      sentence: 'hello world',
+      loading: true,
+      saving: false,
+      saved: false,
+    };
+    await render(
+      <WordPanel
+        card={card}
+        onClose={() => undefined}
+        onToggleSave={() => undefined}
+        onRetry={() => undefined}
+        onSpeak={() => undefined}
+      />,
+    );
+    const indicator = findInstance(
+      screen.getByTestId('word-panel-loading') as unknown as ReactTestInstance,
+      (n) => n.props.accessibilityRole === 'progressbar',
+    );
+    expect(indicator).not.toBeNull();
+    expect(indicator?.props.accessibilityLabel).toBe(playerT('word.loading'));
+  });
+
+  it('stage loading overlay exposes a labelled progressbar and the error overlay keeps a heading', async () => {
+    const { controller } = await makeController();
+    await render(<VideoStage controller={controller} fullscreen={false} />);
+    const loadingIndicator = findInstance(
+      screen.getByTestId('stage-loading') as unknown as ReactTestInstance,
+      (n) => n.props.accessibilityRole === 'progressbar',
+    );
+    expect(loadingIndicator).not.toBeNull();
+    expect(loadingIndicator?.props.accessibilityLabel).toBe(playerT('video.loading'));
+    await act(async () => {
+      send(controller, { v: 1, kind: 'ready' });
+    });
+    await act(async () => {
+      send(controller, { v: 1, kind: 'problem', reason: 'video-error' });
+    });
+    expect(screen.getByRole('header')).toBeTruthy();
+  });
+
+  it('overlay subtitle row becomes an adjustable control only while the position is being dragged', async () => {
+    const { controller } = await makeController();
+    const { rerender } = await render(<OverlaySubtitle controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    const idle = screen.getByTestId('overlay-subtitle');
+    expect(idle.props.accessibilityRole).toBeUndefined();
+    expect(idle.props.accessibilityLabel).toContain('Hello world');
+    await rerender(<OverlaySubtitle controller={controller} positionAdjusting />);
+    const adjusting = screen.getByTestId('overlay-subtitle');
+    expect(adjusting.props.accessibilityRole).toBe('adjustable');
+    expect(adjusting.props.accessibilityLabel).toBe(playerT('landscape.subtitlePosition'));
+  });
+
+  it('progress rail exposes an adjustable seek control with a label and current value', async () => {
+    const { controller } = await makeController();
+    await render(<ProgressRail controller={controller} />);
+    const control = findInstance(
+      screen.getByTestId('progress-rail') as unknown as ReactTestInstance,
+      (n) => n.props.accessibilityRole === 'adjustable',
+    );
+    expect(control).not.toBeNull();
+    expect(control?.props.accessibilityLabel).toBe(playerT('progress.seek'));
+    expect(control?.props.accessibilityValue.min).toBe(0);
+    expect(control?.props.accessibilityValue.now).toBeGreaterThanOrEqual(0);
   });
 });
