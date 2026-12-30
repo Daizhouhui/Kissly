@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { formatDuration, formatPercent, relativeTime } from '@/src/app/format';
@@ -7,6 +8,7 @@ import { selectionHaptic } from '@/src/app/platform/haptics';
 import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
+import { thumbnailCandidates } from './videoThumb';
 import type { VideoAction, VideoActionId } from './videoActions';
 
 export type VideoCardData = {
@@ -37,31 +39,36 @@ export type VideoCardProps = {
   onAction?: (action: VideoActionId) => void;
 };
 
-const YT_THUMB_BASE = 'https://i.ytimg.com/vi';
-
-function isYoutubeThumb(url: string | undefined): boolean {
-  return !!url && /^https?:\/\/(?:i\.ytimg\.com|img\.youtube\.com)/i.test(url);
-}
+type ThumbStatus = 'loading' | 'loaded' | 'error';
 
 /**
- * 列表场景的封面按显示尺寸请求，不整图缩放：
- * 行卡用 320×180 mqdefault，网格/大图用 480×360 hqdefault；
- * 仅重写 YouTube 域名的封面，自定义封面保持原地址。
- * 历史记录等未存封面地址的条目按 YouTube 视频 ID 推导默认封面（仅展示层兜底）。
+ * 封面候选降级状态：videoId / 封面地址变化时重置索引与失败态，
+ * 避免列表复用时把上一个视频的失败占位带到新卡片。
  */
-function listThumbnail(
-  videoId: string,
-  thumbnail: string | undefined,
-  size: 'mq' | 'hq',
-): string | undefined {
-  const file = size === 'mq' ? 'mqdefault' : 'hqdefault';
-  if (!thumbnail) {
-    return /^[A-Za-z0-9_-]{11}$/.test(videoId)
-      ? `${YT_THUMB_BASE}/${videoId}/${file}.jpg`
-      : undefined;
-  }
-  if (!isYoutubeThumb(thumbnail) || !videoId) return thumbnail;
-  return `${YT_THUMB_BASE}/${videoId}/${file}.jpg`;
+function useThumbnailState(videoId: string, thumbnail?: string) {
+  const candidates = useMemo(() => thumbnailCandidates(videoId, thumbnail), [videoId, thumbnail]);
+  const [index, setIndex] = useState(0);
+  const [status, setStatus] = useState<ThumbStatus>('loading');
+
+  useEffect(() => {
+    setIndex(0);
+    setStatus('loading');
+  }, [videoId, thumbnail]);
+
+  const current =
+    candidates.length > 0 ? candidates[Math.min(index, candidates.length - 1)] : undefined;
+
+  const handleError = () => {
+    if (index < candidates.length - 1) {
+      setIndex(index + 1);
+      setStatus('loading');
+    } else {
+      setStatus('error');
+    }
+  };
+  const handleLoad = () => setStatus('loaded');
+
+  return { current, status, handleError, handleLoad };
 }
 
 /**
@@ -102,6 +109,14 @@ export function VideoCard({
     .filter(Boolean)
     .join('，');
 
+  const {
+    current: thumbUri,
+    status: thumbStatus,
+    handleError: handleThumbError,
+    handleLoad: handleThumbLoad,
+  } = useThumbnailState(video.videoId, video.thumbnail);
+  const showThumbFallback = !thumbUri || thumbStatus === 'error';
+
   const progressTrack =
     percent > 0 ? (
       <View style={[styles.progressTrack, { backgroundColor: theme.colors.border }]}>
@@ -114,8 +129,36 @@ export function VideoCard({
       </View>
     ) : null;
 
-  const rowThumb = listThumbnail(video.videoId, video.thumbnail, 'mq');
-  const gridThumb = listThumbnail(video.videoId, video.thumbnail, 'hq');
+  const thumbMedia = (
+    <>
+      {thumbUri && !showThumbFallback ? (
+        <Image
+          testID="video-card-thumb"
+          source={{ uri: thumbUri }}
+          style={styles.fill}
+          contentFit="cover"
+          recyclingKey={video.videoId}
+          transition={{ duration: 250, skipOnCacheHit: 'all' }}
+          cachePolicy="memory-disk"
+          onLoad={handleThumbLoad}
+          onError={handleThumbError}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+      ) : null}
+      {showThumbFallback ? (
+        <View
+          testID="video-card-thumb-fallback"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.thumbFallback}
+        >
+          <Ionicons name="film-outline" size={26} color={theme.colors.textTertiary} />
+        </View>
+      ) : null}
+    </>
+  );
+
   const thumb =
     variant === 'row' ? (
       <View
@@ -124,14 +167,7 @@ export function VideoCard({
           { backgroundColor: theme.colors.skeleton },
         ]}
       >
-        {rowThumb ? (
-          <Image
-            source={{ uri: rowThumb }}
-            style={styles.fill}
-            contentFit="cover"
-            recyclingKey={video.videoId}
-          />
-        ) : null}
+        {thumbMedia}
         {progressTrack}
       </View>
     ) : (
@@ -141,14 +177,7 @@ export function VideoCard({
           { backgroundColor: theme.colors.skeleton },
         ]}
       >
-        {gridThumb ? (
-          <Image
-            source={{ uri: gridThumb }}
-            style={styles.fill}
-            contentFit="cover"
-            recyclingKey={video.videoId}
-          />
-        ) : null}
+        {thumbMedia}
         {duration ? (
           <View style={[styles.duration, { backgroundColor: theme.colors.overlay }]}>
             <Text style={[styles.durationText, { color: '#FFFFFF' }]}>{duration}</Text>
@@ -263,6 +292,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { width: '100%', height: '100%' },
+  thumbFallback: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   duration: {
     position: 'absolute',
     right: 6,
