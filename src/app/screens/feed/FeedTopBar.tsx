@@ -64,8 +64,10 @@ export function FeedTopBar({
     extrapolate: 'clamp',
   });
   const compactOpacity = collapse;
-  const scrimHeight =
-    insets.top + FEED_TOPBAR.pillGap + FEED_TOPBAR.compactRowHeight + FEED_TOPBAR.scrimTail;
+  const scrimPlateauHeight = insets.top + FEED_TOPBAR.pillGap + FEED_TOPBAR.compactRowHeight;
+  const scrimHeight = scrimPlateauHeight + FEED_TOPBAR.scrimTail;
+  // 平台段（安全区 + 紧凑行）保持近实底，仅最底部 tail 段渐隐到透明。
+  const scrimPlateauFrac = scrimPlateauHeight / scrimHeight;
 
   const expandedActions = (
     <View style={styles.actions}>
@@ -94,8 +96,12 @@ export function FeedTopBar({
         style={[styles.scrim, { opacity: collapse, height: scrimHeight }]}
       >
         <LinearGradient
-          colors={[withAlpha(theme.colors.background, 0.96), withAlpha(theme.colors.background, 0)]}
-          locations={[0, 1]}
+          colors={[
+            withAlpha(theme.colors.background, 0.98),
+            withAlpha(theme.colors.background, 0.96),
+            withAlpha(theme.colors.background, 0),
+          ]}
+          locations={[0, scrimPlateauFrac, 1]}
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>

@@ -98,6 +98,7 @@ import { copyVideoLink, shareVideoLink } from '@/src/app/files/shareVideo';
 import { buildAppTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import FeedScreen from '@/src/app/screens/feed/FeedScreen';
 import {
+  FEED_TOPBAR,
   FeedTopBar,
   feedTopBarExpandedHeight,
 } from '@/src/app/screens/feed/FeedTopBar';
@@ -587,7 +588,7 @@ describe('FeedTopBar 双态与头部占位（W10-01）', () => {
     expect(findAll(compact, (n) => n.props?.testID === 'feed-search-pill')).toHaveLength(0);
   });
 
-  it('折叠背罩：存在且不拦截点击，透明度随 collapse 驱动，背景色 0.96→0 同色渐隐', async () => {
+  it('折叠背罩：存在且不拦截点击，平台近实底 + 尾段渐隐，同色三段渐变', async () => {
     const theme = buildAppTheme('light', 'blue', 'subtle');
     await renderTopBar(true);
     const scrim = getByTestIdRaw('feed-topbar-scrim');
@@ -596,15 +597,19 @@ describe('FeedTopBar 双态与头部占位（W10-01）', () => {
     const scrimStyle = scrimStyleRecord(scrim);
     expect(scrimStyle.opacity).toBe(1);
     // 安全区 12 + 顶距 8 + 紧凑行 44 + 渐隐尾段 12
-    expect(scrimStyle.height).toBe(12 + 8 + 44 + 12);
+    const plateauHeight = 12 + FEED_TOPBAR.pillGap + FEED_TOPBAR.compactRowHeight;
+    const totalHeight = plateauHeight + FEED_TOPBAR.scrimTail;
+    expect(scrimStyle.height).toBe(totalHeight);
+    const plateauFrac = plateauHeight / totalHeight;
 
     const gradient = findAll(scrim, (n) => Array.isArray(n.props?.colors))[0];
     expect(gradient).toBeTruthy();
     expect(gradient.props?.colors).toEqual([
+      withAlpha(theme.colors.background, 0.98),
       withAlpha(theme.colors.background, 0.96),
       withAlpha(theme.colors.background, 0),
     ]);
-    expect(gradient.props?.locations).toEqual([0, 1]);
+    expect(gradient.props?.locations).toEqual([0, plateauFrac, 1]);
   });
 
   it('展开态背罩透明度为 0（保持透明，不出现底色块/硬线）', async () => {
