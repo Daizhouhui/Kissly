@@ -11,6 +11,7 @@
 | `types.ts` | Settings 模型与枚举类型 | `Settings`、`SettingsKey`、`SubtitlePrefs`、`WebDavConfig`、`OpenAiProfile` 等 |
 | `defaults.ts` | 默认值与常量 | `DEFAULT_SETTINGS`、`DESIGN_VERSION`、`TARGET_LANGUAGES`、`SETTINGS_SYNCED_KEYS` |
 | `normalize.ts` | 容错归一化 | `normalizeSettings(raw)`、`normalizeLandscapePosition`、`normalizeRequestTimeoutMs`、provider 顺序 / OpenAI profile / 字幕模板规范化 |
+| `subtitleAppearance.ts` | 字幕外观契约：枚举白名单、区间/步进表、权重与字体族映射、字号公式常量、内置预设 | `SUBTITLE_APPEARANCE_RANGES`、`SUBTITLE_METRICS_RULES`、`SUBTITLE_FONT_MATRIX`、`SUBTITLE_PRESETS`、`clampSubtitleRange`、`subtitleFontFamily`、`subtitleFontWeight` 等 |
 | `stabilize.ts` | 引用稳定化 | `stabilizeSettings(prev, next)`：同值返回 `prev`，局部变化只换受影响分支引用 |
 | `migrate.ts` | 迁移链 | `migrateSettingsForDesign`、`resolveSettings(raw, prev?)`（migrate → normalize → stabilize） |
 | `registry.ts` | 设置注册表 | `SETTINGS_REGISTRY`、`getSettingDescriptor`、`syncedSettingKeys`、`resettableSettingKeys`、`searchSettings` |
@@ -24,6 +25,14 @@
 
 - `playerQualityPref: PlayerQualityPref`：取值与老 `src/core/playerQuality.ts` 一致（`auto` / `highres` / `hd2880` / `hd2160` / `hd1440` / `hd1080` / `hd720` / `large` / `medium` / `small` / `tiny`），默认 `auto`；注册表分组 `playback`、`sync: false`、`reset: true`、`searchable: true`。
 - 注册表分组跟随 UI 语义：`speechRate` / `speechPitch` / `speechAccent` 归 `voice`（朗读），`showTranslationBadge` / `showExplainerCopy` / `showChannelNickname` 归 `appearance`（外观），`playerQualityPref` 归 `playback`。
+
+## 字幕外观契约（`subtitleAppearance.ts`）
+
+- 唯一入口：`src/core/settings/subtitleAppearance.ts`。播放面板、设置页、逐句稿/精听卡的字号差值、行高、字重、字体族、数值区间与内置预设补丁都引用本契约；UI 层不得保留第二份区间、映射或预设副本。
+- 公式口径：字号差值与行高系数见 `SUBTITLE_METRICS_RULES`（配合 `src/core/subtitleTypography.ts` 的 `subtitleTextMetrics`）；五档权重刻度见 `SUBTITLE_WEIGHT_TO_FONT_WEIGHT`；字体族按 `SUBTITLE_FONT_MATRIX` 的双端可用性与 fallback 经 `subtitleFontFamily(font, platform)` 解析。
+- 区间与夹取：数值字段上下限/步长由 `SUBTITLE_APPEARANCE_RANGES` 与 `clampSubtitleRange` 派生；设置页 Stepper 的 min/max/step 一律取自该表，不写死数字；normalize 对越界值回填区间端点。
+- 兼容：旧存档/旧模板缺字段由 normalize 回填默认；未知枚举回填默认；模板与预设快照只含 `SubtitleStylePatch` 样式字段，行为类开关（`showOnVideo`、`autoNext`、`transcript`、`repeatCount`、`repeatInterval`、精听揭示模式等）不进补丁。
+- 挂起项（待产品拍板，契约未实现）：自定义字体打包、描边/阴影（edge style）、背景透明度落点、`showOnVideo` 语义、字号上限放宽、`repeatCount` 上限口径、逐句稿激活态字重。
 
 ## 遗留存储键归属
 

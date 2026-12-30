@@ -1,11 +1,21 @@
-import type {
-  SubtitleColorId,
-  SubtitleFont,
-  SubtitleMode,
-  SubtitlePrefs,
-  SubtitleWeight,
+import {
+  LISTENING_ORIGINAL_MODE_VALUES,
+  LISTENING_TRANSLATION_MODE_VALUES,
+  SUBTITLE_COLOR_VALUES,
+  SUBTITLE_FONT_MATRIX,
+  SUBTITLE_FONT_VALUES,
+  SUBTITLE_MODE_VALUES,
+  SUBTITLE_SCROLL_MODE_VALUES,
+  SUBTITLE_SENTENCE_MODE_VALUES,
+  SUBTITLE_WEIGHT_VALUES,
+  type SubtitleColorId,
+  type SubtitleFont,
+  type SubtitleMode,
+  type SubtitlePrefs,
+  type SubtitleWeight,
 } from '@/src/core/settings';
 import type { I18nHook } from '@/src/app/i18n/useI18n';
+import type { AppKey } from '@/src/app/i18n/i18nFacade';
 
 export type SubtitleChoiceKind =
   | 'mode'
@@ -21,7 +31,44 @@ export type SubtitleChoiceKind =
   | 'listeningTranslationMode'
   | null;
 
-export type SubtitleChoiceOption = { value: string; label: string };
+export type SubtitleChoiceOption = { value: string; label: string; description?: string };
+
+const FONT_LABEL_KEYS: Record<SubtitleFont, AppKey> = {
+  default: 'settings.fontDefault',
+  rounded: 'settings.fontRounded',
+  serif: 'settings.fontSerif',
+  geometric: 'settings.fontGeometric',
+  kai: 'settings.fontKai',
+};
+
+const WEIGHT_LABEL_KEYS: Record<SubtitleWeight, AppKey> = {
+  regular: 'settings.weightRegular',
+  normal: 'settings.weightNormal',
+  medium: 'settings.weightMedium',
+  bold: 'settings.weightBold',
+  heavy: 'settings.weightHeavy',
+};
+
+const COLOR_LABEL_KEYS: Record<SubtitleColorId, AppKey> = {
+  auto: 'settings.colorAuto',
+  white: 'settings.colorWhite',
+  yellow: 'settings.colorYellow',
+  mint: 'settings.colorMint',
+  cyan: 'settings.colorCyan',
+  pink: 'settings.colorPink',
+};
+
+/**
+ * 按契约字体矩阵标注回退：双端都无独立系统字体的项显示回退族说明，
+ * 不伪装成真实生效；部分可用（如楷体 Android 回退衬线）同样标注。
+ */
+function fontDescription(font: SubtitleFont, t: I18nHook['t']): string | undefined {
+  const entry = SUBTITLE_FONT_MATRIX[font];
+  if (entry.available.ios && entry.available.android) return undefined;
+  return entry.fallback === 'serif'
+    ? t('settings.fontFallbackSerif')
+    : t('settings.fontFallbackSans');
+}
 
 export function subtitleChoiceOptions(
   kind: SubtitleChoiceKind,
@@ -29,62 +76,73 @@ export function subtitleChoiceOptions(
 ): SubtitleChoiceOption[] {
   switch (kind) {
     case 'mode':
-      return [
-        { value: 'bilingual', label: t('settings.modeBilingual') },
-        { value: 'original', label: t('settings.modeOriginal') },
-        { value: 'translation', label: t('settings.modeTranslation') },
-      ];
+      return SUBTITLE_MODE_VALUES.map((mode) => ({
+        value: mode,
+        label: t(
+          mode === 'bilingual'
+            ? 'settings.modeBilingual'
+            : mode === 'original'
+              ? 'settings.modeOriginal'
+              : 'settings.modeTranslation',
+        ),
+      }));
     case 'originalFont':
     case 'translationFont':
-      return [
-        { value: 'default', label: t('settings.fontDefault') },
-        { value: 'rounded', label: t('settings.fontRounded') },
-        { value: 'serif', label: t('settings.fontSerif') },
-        { value: 'geometric', label: t('settings.fontGeometric') },
-        { value: 'kai', label: t('settings.fontKai') },
-      ];
+      return SUBTITLE_FONT_VALUES.map((font) => ({
+        value: font,
+        label: t(FONT_LABEL_KEYS[font]),
+        description: fontDescription(font, t),
+      }));
     case 'originalWeight':
     case 'translationWeight':
-      return [
-        { value: 'regular', label: t('settings.weightRegular') },
-        { value: 'normal', label: t('settings.weightNormal') },
-        { value: 'medium', label: t('settings.weightMedium') },
-        { value: 'bold', label: t('settings.weightBold') },
-        { value: 'heavy', label: t('settings.weightHeavy') },
-      ];
+      return SUBTITLE_WEIGHT_VALUES.map((weight) => ({
+        value: weight,
+        label: t(WEIGHT_LABEL_KEYS[weight]),
+      }));
     case 'originalColor':
     case 'translationColor':
-      return [
-        { value: 'auto', label: t('settings.colorAuto') },
-        { value: 'white', label: t('settings.colorWhite') },
-        { value: 'yellow', label: t('settings.colorYellow') },
-        { value: 'mint', label: t('settings.colorMint') },
-        { value: 'cyan', label: t('settings.colorCyan') },
-        { value: 'pink', label: t('settings.colorPink') },
-      ];
+      return SUBTITLE_COLOR_VALUES.map((color) => ({
+        value: color,
+        label: t(COLOR_LABEL_KEYS[color]),
+      }));
     case 'scrollMode':
-      return [
-        { value: 'top', label: t('settings.scrollTop') },
-        { value: 'page', label: t('settings.scrollPage') },
-      ];
+      return SUBTITLE_SCROLL_MODE_VALUES.map((mode) => ({
+        value: mode,
+        label: t(mode === 'top' ? 'settings.scrollTop' : 'settings.scrollPage'),
+      }));
     case 'sentenceMode':
-      return [
-        { value: 'smart', label: t('settings.sentenceSmart') },
-        { value: 'whole', label: t('settings.sentenceWhole') },
-        { value: 'ai', label: t('settings.sentenceAi') },
-      ];
+      return SUBTITLE_SENTENCE_MODE_VALUES.map((mode) => ({
+        value: mode,
+        label: t(
+          mode === 'smart'
+            ? 'settings.sentenceSmart'
+            : mode === 'whole'
+              ? 'settings.sentenceWhole'
+              : 'settings.sentenceAi',
+        ),
+      }));
     case 'listeningOriginalMode':
-      return [
-        { value: 'after', label: t('settings.listeningAfter') },
-        { value: 'always', label: t('settings.listeningAlways') },
-        { value: 'tap', label: t('settings.listeningTap') },
-      ];
+      return LISTENING_ORIGINAL_MODE_VALUES.map((mode) => ({
+        value: mode,
+        label: t(
+          mode === 'after'
+            ? 'settings.listeningAfter'
+            : mode === 'always'
+              ? 'settings.listeningAlways'
+              : 'settings.listeningTap',
+        ),
+      }));
     case 'listeningTranslationMode':
-      return [
-        { value: 'always', label: t('settings.listeningAlways') },
-        { value: 'together', label: t('settings.listeningTogether') },
-        { value: 'tap', label: t('settings.listeningTap') },
-      ];
+      return LISTENING_TRANSLATION_MODE_VALUES.map((mode) => ({
+        value: mode,
+        label: t(
+          mode === 'always'
+            ? 'settings.listeningAlways'
+            : mode === 'together'
+              ? 'settings.listeningTogether'
+              : 'settings.listeningTap',
+        ),
+      }));
     default:
       return [];
   }

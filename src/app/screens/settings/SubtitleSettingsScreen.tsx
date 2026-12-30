@@ -1,13 +1,17 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import {
   MAX_CUSTOM_SUBTITLE_TEMPLATES,
+  SUBTITLE_APPEARANCE_RANGES,
+  subtitleFontFamily,
   type Settings,
   type SubtitleColorId,
   type SubtitleCustomTemplate,
+  type SubtitleFontPlatform,
   type SubtitlePrefs,
 } from '@/src/core/settings';
+import { subtitleTextMetrics } from '@/src/core/subtitleTypography';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
@@ -20,6 +24,7 @@ import {
   ConfirmDialog,
   FormField,
   IconButton,
+  SettingActionRow,
   SettingChoiceRow,
   SettingCustomRow,
   SettingSwitchRow,
@@ -27,7 +32,12 @@ import {
   pressFeedback,
 } from '@/src/ui/components/index';
 import { SettingsScaffold } from './SettingsScaffold';
-import { matchesSubtitlePatch, pickSubtitleStyle, SUBTITLE_PRESETS } from './subtitlePresets';
+import {
+  defaultSubtitleStylePatch,
+  matchesSubtitlePatch,
+  pickSubtitleStyle,
+  SUBTITLE_PRESETS,
+} from './subtitlePresets';
 import {
   subtitleChoiceLabel,
   subtitleChoiceOptions,
@@ -37,6 +47,8 @@ import {
   type SubtitleChoiceKind,
 } from './subtitleChoices';
 
+const RANGES = SUBTITLE_APPEARANCE_RANGES;
+
 export default function SubtitleSettingsScreen() {
   const { t } = useI18n();
   const theme = useTheme();
@@ -45,7 +57,11 @@ export default function SubtitleSettingsScreen() {
   const [choice, setChoice] = useState<SubtitleChoiceKind>(null);
   const [templateName, setTemplateName] = useState('');
   const [pendingDelete, setPendingDelete] = useState<SubtitleCustomTemplate | null>(null);
+  const [pendingReset, setPendingReset] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const platform: SubtitleFontPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
 
   const patchSetting = async (patch: Partial<Settings>) => {
     const result = await settingsStore.patch(patch);
@@ -59,6 +75,7 @@ export default function SubtitleSettingsScreen() {
     if (!result.ok) {
       toast.error(t('common.saveFailed', { message: presentError(result.error, t).message }));
     }
+    return result.ok;
   };
 
   const patchTemplates = async (templates: SubtitleCustomTemplate[]) => {
@@ -103,6 +120,14 @@ export default function SubtitleSettingsScreen() {
     setPendingDelete(null);
   };
 
+  const resetSubtitleStyle = async () => {
+    setResetting(true);
+    const ok = await patchSubtitle(defaultSubtitleStylePatch());
+    setResetting(false);
+    setPendingReset(false);
+    if (ok) toast.success(t('settings.subtitleStyleResetDone'));
+  };
+
   const applyChoice = (value: string) => {
     const patch = subtitleChoicePatch(choice, value);
     if (patch) void patchSubtitle(patch);
@@ -124,15 +149,28 @@ export default function SubtitleSettingsScreen() {
     }
   };
 
-  const weightFor = (weight: SubtitlePrefs['originalWeight']): '400' | '600' | '800' | '900' => {
-    if (weight === 'heavy') return '900';
-    if (weight === 'bold') return '800';
-    if (weight === 'medium') return '600';
-    return '400';
-  };
+  const activePreset = SUBTITLE_PRESETS.find((preset) =>
+    matchesSubtitlePatch(subtitle, preset.patch),
+  );
 
   const previewOriginal = subtitle.mode !== 'translation';
   const previewTranslation = subtitle.mode !== 'original';
+
+  // 预览与真实三屏同源：字号差值、行高、字重、字体族全部走 core 公式与契约。
+  const originalMetrics = subtitleTextMetrics({
+    surface: 'portrait',
+    line: 'original',
+    mode: subtitle.mode,
+    baseSize: subtitle.fontSize,
+    weight: subtitle.originalWeight,
+  });
+  const translationMetrics = subtitleTextMetrics({
+    surface: 'portrait',
+    line: 'translation',
+    mode: subtitle.mode,
+    baseSize: subtitle.fontSize,
+    weight: subtitle.translationWeight,
+  });
 
   return (
     <SettingsScaffold title={t('settings.subtitleTitle')} subtitle={t('settings.subtitleSubtitle')}>
@@ -141,7 +179,7 @@ export default function SubtitleSettingsScreen() {
       </Text>
       <View style={styles.presetGrid}>
         {SUBTITLE_PRESETS.map((preset) => {
-          const active = matchesSubtitlePatch(subtitle, preset.patch);
+          const active = activePreset?.id === preset.id;
           return (
             <Pressable
               key={preset.id}
@@ -167,6 +205,24 @@ export default function SubtitleSettingsScreen() {
             </Pressable>
           );
         })}
+        {!activePreset ? (
+          <View
+            accessibilityRole="text"
+            accessibilityLabel={t('settings.customPreset')}
+            style={[
+              styles.presetCard,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                borderStyle: 'dashed',
+              },
+            ]}
+          >
+            <Text style={[styles.presetName, { color: theme.colors.textSecondary }]}>
+              {t('settings.customPreset')}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
@@ -230,8 +286,10 @@ export default function SubtitleSettingsScreen() {
           <Text
             style={{
               color: colorFor(subtitle.originalColor),
-              fontSize: Math.min(30, subtitle.fontSize),
-              fontWeight: weightFor(subtitle.originalWeight),
+              fontSize: originalMetrics.fontSize,
+              lineHeight: originalMetrics.lineHeight,
+              fontWeight: originalMetrics.fontWeight,
+              fontFamily: subtitleFontFamily(subtitle.originalFont, platform),
               textAlign: 'center',
             }}
           >
@@ -242,8 +300,10 @@ export default function SubtitleSettingsScreen() {
           <Text
             style={{
               color: colorFor(subtitle.translationColor),
-              fontSize: Math.min(28, Math.max(12, subtitle.fontSize - 3)),
-              fontWeight: weightFor(subtitle.translationWeight),
+              fontSize: translationMetrics.fontSize,
+              lineHeight: translationMetrics.lineHeight,
+              fontWeight: translationMetrics.fontWeight,
+              fontFamily: subtitleFontFamily(subtitle.translationFont, platform),
               textAlign: 'center',
               marginTop: previewOriginal ? 6 : 0,
             }}
@@ -253,14 +313,29 @@ export default function SubtitleSettingsScreen() {
         ) : null}
       </Card>
 
+      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+        {t('settings.groupDisplayMode')}
+      </Text>
+      <Card style={styles.card}>
+        <SettingChoiceRow
+          label={t('settings.subtitleMode')}
+          valueLabel={subtitleChoiceLabel('mode', subtitle, t)}
+          onPress={() => setChoice('mode')}
+          last
+        />
+      </Card>
+
+      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+        {t('settings.groupFontSize')}
+      </Text>
       <Card style={styles.card}>
         <SettingCustomRow label={t('settings.fontSize')}>
           <Stepper
             label={t('settings.fontSize')}
             value={subtitle.fontSize}
-            min={12}
-            max={40}
-            step={1}
+            min={RANGES.fontSize.min}
+            max={RANGES.fontSize.max}
+            step={RANGES.fontSize.step}
             onChange={(value) => void patchSubtitle({ fontSize: value })}
           />
         </SettingCustomRow>
@@ -268,27 +343,28 @@ export default function SubtitleSettingsScreen() {
           <Stepper
             label={t('settings.listeningFontSize')}
             value={subtitle.listeningFontSize}
-            min={12}
-            max={40}
-            step={1}
+            min={RANGES.listeningFontSize.min}
+            max={RANGES.listeningFontSize.max}
+            step={RANGES.listeningFontSize.step}
             onChange={(value) => void patchSubtitle({ listeningFontSize: value })}
           />
         </SettingCustomRow>
-        <SettingCustomRow label={t('settings.landscapeFontSize')}>
+        <SettingCustomRow label={t('settings.landscapeFontSize')} last>
           <Stepper
             label={t('settings.landscapeFontSize')}
             value={subtitle.landscapeFontSize}
-            min={12}
-            max={48}
-            step={1}
+            min={RANGES.landscapeFontSize.min}
+            max={RANGES.landscapeFontSize.max}
+            step={RANGES.landscapeFontSize.step}
             onChange={(value) => void patchSubtitle({ landscapeFontSize: value })}
           />
         </SettingCustomRow>
-        <SettingChoiceRow
-          label={t('settings.subtitleMode')}
-          valueLabel={subtitleChoiceLabel('mode', subtitle, t)}
-          onPress={() => setChoice('mode')}
-        />
+      </Card>
+
+      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+        {t('settings.groupAppearance')}
+      </Text>
+      <Card style={styles.card}>
         <SettingChoiceRow
           label={t('settings.originalFont')}
           valueLabel={subtitleChoiceLabel('originalFont', subtitle, t)}
@@ -318,33 +394,42 @@ export default function SubtitleSettingsScreen() {
           label={t('settings.translationColor')}
           valueLabel={subtitleChoiceLabel('translationColor', subtitle, t)}
           onPress={() => setChoice('translationColor')}
-          last
         />
-      </Card>
-
-      <Card style={styles.card}>
         <SettingCustomRow label={t('settings.backgroundOpacity')}>
           <Stepper
             label={t('settings.backgroundOpacity')}
             value={subtitle.backgroundOpacity}
-            min={0}
-            max={1}
-            step={0.05}
+            min={RANGES.backgroundOpacity.min}
+            max={RANGES.backgroundOpacity.max}
+            step={RANGES.backgroundOpacity.step}
             format={(value) => `${Math.round(value * 100)}%`}
             onChange={(value) => void patchSubtitle({ backgroundOpacity: value })}
           />
         </SettingCustomRow>
-        <SettingCustomRow label={t('settings.landscapePosition')}>
+        <SettingCustomRow label={t('settings.landscapePosition')} last>
           <Stepper
             label={t('settings.landscapePosition')}
             value={subtitle.landscapePosition}
-            min={0.1}
-            max={1}
-            step={0.05}
+            min={RANGES.landscapePosition.min}
+            max={RANGES.landscapePosition.max}
+            step={RANGES.landscapePosition.step}
             format={(value) => value.toFixed(2)}
             onChange={(value) => void patchSubtitle({ landscapePosition: value })}
           />
         </SettingCustomRow>
+        <SettingActionRow
+          label={t('settings.subtitleStyleReset')}
+          description={t('settings.subtitleStyleResetDesc')}
+          onPress={() => setPendingReset(true)}
+          busy={resetting}
+          last
+        />
+      </Card>
+
+      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+        {t('settings.groupTranscript')}
+      </Text>
+      <Card style={styles.card}>
         <SettingSwitchRow
           label={t('settings.showOnVideo')}
           value={subtitle.showOnVideo}
@@ -380,6 +465,9 @@ export default function SubtitleSettingsScreen() {
         />
       </Card>
 
+      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+        {t('settings.groupListening')}
+      </Text>
       <Card style={styles.card}>
         <SettingSwitchRow
           label={t('settings.autoNext')}
@@ -390,9 +478,9 @@ export default function SubtitleSettingsScreen() {
           <Stepper
             label={t('settings.repeatCount')}
             value={subtitle.repeatCount}
-            min={1}
-            max={10}
-            step={1}
+            min={RANGES.repeatCount.min}
+            max={RANGES.repeatCount.max}
+            step={RANGES.repeatCount.step}
             onChange={(value) => void patchSubtitle({ repeatCount: value })}
           />
         </SettingCustomRow>
@@ -400,9 +488,9 @@ export default function SubtitleSettingsScreen() {
           <Stepper
             label={t('settings.repeatInterval')}
             value={subtitle.repeatInterval}
-            min={0}
-            max={10}
-            step={0.5}
+            min={RANGES.repeatInterval.min}
+            max={RANGES.repeatInterval.max}
+            step={RANGES.repeatInterval.step}
             format={(value) => `${value.toFixed(1)}s`}
             onChange={(value) => void patchSubtitle({ repeatInterval: value })}
           />
@@ -439,6 +527,15 @@ export default function SubtitleSettingsScreen() {
         busy={busy}
         onConfirm={() => void deleteTemplate()}
         onCancel={() => setPendingDelete(null)}
+      />
+      <ConfirmDialog
+        visible={pendingReset}
+        title={t('settings.subtitleStyleResetConfirmTitle')}
+        message={t('settings.subtitleStyleResetConfirmBody')}
+        confirmLabel={t('settings.subtitleStyleReset')}
+        busy={resetting}
+        onConfirm={() => void resetSubtitleStyle()}
+        onCancel={() => setPendingReset(false)}
       />
     </SettingsScaffold>
   );
