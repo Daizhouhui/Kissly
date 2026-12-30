@@ -22,12 +22,12 @@
 
 1. **字幕公式 / 字号 / 字体设置现代化改造**：契约层（`src/core/settings/subtitleAppearance.ts`）、渲染面板、设置页已落地（W7-08/09/12/13）；保留旧设置键与存档兼容。以下挂起项待用户拍板：自定义字体打包、描边/阴影（edge style）、背景透明度落点、`showOnVideo` 语义、字号上限放宽、`repeatCount` 上限口径、逐句稿激活态字重。
 2. **架构技术债收敛**：双 KV / 双 HTTP / 三套 i18n / 类型去重；现有契约草稿放在 `.artifacts/` 旧过程目录中（gitignore，仅供查阅），属于强阻塞契约，先复核再派单。
-3. **安全与边界专项收尾**：覆盖剩余输入校验、WebView/bridge 边界与联网错误路径；按需唤醒安全审查/专家。
-4. **无障碍走查收尾**：补 a11y 审计与修复。
-5. **WebDAV 设置视觉对齐 + YouTube 导入页复核**：不动语义/键名/存储。
-6. **动态背景 P1/P2 差额收尾**。
-7. **业务屏字阶/字重 token 收口**：fontScale 1.5/2.0 复核、iOS 复核；共享组件部分已完成。
-8. **QA 收口**：跑覆盖率 ratchet（`npm run test:coverage`）；真机双端双语切换与联网路径回归（WebDAV / 订阅 / 推荐 / 音频 / 导入导出）。此前明确未跑。
+3. **安全与边界专项收尾**：覆盖剩余输入校验、WebView/bridge 边界与联网错误路径；按需唤醒安全审查/专家。（Wave7 已落 W7-02/03 技术债与安全绿区切片。）
+4. **无障碍走查收尾**：已落地 W7-04-A（共享组件，W7-08）、W7-04-B（播放器弹层隔离与读屏补齐，W7-14）、W7-04-C（业务屏裸 Modal 隔离、行卡标签、收藏 checkbox，W7-15）、W7-04-D（回归断言，W7-19；轻量静态门禁评估后暂不落地，见 `w7-19.md`）。仍需真机 TalkBack/VoiceOver 人工验证（弹层焦点往返、行卡播报顺序、大字体截断等，清单见 `w7-14.md`/`w7-15.md` 报告）；a11y 剩余 P2 项如 `CueTokens` 逐词查词替代路径待产品决策。
+5. **WebDAV 设置视觉对齐 + YouTube 导入页复核**：已落地 W7-06/07；QA-1（小米15 Pro）无 P0/P1，仅 P2 观察项（provider chip 半截、URL 空错误文案偏泛、chapter sheet `reviewList` maxHeight）。
+6. **动态背景 P1/P2 差额收尾**：W7-10 + W7-16 已补失败分类可观测性与失败去重随 LRU 淘汰清理；B-3 低端节流、B-5 缓存持久化、B-6 accentShift、B-7 播放器 `AmbientBackdrop`、B-1 跟随滚动 P2 仍挂起待拍板（`w7-05-visual-token-scout.md`）。
+7. **业务屏字阶/字重 token 收口**：P1 屏（W7-11）与 P2 屏（W7-20）已收口，残留 8 处字号/9 处行高与共享组件残留已登记（`w7-20.md`）；C.2.3 四项口径（页标题 28/30/34、副标题 13 vs 13.5、大数字 `statNumber` 档、ChoiceSheet 标题 18）仍待用户拍板；fontScale 1.5/2.0 与 iOS 真机复核未做。
+8. **QA 收口**：覆盖率 ratchet 已跑（Wave7 W7-17 补齐 youtube core 单测后 `check-coverage` 全模块 PASS，结果见 `.artifacts/wave7/gates/coverage2.log`）；真机双端双语切换与联网路径回归（WebDAV / 订阅 / 推荐 / 音频 / 导入导出）仍未做；W7-12/13/18 字幕新 UI 已在小米15 Pro 走查（无 P0/P1，`w7-qa-2`），深色主题与 TalkBack 读屏、W7-18 文案复核待真机补测。
 
 ## 4. 环境与操作现状（需实时复核）
 
