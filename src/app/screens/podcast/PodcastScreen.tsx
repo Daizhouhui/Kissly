@@ -293,6 +293,7 @@ export default function PodcastScreen() {
           <View>
             <SectionTitle title={t('podcast.continueListening')} />
             <ScrollView
+              testID="podcast-continue-row"
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.continueRow}
@@ -352,6 +353,7 @@ export default function PodcastScreen() {
         ) : null}
         {channelOptions.length > 1 ? (
           <ScrollView
+            testID="podcast-chips-row"
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.chips}
@@ -541,8 +543,10 @@ const styles = StyleSheet.create({
   },
   deckSkeleton: { gap: 12 },
   deckRow: { flexDirection: 'row', gap: 12 },
-  chips: { gap: 8, paddingVertical: 8, paddingHorizontal: 20 },
-  continueRow: { gap: 12, paddingBottom: 4, paddingHorizontal: 20 },
+  // 横滚行水平基线与 SectionTitle 标题文本对齐（listContent 提供 20dp 容器内边距，
+  // 行内仅保留与 SectionTitle row 相同的 4dp 对称内边距，不再叠加第二层 20dp）。
+  chips: { gap: 8, paddingVertical: 8, paddingLeft: 4, paddingRight: 4 },
+  continueRow: { gap: 12, paddingBottom: 4, paddingLeft: 4, paddingRight: 4 },
   continueCard: {
     width: 220,
     borderRadius: 18,

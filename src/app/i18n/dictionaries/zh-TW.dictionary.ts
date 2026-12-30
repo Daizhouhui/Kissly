@@ -218,6 +218,7 @@ const zhTW: Record<AppKey, string> = {
   'addSub.recommended': '推薦頻道',
   'addSub.noResults': '沒有找到匹配的頻道，換個關鍵詞試試。',
   'addSub.recommendFailed': '推薦暫時沒有載入出來，可以直接輸入頻道名搜尋。',
+  'addSub.recommendEmpty': '暫時沒有可推薦的頻道，可以直接輸入頻道名搜尋。',
   'addSub.history': '搜尋歷史',
   'addSub.clearHistory': '清空',
   'addSub.add': '添加',

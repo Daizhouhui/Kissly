@@ -224,6 +224,8 @@ const enUS: Record<AppKey, string> = {
   'addSub.noResults': 'No matching channels. Try another keyword.',
   'addSub.recommendFailed':
     'Recommendations could not load; type a channel name to search directly.',
+  'addSub.recommendEmpty':
+    'No channel recommendations right now; type a channel name to search directly.',
   'addSub.history': 'Search history',
   'addSub.clearHistory': 'Clear',
   'addSub.add': 'Add',

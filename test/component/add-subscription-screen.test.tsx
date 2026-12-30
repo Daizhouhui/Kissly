@@ -87,11 +87,28 @@ const rowLabel = [
 ].join('，');
 const addLabel = [t('a11y.addSubscriptionButton'), 'TED'].join('，');
 
+const channel2: ChannelSearchResult = {
+  ...channel,
+  channelId: 'ch-ted-2',
+  title: 'TED Two',
+  handle: '@TED2',
+};
+
 async function renderScreen() {
   services.kv.get.mockResolvedValue(null);
   services.kv.set.mockResolvedValue(undefined);
   services.subscriptions.list.mockResolvedValue(ok([]) as Result<unknown[]>);
   services.searchChannels.mockResolvedValue([channel]);
+  await act(async () => {
+    render(<AddSubscriptionScreen />);
+  });
+}
+
+async function renderWith(channels: ChannelSearchResult[], subscribed: ChannelSearchResult[] = []) {
+  services.kv.get.mockResolvedValue(null);
+  services.kv.set.mockResolvedValue(undefined);
+  services.subscriptions.list.mockResolvedValue(ok(subscribed) as Result<unknown[]>);
+  services.searchChannels.mockResolvedValue(channels);
   await act(async () => {
     render(<AddSubscriptionScreen />);
   });
@@ -110,8 +127,14 @@ function hiddenBars() {
     (n) => n.props.accessibilityElementsHidden === true,
   );
 }
-function styleOf(bar: { props: { style: Record<string, unknown> } }) {
-  return StyleSheet.flatten(bar.props.style) as Record<string, unknown>;
+function styleOf(bar: { props?: { style?: Record<string, unknown> } }) {
+  return StyleSheet.flatten(bar.props?.style ?? {}) as Record<string, unknown>;
+}
+function dividerRows(): TestNode[] {
+  return walk(screen.root, []).filter((n) => {
+    const style = styleOf(n as never);
+    return 'borderBottomWidth' in style;
+  });
 }
 
 describe('AddSubscriptionScreen（添加订阅页）a11y 回归', () => {
@@ -155,5 +178,27 @@ describe('AddSubscriptionScreen（添加订阅页）a11y 回归', () => {
         return style.width === 168 && style.height === 94;
       }),
     ).toBe(false);
+  });
+
+  it('末行不渲染底部分隔线，其余行保留 hairline 分隔线', async () => {
+    await renderWith([channel, channel2]);
+    const rows = dividerRows();
+    expect(rows).toHaveLength(2);
+    const widths = rows.map((row) => styleOf(row as never).borderBottomWidth as number);
+    expect(widths[0]).toBeGreaterThan(0);
+    expect(widths[1]).toBe(0);
+  });
+
+  it('已订阅频道显示「已订阅」徽章，徽章文案单行截断', async () => {
+    await renderWith([channel], [channel]);
+    const badge = await screen.findByText(t('addSub.subscribedBadge'));
+    expect(badge.props.numberOfLines).toBe(1);
+    expect(screen.queryByLabelText(addLabel)).toBeNull();
+  });
+
+  it('推荐为空时使用中立空态文案，不复用错误态 recommendFailed', async () => {
+    await renderWith([]);
+    expect(await screen.findByText(t('addSub.recommendEmpty'))).toBeTruthy();
+    expect(screen.queryByText(t('addSub.recommendFailed'))).toBeNull();
   });
 });

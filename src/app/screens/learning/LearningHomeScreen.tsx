@@ -23,6 +23,7 @@ import { useTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import {
   AppButton,
   Card,
+  EmptyState,
   ErrorState,
   IconButton,
   IconTile,
@@ -217,11 +218,8 @@ export default function LearningHomeScreen() {
               return (
                 <View
                   key={day.dayKey}
-                  accessible
-                  accessibilityLabel={t('stats.dayActivity', {
-                    day: day.label,
-                    count: day.count,
-                  })}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
                   style={[
                     styles.dayPill,
                     {
@@ -341,9 +339,7 @@ export default function LearningHomeScreen() {
             <Text style={[styles.chevron, { color: theme.colors.textTertiary }]}>›</Text>
           </Pressable>
         ) : (
-          <Text style={[styles.noTasks, { color: theme.colors.textSecondary }]}>
-            {t('learning.noLastWatched')}
-          </Text>
+          <EmptyState icon="eye-outline" title={t('learning.noLastWatched')} />
         )}
 
         <SectionTitle title={t('learning.recentHistory')} />
@@ -387,9 +383,7 @@ export default function LearningHomeScreen() {
           </Pressable>
         ))}
         {(data?.history.length ?? 0) === 0 ? (
-          <Text style={[styles.noTasks, { color: theme.colors.textSecondary }]}>
-            {t('learning.historyEmpty')}
-          </Text>
+          <EmptyState icon="time-outline" title={t('learning.historyEmpty')} />
         ) : null}
         {(data?.history.length ?? 0) > 4 ? (
           <AppButton
@@ -549,7 +543,9 @@ function LinkCard(props: {
     >
       <IconTile icon={props.icon} size={56} tone={props.tone} />
       <View style={styles.linkTexts}>
-        <Text style={[styles.linkTitle, { color: theme.colors.text }]}>{props.title}</Text>
+        <Text numberOfLines={1} style={[styles.linkTitle, { color: theme.colors.text }]}>
+          {props.title}
+        </Text>
         <Text
           numberOfLines={2}
           style={[styles.linkSubtitle, { color: theme.colors.textSecondary }]}
@@ -648,7 +644,7 @@ const styles = StyleSheet.create({
     minHeight: 84,
   },
   linkTexts: { flex: 1, gap: 2 },
-  linkTitle: { ...TYPE_SCALE.rowTitle },
+  linkTitle: { ...TYPE_SCALE.rowTitle, flexShrink: 1 },
   linkSubtitle: { ...TYPE_SCALE.rowDescription },
   lastCard: {
     flexDirection: 'row',
@@ -663,7 +659,6 @@ const styles = StyleSheet.create({
   lastTitle: { fontSize: 13.5, fontWeight: FONT_WEIGHT.bold, lineHeight: 18 },
   lastMeta: { fontSize: 11.5, marginTop: 3, flexShrink: 1 },
   chevron: { fontSize: FONT_SIZE.headline },
-  noTasks: { ...TYPE_SCALE.fieldHelper, paddingVertical: 8 },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',

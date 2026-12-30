@@ -345,9 +345,10 @@ export default function SubscriptionsScreen() {
         keyExtractor={(item) => item.channelId}
         ListHeaderComponent={header}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const realIndex = indexById.get(item.channelId) ?? -1;
           const checked = selected.has(item.channelId);
+          const isLast = index === filtered.length - 1;
           const rowMeta = [item.handle, item.subscriberCount, item.videoCount]
             .filter(Boolean)
             .join(' · ');
@@ -355,7 +356,15 @@ export default function SubscriptionsScreen() {
             .filter(Boolean)
             .join('，');
           return (
-            <View style={[styles.row, { borderBottomColor: theme.colors.divider }]}>
+            <View
+              style={[
+                styles.row,
+                {
+                  borderBottomColor: theme.colors.divider,
+                  borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
+                },
+              ]}
+            >
               {manage ? (
                 <Pressable
                   onPress={() => toggleSelected(item.channelId)}
