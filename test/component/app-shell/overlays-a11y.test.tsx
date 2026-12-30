@@ -23,6 +23,9 @@ jest.mock('@/src/app/i18n/useI18n', () => {
   };
 });
 
+jest.mock('@/src/app/a11y/focus', () => ({ focusView: jest.fn() }));
+
+import { focusView } from '@/src/app/a11y/focus';
 import { ChoiceSheet } from '@/src/ui/components/ChoiceSheet';
 import { ConfirmDialog } from '@/src/ui/components/ConfirmDialog';
 import { EmptyState } from '@/src/ui/components/EmptyState';
@@ -36,6 +39,10 @@ import { AppError } from '@/src/core/foundation';
 jest.setTimeout(20000);
 
 describe('弹层组件无障碍接线（W5-Q5）', () => {
+  beforeEach(() => {
+    (focusView as jest.Mock).mockClear();
+  });
+
   describe('ChoiceSheet', () => {
     it('暴露 header / radiogroup / radio 角色，选中态挂在 accessibilityState', async () => {
       const onSelect = jest.fn();
@@ -86,6 +93,40 @@ describe('弹层组件无障碍接线（W5-Q5）', () => {
       expect(onSelect).toHaveBeenCalledWith('subtle');
       expect(onClose).toHaveBeenCalled();
     });
+
+    it('A2 打开焦点落选中项，关闭后焦点回落触发元素', async () => {
+      const triggerRef = { current: {} };
+      const onClose = jest.fn();
+      const options = [
+        { value: 'subtle', label: '浅色' },
+        { value: 'soft', label: '柔和' },
+      ];
+      const { rerender } = await render(
+        <ChoiceSheet
+          visible
+          title="背景样式"
+          value="soft"
+          options={options}
+          onSelect={jest.fn()}
+          onClose={onClose}
+          returnFocusRef={triggerRef}
+        />,
+      );
+      expect(focusView).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        rerender(
+          <ChoiceSheet
+            visible={false}
+            title="背景样式"
+            options={options}
+            onSelect={jest.fn()}
+            onClose={onClose}
+            returnFocusRef={triggerRef}
+          />,
+        );
+      });
+      expect(focusView).toHaveBeenCalledWith(triggerRef);
+    });
   });
 
   describe('ConfirmDialog', () => {
@@ -110,6 +151,37 @@ describe('弹层组件无障碍接线（W5-Q5）', () => {
         fireEvent.press(screen.getByRole('button', { name: '删除' }));
       });
       expect(onConfirm).toHaveBeenCalled();
+    });
+
+    it('A2 打开焦点落确认钮，关闭后焦点回落触发元素', async () => {
+      const triggerRef = { current: {} };
+      const onConfirm = jest.fn();
+      const onCancel = jest.fn();
+      const { rerender } = await render(
+        <ConfirmDialog
+          visible
+          title="删除确认"
+          message="确认删除这条记录？"
+          confirmLabel="删除"
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+          returnFocusRef={triggerRef}
+        />,
+      );
+      expect(focusView).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        rerender(
+          <ConfirmDialog
+            visible={false}
+            title="删除确认"
+            confirmLabel="删除"
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+            returnFocusRef={triggerRef}
+          />,
+        );
+      });
+      expect(focusView).toHaveBeenCalledWith(triggerRef);
     });
   });
 

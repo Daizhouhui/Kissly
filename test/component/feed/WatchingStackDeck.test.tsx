@@ -102,6 +102,22 @@ describe('WatchingStackDeck 渲染', () => {
     ).toBeTruthy();
   });
 
+  it('A13 横滑容器左右内边距对称，末页不被额外右内边距压缩', async () => {
+    const item = makeVideo('v1', '对称内边距', 2700);
+    await render(
+      <WatchingStackDeck
+        watching={[item]}
+        historyById={new Map([['v1', history(0.4)]])}
+        onOpenVideo={() => {}}
+      />,
+    );
+    const wrap = screen.getByTestId('watching-stack-wrap');
+    const style = StyleSheet.flatten(wrap.props.style);
+    expect(style.paddingHorizontal).toBe(20);
+    // A13：移除了叠加的额外右内边距，左右对称
+    expect(style.paddingRight).toBeUndefined();
+  });
+
   it('多条观看记录时幽灵层仍只画 2 层，不随条目增多', async () => {
     const items = [
       makeVideo('v1', '第一条'),

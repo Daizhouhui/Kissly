@@ -290,6 +290,9 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
     expect(expanded.props?.importantForAccessibility).toBe('auto');
     expect(compact.props?.accessibilityElementsHidden).toBe(true);
     expect(compact.props?.importantForAccessibility).toBe('no-hide-descendants');
+    // 隐藏层不截获点击：展开态紧凑层 pointerEvents 关闭，展开层开启
+    expect(expanded.props?.pointerEvents).toBe('auto');
+    expect(compact.props?.pointerEvents).toBe('none');
 
     const pillRaw = getByTestIdRaw('feed-search-pill');
     expect(subtreeText(pillRaw)).toContain(t('feed.search'));
@@ -299,9 +302,10 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
     );
     expect(expandedLabels).toContain(t('a11y.openFavorites'));
     expect(expandedLabels).toContain(t('a11y.openHistory'));
-    expect(expandedLabels).not.toContain(t('feed.emptyAction'));
+    // 展开组内搜索 pill 播报统一的搜索频道文案
+    expect(expandedLabels).toContain(t('a11y.searchChannel'));
 
-    const pill = screen.getByLabelText(t('feed.search'));
+    const pill = screen.getByTestId('feed-search-pill');
     await act(async () => {
       fireEvent.press(pill);
     });
@@ -311,7 +315,7 @@ describe('FeedScreen 首页顶部层级（W8-06a）', () => {
   it('零订阅时仍渲染全部频道与尾部「+」入口', async () => {
     await renderFeed({ subscriptions: [] });
     expect(screen.getByText(t('feed.channelFilterAll'))).toBeTruthy();
-    expect(screen.getAllByLabelText(t('feed.emptyAction')).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(t('a11y.searchChannel')).length).toBeGreaterThan(0);
   });
 });
 
@@ -619,13 +623,16 @@ describe('FeedTopBar 双态与头部占位（W10-01）', () => {
     expect(expanded.props?.importantForAccessibility).toBe('no-hide-descendants');
     expect(compact.props?.accessibilityElementsHidden).toBe(false);
     expect(compact.props?.importantForAccessibility).toBe('auto');
+    // 折叠态反向：展开层关闭指针事件，紧凑层开启
+    expect(expanded.props?.pointerEvents).toBe('none');
+    expect(compact.props?.pointerEvents).toBe('auto');
 
     const compactLabels = findAll(compact, (n) => n.props?.accessibilityRole === 'button').map(
       (n) => n.props?.accessibilityLabel,
     );
     expect(compactLabels).toContain(t('a11y.openFavorites'));
     expect(compactLabels).toContain(t('a11y.openHistory'));
-    expect(compactLabels).toContain(t('feed.emptyAction'));
+    expect(compactLabels).toContain(t('a11y.searchChannel'));
 
     expect(findAll(expanded, (n) => n.props?.testID === 'feed-search-pill')).toHaveLength(1);
     expect(findAll(compact, (n) => n.props?.testID === 'feed-search-pill')).toHaveLength(0);
