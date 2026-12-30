@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { VideoItem } from '@/src/core/library';
 import { formatPercent } from '@/src/app/format';
 import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
+import { selectionHaptic } from '@/src/app/platform/haptics';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
@@ -38,10 +39,12 @@ export function WatchingStackDeck({
   watching,
   historyById,
   onOpenVideo,
+  onLongPressVideo,
 }: {
   watching: VideoItem[];
   historyById: Map<string, WatchingEntry>;
   onOpenVideo: (video: VideoItem) => void;
+  onLongPressVideo?: (video: VideoItem) => void;
 }) {
   const theme = useTheme();
   const { t } = useI18n();
@@ -55,6 +58,11 @@ export function WatchingStackDeck({
   const remaining = remainingMinutes(item.duration, entry?.progress);
   const thumbnailFailed = failedIds[item.videoId] === true;
   const thumbnail = item.thumbnail && !thumbnailFailed ? item.thumbnail : undefined;
+
+  const handleLongPress = () => {
+    selectionHaptic();
+    onLongPressVideo?.(item);
+  };
 
   const label = [
     t('a11y.continueWatchingCard', { title: item.title, percent }),
@@ -95,8 +103,19 @@ export function WatchingStackDeck({
         <Pressable
           testID="watching-main-card"
           onPress={() => onOpenVideo(item)}
+          onLongPress={onLongPressVideo ? handleLongPress : undefined}
           accessibilityRole="button"
           accessibilityLabel={label}
+          accessibilityActions={
+            onLongPressVideo ? [{ name: 'longPress', label: t('a11y.videoActions') }] : undefined
+          }
+          onAccessibilityAction={
+            onLongPressVideo
+              ? (event) => {
+                  if (event.nativeEvent.actionName === 'longPress') handleLongPress();
+                }
+              : undefined
+          }
           style={({ pressed }) => [
             styles.mainCard,
             { backgroundColor: theme.colors.card },

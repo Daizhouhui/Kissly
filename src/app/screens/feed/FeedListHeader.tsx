@@ -20,6 +20,7 @@ export function FeedListHeader({
   layoutLabel,
   onToggleLayout,
   onOpenVideo,
+  onLongPressVideo,
   onOpenCategory,
 }: {
   watching: VideoItem[];
@@ -30,6 +31,7 @@ export function FeedListHeader({
   layoutLabel: string;
   onToggleLayout: () => void;
   onOpenVideo: (video: VideoItem) => void;
+  onLongPressVideo?: (video: VideoItem) => void;
   onOpenCategory: (category: FeedCategory) => void;
 }) {
   const { t } = useI18n();
@@ -43,6 +45,7 @@ export function FeedListHeader({
             watching={watching}
             historyById={historyById}
             onOpenVideo={onOpenVideo}
+            onLongPressVideo={onLongPressVideo}
           />
         </View>
       ) : null}
