@@ -100,6 +100,13 @@ function ActiveSentenceText(props: {
     />
   );
 }
+// top 跟随定位距列表顶部预留的余量比例：活跃句首行不贴 header 行被横向切半行。
+const TOP_VIEW_POSITION = 0.05;
+// page 模式定位比例：活跃句离开可视区后翻页，保持既有口径。
+const PAGE_VIEW_POSITION = 0.35;
+// scrollToIndex 失败、改用估算 offset 兜底时预留的顶部余量（dp）。
+const FALLBACK_TOP_MARGIN_DP = 16;
+
 const TranscriptRow = memo(function TranscriptRow(props: {
   controller: PlayerController;
   segment: SentenceSegment;
@@ -238,14 +245,14 @@ export function TranscriptList(props: {
     if (subtitle.scrollMode === 'page') {
       const { first, last } = visibleRangeRef.current;
       if (activeRow >= first && activeRow <= last) return;
-      scrollToRow(activeRow, 0.35);
+      scrollToRow(activeRow, PAGE_VIEW_POSITION);
       return;
     }
-    scrollToRow(activeRow, 0);
+    scrollToRow(activeRow, TOP_VIEW_POSITION);
   }, [activeRow, following, segments.length, windowVersion, subtitle.scrollMode, scrollToRow]);
   useEffect(() => {
     if (pinnedRow < 0 || pinnedRow >= segments.length) return;
-    scrollToRow(pinnedRow, 0.35);
+    scrollToRow(pinnedRow, PAGE_VIEW_POSITION);
   }, [pinnedRow, segments.length, windowVersion, scrollToRow]);
   useEffect(() => {
     clearRetryTimer();
@@ -257,7 +264,7 @@ export function TranscriptList(props: {
       const viewPosition = pendingScrollRef.current?.viewPosition ?? 0;
       const estimate = info.averageItemLength > 0 ? info.averageItemLength : 110;
       listRef.current?.scrollToOffset({
-        offset: Math.max(0, estimate * info.index),
+        offset: Math.max(0, estimate * info.index - FALLBACK_TOP_MARGIN_DP),
         animated: false,
       });
       clearRetryTimer();

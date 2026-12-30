@@ -62,7 +62,10 @@ export function createTranscriptListStyles(theme: PlayerTheme) {
     },
     content: {
       paddingHorizontal: PLAYER_SPACING.md,
-      paddingBottom: PLAYER_SPACING.xxl,
+      // 顶部留白：首行不贴「时间戳/跟随中/收藏」header 行；底部留白覆盖双语两行末行，
+      // 不被固定进度条/控制栏硬切。
+      paddingTop: PLAYER_SPACING.sm,
+      paddingBottom: PLAYER_SPACING.xxxl + PLAYER_SPACING.sm,
     },
     row: {
       alignItems: 'stretch',

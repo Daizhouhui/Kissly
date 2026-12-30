@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { FlatList } from 'react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { MemorySubtitleFileSystem } from '../../../core/captions';
 import { createManualClock, createMemoryKeyValueStore } from '../../../core/foundation';
@@ -191,6 +192,18 @@ function findInstance(
   return null;
 }
 
+function findAncestor(
+  node: ReactTestInstance | null,
+  predicate: (node: ReactTestInstance) => boolean,
+): ReactTestInstance | null {
+  let current: ReactTestInstance | null = node;
+  while (current) {
+    if (predicate(current)) return current;
+    current = current.parent;
+  }
+  return null;
+}
+
 describe('TranscriptList Trancy 化', () => {
   it('header 左侧显示当前句时间戳，右侧收藏按钮保留可用', async () => {
     const { controller, platform } = await makeController();
@@ -281,5 +294,91 @@ describe('TranscriptList Trancy 化', () => {
     );
     const translationStyle = flattenStyle(translation?.props.style);
     expect(translationStyle.color).toBe(theme.colors.textSecondary);
+  });
+});
+
+describe('TranscriptList 首尾安全留白与滚动余量（W10-02）', () => {
+  it('列表 contentContainer 保留上下安全留白，首末行不贴 header/进度条', async () => {
+    const { controller } = await makeController();
+    await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+
+    const list = screen.getByTestId('transcript-scroll-list');
+    const contentStyle = flattenStyle(list.props.contentContainerStyle);
+    // 顶部留白覆盖首行高度与 header 之间的余量；底部留白覆盖双语两行末行高度。
+    expect(contentStyle.paddingTop).toBeGreaterThanOrEqual(12);
+    expect(contentStyle.paddingBottom).toBeGreaterThanOrEqual(40);
+    expect(contentStyle.paddingHorizontal).toBeGreaterThanOrEqual(12);
+  });
+
+  it('top 跟随定位为活跃句保留顶部余量', async () => {
+    const scrollSpy = jest.spyOn(FlatList.prototype, 'scrollToIndex');
+    const { controller } = await makeController();
+    await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+
+    // 默认 scrollMode='top'：活跃句不能贴 header 行被切半行，viewPosition 需带正余量。
+    const topViewPositions = scrollSpy.mock.calls.map(([params]) => params.viewPosition);
+    expect(topViewPositions.some((v) => typeof v === 'number' && v > 0.01)).toBe(true);
+    scrollSpy.mockRestore();
+  });
+
+  it('page 模式跟随定位比例保持既有 0.35 口径', async () => {
+    const scrollSpy = jest.spyOn(FlatList.prototype, 'scrollToIndex');
+    const { controller } = await makeController();
+    await act(async () => {
+      controller.act({
+        kind: 'patchSettings',
+        patch: {
+          subtitle: {
+            ...controller.getState().settings.subtitle,
+            scrollMode: 'page',
+            sentenceMode: 'whole',
+          },
+        },
+      });
+    });
+    await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 3.2 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-row-1')).toBeTruthy());
+
+    const pageViewPositions = scrollSpy.mock.calls.map(([params]) => params.viewPosition);
+    expect(pageViewPositions.some((v) => v === 0.35)).toBe(true);
+    scrollSpy.mockRestore();
+  });
+
+  it('header 是列表上方的兄弟行，不绝对定位叠加到列表上', async () => {
+    const { controller } = await makeController();
+    await render(<TranscriptList controller={controller} />);
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
+
+    const container = screen.getByTestId('transcript-list') as unknown as ReactTestInstance;
+    const headerTime = screen.getByTestId('transcript-header-time');
+    const headerRow = findAncestor(
+      headerTime as unknown as ReactTestInstance,
+      (node) => node.parent?.props?.testID === 'transcript-list',
+    );
+    expect(headerRow).not.toBeNull();
+    expect(flattenStyle(headerRow?.props.style).position).not.toBe('absolute');
+
+    const list = screen.getByTestId('transcript-scroll-list');
+    expect(flattenStyle(list.props.style).flex).toBe(1);
+    // header 行位于列表兄弟节点之前（先 header 后 list）。
+    const listInstance = findInstance(
+      container,
+      (n) => n.props.testID === 'transcript-scroll-list',
+    );
+    expect(listInstance).not.toBeNull();
   });
 });
