@@ -184,8 +184,13 @@ export function WatchingStackDeck({
             </Text>
             {remaining !== null ? (
               <View style={[styles.pill, { backgroundColor: theme.colors.overlay }]}>
-                <Ionicons name="play" size={11} color="#FFFFFF" />
-                <View style={[styles.miniTrack, { backgroundColor: withAlpha('#FFFFFF', 0.3) }]}>
+                <Ionicons name="play" size={11} color={theme.colors.textInverse} />
+                <View
+                  style={[
+                    styles.miniTrack,
+                    { backgroundColor: withAlpha(theme.colors.textInverse, 0.3) },
+                  ]}
+                >
                   <View
                     style={[
                       styles.miniFill,
@@ -193,7 +198,7 @@ export function WatchingStackDeck({
                     ]}
                   />
                 </View>
-                <Text style={[styles.pillText, { color: '#FFFFFF' }]}>
+                <Text style={[styles.pillText, { color: theme.colors.textInverse }]}>
                   {t('feed.remainingMinutes', { count: remaining })}
                 </Text>
               </View>
@@ -209,7 +214,7 @@ export function WatchingStackDeck({
   };
 
   return (
-    <View style={styles.stackWrap} pointerEvents="box-none">
+    <View testID="watching-stack-wrap" style={styles.stackWrap} pointerEvents="box-none">
       <ScrollView
         testID="watching-deck-list"
         horizontal
@@ -232,9 +237,8 @@ export function WatchingStackDeck({
 const styles = StyleSheet.create({
   stackWrap: {
     position: 'relative',
-    paddingHorizontal: 20,
+    paddingHorizontal: space(5),
     paddingTop: space(1),
-    paddingRight: space(2),
     paddingBottom: space(3),
   },
   deckList: { flexGrow: 0 },

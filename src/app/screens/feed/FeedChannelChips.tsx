@@ -141,13 +141,12 @@ export function FeedChannelChips({
       <Pressable
         onPress={onAdd}
         accessibilityRole="button"
-        accessibilityLabel={t('feed.emptyAction')}
+        accessibilityLabel={t('a11y.searchChannel')}
         style={({ pressed }) => [
           styles.addButton,
           {
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.chipBorder,
-            opacity: pressed ? 0.85 : 1,
           },
           pressFeedback(pressed, 0.96),
         ]}
@@ -180,7 +179,7 @@ const styles = StyleSheet.create({
     width: AVATAR_SIZE - 4,
     height: AVATAR_SIZE - 4,
     borderRadius: (AVATAR_SIZE - 4) / 2,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -189,7 +188,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 14,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },

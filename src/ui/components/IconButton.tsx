@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
 export type IconButtonProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -39,8 +40,8 @@ export function IconButton({
         {
           backgroundColor: pressed ? theme.colors.primarySoft : 'transparent',
           opacity: disabled ? 0.4 : 1,
-          transform: [{ scale: pressed && !inactive ? 0.94 : 1 }],
         },
+        inactive ? null : pressFeedback(pressed, 0.97),
         style,
       ]}
     >

@@ -1,3 +1,4 @@
+import { useEffect, useRef, type ElementRef, type RefObject } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { DiscoverLayout } from '@/src/core/settings';
@@ -6,6 +7,8 @@ import { useI18n } from '@/src/app/i18n/useI18n';
 import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { focusView } from '@/src/app/a11y/focus';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
 export type FeedLayoutMenuAnchor = { x: number; y: number; width: number; height: number };
 
@@ -25,30 +28,50 @@ export type FeedLayoutMenuProps = {
   current: DiscoverLayout;
   onSelect: (layout: DiscoverLayout) => void;
   onClose: () => void;
+  /** 关闭后焦点回落的布局按钮 ref（可选，无障碍用）。 */
+  returnFocusRef?: RefObject<unknown>;
 };
 
 /**
  * 首页布局切换浮出小面板：锚定在布局按钮下方，列表/网格/大图三项；
  * 当前项主色 soft 高亮 + ✓，其余普通。点遮罩或返回关闭，不走底部 ActionSheet。
  */
-export function FeedLayoutMenu({ anchor, current, onSelect, onClose }: FeedLayoutMenuProps) {
+export function FeedLayoutMenu({
+  anchor,
+  current,
+  onSelect,
+  onClose,
+  returnFocusRef,
+}: FeedLayoutMenuProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const { width: screenWidth } = useWindowDimensions();
+  const rowRefs = useRef<Array<ElementRef<typeof Pressable> | null>>([]);
 
   const top = anchor ? anchor.y + anchor.height + 6 : space(16);
   const right = anchor ? Math.max(space(4), screenWidth - anchor.x - anchor.width) : space(4);
+
+  useEffect(() => {
+    const active = LAYOUT_OPTIONS.findIndex((option) => option.key === current);
+    const node = rowRefs.current[active >= 0 ? active : 0];
+    if (node) focusView({ current: node });
+    return () => {
+      if (returnFocusRef) focusView(returnFocusRef);
+    };
+  }, [current, returnFocusRef]);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable
         testID="feed-layout-menu-backdrop"
         accessibilityRole={A11Y_ROLES.button}
-        accessibilityLabel={t('feed.layoutSwitch')}
+        accessibilityLabel={t('a11y.closeLayoutMenu')}
         onPress={onClose}
         style={styles.backdrop}
       />
       <View
+        accessibilityRole={A11Y_ROLES.menu}
+        accessibilityLabel={t('feed.layoutSwitch')}
         style={[
           styles.panel,
           {
@@ -60,12 +83,15 @@ export function FeedLayoutMenu({ anchor, current, onSelect, onClose }: FeedLayou
           },
         ]}
       >
-        {LAYOUT_OPTIONS.map((option) => {
+        {LAYOUT_OPTIONS.map((option, index) => {
           const selected = option.key === current;
           return (
             <Pressable
               key={option.key}
-              accessibilityRole={A11Y_ROLES.button}
+              ref={(node) => {
+                rowRefs.current[index] = node;
+              }}
+              accessibilityRole={A11Y_ROLES.menuitem}
               accessibilityLabel={t(option.labelKey)}
               accessibilityState={{ selected }}
               onPress={() => onSelect(option.key)}
@@ -78,6 +104,7 @@ export function FeedLayoutMenu({ anchor, current, onSelect, onClose }: FeedLayou
                       ? theme.colors.pressed
                       : 'transparent',
                 },
+                pressFeedback(pressed, 0.97),
               ]}
             >
               <Ionicons

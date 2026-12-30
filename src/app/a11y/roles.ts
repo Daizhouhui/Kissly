@@ -8,6 +8,8 @@ export const A11Y_ROLES = {
   alert: 'alert',
   radio: 'radio',
   radioGroup: 'radiogroup',
+  menu: 'menu',
+  menuitem: 'menuitem',
   progressbar: 'progressbar',
   adjustable: 'adjustable',
   checkbox: 'checkbox',

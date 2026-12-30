@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, type ElementRef } from 'react';
+import { useEffect, useRef, type ElementRef, type RefObject } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { focusView } from '@/src/app/a11y/focus';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
-import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
+import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
 export type ChoiceOption = {
   value: string;
@@ -22,6 +23,8 @@ export type ChoiceSheetProps = {
   value?: string;
   onSelect: (value: string) => void;
   onClose: () => void;
+  /** 关闭后焦点回落的触发元素 ref（可选，无障碍用）。 */
+  returnFocusRef?: RefObject<unknown>;
 };
 
 export function ChoiceSheet({
@@ -31,19 +34,26 @@ export function ChoiceSheet({
   value,
   onSelect,
   onClose,
+  returnFocusRef,
 }: ChoiceSheetProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const optionRefs = useRef<Array<ElementRef<typeof Pressable> | null>>([]);
+  const wasVisible = useRef(false);
   const selectedIndex = options.findIndex((option) => option.value === value);
 
   useEffect(() => {
-    if (!visible) return;
-    const node = optionRefs.current[selectedIndex >= 0 ? selectedIndex : 0];
-    if (node) focusView({ current: node });
-  }, [visible, selectedIndex]);
+    if (visible) {
+      wasVisible.current = true;
+      const node = optionRefs.current[selectedIndex >= 0 ? selectedIndex : 0];
+      if (node) focusView({ current: node });
+    } else if (wasVisible.current) {
+      wasVisible.current = false;
+      if (returnFocusRef) focusView(returnFocusRef);
+    }
+  }, [visible, selectedIndex, returnFocusRef]);
 
   if (!visible) return null;
   return (
@@ -100,16 +110,22 @@ export function ChoiceSheet({
                     {
                       backgroundColor: selected ? theme.colors.primarySoft : theme.colors.surface,
                       borderColor: selected ? theme.colors.primary : theme.colors.border,
-                      opacity: pressed ? 0.8 : 1,
                     },
+                    pressFeedback(pressed, 0.97),
                   ]}
                 >
                   <View style={styles.optionText}>
-                    <Text style={[styles.optionLabel, { color: theme.colors.text }]}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.optionLabel, { color: theme.colors.text }]}
+                    >
                       {option.label}
                     </Text>
                     {option.description ? (
-                      <Text style={[styles.optionDesc, { color: theme.colors.textSecondary }]}>
+                      <Text
+                        numberOfLines={2}
+                        style={[styles.optionDesc, { color: theme.colors.textSecondary }]}
+                      >
                         {option.description}
                       </Text>
                     ) : null}
@@ -130,8 +146,8 @@ export function ChoiceSheet({
               {
                 backgroundColor: theme.colors.surface,
                 borderColor: theme.colors.border,
-                opacity: pressed ? 0.8 : 1,
               },
+              pressFeedback(pressed, 0.97),
             ]}
           >
             <Text style={[styles.cancelText, { color: theme.colors.textSecondary }]}>
@@ -150,7 +166,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderCurve: 'continuous',
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 18,
     paddingTop: 10,
   },
@@ -159,7 +175,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    marginBottom: 12,
+    marginBottom: space(3),
   },
   title: {
     fontSize: 22,
@@ -169,25 +185,25 @@ const styles = StyleSheet.create({
     lineHeight: 28,
   },
   list: { flexGrow: 0 },
-  listContent: { gap: 8 },
+  listContent: { gap: space(2) },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 13,
+    borderRadius: RADIUS.control,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: space(3),
     minHeight: 52,
   },
   optionText: { flex: 1 },
   optionLabel: { fontSize: FONT_SIZE.callout, fontWeight: FONT_WEIGHT.bold },
   optionDesc: { fontSize: 12.5, marginTop: 2, lineHeight: 17 },
   cancel: {
-    marginTop: 12,
+    marginTop: space(3),
     minHeight: 48,
-    borderRadius: 13,
+    borderRadius: RADIUS.control,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',

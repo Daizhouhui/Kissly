@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
-import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
+import { FONT_SIZE, FONT_WEIGHT, RADIUS } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from './pressFeedback';
 
@@ -56,8 +56,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 18,
-    borderRadius: 999,
-    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    borderWidth: StyleSheet.hairlineWidth,
     maxWidth: 220,
   },
   label: { fontSize: FONT_SIZE.body, fontWeight: FONT_WEIGHT.medium },

@@ -8,6 +8,7 @@ import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 import type { VideoAction, VideoActionId } from './videoActions';
 
 export type VideoActionSheetProps = {
@@ -104,7 +105,7 @@ export function VideoActionSheet({
                   style={({ pressed }) => [
                     styles.row,
                     { minHeight: ROW_HEIGHT },
-                    pressed ? { opacity: 0.7 } : null,
+                    pressFeedback(pressed, 0.97),
                   ]}
                 >
                   <Ionicons
@@ -130,7 +131,7 @@ export function VideoActionSheet({
               style={({ pressed }) => [
                 styles.cancel,
                 { minHeight: ROW_HEIGHT, borderTopColor: theme.colors.border },
-                pressed ? { opacity: 0.7 } : null,
+                pressFeedback(pressed, 0.97),
               ]}
             >
               <Text style={[styles.cancelLabel, { color: theme.colors.textSecondary }]}>

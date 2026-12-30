@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
-import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
+import { FONT_SIZE, FONT_WEIGHT, RADIUS } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
+import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
 export type UnderlineTabOption<T extends string> = { value: T; label: string };
 
@@ -38,7 +39,7 @@ export function UnderlineTabs<T extends string>({
             accessibilityRole={A11Y_ROLES.tab}
             accessibilityLabel={tab.label}
             accessibilityState={{ selected }}
-            style={({ pressed }) => [styles.item, { opacity: pressed ? 0.7 : 1 }]}
+            style={({ pressed }) => [styles.item, pressFeedback(pressed, 0.97)]}
           >
             <View style={styles.stack}>
               <Text
@@ -69,5 +70,5 @@ const styles = StyleSheet.create({
   item: { minHeight: 44, justifyContent: 'center' },
   stack: { alignItems: 'stretch' },
   label: { fontSize: FONT_SIZE.callout, fontWeight: FONT_WEIGHT.semibold },
-  underline: { height: 2.5, borderRadius: 999, marginTop: 3 },
+  underline: { height: 2.5, borderRadius: RADIUS.pill, marginTop: 3 },
 });
