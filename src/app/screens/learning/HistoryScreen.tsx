@@ -22,6 +22,9 @@ import {
   SkeletonList,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
+import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
+import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
 
 /** 工具行文字按钮（Trancy 灰字形态，触达 ≥44dp）。 */
 function HeaderTextButton({
@@ -67,6 +70,24 @@ export default function HistoryScreen() {
 
   const items = resource.state.status === 'data' ? resource.state.value : [];
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.videoId));
+
+  const [panelEntity, setPanelEntity] = useState<VideoPanelEntity | null>(null);
+  const fallbackHistory: HistoryItem = {
+    videoId: '',
+    title: '',
+    author: '',
+    savedAt: 0,
+    lastWatchedAt: 0,
+    progress: 0,
+  };
+  const { actions, dispatch } = useVideoActions({
+    entity: panelEntity ?? { kind: 'history', video: fallbackHistory },
+    onHistoryChanged: () => {
+      const removedId = panelEntity?.video.videoId;
+      if (!removedId) return;
+      resource.setData(items.filter((video) => video.videoId !== removedId));
+    },
+  });
 
   const exitManage = () => {
     setManage(false);
@@ -229,6 +250,9 @@ export default function HistoryScreen() {
                   }}
                   subtitle={t('history.lastWatched', { time: relativeTime(item.lastWatchedAt, t) })}
                   onPress={() => (manage ? toggleSelected(item.videoId) : openVideo(item))}
+                  onLongPress={
+                    manage ? undefined : () => setPanelEntity({ kind: 'history', video: item })
+                  }
                 />
                 {!manage ? (
                   <Text style={[styles.resumeHint, { color: theme.colors.textTertiary }]}>
@@ -265,6 +289,16 @@ export default function HistoryScreen() {
         busy={busy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setConfirmOpen(false)}
+      />
+      <VideoActionSheet
+        visible={panelEntity !== null}
+        title={panelEntity?.video.title}
+        actions={actions}
+        onSelect={(id) => {
+          if (panelEntity) dispatch(id, panelEntity);
+          setPanelEntity(null);
+        }}
+        onClose={() => setPanelEntity(null)}
       />
     </View>
   );

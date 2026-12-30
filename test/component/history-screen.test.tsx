@@ -4,10 +4,12 @@ import { ok } from '@/src/core/foundation';
 import type { HistoryItem } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
+const mockPush = jest.fn();
+
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
-    useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+    useRouter: () => ({ back: jest.fn(), push: mockPush, replace: jest.fn() }),
     useLocalSearchParams: () => ({}),
     useFocusEffect: (callback: () => void) => {
       useEffect(() => {
@@ -48,6 +50,11 @@ jest.mock('@/src/app/runtime/services', () => ({
   },
 }));
 
+jest.mock('@/src/app/files/shareVideo', () => ({
+  shareVideoLink: jest.fn(async () => true),
+  copyVideoLink: jest.fn(async () => true),
+}));
+
 jest.mock('@/src/ui/toast/toast', () => ({
   toast: { success: jest.fn(), error: jest.fn(), show: jest.fn() },
 }));
@@ -57,6 +64,7 @@ jest.mock('expo-image', () => ({
 }));
 
 import { learning } from '@/src/app/runtime/services';
+import { toast } from '@/src/ui/toast/toast';
 import { HISTORY_LIMIT } from '@/src/core/learning';
 import HistoryScreen from '@/src/app/screens/learning/HistoryScreen';
 
@@ -177,5 +185,73 @@ describe('HistoryScreen（B9 历史页）', () => {
       fireEvent.press(screen.getByLabelText(t('a11y.deselectAllButton')));
     });
     expect(screen.getByText(t('history.selected', { count: 0 }))).toBeTruthy();
+  });
+});
+
+describe('HistoryScreen 视频行长按面板（W8-05-4）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('非管理态长按视频行弹出面板，动作为删除历史/分享/复制链接，无查看频道', async () => {
+    await renderHistory([historyItem]);
+    const card = screen.getByRole('button', { name: /看过的视频/ });
+    await act(async () => {
+      fireEvent(card, 'longPress');
+    });
+    expect(screen.getByRole('header', { name: historyItem.title })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionRemoveHistory') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionShare') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionCopyLink') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('feed.actionOpenChannel') })).toBeNull();
+  });
+
+  it('卡片暴露 longPress 无障碍动作，触发后同样打开面板', async () => {
+    await renderHistory([historyItem]);
+    const card = screen.getByRole('button', { name: /看过的视频/ });
+    const actions = card.props.accessibilityActions as Array<{ name: string; label: string }>;
+    expect(actions).toHaveLength(1);
+    expect(actions[0].name).toBe('longPress');
+    await act(async () => {
+      fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+    expect(screen.getByRole('button', { name: t('feed.actionRemoveHistory') })).toBeTruthy();
+  });
+
+  it('单行删除历史：直接执行、关闭面板并从列表移除，调用 history.remove', async () => {
+    history.remove.mockResolvedValue(ok([] as HistoryItem[]));
+    await renderHistory([historyItem]);
+    await act(async () => {
+      fireEvent(screen.getByRole('button', { name: /看过的视频/ }), 'longPress');
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: t('feed.actionRemoveHistory') }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(history.remove).toHaveBeenCalledWith(['vid-9']);
+    expect(toast.success).toHaveBeenCalledWith(t('common.deleted'));
+    expect(screen.queryByText('看过的视频')).toBeNull();
+    expect(screen.queryByRole('button', { name: t('feed.actionShare') })).toBeNull();
+  });
+
+  it('管理态长按不弹面板，不干扰勾选', async () => {
+    await renderHistory([historyItem]);
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('a11y.manageButton')));
+    });
+    const card = screen.getByRole('button', { name: /看过的视频/ });
+    await act(async () => {
+      fireEvent(card, 'longPress');
+    });
+    expect(screen.queryByRole('header', { name: t('feed.videoActions') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('feed.actionRemoveHistory') })).toBeNull();
+  });
+
+  it('点按视频行仍跳转播放器', async () => {
+    await renderHistory([historyItem]);
+    fireEvent.press(screen.getByRole('button', { name: /看过的视频/ }));
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('/player'));
   });
 });
