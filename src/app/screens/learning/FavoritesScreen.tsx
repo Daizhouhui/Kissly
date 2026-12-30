@@ -324,12 +324,7 @@ export default function FavoritesScreen() {
   const body = () => {
     if (resource.state.status === 'loading') {
       return (
-        <View
-          style={styles.skeletonWrap}
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={t('common.loading')}
-        >
+        <View style={styles.skeletonWrap}>
           <SkeletonList count={4} />
         </View>
       );
