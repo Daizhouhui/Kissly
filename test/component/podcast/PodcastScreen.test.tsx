@@ -129,6 +129,22 @@ describe('PodcastScreen（W8-06c 播客标题行 sticky 吸顶）', () => {
     expect(screen.getAllByText(episode.title).length).toBeGreaterThan(0);
   });
 
+  it('首屏加载显示方形缩略行骨架，保留标题副标题且不挂载列表', async () => {
+    subs.list.mockImplementation(() => new Promise(() => {}));
+    history.history.list.mockResolvedValue(ok([]));
+    feedRepo.loadPodcastFeed.mockResolvedValue(ok([]));
+    await act(async () => {
+      render(<PodcastScreen />);
+    });
+
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    expect(screen.queryByText(t('common.loading'))).toBeNull();
+    expect(screen.queryByTestId('podcast-episode-list')).toBeNull();
+    // plain 标题行在加载期保留
+    expect(screen.getByText(t('podcast.title'))).toBeTruthy();
+    expect(screen.getByText(t('podcast.subtitle'))).toBeTruthy();
+  });
+
   it('空态：不挂载列表与 sticky 行，标题按原设计保留在空态上方', async () => {
     subs.list.mockResolvedValue(ok([]));
     history.history.list.mockResolvedValue(ok([]));
