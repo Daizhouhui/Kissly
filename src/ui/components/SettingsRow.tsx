@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import type { TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { FONT_WEIGHT, TYPE_SCALE, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -32,6 +33,7 @@ function RowShell({
   accessibilityLabel,
   accessibilityState,
   disabled,
+  triggerRef,
 }: {
   children: ReactNode;
   last?: boolean;
@@ -45,6 +47,7 @@ function RowShell({
     selected?: boolean;
   };
   disabled?: boolean;
+  triggerRef?: TriggerRef;
 }) {
   const theme = useTheme();
   const style = [
@@ -54,9 +57,22 @@ function RowShell({
       borderBottomColor: theme.colors.divider,
     },
   ];
-  if (!onPress) return <View style={style}>{children}</View>;
+  if (!onPress)
+    return (
+      <View
+        ref={(node) => {
+          if (triggerRef) triggerRef.current = node;
+        }}
+        style={style}
+      >
+        {children}
+      </View>
+    );
   return (
     <Pressable
+      ref={(node) => {
+        if (triggerRef) triggerRef.current = node;
+      }}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole={accessibilityRole ?? A11Y_ROLES.button}
@@ -144,6 +160,7 @@ export function SettingChoiceRow({
   leading,
   icon,
   iconTone,
+  triggerRef,
 }: {
   label: string;
   description?: string;
@@ -152,6 +169,7 @@ export function SettingChoiceRow({
   disabled?: boolean;
   last?: boolean;
   leading?: ReactNode;
+  triggerRef?: TriggerRef;
 } & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
@@ -166,6 +184,7 @@ export function SettingChoiceRow({
       disabled={disabled}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
+      triggerRef={triggerRef}
     >
       <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
@@ -232,6 +251,9 @@ export function SettingActionRow({
   leading,
   icon,
   iconTone,
+  descNumberOfLines = 2,
+  accessibilityLabel,
+  triggerRef,
 }: {
   label: string;
   description?: string;
@@ -241,20 +263,26 @@ export function SettingActionRow({
   disabled?: boolean;
   last?: boolean;
   leading?: ReactNode;
+  /** 描述文案折行行数，默认沿用现有 2 行行为。 */
+  descNumberOfLines?: number;
+  /** 整行播报标签；传入后覆盖默认 label+desc 拼接（用于把完整 URL 纳入无障碍播报）。 */
+  accessibilityLabel?: string;
+  triggerRef?: TriggerRef;
 } & RowIconProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const desc = description?.trim();
-  const accessibilityLabel = desc
-    ? t('a11y.actionRowWithDesc', { label, desc })
-    : t('a11y.actionRow', { label });
+  const rowLabel =
+    accessibilityLabel ??
+    (desc ? t('a11y.actionRowWithDesc', { label, desc }) : t('a11y.actionRow', { label }));
   return (
     <RowShell
       last={last}
       onPress={onPress}
       disabled={disabled || busy}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={rowLabel}
       accessibilityState={{ disabled: disabled || busy, busy }}
+      triggerRef={triggerRef}
     >
       <RowLeading leading={leading} icon={icon} iconTone={iconTone} />
       <View style={styles.texts}>
@@ -265,7 +293,10 @@ export function SettingActionRow({
           {label}
         </Text>
         {description ? (
-          <Text numberOfLines={2} style={[styles.desc, { color: theme.colors.textSecondary }]}>
+          <Text
+            numberOfLines={descNumberOfLines}
+            style={[styles.desc, { color: theme.colors.textSecondary }]}
+          >
             {description}
           </Text>
         ) : null}

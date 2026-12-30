@@ -14,6 +14,7 @@ import {
 } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { focusView } from '@/src/app/a11y/focus';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { learning, settingsStore, speech } from '@/src/app/runtime/services';
@@ -69,6 +70,7 @@ export default function VocabularyScreen() {
   const [newBookError, setNewBookError] = useState('');
   const [savingBook, setSavingBook] = useState(false);
   const newBookModalRef = useRef<ElementRef<typeof View> | null>(null);
+  const { getRef, setRef } = useTriggerRefs();
 
   useEffect(() => {
     if (creatingBook) focusView(newBookModalRef);
@@ -462,6 +464,7 @@ export default function VocabularyScreen() {
 
   const renderWord = (entry: WordEntry) => (
     <View
+      ref={setRef(entry.id)}
       style={[
         styles.wordCard,
         { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
@@ -709,6 +712,7 @@ export default function VocabularyScreen() {
         busy={busy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setPendingDelete(null)}
+        returnFocusRef={pendingDelete ? getRef(pendingDelete.id) : undefined}
       />
       <ChoiceSheet
         visible={moveTarget !== null}
@@ -720,6 +724,7 @@ export default function VocabularyScreen() {
         ]}
         onSelect={(value) => void onMoveSelect(value)}
         onClose={() => setMoveTarget(null)}
+        returnFocusRef={moveTarget ? getRef(moveTarget.id) : undefined}
       />
       <ChoiceSheet
         visible={masteryTarget !== null}
@@ -734,6 +739,7 @@ export default function VocabularyScreen() {
         ]}
         onSelect={(value) => void onChangeMastery(value)}
         onClose={() => setMasteryTarget(null)}
+        returnFocusRef={masteryTarget ? getRef(masteryTarget.id) : undefined}
       />
       <Modal
         transparent

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { asHref, playerHref } from '@/src/app/nav/routes';
 import { formatPercent, relativeTime } from '@/src/app/format';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -59,6 +60,8 @@ export default function HistoryScreen() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const batchDeleteTriggerRef = useRef<unknown>(null);
+  const { getRef, setRef } = useTriggerRefs();
 
   const resource = useAsyncResource(() => learning.history.list(), []);
   const reload = resource.reload;
@@ -168,6 +171,7 @@ export default function HistoryScreen() {
           disabled={selected.size === 0}
           onPress={() => setConfirmOpen(true)}
           accessibilityLabel={t('a11y.batchDeleteButton')}
+          triggerRef={batchDeleteTriggerRef}
         />
         <HeaderTextButton
           label={t('history.done')}
@@ -221,7 +225,7 @@ export default function HistoryScreen() {
           const checked = selected.has(item.videoId);
           const percent = formatPercent(item.progress);
           return (
-            <View style={styles.row}>
+            <View ref={setRef(item.videoId)} style={styles.row}>
               {manage ? (
                 <Pressable
                   onPress={() => toggleSelected(item.videoId)}
@@ -253,6 +257,7 @@ export default function HistoryScreen() {
                   onLongPress={
                     manage ? undefined : () => setPanelEntity({ kind: 'history', video: item })
                   }
+                  triggerRef={getRef(item.videoId)}
                 />
                 {!manage ? (
                   <Text style={[styles.resumeHint, { color: theme.colors.textTertiary }]}>
@@ -289,6 +294,7 @@ export default function HistoryScreen() {
         busy={busy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setConfirmOpen(false)}
+        returnFocusRef={batchDeleteTriggerRef}
       />
       <VideoActionSheet
         visible={panelEntity !== null}
@@ -299,6 +305,7 @@ export default function HistoryScreen() {
           setPanelEntity(null);
         }}
         onClose={() => setPanelEntity(null)}
+        returnFocusRef={panelEntity ? getRef(panelEntity.video.videoId) : undefined}
       />
     </View>
   );

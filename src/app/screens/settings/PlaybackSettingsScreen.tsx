@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
@@ -24,6 +24,7 @@ export default function PlaybackSettingsScreen() {
   const settings = useSettings((value) => value);
   const quality = settings.playerQualityPref;
   const [qualityOpen, setQualityOpen] = useState(false);
+  const qualityTriggerRef = useRef<unknown>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -74,6 +75,7 @@ export default function PlaybackSettingsScreen() {
           iconTone="primary"
           onPress={() => setQualityOpen(true)}
           last
+          triggerRef={qualityTriggerRef}
         />
       </Card>
 
@@ -126,6 +128,7 @@ export default function PlaybackSettingsScreen() {
         }))}
         onSelect={(value) => void selectQuality(value)}
         onClose={() => setQualityOpen(false)}
+        returnFocusRef={qualityTriggerRef}
       />
     </SettingsScaffold>
   );

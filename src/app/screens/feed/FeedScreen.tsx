@@ -25,6 +25,7 @@ import {
 } from '@/src/app/runtime/services';
 import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
 import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
+import { useTriggerRefs, type TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
 import { selectionHaptic } from '@/src/app/platform/haptics';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
@@ -76,6 +77,7 @@ type FeedRowViewProps = {
   showChannelNickname: boolean;
   onOpenVideo: (video: VideoItem) => void;
   onLongPressVideo: (video: VideoItem) => void;
+  triggerRefFor?: (videoId: string) => TriggerRef;
 };
 
 type SectionRow = { kind: 'chips' } | { kind: 'listHeader' } | { kind: 'feed'; row: FeedRow };
@@ -88,6 +90,7 @@ const FeedRowView = memo(function FeedRowView({
   showChannelNickname,
   onOpenVideo,
   onLongPressVideo,
+  triggerRefFor,
 }: FeedRowViewProps) {
   if (layout === 'grid') {
     return (
@@ -109,6 +112,7 @@ const FeedRowView = memo(function FeedRowView({
               }}
               onPress={() => onOpenVideo(video)}
               onLongPress={() => onLongPressVideo(video)}
+              triggerRef={triggerRefFor?.(video.videoId)}
             />
           );
         })}
@@ -133,6 +137,7 @@ const FeedRowView = memo(function FeedRowView({
       }}
       onPress={() => onOpenVideo(video)}
       onLongPress={() => onLongPressVideo(video)}
+      triggerRef={triggerRefFor?.(video.videoId)}
     />
   );
 });
@@ -153,9 +158,11 @@ function FeedVideoActionPanel({
   onHistoryChanged,
   onOpenChannel,
   onRequestClose,
+  returnFocusRef,
 }: {
   entity: VideoPanelEntity;
   onRequestClose: () => void;
+  returnFocusRef?: TriggerRef;
 } & FeedPanelCallbacks) {
   const { actions, dispatch } = useVideoActions({
     entity,
@@ -173,6 +180,7 @@ function FeedVideoActionPanel({
         onRequestClose();
       }}
       onClose={onRequestClose}
+      returnFocusRef={returnFocusRef}
     />
   );
 }
@@ -331,6 +339,7 @@ export default function FeedScreen() {
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
   const [layoutAnchor, setLayoutAnchor] = useState<FeedLayoutMenuAnchor | null>(null);
   const layoutButtonRef = useRef<ElementRef<typeof View> | null>(null);
+  const { getRef } = useTriggerRefs();
   // Mutex between pull-to-refresh and load-more: the two must not run concurrently
   // and neither may re-enter while an in-flight request is already pending.
   const busyRef = useRef({ refresh: false, more: false });
@@ -592,6 +601,7 @@ export default function FeedScreen() {
         updatedAt={homeData?.updatedAt}
         onOpenVideo={openVideo}
         onLongPressVideo={handleLongPressVideo}
+        triggerRefFor={getRef}
       />
     </View>
   );
@@ -662,6 +672,7 @@ export default function FeedScreen() {
         showChannelNickname={showChannelNickname}
         onOpenVideo={openVideo}
         onLongPressVideo={handleLongPressVideo}
+        triggerRefFor={getRef}
       />
     );
   };
@@ -769,6 +780,7 @@ export default function FeedScreen() {
           onHistoryChanged={handleHistoryChanged}
           onOpenChannel={handleOpenChannel}
           onRequestClose={() => setPanelEntity(null)}
+          returnFocusRef={getRef(panelEntity.video.videoId)}
         />
       ) : null}
     </View>

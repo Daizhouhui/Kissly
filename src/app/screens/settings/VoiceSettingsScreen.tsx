@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { resolveSpeechOptions } from '@/src/core/learning';
 import { SPEECH_PITCH_RANGE, SPEECH_RATE_RANGE } from '@/src/core/settings';
@@ -25,6 +25,7 @@ export default function VoiceSettingsScreen() {
   const settings = useSettings((value) => value);
   const [accentOpen, setAccentOpen] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const accentTriggerRef = useRef<unknown>(null);
 
   const patch = async (
     value: Partial<{ speechRate: number; speechPitch: number; speechAccent: 'en-US' | 'en-GB' }>,
@@ -82,6 +83,7 @@ export default function VoiceSettingsScreen() {
             settings.speechAccent === 'en-GB' ? t('settings.accentGb') : t('settings.accentUs')
           }
           onPress={() => setAccentOpen(true)}
+          triggerRef={accentTriggerRef}
         />
         <SettingValueRow
           label={t('settings.voiceName')}
@@ -113,6 +115,7 @@ export default function VoiceSettingsScreen() {
         ]}
         onSelect={(value) => void patch({ speechAccent: value === 'en-GB' ? 'en-GB' : 'en-US' })}
         onClose={() => setAccentOpen(false)}
+        returnFocusRef={accentTriggerRef}
       />
     </SettingsScaffold>
   );

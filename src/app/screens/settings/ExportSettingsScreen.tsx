@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { redactSettingsForExport, type Settings } from '@/src/core/settings';
 import { TYPE_SCALE } from '@/src/core/foundation/tokens';
@@ -30,6 +30,7 @@ export default function ExportSettingsScreen() {
   const [importing, setImporting] = useState(false);
   const [pendingImport, setPendingImport] = useState<Settings | null>(null);
   const [applying, setApplying] = useState(false);
+  const importTriggerRef = useRef<unknown>(null);
 
   const share = async (filename: string, content: string, mimeType: string, title: string) => {
     const shared = await shareTextFile(filename, content, mimeType, title);
@@ -311,6 +312,7 @@ export default function ExportSettingsScreen() {
           busy={importing}
           onPress={() => void pickImport()}
           last
+          triggerRef={importTriggerRef}
         />
       </Card>
 
@@ -329,6 +331,7 @@ export default function ExportSettingsScreen() {
         busy={applying}
         onConfirm={() => void applyImport()}
         onCancel={() => setPendingImport(null)}
+        returnFocusRef={importTriggerRef}
       />
     </SettingsScaffold>
   );

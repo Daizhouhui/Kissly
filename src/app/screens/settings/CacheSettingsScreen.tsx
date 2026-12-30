@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { err, ok, toAppError, type Result } from '@/src/core/foundation';
 import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import {
   clearAllCache,
@@ -75,6 +76,8 @@ export default function CacheSettingsScreen() {
   const [pending, setPending] = useState<PendingClear>(null);
   const [busy, setBusy] = useState(false);
   const [clearingImage, setClearingImage] = useState(false);
+  const allTriggerRef = useRef<unknown>(null);
+  const { getRef } = useTriggerRefs();
 
   const resource = useAsyncResource(async (): Promise<Result<CacheStats>> => {
     try {
@@ -164,6 +167,7 @@ export default function CacheSettingsScreen() {
             onPress={() => setPending({ kind: 'all' })}
             accessibilityLabel={t('a11y.clearCacheAll')}
             style={styles.clearAllButton}
+            triggerRef={allTriggerRef}
           />
         </Card>
 
@@ -208,6 +212,7 @@ export default function CacheSettingsScreen() {
                   disabled={category.keys === 0}
                   onPress={() => setPending({ kind: 'category', category })}
                   accessibilityLabel={t('a11y.clearCacheCategory', { label })}
+                  triggerRef={getRef(category.id)}
                 />
               </View>
             );
@@ -242,6 +247,13 @@ export default function CacheSettingsScreen() {
         busy={busy}
         onConfirm={() => void confirmClear()}
         onCancel={() => setPending(null)}
+        returnFocusRef={
+          pending?.kind === 'all'
+            ? allTriggerRef
+            : pending
+              ? getRef(pending.category.id)
+              : undefined
+        }
       />
     </SettingsScaffold>
   );

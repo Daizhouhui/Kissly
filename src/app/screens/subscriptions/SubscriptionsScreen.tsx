@@ -11,6 +11,7 @@ import { subscriptions } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
 import { asHref, addSubscriptionHref, channelHref } from '@/src/app/nav/routes';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import { presentError } from '@/src/app/errors/presentError';
 import { pickTextFile, shareTextFile } from '@/src/app/files/fileTransfer';
 import { toast } from '@/src/ui/toast/toast';
@@ -62,6 +63,8 @@ export default function SubscriptionsScreen() {
   const [moving, setMoving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const movingRef = useRef(false);
+  const batchDeleteTriggerRef = useRef<unknown>(null);
+  const { getRef, setRef } = useTriggerRefs();
 
   const resource = useAsyncResource(
     (): Promise<Result<Subscription[]>> => subscriptions.list(),
@@ -300,6 +303,7 @@ export default function SubscriptionsScreen() {
               disabled={selected.size === 0}
               onPress={() => setPending({ kind: 'batch' })}
               accessibilityLabel={t('a11y.batchDeleteButton')}
+              triggerRef={batchDeleteTriggerRef}
             />
           </View>
         </View>
@@ -357,6 +361,7 @@ export default function SubscriptionsScreen() {
             .join('，');
           return (
             <View
+              ref={setRef(item.channelId)}
               style={[
                 styles.row,
                 {
@@ -422,6 +427,7 @@ export default function SubscriptionsScreen() {
                     size={18}
                     color={theme.colors.danger}
                     onPress={() => setPending({ kind: 'single', item })}
+                    triggerRef={getRef(item.channelId)}
                   />
                 </View>
               )}
@@ -463,6 +469,9 @@ export default function SubscriptionsScreen() {
         busy={busy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setPending(null)}
+        returnFocusRef={
+          pending?.kind === 'single' ? getRef(pending.item.channelId) : batchDeleteTriggerRef
+        }
       />
     </View>
   );

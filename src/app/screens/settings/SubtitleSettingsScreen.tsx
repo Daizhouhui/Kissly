@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import {
@@ -16,6 +16,7 @@ import {
 } from '@/src/core/settings';
 import { subtitleTextMetrics } from '@/src/core/subtitleTypography';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import type { AppKey } from '@/src/app/i18n/i18nFacade';
 import { settingsStore, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
@@ -106,6 +107,8 @@ export default function SubtitleSettingsScreen() {
   const [pendingReset, setPendingReset] = useState(false);
   const [busy, setBusy] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const resetTriggerRef = useRef<unknown>(null);
+  const { getRef } = useTriggerRefs();
 
   const platform: SubtitleFontPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
 
@@ -329,6 +332,7 @@ export default function SubtitleSettingsScreen() {
                   color={theme.colors.danger}
                   style={styles.templateDelete}
                   onPress={() => setPendingDelete(template)}
+                  triggerRef={getRef(template.id)}
                 />
               </View>
             );
@@ -399,6 +403,7 @@ export default function SubtitleSettingsScreen() {
           valueLabel={subtitleChoiceLabel('mode', subtitle, t)}
           onPress={() => setChoice('mode')}
           last
+          triggerRef={getRef('mode')}
         />
       </Card>
 
@@ -461,36 +466,43 @@ export default function SubtitleSettingsScreen() {
           label={t('settings.originalFont')}
           valueLabel={subtitleChoiceLabel('originalFont', subtitle, t)}
           onPress={() => setChoice('originalFont')}
+          triggerRef={getRef('originalFont')}
         />
         <SettingChoiceRow
           label={t('settings.translationFont')}
           valueLabel={subtitleChoiceLabel('translationFont', subtitle, t)}
           onPress={() => setChoice('translationFont')}
+          triggerRef={getRef('translationFont')}
         />
         <SettingChoiceRow
           label={t('settings.originalWeight')}
           valueLabel={subtitleChoiceLabel('originalWeight', subtitle, t)}
           onPress={() => setChoice('originalWeight')}
+          triggerRef={getRef('originalWeight')}
         />
         <SettingChoiceRow
           label={t('settings.translationWeight')}
           valueLabel={subtitleChoiceLabel('translationWeight', subtitle, t)}
           onPress={() => setChoice('translationWeight')}
+          triggerRef={getRef('translationWeight')}
         />
         <SettingChoiceRow
           label={t('settings.originalColor')}
           valueLabel={subtitleChoiceLabel('originalColor', subtitle, t)}
           onPress={() => setChoice('originalColor')}
+          triggerRef={getRef('originalColor')}
         />
         <SettingChoiceRow
           label={t('settings.translationColor')}
           valueLabel={subtitleChoiceLabel('translationColor', subtitle, t)}
           onPress={() => setChoice('translationColor')}
+          triggerRef={getRef('translationColor')}
         />
         <SettingChoiceRow
           label={t('settings.edgeStyle')}
           valueLabel={subtitleChoiceLabel('edgeStyle', subtitle, t)}
           onPress={() => setChoice('edgeStyle')}
+          triggerRef={getRef('edgeStyle')}
         />
         <SettingCustomRow
           label={t('settings.backgroundOpacity')}
@@ -523,6 +535,7 @@ export default function SubtitleSettingsScreen() {
           onPress={() => setPendingReset(true)}
           busy={resetting}
           last
+          triggerRef={resetTriggerRef}
         />
       </Card>
 
@@ -557,12 +570,14 @@ export default function SubtitleSettingsScreen() {
           label={t('settings.scrollMode')}
           valueLabel={subtitleChoiceLabel('scrollMode', subtitle, t)}
           onPress={() => setChoice('scrollMode')}
+          triggerRef={getRef('scrollMode')}
         />
         <SettingChoiceRow
           label={t('settings.sentenceMode')}
           valueLabel={subtitleChoiceLabel('sentenceMode', subtitle, t)}
           onPress={() => setChoice('sentenceMode')}
           last
+          triggerRef={getRef('sentenceMode')}
         />
       </Card>
 
@@ -605,12 +620,14 @@ export default function SubtitleSettingsScreen() {
           label={t('settings.listeningOriginalMode')}
           valueLabel={subtitleChoiceLabel('listeningOriginalMode', subtitle, t)}
           onPress={() => setChoice('listeningOriginalMode')}
+          triggerRef={getRef('listeningOriginalMode')}
         />
         <SettingChoiceRow
           label={t('settings.listeningTranslationMode')}
           valueLabel={subtitleChoiceLabel('listeningTranslationMode', subtitle, t)}
           onPress={() => setChoice('listeningTranslationMode')}
           last
+          triggerRef={getRef('listeningTranslationMode')}
         />
       </Card>
 
@@ -621,6 +638,7 @@ export default function SubtitleSettingsScreen() {
         options={subtitleChoiceOptions(choice, t)}
         onSelect={applyChoice}
         onClose={() => setChoice(null)}
+        returnFocusRef={choice ? getRef(choice) : undefined}
       />
       <ConfirmDialog
         visible={pendingDelete !== null}
@@ -633,6 +651,7 @@ export default function SubtitleSettingsScreen() {
         busy={busy}
         onConfirm={() => void deleteTemplate()}
         onCancel={() => setPendingDelete(null)}
+        returnFocusRef={pendingDelete ? getRef(pendingDelete.id) : undefined}
       />
       <ConfirmDialog
         visible={pendingReset}
@@ -642,6 +661,7 @@ export default function SubtitleSettingsScreen() {
         busy={resetting}
         onConfirm={() => void resetSubtitleStyle()}
         onCancel={() => setPendingReset(false)}
+        returnFocusRef={resetTriggerRef}
       />
     </SettingsScaffold>
   );

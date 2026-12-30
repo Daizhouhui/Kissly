@@ -33,6 +33,7 @@ import {
   type IconTileTone,
 } from '@/src/ui/components/index';
 import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
+import { useTriggerRefs } from '@/src/app/a11y/triggerRefs';
 import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
 import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
 
@@ -66,6 +67,7 @@ export default function LearningHomeScreen() {
   );
 
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const { getRef, setRef } = useTriggerRefs();
   useScrollToTopEvent('learning', () => scrollRef.current?.scrollTo({ y: 0, animated: true }));
 
   const data = resource.state.status === 'data' ? resource.state.value : null;
@@ -294,6 +296,7 @@ export default function LearningHomeScreen() {
         />
         {lastWatched ? (
           <Pressable
+            ref={setRef(lastWatched.videoId)}
             onPress={() =>
               openVideo(
                 lastWatched.videoId,
@@ -346,6 +349,7 @@ export default function LearningHomeScreen() {
         {(data?.history ?? []).slice(0, 4).map((item) => (
           <Pressable
             key={item.videoId}
+            ref={setRef(item.videoId)}
             onPress={() => openVideo(item.videoId, item.title, item.author, item.resumeAt)}
             onLongPress={() => openPanel(item)}
             accessibilityRole="button"
@@ -409,6 +413,7 @@ export default function LearningHomeScreen() {
           setPanelEntity(null);
         }}
         onClose={() => setPanelEntity(null)}
+        returnFocusRef={panelEntity ? getRef(panelEntity.video.videoId) : undefined}
       />
     </View>
   );

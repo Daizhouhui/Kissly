@@ -7,6 +7,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import type { TriggerRef } from '@/src/app/a11y/triggerRefs';
 import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 
@@ -21,6 +22,7 @@ export type AppButtonProps = {
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
+  triggerRef?: TriggerRef;
 };
 
 export function AppButton({
@@ -32,6 +34,7 @@ export function AppButton({
   accessibilityLabel,
   style,
   compact = false,
+  triggerRef,
 }: AppButtonProps) {
   const theme = useTheme();
   const background =
@@ -54,6 +57,9 @@ export function AppButton({
   const inactive = disabled || busy;
   return (
     <Pressable
+      ref={(node) => {
+        if (triggerRef) triggerRef.current = node;
+      }}
       onPress={onPress}
       disabled={inactive}
       accessibilityRole={A11Y_ROLES.button}
