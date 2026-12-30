@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { err, ok, type Result } from '@/src/core/foundation';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import type { FavoriteItem, SentenceFavorite } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning } from '@/src/app/runtime/services';
@@ -258,8 +259,13 @@ export default function FavoritesScreen() {
           />
         ) : null}
         <View style={styles.flex}>
-          <Text style={[styles.sentenceText, { color: theme.colors.text }]}>{item.text}</Text>
-          <Text style={[styles.sentenceTranslation, { color: theme.colors.textSecondary }]}>
+          <Text numberOfLines={2} style={[styles.sentenceText, { color: theme.colors.text }]}>
+            {item.text}
+          </Text>
+          <Text
+            numberOfLines={2}
+            style={[styles.sentenceTranslation, { color: theme.colors.textSecondary }]}
+          >
             {item.translation || t('favorites.noTranslation')}
           </Text>
           <Text
@@ -425,7 +431,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 8,
   },
-  toolText: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  toolText: { ...TYPE_SCALE.rowDescription, fontVariant: ['tabular-nums'] },
   toolActions: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
   textButton: {
     minHeight: 44,
@@ -434,7 +440,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
-  textButtonLabel: { fontSize: 14, fontWeight: '500' },
+  textButtonLabel: { fontSize: FONT_SIZE.body, fontWeight: FONT_WEIGHT.medium },
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   skeletonWrap: {
     paddingHorizontal: 20,
@@ -455,7 +461,7 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
   },
-  sentenceText: { fontSize: 16, fontWeight: '600' },
-  sentenceTranslation: { fontSize: 14, marginTop: 6 },
-  sentenceMeta: { fontSize: 12.5, marginTop: 8 },
+  sentenceText: { ...TYPE_SCALE.rowTitle, flexShrink: 1 },
+  sentenceTranslation: { fontSize: FONT_SIZE.body, marginTop: 6, flexShrink: 1 },
+  sentenceMeta: { ...TYPE_SCALE.fieldHelper, marginTop: 8 },
 });

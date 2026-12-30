@@ -8,6 +8,7 @@ import { http, kv, sync, useSettings } from '@/src/app/runtime/services';
 import { checkReleaseSource } from '@/src/app/root/UpdateCheckService';
 import { runSelfCheck, type SelfCheckItem, type SelfCheckStatus } from '@/src/app/root/selfCheck';
 import { isAllowedYoutubeProbeUrl, YOUTUBE_LOGIN_PROBE_URL } from '@/src/app/facades/youtubeProbe';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { AppButton, Card } from '@/src/ui/components/index';
@@ -176,7 +177,7 @@ const styles = StyleSheet.create({
   introCard: { gap: 10, marginBottom: 10 },
   intro: { fontSize: 13.5, lineHeight: 20 },
   runButton: { alignSelf: 'flex-start' },
-  summary: { fontSize: 13.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  summary: { fontSize: 13.5, fontWeight: FONT_WEIGHT.bold, fontVariant: ['tabular-nums'] },
   card: { paddingVertical: 2, marginBottom: 10 },
   itemRow: {
     flexDirection: 'row',
@@ -190,9 +191,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  itemLabel: { fontSize: 14.5, fontWeight: '700', flex: 1 },
-  itemStatus: { fontSize: 12.5, fontWeight: '800' },
-  itemDetail: { fontSize: 13, lineHeight: 19, marginTop: 3 },
+  itemLabel: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold, flex: 1 },
+  itemStatus: { fontSize: 12.5, fontWeight: FONT_WEIGHT.heavy },
+  itemDetail: { ...TYPE_SCALE.rowDescription, lineHeight: 19, marginTop: 3 },
   itemDuration: { fontSize: 11.5, marginTop: 3, fontVariant: ['tabular-nums'] },
   copyButton: { marginTop: 2 },
 });

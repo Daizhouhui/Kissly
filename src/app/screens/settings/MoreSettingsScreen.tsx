@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Share, StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { http, kv, settingsStore, useSetting } from '@/src/app/runtime/services';
 import { saveQualityPref } from '@/src/app/facades/qualityFacade';
@@ -214,8 +215,8 @@ export default function MoreSettingsScreen() {
 
 const styles = StyleSheet.create({
   groupTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
     marginTop: 18,
     marginBottom: 8,

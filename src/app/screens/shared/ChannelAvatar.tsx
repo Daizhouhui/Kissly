@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
+import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { normalizeYoutubeAvatarUrl } from '@/src/app/facades/youtubeProbe';
 
@@ -48,5 +49,5 @@ export function ChannelAvatar({
 
 const styles = StyleSheet.create({
   fallback: { alignItems: 'center', justifyContent: 'center' },
-  initial: { fontWeight: '800' },
+  initial: { fontWeight: FONT_WEIGHT.heavy },
 });

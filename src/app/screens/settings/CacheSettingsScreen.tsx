@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { err, ok, toAppError, type Result } from '@/src/core/foundation';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import {
   clearAllCache,
@@ -215,14 +216,14 @@ export default function CacheSettingsScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   totalCard: { gap: 4, marginBottom: 10 },
-  totalLabel: { fontSize: 12.5, fontWeight: '700' },
+  totalLabel: { ...TYPE_SCALE.fieldLabel },
   totalValue: {
-    fontSize: 30,
-    fontWeight: '800',
+    fontSize: FONT_SIZE.hero,
+    fontWeight: FONT_WEIGHT.heavy,
     fontVariant: ['tabular-nums'],
     letterSpacing: -0.4,
   },
-  totalHint: { fontSize: 12, lineHeight: 17 },
+  totalHint: { fontSize: FONT_SIZE.small, lineHeight: 17 },
   clearAllButton: { alignSelf: 'flex-start', marginTop: 8 },
   card: { paddingVertical: 2, marginBottom: 10 },
   categoryRow: {
@@ -232,6 +233,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     minHeight: 58,
   },
-  categoryLabel: { fontSize: 14.5, fontWeight: '700' },
-  categoryMeta: { fontSize: 12, marginTop: 2, fontVariant: ['tabular-nums'] },
+  categoryLabel: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold },
+  categoryMeta: { fontSize: FONT_SIZE.small, marginTop: 2, fontVariant: ['tabular-nums'] },
 });

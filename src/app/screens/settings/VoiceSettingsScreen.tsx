@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { resolveSpeechOptions } from '@/src/core/learning';
+import { TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { settingsStore, speech, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
@@ -119,6 +120,6 @@ export default function VoiceSettingsScreen() {
 const styles = StyleSheet.create({
   card: { paddingVertical: 2 },
   hintWrap: { paddingHorizontal: 6, paddingTop: 10 },
-  hint: { fontSize: 12.5, lineHeight: 19 },
+  hint: { ...TYPE_SCALE.fieldHelper, lineHeight: 19 },
   previewButton: { marginTop: 14 },
 });

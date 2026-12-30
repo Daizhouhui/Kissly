@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Subscription } from '@/src/core/library';
+import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
@@ -173,7 +174,7 @@ const styles = StyleSheet.create({
   },
   avatar: { width: AVATAR_SIZE - 4, height: AVATAR_SIZE - 4, borderRadius: (AVATAR_SIZE - 4) / 2 },
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { fontSize: 20, fontWeight: '600' },
+  avatarInitial: { fontSize: FONT_SIZE.headline, fontWeight: FONT_WEIGHT.semibold },
   allCircle: {
     width: AVATAR_SIZE - 4,
     height: AVATAR_SIZE - 4,

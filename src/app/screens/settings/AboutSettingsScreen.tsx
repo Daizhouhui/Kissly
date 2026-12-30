@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { writeFailureTracker, useSetting } from '@/src/app/runtime/services';
 import {
@@ -98,17 +99,28 @@ export default function AboutSettingsScreen() {
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', paddingTop: 12, paddingBottom: 8 },
   icon: { width: 88, height: 88, borderRadius: 22, borderCurve: 'continuous' },
-  appName: { fontSize: 24, fontWeight: '800', marginTop: 14, letterSpacing: -0.4 },
-  version: { fontSize: 12.5, marginTop: 4, fontVariant: ['tabular-nums'] },
-  explainer: { fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 12, maxWidth: 320 },
+  appName: {
+    fontSize: FONT_SIZE.display,
+    fontWeight: FONT_WEIGHT.heavy,
+    marginTop: 14,
+    letterSpacing: -0.4,
+  },
+  version: { ...TYPE_SCALE.fieldHelper, marginTop: 4, fontVariant: ['tabular-nums'] },
+  explainer: {
+    ...TYPE_SCALE.rowDescription,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 12,
+    maxWidth: 320,
+  },
   groupTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
     marginTop: 18,
     marginBottom: 8,
     paddingHorizontal: 4,
   },
   card: { paddingVertical: 2 },
-  diagnostics: { fontSize: 13, lineHeight: 19, paddingVertical: 10 },
+  diagnostics: { ...TYPE_SCALE.rowDescription, lineHeight: 19, paddingVertical: 10 },
 });
