@@ -3,6 +3,7 @@ import type {
   ListeningTranslationMode,
   SentenceMode,
   SubtitleColorId,
+  SubtitleEdgeStyle,
   SubtitleFont,
   SubtitleMode,
   SubtitleScrollMode,
@@ -66,6 +67,8 @@ export const SUBTITLE_COLOR_VALUES: readonly SubtitleColorId[] = [
   'pink',
 ];
 
+export const SUBTITLE_EDGE_STYLE_VALUES: readonly SubtitleEdgeStyle[] = ['none', 'shadow'];
+
 export const SUBTITLE_SCROLL_MODE_VALUES: readonly SubtitleScrollMode[] = ['top', 'page'];
 
 export const SUBTITLE_SENTENCE_MODE_VALUES: readonly SentenceMode[] = ['smart', 'whole', 'ai'];
@@ -85,14 +88,53 @@ export const LISTENING_TRANSLATION_MODE_VALUES: readonly ListeningTranslationMod
 // --- Range / step table ---
 
 export const SUBTITLE_APPEARANCE_RANGES = {
-  fontSize: { min: 16, max: 28, step: 1, integer: true },
+  fontSize: { min: 14, max: 36, step: 1, integer: true },
   listeningFontSize: { min: 16, max: 28, step: 1, integer: true },
-  landscapeFontSize: { min: 14, max: 32, step: 1, integer: true },
+  landscapeFontSize: { min: 12, max: 40, step: 1, integer: true },
   backgroundOpacity: { min: 0, max: 1, step: 0.05, integer: false },
   landscapePosition: { min: 0, max: 1, step: 0.05, integer: false },
   repeatCount: { min: 1, max: 20, step: 1, integer: true },
   repeatInterval: { min: 0, max: 10, step: 0.5, integer: false },
 } as const satisfies Record<string, SubtitleRangeSpec>;
+
+/** Maximum number of overlay subtitle lines before overflow clipping. */
+export const SUBTITLE_OVERLAY_MAX_LINES = 2;
+
+/** Quick font-size tiers per surface; values are clamped by the range table above. */
+export type SubtitleFontSizeQuickId = 'small' | 'standard' | 'large' | 'xlarge';
+
+export type SubtitleFontSizeQuickPreset = {
+  id: SubtitleFontSizeQuickId;
+  value: number;
+};
+
+export const SUBTITLE_FONT_SIZE_QUICK_PRESETS: Readonly<{
+  portrait: readonly SubtitleFontSizeQuickPreset[];
+  landscape: readonly SubtitleFontSizeQuickPreset[];
+  listening: readonly SubtitleFontSizeQuickPreset[];
+}> = {
+  portrait: [
+    { id: 'small', value: 16 },
+    { id: 'standard', value: 20 },
+    { id: 'large', value: 26 },
+    { id: 'xlarge', value: 32 },
+  ],
+  landscape: [
+    { id: 'small', value: 16 },
+    { id: 'standard', value: 24 },
+    { id: 'large', value: 30 },
+    { id: 'xlarge', value: 36 },
+  ],
+  listening: [
+    { id: 'small', value: 16 },
+    { id: 'standard', value: 20 },
+    { id: 'large', value: 24 },
+    { id: 'xlarge', value: 28 },
+  ],
+};
+
+/** Quick repeat-count tiers for the listening-repeat stepper. */
+export const SUBTITLE_REPEAT_COUNT_QUICK: readonly number[] = [3, 5, 10];
 
 export type SubtitleRangeField = keyof typeof SUBTITLE_APPEARANCE_RANGES;
 
@@ -248,6 +290,7 @@ export const SUBTITLE_PRESETS: readonly SubtitleAppearancePreset[] = [
       landscapePosition: 1,
       originalColor: 'auto',
       translationColor: 'auto',
+      edgeStyle: 'none',
     },
   },
   {
@@ -264,6 +307,7 @@ export const SUBTITLE_PRESETS: readonly SubtitleAppearancePreset[] = [
       landscapePosition: 1,
       originalColor: 'auto',
       translationColor: 'auto',
+      edgeStyle: 'none',
     },
   },
   {
@@ -280,6 +324,7 @@ export const SUBTITLE_PRESETS: readonly SubtitleAppearancePreset[] = [
       landscapePosition: 0.9,
       originalColor: 'white',
       translationColor: 'yellow',
+      edgeStyle: 'shadow',
     },
   },
   {
@@ -296,6 +341,7 @@ export const SUBTITLE_PRESETS: readonly SubtitleAppearancePreset[] = [
       landscapePosition: 1,
       originalColor: 'auto',
       translationColor: 'auto',
+      edgeStyle: 'none',
     },
   },
 ];

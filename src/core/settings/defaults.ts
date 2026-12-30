@@ -56,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
     translationWeight: 'normal',
     originalColor: 'auto',
     translationColor: 'auto',
+    edgeStyle: 'none',
     autoNext: false,
     hideVideo: false,
     hideTitle: true,

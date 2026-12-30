@@ -60,6 +60,7 @@ describe('settings/normalize (legacy oracle)', () => {
       translationColor: 'broken',
       listeningOriginalMode: 'broken',
       listeningTranslationMode: 'broken',
+      edgeStyle: 'outline',
       repeatCount: 0,
       repeatInterval: 99,
     },
@@ -88,9 +89,10 @@ describe('settings/normalize (legacy oracle)', () => {
     expect(fixed.deepseekModel).toBe(DEFAULT_SETTINGS.deepseekModel);
     expect(fixed.deepseekThinking).toBe(false);
 
-    expect(fixed.subtitle.fontSize).toBe(28);
+    expect(fixed.subtitle.fontSize).toBe(36);
     expect(fixed.subtitle.listeningFontSize).toBe(28);
-    expect(fixed.subtitle.landscapeFontSize).toBe(14);
+    expect(fixed.subtitle.landscapeFontSize).toBe(12);
+    expect(fixed.subtitle.edgeStyle).toBe('none');
     expect(fixed.subtitle.mode).toBe(DEFAULT_SETTINGS.subtitle.mode);
     expect(fixed.subtitle.landscapePosition).toBe(DEFAULT_SETTINGS.subtitle.landscapePosition);
     expect('openaiBaseUrl' in fixed).toBe(false);
@@ -123,6 +125,18 @@ describe('settings/normalize (legacy oracle)', () => {
     );
     expect(fixed.subtitle.repeatCount).toBe(1);
     expect(fixed.subtitle.repeatInterval).toBe(10);
+  });
+
+  it('keeps a valid shadow edge style and backfills missing/unknown values to none', () => {
+    const withEdge = (edgeStyle: unknown) =>
+      normalizeSettings({
+        ...DEFAULT_SETTINGS,
+        subtitle: { ...DEFAULT_SETTINGS.subtitle, edgeStyle },
+      }).subtitle.edgeStyle;
+    expect(withEdge('shadow')).toBe('shadow');
+    expect(withEdge('outline')).toBe('none');
+    expect(withEdge(undefined)).toBe('none');
+    expect(withEdge(null)).toBe('none');
   });
 
   it('clamps landscape position continuously', () => {
