@@ -30,7 +30,7 @@
 7. **HTTP 可注入**：`createHttpClient` 接受 fetch / clock / logger / AbortController 工厂注入，测试不触网；超时映射为 `network`（`code=ETIMEDOUT`），调用方 `signal` 取消映射为 `cancelled`。
 8. **i18n 类型化**：UI 层只能通过 `t()` 使用 `TranslationKey`，三语字典键集合必须一致；UI 层禁止硬编码 CJK 字面量（ESLint `no-restricted-syntax` 对 `app/**`、`src/ui/**`、`src/app/**` 执法）。
 9. **日志脱敏**：`password`、`secret`、`apiKey`、`token`、`authorization` 等字段在进入环形缓冲前替换为 `[redacted]`。
-10. **接口冻结**：`foundation` 导出签名即 §6.1 契约；后续改动需用户或总控/架构岗裁决并广播（2026-12-26，T1 决策；原 Captain 角色已废弃）。
+10. **接口冻结**：`foundation` 导出签名即 §6.1 契约；后续改动需用户或总控/架构岗裁决并广播。
 
 ## 自检与可观测性
 

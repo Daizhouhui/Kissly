@@ -1,7 +1,7 @@
 # Player 模块架构（波次 2 · T5）
 
 > 状态：已实现（`refactor/player`，基于 `origin/refactor/main@d096ccc`，已 rebase 解决与 app-shell 的冲突）
-> 决策人：用户（整库重写方向、不换原生播放器、不新增用户可见功能、零新依赖）+ Captain（2026-12-26 设计质量补充；历史记录，Captain 角色已废弃，现行裁决归用户/总控架构岗）
+> 决策人：用户（整库重写方向、不换原生播放器、不新增用户可见功能、零新依赖；现行裁决归用户/总控/架构岗）
 > 实施：T5 播放器线程，2026-12-26
 
 ## 1. 边界与目录
@@ -197,21 +197,21 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
 
 | 编号 | 决策 | 决策人 / 日期 | 说明 |
 |---|---|---|---|
-| D1 | 手势唯一真相在 RN 手势层；桥内手势段保留代码但默认关闭（`gesturesEnabled=false`） | Captain / 2026-12-26 | 避免双击一次跳 20s；`BridgeInit.gesturesEnabled` 恒为 false |
-| D2 | 续播落盘 5s + 0.5s 位移，暂停/结束/离开强制写 | Captain / 2026-12-26 | 对齐参考应用，替代老代码 15s 周期 |
-| D3 | 协议守卫手写零依赖 | Captain / 2026-12-26 | `bridge/protocol.ts` 不引入 zod 等依赖 |
-| D4 | 画质偏好沿用老 KV 键 `playerQualityPref` | Captain / 2026-12-26 | 兼容老数据；设置仍走 `kissmobile:settings` |
+| D1 | 手势唯一真相在 RN 手势层；桥内手势段保留代码但默认关闭（`gesturesEnabled=false`） | 重构期 / 2026-12-26 | 避免双击一次跳 20s；`BridgeInit.gesturesEnabled` 恒为 false |
+| D2 | 续播落盘 5s + 0.5s 位移，暂停/结束/离开强制写 | 重构期 / 2026-12-26 | 对齐参考应用，替代老代码 15s 周期 |
+| D3 | 协议守卫手写零依赖 | 重构期 / 2026-12-26 | `bridge/protocol.ts` 不引入 zod 等依赖 |
+| D4 | 画质偏好沿用老 KV 键 `playerQualityPref` | 重构期 / 2026-12-26 | 兼容老数据；设置仍走 `kissmobile:settings` |
 | D5 | 播放器自带 `platform/` 适配层与本地 i18n 字典 | T5 实施 / 2026-12-26 | 不改 foundation 字典与其他模块；KV 键与命名空间兼容 |
 | D6 | `PlayerState` 不保存高频值（`timeSec`/`buffered`/`karaoke`） | T5 实施 / 2026-12-26 | 走 `clockStore`/`bufferStore`/`useKaraokeClock`，减少重渲染 |
-| D7 | `jest.config.js` 的 `testMatch` 由 `<rootDir>/...` 改为 `**/...` | T5 实施 / 2026-12-26 | 当前 worktree 路径含 `.capy` 点目录，micromatch 默认不匹配点目录导致 0 测试；正常路径下等价 |
-| D8 | 设计 token 在共享主题体系之上扩展语义层 | Captain（16:38Z 设计质量要求）/ T5 实施 / 2026-12-26 | 见 §7；不修改 `core/foundation/tokens.ts` 与 `src/themePalette.ts` |
-| D9 | 断句采用启发式合并（参考 dual-sub-replay 的 `SubtitleMerger` 规则并优化） | Captain（17:37Z 用户方向）/ T5 实施 / 2026-12-26 | MAX_GAP 1.2s、MAX_DURATION 6s、MAX_CHARS 96、clause 32 字 + 连词切分；映射到已有设置 `subtitle.sentenceMode`，不新增用户可见开关 |
-| D10 | 逐词高亮无真实词时间时按比例估算 | Captain（17:37Z 用户方向）/ T5 实施 / 2026-12-26 | 字母数 +1 权重、75ms 提前量、词间保持；真实 tokens 一致时优先 |
-| D11 | 字幕滚动提供 `top`（置顶）/ `page`（翻页）两种策略 | Captain（17:37Z 用户方向）/ T5 实施 / 2026-12-26 | 映射到已有 `subtitle.scrollMode`；默认 `page` 保持旧行为；仅活跃句订阅 karaoke 时钟 |
-| D12 | 播放器主题走 app 自有 token 体系（明暗双主题 × 8 色 accent） | Captain（17:37Z 用户方向、18:18Z 布局重设计）/ T5 实施 / 2026-12-26 | `createPlayerTheme(mode, accent)` 基于 `themePalette.getThemeColors`；视频层始终使用 `onVideo` 暗色玻璃；不复制参考项目配色 |
+| D7 | `jest.config.js` 的 `testMatch` 由 `<rootDir>/...` 改为 `**/...` | T5 实施 / 2026-12-26 | 历史 worktree 路径含点目录，micromatch 默认不匹配点目录导致 0 测试；正常路径下等价 |
+| D8 | 设计 token 在共享主题体系之上扩展语义层 | 重构期 / T5 实施 / 2026-12-26 | 见 §7；不修改 `core/foundation/tokens.ts` 与 `src/themePalette.ts` |
+| D9 | 断句采用启发式合并（参考 dual-sub-replay 的 `SubtitleMerger` 规则并优化） | 用户方向 / T5 实施 / 2026-12-26 | MAX_GAP 1.2s、MAX_DURATION 6s、MAX_CHARS 96、clause 32 字 + 连词切分；映射到已有设置 `subtitle.sentenceMode`，不新增用户可见开关 |
+| D10 | 逐词高亮无真实词时间时按比例估算 | 用户方向 / T5 实施 / 2026-12-26 | 字母数 +1 权重、75ms 提前量、词间保持；真实 tokens 一致时优先 |
+| D11 | 字幕滚动提供 `top`（置顶）/ `page`（翻页）两种策略 | 用户方向 / T5 实施 / 2026-12-26 | 映射到已有 `subtitle.scrollMode`；默认 `page` 保持旧行为；仅活跃句订阅 karaoke 时钟 |
+| D12 | 播放器主题走 app 自有 token 体系（明暗双主题 × 8 色 accent） | 用户方向 / T5 实施 / 2026-12-26 | `createPlayerTheme(mode, accent)` 基于 `themePalette.getThemeColors`；视频层始终使用 `onVideo` 暗色玻璃；不复制参考项目配色 |
 | D13 | 旧 `kissmobile.app` 数据首次导入 | T5 实施 / 2026-12-26 | settings 以旧 store 为底、KV 覆盖，主题/主题色跟随旧 store；learning 四集合 `importLegacy` 后写 `legacyImported` 标记 |
-| D14 | 音轨选择吸收旧 `core/youtube/audioTrackSelection.ts` | Captain（18:18Z KISA-15）/ T5 实施 / 2026-12-26 | 落在 `state/audio.ts`，经 B0 协议（`audioTracks`/`audioTrack`）、B1 脚本、B5 reducer 自动切换与通知 |
-| D15 | 画质偏好按 settings 门面读，注册表缺失时兜底老 KV 键 | Captain（18:18Z KISA-15）/ T5 实施 / 2026-12-26 | `loadQualityPref(kv, settings)` 先读 `playerQualityPref`/`qualityPref`，否则读 `kissmobile:playerQualityPref`；保存仍写老 KV 键（D4） |
+| D14 | 音轨选择吸收旧 `core/youtube/audioTrackSelection.ts` | 重构期 / T5 实施 / 2026-12-26 | 落在 `state/audio.ts`，经 B0 协议（`audioTracks`/`audioTrack`）、B1 脚本、B5 reducer 自动切换与通知 |
+| D15 | 画质偏好按 settings 门面读，注册表缺失时兜底老 KV 键 | 重构期 / T5 实施 / 2026-12-26 | `loadQualityPref(kv, settings)` 先读 `playerQualityPref`/`qualityPref`，否则读 `kissmobile:playerQualityPref`；保存仍写老 KV 键（D4） |
 
 ## 6. 字幕断句、逐词高亮与滚动策略
 

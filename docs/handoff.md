@@ -22,7 +22,7 @@
 - **W5-Q7 冲突适配与合入**（`2a94662`）：CI `dev` 触发、覆盖率 baseline、架构 import-boundaries 更新（补登记 `dictionary`、`speaking`）。详见 `docs/architecture/i18n-and-gates.md`。
 - **W6-16 半成品收尾并合入**（`5804a5c`）：共享组件字阶/字重 token 收敛 + 对比度边界测试；`SettingsRow` 字重使用 `FONT_WEIGHT.heavy`。业务屏剩余字阶与真机复核列入待办。
 - **W6-01 不合入**：tr/trIn 原文模型不合规，已由 W6-23/W6-24 替代；旧分支仅本地存档，不要合入。
-- **文档体系重写（本轮）**：新增 `docs/index.md`、`docs/handoff.md`、`docs/multi-agent-workflow.md`、`docs/architecture/README.md`、`i18n-and-gates.md`、`dictionary.md`、`network-errors.md`；重写 `AGENTS.md`、`README.md`、`docs/development.md`；精简/更新 `docs/local-debug.md` 与 `learning.md`/`speaking.md`；删除旧 Capy 交接 `docs/kissly-refactor-handoff.md`、`handoffs/cleanup-plan.md` 与 `handoffs/wave5/` 过程文档。
+- **文档体系重写（本轮）**：新增 `docs/index.md`、`docs/handoff.md`、`docs/multi-agent-workflow.md`、`docs/architecture/README.md`、`i18n-and-gates.md`、`dictionary.md`、`network-errors.md`；重写 `AGENTS.md`、`README.md`、`docs/development.md`；精简/更新 `docs/local-debug.md` 与 `learning.md`/`speaking.md`；已清理旧版交接与过期过程文档。
 - **热更新历史**：主仓 Metro 8081 曾在重启后恢复（历史 PID 5552，日志 `.artifacts/logs/metro-8081.log`）；小米15 Pro 曾完成 `reverse/reload` 并通过视频页截图确认；**下次使用前重新查询在线设备、Metro 与日志，不要把历史状态当当前状态**。红米K50 用户要求不碰。
 
 ## 3. 待办（按优先级，开始前请用户确认范围）

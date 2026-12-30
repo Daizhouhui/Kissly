@@ -1,9 +1,9 @@
-> 说明：设计深参考（原 Capy KISA-22 样式系统机制盘点，2026-12-27）。仅在视觉 / 样式 / 动效对齐任务读取，读取路由见 [`../index.md`](../index.md)。
-> 文中线程编号、旧工作路径、旧截图路径均为历史记录，不需要访问；当前实现与 token 以源码为准（共享组件 token 已经 W6-16 收敛）。
+> 说明：设计深参考（样式系统机制盘点，2026-12-27）。仅在视觉 / 样式 / 动效对齐任务读取，读取路由见 [`../index.md`](../index.md)。
+> 当前实现与 token 以源码为准（共享组件 token 已经 W6-16 收敛）。
 
-# KISA-22 · Kissly 样式系统机制说明（Trancy 风格重构前置）
+# Kissly 样式系统机制说明（Trancy 风格重构前置）
 
-> 数据基线：`origin/refactor/main` @ `73789a1`（2026-12-27 fetch；dev @ `6ecd5eb`）。只读分析，未改任何业务代码。
+> 数据基线：2026-12-27 重构盘点；只读分析，未改任何业务代码。
 > 机读清单同目录：`inventory.json`（路由 30 条 / 共享组件 62 个 / 硬编码热点 80 文件 / 色值频率）、`screen-impact.json`（每屏两跳依赖图）。
 > Trancy 实测目标值见 [`trancy-design-spec.md`](trancy-design-spec.md)；本文只描述历史现状机制，目标以设计规格与当前源码为准。
 
@@ -40,7 +40,7 @@
 **按压反馈**：`app-pressable.tsx` + `ripple-pressable.tsx` + `rippleGeometry.ts`（消费 `RIPPLE` tokens）。
 **设置壳**：`settings-shell.tsx`（常驻 `SettingsShellHost` 挂在根 Stack 之上，进出设置不走路由 push/pop）+ `settings-shell-nav.ts` + `settings-entrance.tsx`（卡片入场动效）。设置屏重构只动壳内内容，壳本身的转场在 `settings-shell*`。
 **弹层动效**：`sheet-entrance.tsx`、`useSheetPanelTransition`、`use-popover-transition`、`motion.ts`、`motionSystem.ts`。
-**Tab 栏**：`app/(tabs)/_layout.tsx`（625 行）双实现——iOS 走 `expo-router/native-tabs`（原生 UITabBar，iOS 26 Liquid Glass）；Android 走自定义 `Tabs`（绝对定位 64dp+insets、`colors.tabBar`、自定义 `TabIcon`、水波纹 `TabBarButton`）。改底栏必须两端各自对齐 KISA-21 的 Tab 规格。
+**Tab 栏**：`app/(tabs)/_layout.tsx`（625 行）双实现——iOS 走 `expo-router/native-tabs`（原生 UITabBar，iOS 26 Liquid Glass）；Android 走自定义 `Tabs`（绝对定位 64dp+insets、`colors.tabBar`、自定义 `TabIcon`、水波纹 `TabBarButton`）。改底栏必须两端各自对齐 Trancy 设计规格的 Tab 规格。
 **信息流/列表**：`VideoCard`、`VideoListCard`、`FeedRowView`、`ContinueWatchingDeck`、`me/MeRow`、`channel/PlaylistRow`、`subscriptions/SortableSubscriptionRow`、`ChannelSearchRow`、`TranscriptCueRow/TranscriptList`。
 **骨架屏**：`Skeleton.tsx` + `ContentSkeletons` + `PlayerSkeletons`（暗色分支硬编码在 Skeleton 内）。
 **播放器族**（自成一个封闭体系）：`playerStyles.ts`（937 行 StyleSheet，**全库最大硬编码热点**：62 处 hex/25 处 rgba/39 处 fontSize，`theme.colors` 引用 0）+ `playerChrome/playerSheets/playerRuntime/playerHelpers` + `src/ui/player/` 14 个子组件。播放页样式几乎全部写死，Trancy 对齐要专门做一轮。
@@ -71,8 +71,8 @@
 - 依赖 expo-router 默认注册（无显式 Stack.Screen，走默认转场）：`history`（学习页/我的页 push）、`settings/playback`、`youtube-account`（我的/播放器/VideoStage push）、`watch`（33 行深链跳转壳）。改这些屏的转场需先在 `app/_layout.tsx` 补注册。
 - `app/+not-found.tsx` 404 壳；`app/_layout.tsx`（223 行）是主题/背景/设置壳/Alert/Toast 的宿主。
 
-## 7. 与 KISA-21 Trancy 实测的差异提示
+## 7. 与 Trancy 实测的差异提示
 
-- 现色板注释自称"参照 Trancy 实测 #F7F6FB / #0C0B11"，但 KISA-21 实测为 **#F5F5FA / #110F10**，Tab 栏实测 `#E8EFF6`（现 `#F1F0F5`），卡片深色为偏蓝灰 `#242B30`（现 `#141318`）。换 token 值时以 KISA-21 表为准，一次改 `LIGHT_NEUTRAL`/`DARK_NEUTRAL`/`STATUS_SOFT` 即全局生效。
+- 现色板注释自称"参照 Trancy 实测 #F7F6FB / #0C0B11"，但设计规格实测为 **#F5F5FA / #110F10**，Tab 栏实测 `#E8EFF6`（现 `#F1F0F5`），卡片深色为偏蓝灰 `#242B30`（现 `#141318`）。换 token 值时以设计规格表为准，一次改 `LIGHT_NEUTRAL`/`DARK_NEUTRAL`/`STATUS_SOFT` 即全局生效。
 - Trancy 的次强调紫（字幕/AI 元素 `#7230D2` 系）现体系没有对应 token——`ThemeColors` 需要新增语义键（如 `secondary`/`aiAccent`），不要复用 `primary`。
 - 词卡计数三色（新=蓝/学习中=橙/待复习=绿）、filter chip 双态（透明描边/实心）在现 token 中也无对应键，同上新增。

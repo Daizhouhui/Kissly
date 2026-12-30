@@ -9,7 +9,7 @@
 |---|---|---|---|
 | L0 | [`../AGENTS.md`](../AGENTS.md) | 每个会话自动加载；必读 | 短，硬规则 + 路由 |
 | L1 | [`handoff.md`](handoff.md) | **新会话首次**了解当前状态与待办；只读一次 | 一页交接 |
-| L1 | [`multi-agent-workflow.md`](multi-agent-workflow.md) | 用户确认开启多智能体开发后，总控与子 Agent 必读 | 协同流程权威说明 |
+| L1 | [`multi-agent-workflow.md`](multi-agent-workflow.md) | 用户确认开启多智能体开发后，总控与**每个子 Agent** 开工必读 | 多 Agent 协同流程权威说明：角色、波次、派单、门禁与报告纪律 |
 | L1 | [`development.md`](development.md) | 开始写码 / 提交 / 验证前 | 通用开发规范 |
 | L1 | [`local-debug.md`](local-debug.md) | 真机、Metro 热更新、adb、CDP、构建 | 操作手册 |
 | L2 | [`architecture/README.md`](architecture/README.md) | 需要查领域架构细节时先看索引，再只开对应文件 | 领域深度说明 |
@@ -21,7 +21,7 @@
 
 | 任务类型 | 先读 | 需要时再加 | 明确不要读 |
 |---|---|---|---|
-| 多 Agent 协同 / 总控 / 派单 / 并行开发 | `multi-agent-workflow.md` | 子任务按自身领域路由加读 1 份 | 无关领域文档 |
+| 多 Agent 协同 / 总控 / 派单 / 并行开发 | `multi-agent-workflow.md`（总控与每个子 Agent 必读） | 子任务按自身领域路由加读 1 份 | 无关领域文档 |
 | 通用 Bug / 功能开发 | `development.md` | 命中领域的 `architecture/*.md` | 无关领域文档 |
 | 精听 / 跟读 / 口语评分 / ASR / 录音 | `architecture/speaking.md` | 涉及播放器 UI/播放链路才读 `architecture/player.md` | **`architecture/learning.md`** |
 | 生词本 / 单词卡 / 闪卡 / SRS / 学习计划 / 学习统计 | `architecture/learning.md` | 查词加 `architecture/dictionary.md` | `architecture/speaking.md` |

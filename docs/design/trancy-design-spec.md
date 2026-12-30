@@ -1,11 +1,11 @@
-> 说明：设计深参考（原 Capy KISA-21 Trancy 对齐设计规格 v1.2，2026-12-27）。仅视觉 / 样式 / 动效对齐任务读取，读取路由见 [`../index.md`](../index.md)。
-> 文中线程编号、工作树路径、旧截图路径是历史记录，不需要访问；设备绑定只认当前工作树 `.kissly-local.md`。
+> 说明：设计深参考（Trancy 对齐设计规格 v1.2，2026-12-27）。仅视觉 / 样式 / 动效对齐任务读取，读取路由见 [`../index.md`](../index.md)。
+> 文中旧工作树路径、旧截图路径为历史记录，不需要访问；设备绑定只认当前工作树 `.kissly-local.md`。
 
-# KISA-21 · Trancy 对齐设计规格（波次4 全局设计权威）
+# Trancy 对齐设计规格（全局 UI 设计权威）
 
-> **版本 v1.1 · 2026-12-27 · 本文件是波次4 全部 UI 线程（含 KISA-24/25）的设计权威。**
+> **版本 v1.2 · 2026-12-27 · 本文件是全部 UI 线程的设计权威。**
 > 任何线程与本文件冲突时以本文件为准；修改请在下方登记。
-> **版本记录**：v1.0 首版（tokens+逐屏映射）；v1.1 增加 themePalette 令牌映射、Trancy 各屏形态文字描述；v1.2（2026-12-27）按用户补充与 KISA-22 盘点校准：新增 §7 动态背景（内容取色，扩展首页氛围光注册机制）、§8 双端适配、§1.5 缺失语义键（aiAccent 系/计数三色/chip 双态）、§1.6 与现状机制的校准（37 键 + OKLCH 派生、三条明暗不变量、播放器深色优先例外）。
+> **版本记录**：v1.0 首版（tokens+逐屏映射）；v1.1 增加 themePalette 令牌映射、Trancy 各屏形态文字描述；v1.2（2026-12-27）按用户补充与样式系统盘点校准：新增 §7 动态背景（内容取色，扩展首页氛围光注册机制）、§8 双端适配、§1.5 缺失语义键（aiAccent 系/计数三色/chip 双态）、§1.6 与现状机制的校准（37 键 + OKLCH 派生、三条明暗不变量、播放器深色优先例外）。
 >
 > **配套文档**：现状机制盘点见 [`style-system.md`](style-system.md)（同目录 `inventory.json` / `screen-impact.json`，如存在）描述历史现状与热点，本文只定目标；实现时以当前源码为准。
 
@@ -87,7 +87,7 @@
 
 ### 1.5 缺失语义键（现 37 键中没有，命名风格与 themePalette 一致）
 
-> KISA-22 确认现 `ThemeColors` 37 个语义键已覆盖中性面/主色/状态/glass；下面这些是 Trancy 观感必需但体系缺失的，新增键（`ThemeColors` 加字段 + 两套中性表 + OKLCH 派生可复用）：
+> 样式系统盘点确认：现 `ThemeColors` 37 个语义键已覆盖中性面/主色/状态/glass；下面这些是 Trancy 观感必需但体系缺失的，新增键（`ThemeColors` 加字段 + 两套中性表 + OKLCH 派生可复用）：
 
 | 新键 | 浅色 | 深色 | 语义 |
 |---|---|---|---|
@@ -102,7 +102,7 @@
 
 不要复用 `primary` 承载紫色语义（primary 是主题色/品牌色，紫色是 AI/学习语义色，两套独立）。计数三色可再派生 `*Soft` 软底（OKLCH 同工具）。
 
-### 1.6 与现状机制的校准（KISA-22 盘点结论，实现线程必读）
+### 1.6 与现状机制的校准（样式系统盘点结论，实现线程必读）
 
 1. **主题已是全 token 化**：`src/themePalette.ts` 37 个语义键 + OKLCH 自动派生（primaryDeep/Pressed/Soft/Disabled/onPrimary 自动对比度）。换 `LIGHT_NEUTRAL`/`DARK_NEUTRAL`/accent 值即全局换肤，**键名一律不动**；本文 §5 表即换值清单。
 2. **全库没有字号 token**：数百处内联 `fontSize/fontWeight` 是现状，§1.2 字阶就是它们的归宿——实现时按屏替换为语义字号（建议在 `src/theme.ts` 增设 `type` 层级对象，见 §1.2 命名）。
@@ -139,7 +139,7 @@
 
 **我的页**：大标题；搜索设置 pill（同首页搜索样式，白底）；区头 13/600 灰（「账号与数据」等）；分组白卡 r18 内行高 ≈64：36dp 淡色圆角方块图标 + 16/600 标题（可带 13 灰副标题）+ 右值灰 + 20dp chevron；行间细分隔线。嵌套设置页同语言。**外观弹层**：底部 sheet：区头「模式」13 teal；三选 pill 段（浅色/深色/跟随系统，激活=teal 实心白字 h44、非激活=surfaceAlt 灰底）；「配色」区：两选大 pill（色点 24dp + 标签 + 右 ✓）。
 
-### 2.1 P1 播放器（KISA-24 负责；`app/player.tsx`、`src/ui/player/*`、`src/ui/WordLookupSheet.tsx`）
+### 2.1 P1 播放器（`app/player.tsx`、`src/ui/player/*`、`src/ui/WordLookupSheet.tsx`）
 
 | Kissly 现状 | Trancy 对照 | 改什么 |
 |---|---|---|
@@ -150,7 +150,7 @@
 | WordLookupSheet | 白 sheet r28：顶部 X 圆钮左、❤圆钮+✓圆钮右；词名 30dp 800 + 发音喇叭；释义；**例句卡** `#EEF4FB` r14 内含紫高亮短语+译文+喇叭；tag 淡紫 pill（词性/CEFR）；词典条目行+chevron | 重排 sheet 头部为三圆钮行；例句卡样式；tag pill；条目行。数据/回调全保留 |
 | PlayerMoreSettingsSheet | 全屏 sheet：圆角行分组；行内 switch teal+✓；值+chevron 行；禁用行灰+注释"仅 AI 字幕可用"式小字 | 行视觉统一（`SettingsRow`/`SettingSwitchRow` 换 token），分组圆角卡容器 |
 
-### 2.2 P2 首页/feed + 底部导航（KISA-25 负责；`src/app/screens/feed/FeedScreen.tsx`、`FeedChannelChips.tsx`、`src/ui/feed/FeedHeader.tsx`、`ContinueWatchingDeck`、`app/(tabs)/_layout.tsx`）
+### 2.2 P2 首页/feed + 底部导航（`src/app/screens/feed/FeedScreen.tsx`、`FeedChannelChips.tsx`、`src/ui/feed/FeedHeader.tsx`、`ContinueWatchingDeck`、`app/(tabs)/_layout.tsx`）
 
 | Kissly 现状 | Trancy 对照 | 改什么 |
 |---|---|---|
@@ -185,8 +185,8 @@
 ## 3. 实现顺序建议（给 B 段线程）
 
 1. **先改 token**（§5 的 themePalette 映射），再改屏；各线程才能不漂移。
-2. P1 播放器一批（KISA-24）；P2 首页+导航一批（KISA-25）；P3 学习一批；P4 设置一批。
-3. 每批截图对照 `renders/KISA-21/trancy-ref/` 同屏位（注意 Trancy 参考图是 1080×2400，对照时按 1.2 缩放坐标）。
+2. P1 播放器一批；P2 首页+导航一批；P3 学习一批；P4 设置一批。
+3. 每批截图对照设计参考同屏位（注意 Trancy 参考图是 1080×2400，对照时按 1.2 缩放坐标）；旧截图不依赖，需要时在当前工作树 `.artifacts/` 下重新采集。
 
 ## 4. 红线（照录历史产品红线，实现线程必须逐条自检）
 
@@ -230,13 +230,11 @@
 
 **硬约束自检**：`#006689` 对 `#FFFFFF` 5.4:1、对 `#F5F5FA` ≈5.2:1（≥4.5 ✓）；`#84D0F8` 对 `#110F10` ≈9:1、其上深字 `#0B0B0D` ≈9:1（✓）；`#7230D2` 对 `#F5F5FA` ≈7.8:1（✓）。改值后跑 `contrastRatio` 单测（themePalette 已有该工具）。
 
-## 6. 已知环境事实（B 段线程注意）
+## 6. 已知环境事实
 
-- **本线程（KISA-21）自 v1.1 起不再碰任何真机**；24/25 独占各自手机（24=小米15 Pro、25=红米K50）。
-- knny 本机 8081 被另一 worktree 的 Metro 占用（开工时）；本线程 Metro 曾在 **8082**（worktree jam_01MAVR3YMFJNE1WEVDCKXY3AKQ），用 `adb -s XWM74DI7TGV4MVU4 reverse tcp:8081 tcp:8082` 让已装 debug 包（com.kissly.app）加载本 worktree bundle；各线程 Metro 端口按 CREW 分配错开。
-- 本 worktree `node_modules` 是指向 acceptance worktree（jam_01MAVA8HQ1W3HN6JM75CVWQ16Y）的 junction；基线 `tsc --noEmit` 与 `npm test`（1103 tests）全绿。
-- 小米15 Pro 上 YouTube 直连超时（Kissly 视频黑卡"连不上 YouTube"），Trancy 能放——网络/VPN 环境问题，与 UI 无关；播放器视觉验证注意先打通网络。
-- Trancy 已复原浅色、无个人数据入镜像；24/25 用完记得同样复原。
+- 真机验证按当前工作树 `.kissly-local.md` 绑定设备与 Metro 端口分配；当前仅保留 1 条热更新通道（小米15 Pro），红米 K50 暂不开启热更新，需用时先向用户确认。
+- 小米15 Pro 若 YouTube 直连超时会导致 Kissly 视频黑卡；先确认网络/VPN 再判断 UI 问题。
+- Trancy 参考环境不要残留个人数据；验证后恢复浅色、清个人数据（如复用了镜像）。
 ## 7. 动态背景（用户补充：主表面改为内容取色，静态采样值降级为兜底/装饰色）
 
 > Trancy 观察证据：同是视频首页，两次会话的氛围色调与强调色族整体漂移（前次玫瑰氛围 + teal 强调 `#006689`；本次紫粉氛围 + violet 强调 + 淡紫 tab pill，见 `dynamic/dyn-01-home.png` 与 `01-home-videos.png` 对比；精选卡内容已更换）。说明 Trancy 的"背景"不是固定色，而是随内容/系统上下文变化的动态氛围层；其「外观→配色=跟随系统」选项提示部分来自系统动态色。**按用户裁定：Kissly 实现为内容封面取色驱动。**
@@ -259,7 +257,7 @@
 - 播放器：维持 §1.1 播放器暖玫瑰 `#E4DBDB` 系（深色 `#110F10`）。
 - 静态值同时是取色管线不可用时的兜底与调试参照；§1.1 其余中性/文字/状态值全部保持静态，不参与动态。
 
-### 7.3 验证协议（交给 KISA-24/25，各自真机执行）
+### 7.3 验证协议（真机执行）
 
 - 用同一组页面在两种不同内容状态（换精选视频/进不同频道）各截一张首页顶部，对比氛围 hue 是否随内容变化（Trancy 参考：`dynamic/dyn-01-home.png` vs `01-home-videos.png`；Kissly 验证同协议）。
 - 检查点：文字/卡片对比度不随氛围变化（肉眼+`contrastRatio` 单测）、滚动衰减正常、弱网/封面缺失回退静态、切页 240-400ms 平滑。
@@ -270,5 +268,5 @@
 - **断点**：以屏宽 ≈360/400/440dp 为三档微调 gutter（16/20/24）与列表列数；`responsive.ts` 已有按宽度档位的先例可扩展。
 - **密度/字号**：颜色/圆角/字号 token 全局统一（dp 意义一致）；系统字号缩放 1.0/1.5/2.0 双端各测（allowFontScaling 默认开启是红线，见 §1.6-3）；像素密度差异交给 RN 处理，不在规格内做补偿。
 - **色彩**：两台屏的色温/校色差异不追——验证只核对色值写进代码是否一致，不核对两台屏上肉眼是否同色。
-- **验证矩阵**：Android（小米15 Pro，KISA-24）与 iOS 模拟器/真机各自截图核对本规格；Android 自定义 Tab 栏与 iOS NativeTabs 是两套实现，各按 §1.3 规格对齐，**不互相攀比截图**。每屏验证以本机截图 + 规格核对为准，另端作为抽检。
+- **验证矩阵**：Android（小米15 Pro）与 iOS 模拟器/真机各自截图核对本规格；Android 自定义 Tab 栏与 iOS NativeTabs 是两套实现，各按 §1.3 规格对齐，**不互相攀比截图**。每屏验证以本机截图 + 规格核对为准，另端作为抽检。
 

@@ -58,5 +58,5 @@
 ## 遗留说明
 
 - 老版本 `src/core/settingsImport.ts`（JSON 导入解析）与 `src/core/settingsSync.ts`（字段级合并）语义已由 legacy 测试 `test-settings-import.mjs`、`test-settings-sync.mjs` 覆盖；它们属于 `sync`（T4）与 `app-shell`（T6）职责，待对应线程在 jest 中迁移。
-- 老 `src/core/playerQuality.ts` 的 `QualityPref` 值域与默认值已由 `settings.playerQualityPref` 承接；播放器侧画质档位展示/选档逻辑仍归 player 线程（KISA-12），本模块只负责偏好字段、归一化与旧键迁移读取。
+- 老 `src/core/playerQuality.ts` 的 `QualityPref` 值域与默认值已由 `settings.playerQualityPref` 承接；播放器侧画质档位展示/选档逻辑归 player 模块，本模块只负责偏好字段、归一化与旧键迁移读取。
 - 测试：`test/unit/settings-legacy-keys.test.ts`（`playerQualityPref` 值域/默认值/分组/同步/重置/旧键迁移与键归属）、`test/unit/settings-registry-grouping.test.ts`（分组语义归位）。

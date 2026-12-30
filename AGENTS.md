@@ -31,12 +31,12 @@
 ## 3. 文档分层与读取路由
 
 **默认只读：** 本文件 +（新会话首次）`docs/handoff.md`。
-**多智能体/总控任务必读：** `docs/multi-agent-workflow.md`（岗位、派单、并行分支、门禁、合并、中断恢复）。
+**多智能体/总控任务必读：** `docs/multi-agent-workflow.md`（**总控与每个子 Agent 开工必读**：岗位、派单、并行分支、门禁、合并、中断恢复）。
 **再按任务只读 1~2 份对应文档**，不要读整目录，也不要把旧审计报告/看板一次性灌入上下文。
 
 | 任务主题 | 只读这份（按需加关联文档） | 不要读 |
 |---|---|---|
-| 多 Agent 协同 / 总控 / 派单 / 并行开发 / 合并 | `docs/multi-agent-workflow.md` | 无关领域文档（各子任务再按自己的路由读对应领域） |
+| 多 Agent 协同 / 总控 / 派单 / 并行开发 / 合并 | `docs/multi-agent-workflow.md`（总控与每个子 Agent 必读） | 无关领域文档（各子任务再按自己的路由读对应领域） |
 | 通用开发规范 / 工作流 | `docs/development.md` | 各领域 architecture 文档 |
 | 真机 / 热更新 / adb / CDP / 构建 | `docs/local-debug.md` | 业务领域文档 |
 | 精听 / 跟读 / 口语评分 / ASR / 录音 | `docs/architecture/speaking.md`；只有涉及播放器 UI/播放链路才加 `player.md` | **`learning.md`** |
