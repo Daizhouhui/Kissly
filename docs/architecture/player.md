@@ -215,6 +215,8 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
 
 ## 6. 字幕断句、逐词高亮与滚动策略
 
+- 字幕外观口径：字号差值、行高、字重、字体族、数值区间与内置预设统一以 `src/core/settings/subtitleAppearance.ts` 契约和 `src/core/subtitleTypography.ts` 的 `subtitleTextMetrics` 为准；设置页预览与真实三屏（overlay / 逐句稿 / 精听卡）同源，UI 侧不得复制第二份区间、映射或预设表。
+
 ### 6.1 断句（`state/segmentation.ts`）
 
 - 输入：`SubtitleStore.readWindow` 的 ≤128 段窗口（`CueWindow`），不持有全稿 `Cue[]`。
