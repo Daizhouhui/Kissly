@@ -335,9 +335,10 @@ describe('TranscriptList 首尾安全留白与滚动余量（W10-02）', () => {
     });
     await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
 
-    // 默认 scrollMode='top'：活跃句不能贴 header 行被切半行，viewPosition 需带正余量。
+    // 默认 scrollMode='top'：活跃句需越过顶部 16dp alpha 遮罩区，
+    // viewPosition 余量需足够大，避免首行被边缘柔化吃掉。
     const topViewPositions = scrollSpy.mock.calls.map(([params]) => params.viewPosition);
-    expect(topViewPositions.some((v) => typeof v === 'number' && v > 0.01)).toBe(true);
+    expect(topViewPositions.some((v) => typeof v === 'number' && v >= 0.1)).toBe(true);
     scrollSpy.mockRestore();
   });
 

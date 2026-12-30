@@ -64,6 +64,21 @@ export function createTranscriptListStyles(theme: PlayerTheme) {
     list: {
       flex: 1,
     },
+    // 用 alpha 遮罩柔化视口上下边缘：只让列表内容淡出到透明、露出真实氛围底，
+    // 不叠加任何背景色，避免与动态氛围渐变形成色差硬带。
+    fadeMask: {
+      flex: 1,
+    },
+    fadeTop: {
+      height: PLAYER_SPACING.md,
+    },
+    fadeMaskSolid: {
+      flex: 1,
+      backgroundColor: '#000',
+    },
+    fadeBottom: {
+      height: PLAYER_SPACING.xl,
+    },
     content: {
       paddingHorizontal: PLAYER_SPACING.md,
       // 首尾安全留白：顶部给 header 行留余量，底部覆盖双语两行末行高度，

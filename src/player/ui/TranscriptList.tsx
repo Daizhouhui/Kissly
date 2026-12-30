@@ -1,6 +1,26 @@
+import MaskedViewNative from '@react-native-masked-view/masked-view';
 import { Ionicons } from '@expo/vector-icons';
-import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { FlatList, Pressable, Text, View, type TextStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+import {
+  FlatList,
+  Pressable,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import type { Cue } from '../../core/captions';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
@@ -20,6 +40,15 @@ import { IconButton, TextButton } from './primitives';
 import { subtitleColorInTranscript, subtitleFamily, PLAYER_TOUCH_TARGET } from './theme';
 import { createTranscriptListStyles } from './transcript-list.styles';
 import { usePlayerStyles } from './themeContext';
+
+// 包内声明沿用旧 React JSX 类型，与 React 19 的类型不兼容，这里按实际 props 做兼容收窄。
+type MaskedViewProps = {
+  style?: StyleProp<ViewStyle>;
+  maskElement: ReactElement;
+  children?: ReactNode;
+};
+const MaskedView = MaskedViewNative as unknown as ComponentType<MaskedViewProps>;
+
 type RowStyle = {
   fontSize: number;
   lineHeight?: number;
@@ -100,8 +129,9 @@ function ActiveSentenceText(props: {
     />
   );
 }
-// top 跟随定位距列表顶部预留的余量比例：活跃句首行不贴 header 行被横向切半行。
-const TOP_VIEW_POSITION = 0.05;
+// top 跟随定位距列表顶部预留的余量比例：活跃句需越过顶部 16dp alpha 遮罩区，
+// 首行保持完整清晰，不被边缘柔化吃掉。
+const TOP_VIEW_POSITION = 0.12;
 // page 模式定位比例：活跃句离开可视区后翻页，保持既有口径。
 const PAGE_VIEW_POSITION = 0.35;
 // scrollToIndex 失败、改用估算 offset 兜底时预留的顶部余量（dp）。
@@ -462,52 +492,63 @@ export function TranscriptList(props: {
         </View>
       </View>
       <View style={styles.listWrap}>
-        <FlatList
-          ref={listRef}
-          data={segments}
-          testID="transcript-scroll-list"
+        <MaskedView
           style={styles.list}
-          keyExtractor={(segment) => `${segment.startIndex}-${segment.endIndex}`}
-          renderItem={({ item, index }) => (
-            <TranscriptRow
-              controller={controller}
-              segment={item}
-              active={index === activeRow}
-              playing={playing}
-              showTranslation={showTranslation}
-              karaokeHighlight={karaokeHighlight}
-              vocabularyHighlight={vocabularyHighlight}
-              vocabularyWords={vocabularyWords}
-              originalStyle={activeOriginalStyle}
-              mutedStyle={mutedStyle}
-              translationStyle={translationStyle}
-              onPress={handlePress}
-              onWordLongPress={handleWordLongPress}
-            />
-          )}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          onTouchStart={() => {
-            userTouchingRef.current = true;
-          }}
-          onTouchEnd={() => {
-            userTouchingRef.current = false;
-          }}
-          onTouchCancel={() => {
-            userTouchingRef.current = false;
-          }}
-          onScrollBeginDrag={() => {
-            clearRetryTimer();
-            if (!following || !userTouchingRef.current) return;
-            controller.act({ kind: 'manualScroll' });
-          }}
-          onScrollToIndexFailed={handleScrollToIndexFailed}
-          initialNumToRender={16}
-          maxToRenderPerBatch={16}
-          windowSize={7}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-        />
+          maskElement={
+            <View style={styles.fadeMask}>
+              <LinearGradient style={styles.fadeTop} colors={['transparent', '#000']} />
+              <View style={styles.fadeMaskSolid} />
+              <LinearGradient style={styles.fadeBottom} colors={['#000', 'transparent']} />
+            </View>
+          }
+        >
+          <FlatList
+            ref={listRef}
+            data={segments}
+            testID="transcript-scroll-list"
+            style={styles.list}
+            keyExtractor={(segment) => `${segment.startIndex}-${segment.endIndex}`}
+            renderItem={({ item, index }) => (
+              <TranscriptRow
+                controller={controller}
+                segment={item}
+                active={index === activeRow}
+                playing={playing}
+                showTranslation={showTranslation}
+                karaokeHighlight={karaokeHighlight}
+                vocabularyHighlight={vocabularyHighlight}
+                vocabularyWords={vocabularyWords}
+                originalStyle={activeOriginalStyle}
+                mutedStyle={mutedStyle}
+                translationStyle={translationStyle}
+                onPress={handlePress}
+                onWordLongPress={handleWordLongPress}
+              />
+            )}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            onTouchStart={() => {
+              userTouchingRef.current = true;
+            }}
+            onTouchEnd={() => {
+              userTouchingRef.current = false;
+            }}
+            onTouchCancel={() => {
+              userTouchingRef.current = false;
+            }}
+            onScrollBeginDrag={() => {
+              clearRetryTimer();
+              if (!following || !userTouchingRef.current) return;
+              controller.act({ kind: 'manualScroll' });
+            }}
+            onScrollToIndexFailed={handleScrollToIndexFailed}
+            initialNumToRender={16}
+            maxToRenderPerBatch={16}
+            windowSize={7}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.content}
+          />
+        </MaskedView>
       </View>
       {!following ? (
         <IconButton
