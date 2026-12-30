@@ -202,6 +202,7 @@ export function VideoCard({
           { color: theme.colors.text },
         ]}
         numberOfLines={titleLines}
+        ellipsizeMode="tail"
       >
         {video.title}
       </Text>
@@ -213,6 +214,7 @@ export function VideoCard({
             { color: theme.colors.textSecondary },
           ]}
           numberOfLines={secondaryLines}
+          ellipsizeMode="tail"
         >
           {video.secondaryTitle}
         </Text>
@@ -225,6 +227,7 @@ export function VideoCard({
             { color: theme.colors.textSecondary },
           ]}
           numberOfLines={1}
+          ellipsizeMode="tail"
         >
           {video.channelTitle}
         </Text>
@@ -233,6 +236,7 @@ export function VideoCard({
         <Text
           style={[styles.meta, isGrid && styles.metaGrid, { color: theme.colors.textTertiary }]}
           numberOfLines={metaLines}
+          ellipsizeMode="tail"
         >
           {meta}
         </Text>
@@ -346,14 +350,14 @@ const styles = StyleSheet.create({
   progressFill: { height: 3 },
   bodyRow: { flex: 1, gap: 3, paddingRight: 40 },
   bodyColumn: { gap: 3, paddingRight: 40 },
-  title: { ...TYPE_SCALE.rowTitle },
+  title: { ...TYPE_SCALE.rowTitle, flexShrink: 1 },
   titleGrid: { fontSize: 14, fontWeight: FONT_WEIGHT.semibold, lineHeight: 19 },
   titleLarge: { fontSize: 17, fontWeight: FONT_WEIGHT.semibold, lineHeight: 24 },
-  secondary: { ...TYPE_SCALE.rowDescription },
+  secondary: { ...TYPE_SCALE.rowDescription, flexShrink: 1 },
   secondaryGrid: { fontSize: 12.5, lineHeight: 17 },
-  channel: { ...TYPE_SCALE.rowDescription },
+  channel: { ...TYPE_SCALE.rowDescription, flexShrink: 1 },
   channelGrid: { fontSize: 12.5, lineHeight: 17 },
-  meta: { fontSize: 12.5, lineHeight: 17 },
+  meta: { fontSize: 12.5, lineHeight: 17, flexShrink: 1 },
   metaGrid: { fontSize: 12, lineHeight: 16 },
   menu: {
     position: 'absolute',

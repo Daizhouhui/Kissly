@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import type { VideoItem } from '@/src/core/library';
 import { formatPercent } from '@/src/app/format';
 import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
@@ -32,8 +33,9 @@ export function remainingMinutes(duration?: number, progress?: number): number |
 const GHOST_LAYERS = 2;
 
 /**
- * 首页「继续观看」叠放卡：整宽行式主卡（左 16:9 缩略图 + 右标题/进度 pill），
- * 背后 2 层右下错位幽灵层表达“后面还有”。幽灵层不响应触摸、不进入读屏。
+ * 首页「继续观看」横滑叠放卡：整宽行式卡片（左 16:9 缩略图 + 右标题/进度 pill），
+ * 横向分页吸附滑动；当前卡背后 2 层右下错位幽灵层表达“后面还有”。
+ * 幽灵层不响应触摸、不进入读屏；非当前页整页隐藏于焦点树且不响应触摸。
  */
 export function WatchingStackDeck({
   watching,
@@ -49,59 +51,74 @@ export function WatchingStackDeck({
   const theme = useTheme();
   const { t } = useI18n();
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
+  const [activeIndex, setActiveIndex] = useState(0);
 
   if (watching.length === 0) return null;
 
-  const item = watching[0];
-  const entry = historyById.get(item.videoId);
-  const percent = watchedPercent(entry?.progress);
-  const remaining = remainingMinutes(item.duration, entry?.progress);
-  const thumbnailFailed = failedIds[item.videoId] === true;
-  const thumbnail = item.thumbnail && !thumbnailFailed ? item.thumbnail : undefined;
+  const safeIndex = Math.min(activeIndex, watching.length - 1);
 
-  const handleLongPress = () => {
-    selectionHaptic();
-    onLongPressVideo?.(item);
+  const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement } = event.nativeEvent;
+    const width = layoutMeasurement.width || 1;
+    const next = Math.round(contentOffset.x / width);
+    if (next >= 0 && next < watching.length) setActiveIndex(next);
   };
 
-  const label = [
-    t('a11y.continueWatchingCard', { title: item.title, percent }),
-    remaining !== null ? t('feed.remainingMinutes', { count: remaining }) : '',
-  ]
-    .filter(Boolean)
-    .join('，');
+  const renderPage = (item: VideoItem, index: number) => {
+    const active = index === safeIndex;
+    const entry = historyById.get(item.videoId);
+    const percent = watchedPercent(entry?.progress);
+    const remaining = remainingMinutes(item.duration, entry?.progress);
+    const thumbnailFailed = failedIds[item.videoId] === true;
+    const thumbnail = item.thumbnail && !thumbnailFailed ? item.thumbnail : undefined;
 
-  const ghosts = Array.from({ length: GHOST_LAYERS }, (_, i) => ({
-    testID: `watching-ghost-${i + 1}`,
-    top: space(i === 0 ? 1.5 : 3),
-    left: space(i === 0 ? 1 : 2),
-  }));
+    const handleLongPress = () => {
+      selectionHaptic();
+      onLongPressVideo?.(item);
+    };
 
-  return (
-    <View style={styles.stackWrap} pointerEvents="box-none">
-      <View style={styles.cardLayer}>
-        {ghosts.map((ghost) => (
-          <View
-            key={ghost.testID}
-            testID={ghost.testID}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={[
-              styles.ghost,
-              {
-                top: ghost.top,
-                left: ghost.left,
-                right: -ghost.left,
-                bottom: -ghost.top,
-                backgroundColor: theme.colors.skeleton,
-                borderColor: theme.colors.border,
-              },
-            ]}
-          />
-        ))}
+    const label = [
+      t('a11y.continueWatchingCard', { title: item.title, percent }),
+      remaining !== null ? t('feed.remainingMinutes', { count: remaining }) : '',
+    ]
+      .filter(Boolean)
+      .join('，');
+
+    const ghosts = Array.from({ length: GHOST_LAYERS }, (_, ghostIndex) => ({
+      testID: `watching-ghost-${ghostIndex + 1}`,
+      top: space(ghostIndex === 0 ? 1.5 : 3),
+      left: space(ghostIndex === 0 ? 1 : 2),
+    }));
+
+    return (
+      <View key={item.videoId} style={styles.page}>
+        {active
+          ? ghosts.map((ghost) => (
+              <View
+                key={ghost.testID}
+                testID={ghost.testID}
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[
+                  styles.ghost,
+                  {
+                    top: ghost.top,
+                    left: ghost.left,
+                    right: -ghost.left,
+                    bottom: -ghost.top,
+                    backgroundColor: theme.colors.skeleton,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+              />
+            ))
+          : null}
         <Pressable
-          testID="watching-main-card"
+          testID={active ? 'watching-main-card' : `watching-card-page-${index}`}
+          pointerEvents={active ? 'auto' : 'none'}
+          accessibilityElementsHidden={!active}
+          importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
           onPress={() => onOpenVideo(item)}
           onLongPress={onLongPressVideo ? handleLongPress : undefined}
           accessibilityRole="button"
@@ -150,7 +167,11 @@ export function WatchingStackDeck({
             ) : null}
           </View>
           <View style={styles.body}>
-            <Text numberOfLines={2} style={[styles.title, { color: theme.colors.text }]}>
+            <Text
+              numberOfLines={2}
+              ellipsizeMode="tail"
+              style={[styles.title, { color: theme.colors.text }]}
+            >
               {item.title}
             </Text>
             {remaining !== null ? (
@@ -176,6 +197,25 @@ export function WatchingStackDeck({
           </View>
         </Pressable>
       </View>
+    );
+  };
+
+  return (
+    <View style={styles.stackWrap} pointerEvents="box-none">
+      <ScrollView
+        testID="watching-deck-list"
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        nestedScrollEnabled
+        directionalLockEnabled
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        style={styles.deckList}
+        contentContainerStyle={styles.deckContent}
+      >
+        {watching.map((item, index) => renderPage(item, index))}
+      </ScrollView>
     </View>
   );
 }
@@ -188,7 +228,9 @@ const styles = StyleSheet.create({
     paddingRight: space(2),
     paddingBottom: space(3),
   },
-  cardLayer: { position: 'relative' },
+  deckList: { flexGrow: 0 },
+  deckContent: { flexDirection: 'row' },
+  page: { position: 'relative', width: '100%' },
   ghost: {
     position: 'absolute',
     borderRadius: 16,
@@ -225,6 +267,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.body,
     fontWeight: FONT_WEIGHT.semibold,
     lineHeight: 19,
+    flexShrink: 1,
   },
   pill: {
     flexDirection: 'row',
