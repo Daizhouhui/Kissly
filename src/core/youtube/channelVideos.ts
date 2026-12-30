@@ -1,6 +1,6 @@
 import { BROWSER_HEADERS, httpJson } from '../http';
 import { tr } from '../i18n';
-import { loadCachedEntry, saveCached } from '../storage';
+import type { KeyValueStore } from '../foundation/kv';
 import { VideoItem } from '../types';
 import {
   CHANNEL_FIRST_CACHE_PREFIX,
@@ -62,13 +62,34 @@ export function peekChannelVideoPage(
   return cached.page;
 }
 
+type PersistedFirstPage = { at: number; value: ChannelVideoPage };
+
+function persistedFirstPageKey(channelId: string): string {
+  return `${CHANNEL_FIRST_CACHE_PREFIX}${channelId}`;
+}
+
+async function readPersistedFirstPage(
+  kv: KeyValueStore,
+  channelId: string,
+): Promise<PersistedFirstPage | null> {
+  const key = persistedFirstPageKey(channelId);
+  const entry = await kv.get<PersistedFirstPage>(key);
+  if (!entry || typeof entry !== 'object' || typeof entry.at !== 'number') return null;
+  if (Date.now() - entry.at > FEED_STORE_TTL) {
+    // A stale entry will never be read again. Delete it so snapshots do not
+    // accumulate forever; the delete itself is best effort.
+    void kv.delete(key).catch(() => undefined);
+    return null;
+  }
+  return entry;
+}
+
 export async function loadChannelFirstPage(
-  channelId: string
+  channelId: string,
+  kv?: KeyValueStore
 ): Promise<ChannelVideoPage | null> {
-  const entry = await loadCachedEntry<ChannelVideoPage>(
-    `${CHANNEL_FIRST_CACHE_PREFIX}${channelId}`,
-    FEED_STORE_TTL
-  );
+  if (!kv) return null;
+  const entry = await readPersistedFirstPage(kv, channelId);
   if (!entry) return null;
   // Preserve the persisted timestamp so a no-force fetch cannot treat a
   // six-day-old snapshot as a fresh five-minute page cache hit.
@@ -78,10 +99,16 @@ export async function loadChannelFirstPage(
 
 export async function saveChannelFirstPage(
   channelId: string,
-  page: ChannelVideoPage
+  page: ChannelVideoPage,
+  kv?: KeyValueStore
 ): Promise<void> {
-  if (!page.items.length) return;
-  await saveCached(`${CHANNEL_FIRST_CACHE_PREFIX}${channelId}`, page);
+  if (!page.items.length || !kv) return;
+  try {
+    await kv.set(persistedFirstPageKey(channelId), { at: Date.now(), value: page });
+  } catch {
+    // Persistence is best effort, mirroring the legacy saveCached behavior:
+    // a write failure must not break the in-memory cache or the UI.
+  }
 }
 
 function textOf(value: any): string {

@@ -15,6 +15,10 @@ export type SubtitleMode = 'bilingual' | 'original' | 'translation';
 
 export type BackgroundStyle = 'subtle' | 'soft' | 'tinted';
 
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+export type ThemeAccent = 'blue' | 'violet' | 'red' | 'amber' | 'teal' | 'rose' | 'olive' | 'cocoa';
+
 export type DiscoverLayout = 'list' | 'grid' | 'large';
 
 export type TitleTranslationMode = 'none' | 'bilingual' | 'translation';
@@ -118,8 +122,8 @@ export type Settings = {
   titleTranslationMode: TitleTranslationMode;
   defaultTab: DefaultTab;
   discoverLayout: DiscoverLayout;
-  theme: 'system' | 'light' | 'dark';
-  themeAccent: 'blue' | 'violet' | 'red' | 'amber' | 'teal' | 'rose' | 'olive' | 'cocoa';
+  theme: ThemePreference;
+  themeAccent: ThemeAccent;
   bgStyle: BackgroundStyle;
   keepAwake: boolean;
   speechRate: number;
