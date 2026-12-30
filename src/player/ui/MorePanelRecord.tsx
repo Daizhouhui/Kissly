@@ -7,13 +7,14 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { announce } from '../../app/a11y/liveRegion';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { usePlayerT } from './hooks';
 import { SectionTitle, TextButton } from './primitives';
-import { PLAYER_FONT_SIZE, PLAYER_SPACING, type PlayerTheme } from './theme';
+import { PLAYER_SPACING } from './theme';
 import { usePlayerStyles } from './themeContext';
 
 export function MorePanelRecord(props: { controller: PlayerController }) {
@@ -27,6 +28,10 @@ export function MorePanelRecord(props: { controller: PlayerController }) {
   const [uri, setUri] = useState<string | null>(null);
   const [message, setMessage] = useState<string>(() => playerT('more.recordHint'));
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    announce(message);
+  }, [message]);
 
   useEffect(() => {
     return () => {
@@ -125,6 +130,7 @@ export function MorePanelRecord(props: { controller: PlayerController }) {
             label={playerT('more.recordStop')}
             onPress={() => void stop()}
             disabled={busy}
+            checked
             testID="record-stop"
           />
         ) : (
@@ -132,6 +138,7 @@ export function MorePanelRecord(props: { controller: PlayerController }) {
             label={playerT('more.recordStart')}
             onPress={() => void start()}
             disabled={busy}
+            checked={recording}
             testID="record-start"
           />
         )}
@@ -148,21 +155,16 @@ export function MorePanelRecord(props: { controller: PlayerController }) {
           testID="record-delete"
         />
       </View>
-      <Text style={styles.hint}>{playerT('more.recordHint')}</Text>
     </View>
   );
 }
 
-const createStyles = (theme: PlayerTheme) =>
+const createStyles = () =>
   StyleSheet.create({
     actions: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: PLAYER_SPACING.xs,
       paddingVertical: PLAYER_SPACING.sm,
-    },
-    hint: {
-      color: theme.colors.textMuted,
-      fontSize: PLAYER_FONT_SIZE.small,
     },
   });

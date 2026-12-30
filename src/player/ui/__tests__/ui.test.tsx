@@ -36,7 +36,14 @@ import {
 } from '../primitives';
 import { PRESS_FEEDBACK, PRESS_FEEDBACK_MS } from '../pressFeedback';
 import { ProgressRail } from '../ProgressRail';
-import { RAIL_HIT_HEIGHT } from '../theme';
+import {
+  CHECKBOX_SIZE,
+  hexWithAlpha,
+  RAIL_HIT_HEIGHT,
+  SHEET_MAX_WIDTH,
+  SWITCH_KNOB_SIZE,
+  TIMERS,
+} from '../theme';
 import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
@@ -1576,6 +1583,79 @@ describe('W11-B3 touch targets', () => {
     const word = screen.getByText('Hello');
     expect(word.props.accessibilityRole).toBe('button');
     expect(word.props.accessibilityLabel).toBe('Hello · Hello world');
+  });
+});
+
+describe('W11-B3 token and timer constants', () => {
+  it('keeps sparse timer intervals in themed tokens', () => {
+    expect(TIMERS.karaokeHighlight).toBe(100);
+    expect(TIMERS.sleepCountdown).toBe(500);
+    expect(TIMERS.sleepChip).toBe(1000);
+  });
+
+  it('hexWithAlpha overlays alpha on 6-digit hex and falls back for rgba', () => {
+    expect(hexWithAlpha('#1A2B3C', 0.5)).toBe('rgba(26,43,60,0.5)');
+    expect(hexWithAlpha('rgba(10,20,30,0.8)', 0.4)).toBe('rgba(10,20,30,0.4)');
+  });
+
+  it('exposes checkbox, switch knob and sheet dimension tokens', () => {
+    expect(CHECKBOX_SIZE).toBe(24);
+    expect(SWITCH_KNOB_SIZE).toBe(22);
+    expect(SHEET_MAX_WIDTH).toBe(560);
+  });
+});
+
+describe('W11-B3 roles and accessible states', () => {
+  it('NoticeToast keeps the alert role and a tap-to-dismiss hint', async () => {
+    await render(
+      <Wrapper>
+        <NoticeToast tone="info" messageKey="more.recordHint" onDismiss={() => undefined} />
+      </Wrapper>,
+    );
+    const toast = screen.getByRole('alert');
+    expect(toast.props.accessibilityHint).toBe(playerT('common.tapToDismiss'));
+  });
+
+  it('non-interactive chips expose no button role and no press handler', async () => {
+    const onPress = jest.fn();
+    await render(
+      <Wrapper>
+        <Chip label="1.25x" active interactive={false} onPress={onPress} />
+      </Wrapper>,
+    );
+    const chip = screen.getByLabelText('1.25x');
+    expect(chip.props.accessibilityRole).toBe('none');
+    expect(chip.props.onPress).toBeUndefined();
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('OptionRow forwards its hint as the accessibility hint', async () => {
+    await render(
+      <Wrapper>
+        <OptionRow label="Rate" hint={playerT('common.open')} onPress={() => undefined} />
+      </Wrapper>,
+    );
+    expect(screen.getByLabelText('Rate').props.accessibilityHint).toBe(playerT('common.open'));
+  });
+
+  it('TextButton reports its checked state to accessibility', async () => {
+    await render(
+      <Wrapper>
+        <TextButton label="Stop" checked onPress={() => undefined} />
+      </Wrapper>,
+    );
+    expect(screen.getByLabelText('Stop').props.accessibilityState.checked).toBe(true);
+  });
+
+  it('more panel navigation rows carry the open hint', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'more' });
+    });
+    expect(screen.getByTestId('more-entry-rate').props.accessibilityHint).toBe(
+      playerT('common.open'),
+    );
   });
 });
 

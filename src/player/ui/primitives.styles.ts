@@ -1,6 +1,17 @@
 import { StyleSheet } from 'react-native';
 
-import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
+import {
+  CHECKBOX_BORDER,
+  CHECKBOX_SIZE,
+  PLAYER_FONT_SIZE,
+  PLAYER_RADIUS,
+  PLAYER_SPACING,
+  SHEET_MAX_HEIGHT_RATIO,
+  SHEET_MAX_WIDTH,
+  SWITCH_KNOB_SIZE,
+  SWITCH_TRACK,
+  type PlayerTheme,
+} from './theme';
 
 export function createPrimitivesStyles(theme: PlayerTheme) {
   return StyleSheet.create({
@@ -111,10 +122,10 @@ export function createPrimitivesStyles(theme: PlayerTheme) {
       lineHeight: 18,
     },
     checkDot: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      borderWidth: 1.5,
+      width: CHECKBOX_SIZE,
+      height: CHECKBOX_SIZE,
+      borderRadius: CHECKBOX_SIZE / 2,
+      borderWidth: CHECKBOX_BORDER,
       borderColor: theme.colors.border,
       alignItems: 'center',
       justifyContent: 'center',
@@ -124,21 +135,21 @@ export function createPrimitivesStyles(theme: PlayerTheme) {
       borderColor: theme.colors.primary,
     },
     switchTrack: {
-      width: 48,
-      height: 28,
-      borderRadius: 14,
+      width: SWITCH_TRACK.width,
+      height: SWITCH_TRACK.height,
+      borderRadius: SWITCH_TRACK.height / 2,
       backgroundColor: theme.colors.chipBg,
-      padding: 3,
+      padding: SWITCH_TRACK.padding,
       justifyContent: 'center',
     },
     switchTrackOn: {
       backgroundColor: theme.colors.primary,
     },
     switchKnob: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      backgroundColor: '#FFFFFF',
+      width: SWITCH_KNOB_SIZE,
+      height: SWITCH_KNOB_SIZE,
+      borderRadius: SWITCH_KNOB_SIZE / 2,
+      backgroundColor: theme.onVideo.text,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: StyleSheet.hairlineWidth,
@@ -190,9 +201,9 @@ export function createPrimitivesStyles(theme: PlayerTheme) {
     },
     sheet: {
       width: '100%',
-      maxWidth: 560,
+      maxWidth: SHEET_MAX_WIDTH,
       alignSelf: 'center',
-      maxHeight: '86%',
+      maxHeight: `${SHEET_MAX_HEIGHT_RATIO * 100}%`,
       backgroundColor: theme.colors.sheetBg,
       borderTopLeftRadius: PLAYER_RADIUS.modal,
       borderTopRightRadius: PLAYER_RADIUS.modal,

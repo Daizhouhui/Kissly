@@ -5,6 +5,7 @@ import { playerT, type PlayerMessageKey } from '../i18n';
 import { extrapolateKaraokeTime } from '../state/clock';
 import type { PlayerController } from '../state/controller';
 import type { PlayerState } from '../state/types';
+import { TIMERS } from './theme';
 
 export function usePlayerSelector<T>(
   controller: PlayerController,
@@ -67,7 +68,7 @@ export function useKaraokeClock(
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!enabled || !playing) return;
-    const timer = setInterval(() => setNow(Date.now()), 100);
+    const timer = setInterval(() => setNow(Date.now()), TIMERS.karaokeHighlight);
     return () => clearInterval(timer);
   }, [enabled, playing]);
   if (!enabled || !playing) return base;

@@ -24,6 +24,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusView } from '../../app/a11y/focus';
 import { A11Y_ROLES } from '../../app/a11y/roles';
+import { useReducedMotion } from '../../app/a11y/useReducedMotion';
+import { selectionHaptic } from '../../app/platform/haptics';
 import { playerT } from '../i18n';
 import { CONTROL_SIZE, PLAYER_SPACING } from './theme';
 import { createPrimitivesStyles } from './primitives.styles';
@@ -90,6 +92,7 @@ export function TextButton(props: {
   onPress: () => void;
   active?: boolean;
   disabled?: boolean;
+  checked?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -99,7 +102,11 @@ export function TextButton(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      accessibilityState={{ disabled: props.disabled === true, selected: props.active === true }}
+      accessibilityState={{
+        disabled: props.disabled === true,
+        selected: props.active === true,
+        checked: props.checked === true,
+      }}
       disabled={props.disabled}
       onPress={props.onPress}
       onPressIn={press.onPressIn}
@@ -129,18 +136,21 @@ export function Chip(props: {
   label: string;
   onPress?: () => void;
   active?: boolean;
+  /** 纯展示胶囊：无 onPress 时非交互，不下发 button role（默认有 onPress 即交互）。 */
+  interactive?: boolean;
   testID?: string;
 }) {
   const { styles } = usePlayerStyles(createPrimitivesStyles);
   const press = usePressFeedback();
+  const interactive = props.onPress != null && props.interactive !== false;
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={interactive ? 'button' : 'none'}
       accessibilityLabel={props.label}
       accessibilityState={{ selected: props.active === true }}
-      onPress={props.onPress}
-      onPressIn={press.onPressIn}
-      onPressOut={press.onPressOut}
+      onPress={interactive ? props.onPress : undefined}
+      onPressIn={interactive ? press.onPressIn : undefined}
+      onPressOut={interactive ? press.onPressOut : undefined}
       testID={props.testID}
       hitSlop={6}
       style={[styles.chip, props.active && styles.chipActive]}
@@ -201,6 +211,7 @@ export function OptionRow(props: {
   onPress: () => void;
   testID?: string;
   trailing?: ReactNode;
+  hint?: string;
 }) {
   const { theme, styles } = usePlayerStyles(createPrimitivesStyles);
   const press = usePressFeedback();
@@ -208,6 +219,7 @@ export function OptionRow(props: {
     <Pressable
       accessibilityRole={A11Y_ROLES.button}
       accessibilityLabel={props.description ? `${props.label} · ${props.description}` : props.label}
+      accessibilityHint={props.hint}
       accessibilityState={{ selected: props.selected === true }}
       onPress={props.onPress}
       onPressIn={press.onPressIn}
@@ -252,7 +264,10 @@ export function ToggleRow(props: {
       accessibilityRole={A11Y_ROLES.switch}
       accessibilityLabel={props.description ? `${props.label} · ${props.description}` : props.label}
       accessibilityState={{ checked: props.value }}
-      onPress={() => props.onToggle(!props.value)}
+      onPress={() => {
+        selectionHaptic();
+        props.onToggle(!props.value);
+      }}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
       testID={props.testID}
@@ -332,6 +347,7 @@ export function Sheet(props: {
 }) {
   const { styles } = usePlayerStyles(createPrimitivesStyles);
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const close = props.onRequestClose ?? props.onClose;
   const closeRef = useRef<ElementRef<typeof Pressable> | null>(null);
 
@@ -342,7 +358,12 @@ export function Sheet(props: {
   }, [props.visible]);
 
   return (
-    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={close}>
+    <Modal
+      visible={props.visible}
+      transparent
+      animationType={reducedMotion ? 'fade' : 'slide'}
+      onRequestClose={close}
+    >
       <KeyboardAvoidingView
         style={styles.sheetBackdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

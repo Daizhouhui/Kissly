@@ -18,6 +18,10 @@ import { subtitleTextMetrics } from '../../core/subtitleTypography';
 import {
   PLAYER_RADIUS,
   PLAYER_SPACING,
+  SUBTITLE_BAR_OFFSET_CLEAN,
+  SUBTITLE_BAR_OFFSET_CONTROLS,
+  SUBTITLE_BOTTOM_CLAMP,
+  SUBTITLE_BOTTOM_SAFE,
   SUBTITLE_COLORS,
   createOnVideoTheme,
   subtitleBlockBackground,
@@ -112,10 +116,10 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
   const originalColor = SUBTITLE_COLORS[settings.originalColor] ?? theme.onVideo.text;
   const translationColor = SUBTITLE_COLORS[settings.translationColor] ?? theme.onVideo.text;
   const top = Math.max(0, Math.min(0.9, settings.landscapePosition));
-  const barOffset = controlsVisible ? 184 : 16;
+  const barOffset = controlsVisible ? SUBTITLE_BAR_OFFSET_CONTROLS : SUBTITLE_BAR_OFFSET_CLEAN;
   const bottom = Math.min(
-    Math.max(0, windowHeight - 80),
-    Math.max(0, (1 - top) * Math.max(0, windowHeight - 60)) + barOffset,
+    Math.max(0, windowHeight - SUBTITLE_BOTTOM_CLAMP),
+    Math.max(0, (1 - top) * Math.max(0, windowHeight - SUBTITLE_BOTTOM_SAFE)) + barOffset,
   );
   const subtitleLabel = [cue.text, showTranslated && cue.translation ? cue.translation : null]
     .filter(Boolean)

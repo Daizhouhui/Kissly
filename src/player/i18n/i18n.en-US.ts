@@ -6,6 +6,8 @@ export const EN_US: Record<PlayerMessageKey, string> = {
   'common.retry': 'Retry',
   'common.cancel': 'Cancel',
   'common.close': 'Close',
+  'common.tapToDismiss': 'Tap to dismiss',
+  'common.open': 'Open',
   'common.confirm': 'Confirm',
   'common.loading': 'Loading…',
   'common.error': 'Something went wrong',

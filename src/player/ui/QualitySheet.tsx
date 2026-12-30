@@ -40,7 +40,6 @@ export function QualitySheet(props: { controller: PlayerController }) {
               })}
         </Text>
       </View>
-      <SectionTitle title={playerT('quality.sheetTitle')} />
       <RowGroup>
         <OptionRow
           label={playerT('quality.auto')}

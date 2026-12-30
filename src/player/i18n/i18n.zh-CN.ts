@@ -4,6 +4,8 @@ export const ZH_CN = {
   'common.retry': '重试',
   'common.cancel': '取消',
   'common.close': '关闭',
+  'common.tapToDismiss': '点击关闭',
+  'common.open': '打开',
   'common.confirm': '确认',
   'common.loading': '加载中…',
   'common.error': '出错了',

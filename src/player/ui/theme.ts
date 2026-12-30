@@ -220,6 +220,17 @@ export const MOTION = {
   press: 140,
   fade: 180,
   sheet: 280,
+  ambient: 320,
+} as const;
+
+/** 低频定时器间隔（ms）：只驱动倒计时/高亮补间文案，不在手势帧路径上。 */
+export const TIMERS = {
+  /** 卡拉 OK 逐词高亮补间，仅播放且启用时运行。 */
+  karaokeHighlight: 100,
+  /** 睡眠倒计时面板剩余文案刷新。 */
+  sleepCountdown: 500,
+  /** 进度轨睡眠 chip 剩余文案刷新。 */
+  sleepChip: 1000,
 } as const;
 
 export const TYPE = {
@@ -273,6 +284,16 @@ function rgbaWithAlpha(rgba: string, alpha: number): string {
   const match = rgba.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
   if (!match) return rgba;
   return `rgba(${match[1]},${match[2]},${match[3]},${alpha})`;
+}
+
+/**
+ * 给 6 位 hex 主题色叠加 alpha；非 6 位（rgba() / 缩写 hex）回退 rgbaWithAlpha，
+ * 不再用后缀拼 `00/66` 这类依赖 6 位 hex 的写法。
+ */
+export function hexWithAlpha(hex: string, alpha: number): string {
+  const value = hex.replace('#', '');
+  if (value.length === 6) return withAlpha(hex, alpha);
+  return rgbaWithAlpha(hex, alpha);
 }
 
 /**
@@ -330,4 +351,29 @@ export const CONTROL_SIZE = 44;
 /** 进度轨命中区高度（视觉轨道保持 4px，命中区按 44pt 触控目标）。 */
 export const RAIL_HIT_HEIGHT = PLAYER_TOUCH_TARGET.minimum;
 export const SHEET_MAX_HEIGHT_RATIO = 0.86;
+/** 弹层横向最大宽度（宽屏设备居中限宽）。 */
+export const SHEET_MAX_WIDTH = 560;
 export const MAX_FONT_SCALE = 1.5;
+
+/** 单选/复选圆点尺寸与描边。 */
+export const CHECKBOX_SIZE = 24;
+export const CHECKBOX_BORDER = 1.5;
+
+/** 开关轨道/旋钮尺寸刻度（track 圆角为高度一半，knob 圆角为尺寸一半）。 */
+export const SWITCH_TRACK = {
+  width: 48,
+  height: 28,
+  padding: 3,
+} as const;
+export const SWITCH_KNOB_SIZE = 22;
+
+/** 横屏字幕纵向定位补偿：底部控制条出现时避让条高，清洁态留边距。 */
+export const SUBTITLE_BAR_OFFSET_CONTROLS = 184;
+export const SUBTITLE_BAR_OFFSET_CLEAN = 16;
+export const SUBTITLE_BOTTOM_SAFE = 60;
+export const SUBTITLE_BOTTOM_CLAMP = 80;
+
+/** 状态/错误卡片图标与徽标定位刻度。 */
+export const STATUS_CARD_MAX_WIDTH = 320;
+export const STATUS_ICON_SIZE = 48;
+export const AD_BADGE_FULLSCREEN_TOP = 56;

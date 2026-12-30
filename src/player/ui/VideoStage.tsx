@@ -24,10 +24,13 @@ import { usePlayerSelector, usePlayerT } from './hooks';
 import { OverlaySubtitle } from './OverlaySubtitle';
 import { TextButton } from './primitives';
 import {
+  AD_BADGE_FULLSCREEN_TOP,
   DEFAULT_PLAYER_THEME,
   PLAYER_FONT_SIZE,
   PLAYER_RADIUS,
   PLAYER_SPACING,
+  STATUS_CARD_MAX_WIDTH,
+  STATUS_ICON_SIZE,
   TYPE,
   createOnVideoTheme,
   type PlayerTheme,
@@ -297,12 +300,12 @@ const createStyles = (theme: PlayerTheme) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: theme.colors.hairline,
       boxShadow: theme.shadow.card,
-      maxWidth: 320,
+      maxWidth: STATUS_CARD_MAX_WIDTH,
     },
     statusIcon: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
+      width: STATUS_ICON_SIZE,
+      height: STATUS_ICON_SIZE,
+      borderRadius: STATUS_ICON_SIZE / 2,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: theme.colors.amberSoft,
@@ -334,7 +337,7 @@ const createStyles = (theme: PlayerTheme) =>
       zIndex: 7,
     },
     adBadgeFullscreen: {
-      top: 56,
+      top: AD_BADGE_FULLSCREEN_TOP,
     },
     adText: {
       color: theme.colors.warning,

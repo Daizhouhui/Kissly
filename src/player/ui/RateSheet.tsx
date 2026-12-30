@@ -24,7 +24,11 @@ export function RateSheet(props: { controller: PlayerController }) {
   return (
     <Sheet visible={visible} title={playerT('rate.sheetTitle')} onClose={close} testID="rate-sheet">
       <View style={styles.current}>
-        <Chip label={playerT('rate.value', { rate: formatRate(rate) })} active />
+        <Chip
+          label={playerT('rate.value', { rate: formatRate(rate) })}
+          active
+          interactive={false}
+        />
       </View>
       <View style={styles.grid}>
         {presets.map((value) => (

@@ -5,7 +5,7 @@ import type { SubtitleExportFormat, SubtitleExportMode } from '../../core/captio
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { usePlayerSelector, usePlayerT } from './hooks';
-import { Chip, OptionRow, SectionTitle, TextButton } from './primitives';
+import { Chip, OptionRow, RowGroup, SectionTitle, TextButton } from './primitives';
 import { PLAYER_FONT_SIZE, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 
@@ -89,12 +89,14 @@ export function MorePanelExport(props: { controller: PlayerController }) {
           testID="export-share"
         />
       </View>
-      <OptionRow
-        label={playerT('more.exportPdf')}
-        description={playerT('more.exportPdfDesc', { count: cueCount, suffix: pdfSuffix })}
-        onPress={() => controller.act({ kind: 'exportPdf' })}
-        testID="export-pdf"
-      />
+      <RowGroup>
+        <OptionRow
+          label={playerT('more.exportPdf')}
+          description={playerT('more.exportPdfDesc', { count: cueCount, suffix: pdfSuffix })}
+          onPress={() => controller.act({ kind: 'exportPdf' })}
+          testID="export-pdf"
+        />
+      </RowGroup>
     </View>
   );
 }

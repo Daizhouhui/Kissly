@@ -4,13 +4,22 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
+import { useReducedMotion } from '../../app/a11y/useReducedMotion';
+import { selectionHaptic } from '../../app/platform/haptics';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { selectSeekDisplayTime } from '../state/selectors';
 import { formatSleepRemaining } from '../state/sleep';
 import { formatTime } from './format';
 import { useBuffer, usePlaybackClock, usePlayerSelector, usePlayerT } from './hooks';
-import { PLAYER_FONT_SIZE, PLAYER_SPACING, RAIL_HIT_HEIGHT, TYPE, type PlayerTheme } from './theme';
+import {
+  PLAYER_FONT_SIZE,
+  PLAYER_SPACING,
+  RAIL_HIT_HEIGHT,
+  TIMERS,
+  TYPE,
+  type PlayerTheme,
+} from './theme';
 import { usePlayerStyles } from './themeContext';
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
@@ -27,6 +36,7 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
   const adPlaying = usePlayerSelector(controller, (state) => state.adPlaying);
   const sleepDeadline = usePlayerSelector(controller, (state) => state.sleepTimer.deadlineAt);
 
+  const reducedMotion = useReducedMotion();
   const [dragging, setDragging] = useState(false);
   const [trackWidth, setTrackWidth] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -52,7 +62,7 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
   useEffect(() => {
     if (sleepDeadline == null) return;
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), TIMERS.sleepChip);
     return () => clearInterval(timer);
   }, [sleepDeadline]);
 
@@ -87,7 +97,10 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
       committedRef.current = true;
       setDragging(false);
       isDragging.set(0);
-      if (target != null) controller.act({ kind: 'seekCommit', target });
+      if (target != null) {
+        selectionHaptic();
+        controller.act({ kind: 'seekCommit', target });
+      }
     })
     .onFinalize(() => {
       if (committedRef.current) return;
@@ -137,7 +150,12 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
           <Animated.View
             accessibilityElementsHidden
             pointerEvents="none"
-            style={[styles.knob, dragging && styles.knobActive, knobStyle]}
+            style={[
+              styles.knob,
+              dragging && styles.knobActive,
+              !reducedMotion && dragging && styles.knobScale,
+              knobStyle,
+            ]}
           />
         </View>
       </GestureDetector>
@@ -247,7 +265,9 @@ const createStyles = (theme: PlayerTheme) =>
       boxShadow: theme.shadow.knob,
     },
     knobActive: {
-      transform: [{ scale: 1.25 }],
       backgroundColor: theme.colors.primary,
+    },
+    knobScale: {
+      transform: [{ scale: 1.25 }],
     },
   });
