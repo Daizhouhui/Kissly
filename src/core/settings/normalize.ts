@@ -13,9 +13,20 @@ import {
   MIN_REQUEST_TIMEOUT_MS,
   PLAYER_QUALITY_PREF_VALUES,
   PROVIDER_IDS,
-  SUBTITLE_COLOR_IDS,
   TARGET_LANGUAGES,
 } from './defaults';
+import {
+  clampSubtitleRange,
+  LISTENING_ORIGINAL_MODE_VALUES,
+  LISTENING_TRANSLATION_MODE_VALUES,
+  normalizeSubtitleEnum,
+  SUBTITLE_COLOR_VALUES,
+  SUBTITLE_FONT_VALUES,
+  SUBTITLE_MODE_VALUES,
+  SUBTITLE_SCROLL_MODE_VALUES,
+  SUBTITLE_SENTENCE_MODE_VALUES,
+  SUBTITLE_WEIGHT_VALUES,
+} from './subtitleAppearance';
 import type {
   AutoFreeProviderId,
   AutoPaidProviderId,
@@ -169,7 +180,11 @@ export function normalizeOpenAiProfileId(value: unknown, profiles: OpenAiProfile
 
 export function normalizeLandscapePosition(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.min(1, Math.max(0, value));
+    return clampSubtitleRange(
+      'landscapePosition',
+      value,
+      DEFAULT_SETTINGS.subtitle.landscapePosition,
+    );
   }
   return DEFAULT_SETTINGS.subtitle.landscapePosition;
 }
@@ -189,39 +204,49 @@ function normalizeSubtitleStylePatch(value: unknown): SubtitleStylePatch {
   const raw = asRecord(value);
   const fallback = DEFAULT_SETTINGS.subtitle;
   return {
-    fontSize: numberInRange(raw.fontSize, 16, 28, fallback.fontSize, true),
-    landscapeFontSize: numberInRange(
+    fontSize: clampSubtitleRange('fontSize', raw.fontSize, fallback.fontSize),
+    landscapeFontSize: clampSubtitleRange(
+      'landscapeFontSize',
       raw.landscapeFontSize,
-      14,
-      32,
       fallback.landscapeFontSize,
-      true,
     ),
-    mode: oneOf(raw.mode, ['bilingual', 'original', 'translation'] as const, fallback.mode),
-    backgroundOpacity: numberInRange(raw.backgroundOpacity, 0, 1, fallback.backgroundOpacity),
-    originalFont: oneOf(
+    mode: normalizeSubtitleEnum(raw.mode, SUBTITLE_MODE_VALUES, fallback.mode),
+    backgroundOpacity: clampSubtitleRange(
+      'backgroundOpacity',
+      raw.backgroundOpacity,
+      fallback.backgroundOpacity,
+    ),
+    originalFont: normalizeSubtitleEnum(
       raw.originalFont,
-      ['default', 'rounded', 'serif', 'geometric', 'kai'] as const,
+      SUBTITLE_FONT_VALUES,
       fallback.originalFont,
     ),
-    translationFont: oneOf(
+    translationFont: normalizeSubtitleEnum(
       raw.translationFont,
-      ['default', 'rounded', 'serif', 'geometric', 'kai'] as const,
+      SUBTITLE_FONT_VALUES,
       fallback.translationFont,
     ),
-    originalWeight: oneOf(
+    originalWeight: normalizeSubtitleEnum(
       raw.originalWeight,
-      ['regular', 'normal', 'medium', 'bold', 'heavy'] as const,
+      SUBTITLE_WEIGHT_VALUES,
       fallback.originalWeight,
     ),
-    translationWeight: oneOf(
+    translationWeight: normalizeSubtitleEnum(
       raw.translationWeight,
-      ['regular', 'normal', 'medium', 'bold', 'heavy'] as const,
+      SUBTITLE_WEIGHT_VALUES,
       fallback.translationWeight,
     ),
     landscapePosition: normalizeLandscapePosition(raw.landscapePosition),
-    originalColor: oneOf(raw.originalColor, SUBTITLE_COLOR_IDS, fallback.originalColor),
-    translationColor: oneOf(raw.translationColor, SUBTITLE_COLOR_IDS, fallback.translationColor),
+    originalColor: normalizeSubtitleEnum(
+      raw.originalColor,
+      SUBTITLE_COLOR_VALUES,
+      fallback.originalColor,
+    ),
+    translationColor: normalizeSubtitleEnum(
+      raw.translationColor,
+      SUBTITLE_COLOR_VALUES,
+      fallback.translationColor,
+    ),
   };
 }
 
@@ -259,63 +284,83 @@ function normalizeSubtitle(value: unknown): Settings['subtitle'] {
   const raw = asRecord(value);
   const fallback = DEFAULT_SETTINGS.subtitle;
   return {
-    fontSize: numberInRange(raw.fontSize, 16, 28, fallback.fontSize, true),
-    listeningFontSize: numberInRange(
+    fontSize: clampSubtitleRange('fontSize', raw.fontSize, fallback.fontSize),
+    listeningFontSize: clampSubtitleRange(
+      'listeningFontSize',
       raw.listeningFontSize,
-      16,
-      28,
       fallback.listeningFontSize,
-      true,
     ),
-    landscapeFontSize: numberInRange(
+    landscapeFontSize: clampSubtitleRange(
+      'landscapeFontSize',
       raw.landscapeFontSize,
-      14,
-      32,
       fallback.landscapeFontSize,
-      true,
     ),
-    mode: oneOf(raw.mode, ['bilingual', 'original', 'translation'] as const, fallback.mode),
+    mode: normalizeSubtitleEnum(raw.mode, SUBTITLE_MODE_VALUES, fallback.mode),
     landscapePosition: normalizeLandscapePosition(raw.landscapePosition),
-    backgroundOpacity: numberInRange(raw.backgroundOpacity, 0, 1, fallback.backgroundOpacity),
+    backgroundOpacity: clampSubtitleRange(
+      'backgroundOpacity',
+      raw.backgroundOpacity,
+      fallback.backgroundOpacity,
+    ),
     showOnVideo: boolOr(raw.showOnVideo, fallback.showOnVideo),
     transcript: boolOr(raw.transcript, fallback.transcript),
-    scrollMode: oneOf(raw.scrollMode, ['top', 'page'] as const, fallback.scrollMode),
-    sentenceMode: oneOf(raw.sentenceMode, ['smart', 'whole', 'ai'] as const, fallback.sentenceMode),
-    originalFont: oneOf(
+    scrollMode: normalizeSubtitleEnum(
+      raw.scrollMode,
+      SUBTITLE_SCROLL_MODE_VALUES,
+      fallback.scrollMode,
+    ),
+    sentenceMode: normalizeSubtitleEnum(
+      raw.sentenceMode,
+      SUBTITLE_SENTENCE_MODE_VALUES,
+      fallback.sentenceMode,
+    ),
+    originalFont: normalizeSubtitleEnum(
       raw.originalFont,
-      ['default', 'rounded', 'serif', 'geometric', 'kai'] as const,
+      SUBTITLE_FONT_VALUES,
       fallback.originalFont,
     ),
-    translationFont: oneOf(
+    translationFont: normalizeSubtitleEnum(
       raw.translationFont,
-      ['default', 'rounded', 'serif', 'geometric', 'kai'] as const,
+      SUBTITLE_FONT_VALUES,
       fallback.translationFont,
     ),
-    originalWeight: oneOf(
+    originalWeight: normalizeSubtitleEnum(
       raw.originalWeight,
-      ['regular', 'normal', 'medium', 'bold', 'heavy'] as const,
+      SUBTITLE_WEIGHT_VALUES,
       fallback.originalWeight,
     ),
-    translationWeight: oneOf(
+    translationWeight: normalizeSubtitleEnum(
       raw.translationWeight,
-      ['regular', 'normal', 'medium', 'bold', 'heavy'] as const,
+      SUBTITLE_WEIGHT_VALUES,
       fallback.translationWeight,
     ),
-    originalColor: oneOf(raw.originalColor, SUBTITLE_COLOR_IDS, fallback.originalColor),
-    translationColor: oneOf(raw.translationColor, SUBTITLE_COLOR_IDS, fallback.translationColor),
+    originalColor: normalizeSubtitleEnum(
+      raw.originalColor,
+      SUBTITLE_COLOR_VALUES,
+      fallback.originalColor,
+    ),
+    translationColor: normalizeSubtitleEnum(
+      raw.translationColor,
+      SUBTITLE_COLOR_VALUES,
+      fallback.translationColor,
+    ),
     autoNext: boolOr(raw.autoNext, fallback.autoNext),
     hideVideo: boolOr(raw.hideVideo, fallback.hideVideo),
     hideTitle: boolOr(raw.hideTitle, fallback.hideTitle),
-    repeatCount: numberInRange(raw.repeatCount, 1, 20, fallback.repeatCount, true),
-    repeatInterval: numberInRange(raw.repeatInterval, 0, 10, fallback.repeatInterval),
-    listeningOriginalMode: oneOf(
+    repeatCount: clampSubtitleRange('repeatCount', raw.repeatCount, fallback.repeatCount),
+    repeatInterval: clampSubtitleRange(
+      'repeatInterval',
+      raw.repeatInterval,
+      fallback.repeatInterval,
+    ),
+    listeningOriginalMode: normalizeSubtitleEnum(
       raw.listeningOriginalMode,
-      ['after', 'always', 'tap'] as const,
+      LISTENING_ORIGINAL_MODE_VALUES,
       fallback.listeningOriginalMode,
     ),
-    listeningTranslationMode: oneOf(
+    listeningTranslationMode: normalizeSubtitleEnum(
       raw.listeningTranslationMode,
-      ['always', 'together', 'tap'] as const,
+      LISTENING_TRANSLATION_MODE_VALUES,
       fallback.listeningTranslationMode,
     ),
   };

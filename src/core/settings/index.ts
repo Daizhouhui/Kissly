@@ -1,5 +1,6 @@
 export * from './types';
 export * from './defaults';
+export * from './subtitleAppearance';
 export * from './normalize';
 export * from './stabilize';
 export * from './migrate';

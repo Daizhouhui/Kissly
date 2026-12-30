@@ -1,15 +1,19 @@
 import type { SubtitleWeight } from './types';
+import {
+  SUBTITLE_WEIGHT_TO_FONT_WEIGHT,
+  subtitleFontWeight,
+  type SubtitleFontWeight,
+} from './settings/subtitleAppearance';
 
-export type SubtitleFontWeight = '400' | '500' | '600' | '700' | '800';
+export type { SubtitleFontWeight };
+
+/** Canonical weight map (single source: settings/subtitleAppearance). */
+export { SUBTITLE_WEIGHT_TO_FONT_WEIGHT };
 
 /**
- * Single mapping for every subtitle surface and the preview. Keeping this free
- * of React Native imports lets the typography rules be unit tested directly.
+ * Resolve a subtitle weight enum to the RN Text weight token. Kept free of
+ * React Native imports so the typography rules can be unit tested directly.
  */
 export function fontWeightFor(weight: SubtitleWeight): SubtitleFontWeight {
-  if (weight === 'heavy') return '800';
-  if (weight === 'bold') return '700';
-  if (weight === 'medium') return '600';
-  if (weight === 'normal') return '500';
-  return '400';
+  return subtitleFontWeight(weight);
 }
