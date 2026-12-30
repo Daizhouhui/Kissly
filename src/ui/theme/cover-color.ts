@@ -13,8 +13,10 @@ import {
  *
  * Failure observability: failures are reported through the foundation logger.
  * The cover URL / any credentials are never passed to the log, and each
- * reason + cache key is reported at most once to avoid log spam on repeated
- * mounts or offline retries. The sampling algorithm and static fallback are
+ * reason + cache key is reported at most once per cache lifetime to avoid log
+ * spam on repeated mounts or offline retries. When a cache key is evicted from
+ * the LRU, its failure guards are dropped too, so a later failure for the same
+ * key is reported again. The sampling algorithm and static fallback are
  * unchanged.
  */
 
@@ -34,6 +36,14 @@ type SampleFailureReason = 'fetch-error' | 'timeout' | 'http-status' | 'decode-e
 export type CoverTintSampleOptions = {
   logger?: Logger;
 };
+
+/** Drops every one-shot failure guard recorded for a cache key (LRU eviction). */
+function purgeFailuresForKey(key: string): void {
+  const suffix = `:${key}`;
+  for (const entry of reportedFailures) {
+    if (entry.endsWith(suffix)) reportedFailures.delete(entry);
+  }
+}
 
 function reportSampleFailure(
   logger: Logger,
@@ -69,6 +79,7 @@ export function storeCoverTint(key: string, tint: AmbientTint | null): void {
     const oldest = tintCache.keys().next().value;
     if (oldest === undefined) break;
     tintCache.delete(oldest);
+    purgeFailuresForKey(oldest);
   }
 }
 
