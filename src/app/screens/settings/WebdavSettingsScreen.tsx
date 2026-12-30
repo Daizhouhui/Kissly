@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import {
   http,
+  kv,
   logger,
   secrets,
   settingsStore,
@@ -27,11 +27,19 @@ import {
   webdavProfileNameFor,
   type WebdavSavedProfile,
 } from '@/src/app/facades/syncFacade';
-import { kv } from '@/src/app/runtime/services';
-import { toast } from '@/src/ui/toast/toast';
-import { useTheme } from '@/src/ui/theme/useTheme';
-import { AppButton, Card, Chip, SettingSwitchRow } from '@/src/ui/components/index';
 import { SettingsScaffold } from './SettingsScaffold';
+import { useTheme } from '@/src/ui/theme/useTheme';
+import {
+  AppButton,
+  Card,
+  Chip,
+  FormField,
+  SettingActionRow,
+  SettingSwitchRow,
+} from '@/src/ui/components/index';
+import { FONT_WEIGHT, SPACING, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import type { AppError } from '@/src/core/foundation/result';
+import { toast } from '@/src/ui/toast/toast';
 
 const profileRepository = createWebdavProfileRepository({
   kv,
@@ -43,6 +51,8 @@ type TestState =
   | { status: 'testing' }
   | { status: 'success' }
   | { status: 'failed'; message: string };
+
+type ErrorField = 'url' | 'username' | 'password';
 
 export default function WebdavSettingsScreen() {
   const { t, lang } = useI18n();
@@ -59,6 +69,7 @@ export default function WebdavSettingsScreen() {
   const [testState, setTestState] = useState<TestState>({ status: 'idle' });
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const [errorField, setErrorField] = useState<ErrorField | null>(null);
 
   const loadProfiles = useCallback(async () => {
     const loaded = await profileRepository.load();
@@ -82,13 +93,18 @@ export default function WebdavSettingsScreen() {
 
   const provider = WEBDAV_PROVIDERS.find((item) => item.id === providerId);
 
+  const clearFieldError = () => {
+    setErrorText('');
+    setErrorField(null);
+  };
+
   const selectProvider = (id: string) => {
     const next = WEBDAV_PROVIDERS.find((item) => item.id === id);
     if (!next) return;
     setProviderId(next.id);
     setUrl(next.url);
     setTestState({ status: 'idle' });
-    setErrorText('');
+    clearFieldError();
   };
 
   const selectProfile = (profile: WebdavSavedProfile) => {
@@ -97,7 +113,13 @@ export default function WebdavSettingsScreen() {
     setFolder(profile.folder);
     setProviderId(profile.providerId);
     setTestState({ status: 'idle' });
-    setErrorText('');
+    clearFieldError();
+  };
+
+  const fieldForInvalid = (err: AppError): ErrorField => {
+    if (err.kind === 'parse' || err.code === 'webdav-url') return 'url';
+    if (!username.trim()) return 'username';
+    return 'password';
   };
 
   const effectivePassword = async (): Promise<string> => {
@@ -106,12 +128,14 @@ export default function WebdavSettingsScreen() {
   };
 
   const testConnection = async () => {
-    setErrorText('');
+    clearFieldError();
     const resolvedPassword = await effectivePassword();
     const invalid = validateWebdavConfig({ url, username, password: resolvedPassword });
     if (invalid) {
-      setErrorText(presentError(invalid, t).message);
-      setTestState({ status: 'failed', message: presentError(invalid, t).message });
+      const message = presentError(invalid, t).message;
+      setErrorText(message);
+      setErrorField(fieldForInvalid(invalid));
+      setTestState({ status: 'failed', message });
       return;
     }
     setTestState({ status: 'testing' });
@@ -133,11 +157,13 @@ export default function WebdavSettingsScreen() {
   };
 
   const saveAndSync = async () => {
-    setErrorText('');
+    clearFieldError();
     const resolvedPassword = await effectivePassword();
     const invalid = validateWebdavConfig({ url, username, password: resolvedPassword });
     if (invalid) {
-      setErrorText(presentError(invalid, t).message);
+      const message = presentError(invalid, t).message;
+      setErrorText(message);
+      setErrorField(fieldForInvalid(invalid));
       return;
     }
     setSaving(true);
@@ -191,18 +217,12 @@ export default function WebdavSettingsScreen() {
     }
   };
 
-  const inputStyle = [
-    styles.input,
-    {
-      color: theme.colors.text,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-  ];
-
   return (
     <SettingsScaffold title={t('settings.webdavTitle')} subtitle={t('settings.webdavSubtitle')}>
-      <Text style={[styles.groupTitle, { color: theme.colors.textSecondary }]}>
+      <Text
+        accessibilityRole="header"
+        style={[styles.groupTitle, { color: theme.colors.textSecondary }]}
+      >
         {t('settings.connection')}
       </Text>
       <ScrollView
@@ -238,73 +258,58 @@ export default function WebdavSettingsScreen() {
       ) : null}
 
       {profiles.length > 0 ? (
-        <Card style={styles.card}>
+        <Card style={styles.profilesCard}>
           <Text style={[styles.cardTitle, { color: theme.colors.textSecondary }]}>
             {t('settings.webdavSavedProfiles')}
           </Text>
-          {profiles.map((item) => (
-            <Pressable
+          {profiles.map((item, index) => (
+            <SettingActionRow
               key={item.id}
+              label={item.name}
+              description={`${item.url} · ${item.username}`}
               onPress={() => selectProfile(item)}
-              accessibilityRole="button"
-              accessibilityLabel={t('a11y.webdavProfile', { name: item.name })}
-              style={({ pressed }) => [
-                styles.profileRow,
-                { borderBottomColor: theme.colors.divider, opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <View style={styles.flex}>
-                <Text style={[styles.profileName, { color: theme.colors.text }]}>{item.name}</Text>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.profileUrl, { color: theme.colors.textTertiary }]}
-                >
-                  {item.url} · {item.username}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={theme.colors.textTertiary} />
-            </Pressable>
+              last={index === profiles.length - 1}
+            />
           ))}
         </Card>
       ) : null}
 
       <Card style={styles.formCard}>
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.serverUrl')}
-        </Text>
-        <TextInput
+        <FormField
+          label={t('settings.serverUrl')}
           value={url}
-          onChangeText={setUrl}
+          onChangeText={(value) => {
+            setUrl(value);
+            clearFieldError();
+          }}
           placeholder="https://"
-          placeholderTextColor={theme.colors.textTertiary}
-          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('a11y.webdavUrl')}
-          style={inputStyle}
+          error={errorField === 'url' ? errorText || undefined : undefined}
         />
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.username')}
-        </Text>
-        <TextInput
+        <FormField
+          label={t('settings.username')}
           value={username}
-          onChangeText={setUsername}
+          onChangeText={(value) => {
+            setUsername(value);
+            clearFieldError();
+          }}
           placeholder={
             provider ? providerCopy(provider.userPlaceholder, lang) : t('settings.username')
           }
-          placeholderTextColor={theme.colors.textTertiary}
-          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('a11y.webdavUsername')}
-          style={inputStyle}
+          error={errorField === 'username' ? errorText || undefined : undefined}
         />
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.password')}
-        </Text>
-        <TextInput
+        <FormField
+          label={t('settings.password')}
           value={password}
-          onChangeText={setPassword}
+          onChangeText={(value) => {
+            setPassword(value);
+            clearFieldError();
+          }}
           placeholder={
             hasSavedPassword
               ? t('settings.passwordSaved')
@@ -312,31 +317,21 @@ export default function WebdavSettingsScreen() {
                 ? providerCopy(provider.passwordPlaceholder, lang)
                 : t('settings.passwordPlaceholder')
           }
-          placeholderTextColor={theme.colors.textTertiary}
-          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('a11y.webdavPassword')}
-          style={inputStyle}
+          error={errorField === 'password' ? errorText || undefined : undefined}
         />
-        <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
-          {t('settings.folder')}
-        </Text>
-        <TextInput
+        <FormField
+          label={t('settings.folder')}
           value={folder}
           onChangeText={setFolder}
           placeholder="Kissly"
-          placeholderTextColor={theme.colors.textTertiary}
-          keyboardAppearance={theme.dark ? 'dark' : 'light'}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t('a11y.webdavFolder')}
-          style={inputStyle}
         />
-        {errorText ? (
-          <Text style={[styles.errorText, { color: theme.colors.danger }]}>{errorText}</Text>
-        ) : null}
         <View style={styles.formActions}>
           <AppButton
             label={
@@ -364,13 +359,13 @@ export default function WebdavSettingsScreen() {
           </Text>
         ) : null}
         {testState.status === 'failed' ? (
-          <Text style={[styles.errorText, { color: theme.colors.danger }]}>
+          <Text style={[styles.helperText, { color: theme.colors.danger }]}>
             {t('settings.testConnectionFailed', { message: testState.message })}
           </Text>
         ) : null}
       </Card>
 
-      <Card style={styles.card}>
+      <Card style={styles.profilesCard}>
         <SettingSwitchRow
           label={t('settings.autoSync')}
           description={t('settings.autoSyncDesc')}
@@ -391,7 +386,7 @@ export default function WebdavSettingsScreen() {
             : t('settings.neverSynced')}
         </Text>
         {syncStatus.state === 'error' ? (
-          <Text style={[styles.errorText, { color: theme.colors.danger }]}>
+          <Text style={[styles.helperText, { color: theme.colors.danger }]}>
             {t('settings.syncFailed', { message: syncStatus.message ?? t('common.unknownError') })}
           </Text>
         ) : null}
@@ -407,42 +402,32 @@ export default function WebdavSettingsScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   groupTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
-    marginTop: 10,
-    marginBottom: 8,
-    paddingHorizontal: 4,
+    marginTop: 18,
+    marginBottom: SPACING.xs,
+    paddingHorizontal: SPACING.xxs,
   },
-  providerRow: { gap: 8, paddingBottom: 6 },
-  providerHelp: { gap: 4, paddingBottom: 6 },
-  helpText: { fontSize: 12.5, lineHeight: 18, paddingHorizontal: 4 },
-  card: { paddingVertical: 4, marginBottom: 10 },
-  cardTitle: { fontSize: 13, fontWeight: '800', letterSpacing: 0.2, paddingVertical: 6 },
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    minHeight: 56,
+  providerRow: { gap: SPACING.xs, paddingBottom: SPACING.xxs },
+  providerHelp: { gap: SPACING.xxs, paddingBottom: SPACING.xxs },
+  helpText: { ...TYPE_SCALE.fieldHelper, paddingHorizontal: SPACING.xxs },
+  profilesCard: { paddingVertical: SPACING.xxs, marginBottom: SPACING.xs },
+  cardTitle: {
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
+    paddingHorizontal: SPACING.xxs,
+    paddingVertical: SPACING.xxs,
   },
-  profileName: { fontSize: 14, fontWeight: '700' },
-  profileUrl: { fontSize: 12, marginTop: 2 },
-  formCard: { gap: 6, marginBottom: 10 },
-  fieldLabel: { fontSize: 12.5, fontWeight: '700', marginTop: 4 },
-  input: {
-    minHeight: 48,
-    borderRadius: 11,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    fontSize: 14,
+  formCard: { gap: SPACING.sm, marginBottom: SPACING.xs, paddingVertical: SPACING.sm },
+  formActions: { flexDirection: 'row', gap: SPACING.xs, marginTop: SPACING.xs },
+  helperText: { ...TYPE_SCALE.fieldHelper, marginTop: SPACING.xxs },
+  successText: {
+    ...TYPE_SCALE.fieldHelper,
+    fontWeight: FONT_WEIGHT.bold,
+    marginTop: SPACING.xxs,
   },
-  formActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  errorText: { fontSize: 12.5, lineHeight: 18, marginTop: 4 },
-  successText: { fontSize: 12.5, fontWeight: '700', marginTop: 4 },
-  statusCard: { paddingVertical: 8, marginBottom: 10 },
-  statusLine: { fontSize: 13.5, fontWeight: '600' },
-  explainer: { fontSize: 12.5, lineHeight: 19, paddingHorizontal: 4, paddingTop: 4 },
+  statusCard: { paddingVertical: SPACING.sm, marginBottom: SPACING.xs },
+  statusLine: { ...TYPE_SCALE.rowDescription, fontWeight: FONT_WEIGHT.semibold },
+  explainer: { ...TYPE_SCALE.fieldHelper, paddingHorizontal: SPACING.xxs, paddingTop: SPACING.xxs },
 });
