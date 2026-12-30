@@ -21,7 +21,7 @@
 | `collectionStorage.ts` | 集合 KV 持久化 | `createCollectionStorage`（存储形状 `{ version: 1, items, deleted }`，与 WebDAV 集合文件同形） |
 | `vocabularyRepository.ts` | 生词仓库 | `VocabularyRepository`：`list/snapshot/add/toggle/update/remove/review/due/summary/replaceFromSync/importLegacy/exportCsv/exportAnkiTsv` |
 | `sentenceFavoritesRepository.ts` | 句子收藏仓库 | `SentenceFavoritesRepository`：`list/snapshot/toggle/remove/removeMany/replaceFromSync/importLegacy` |
-| `favoritesRepository.ts` | 视频收藏仓库（Captain 裁定归本模块） | `FavoritesRepository`：`list/snapshot/toggle/remove/removeMany/replaceFromSync/importLegacy` |
+| `favoritesRepository.ts` | 视频收藏仓库（架构契约裁定归本模块） | `FavoritesRepository`：`list/snapshot/toggle/remove/removeMany/replaceFromSync/importLegacy` |
 | `historyRepository.ts` | 历史仓库 | `HistoryRepository`：`list/snapshot/record/remove/clear/replaceFromSync/importLegacy` |
 | `repositories.ts` | 仓库工厂 + 老数据导入 | `createLearningRepositories({ kv, clock?, scheduler?, logger?, storageKeys? })`、`importLegacy(raw)` |
 | `wordLookup.ts` | 查词（G6） | `createWordLookup({ kv, translate, http?, clock?, logger?, ttlMs? })` → `lookup(rawWord, sentence, options?)`；纯函数 `wordCacheKey`、`isEnglishWordToken`、`cleanMeaning`、`parseDictionaryPhonetics`；缓存键 `words:v1:<targetLang>:<word>`、TTL 30 天 |

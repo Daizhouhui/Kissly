@@ -30,9 +30,9 @@
 ## 3. 字号缩放与无障碍（红线能力，重构不得破坏）
 
 - **正文全部走 RN 默认 `allowFontScaling=true`**：系统字体缩放会作用于所有 UI 文本。全库只有 3 处显式 `allowFontScaling={false}`（`VideoStage.tsx:247/295` 全屏遮罩时间/画质角标、`PlayerQualitySheet.tsx:95`），均为定位钉死的 overlay，为防缩放溢出。**没有用 `maxFontSizeMultiplier`**。实现线程换字号时保持默认缩放，不得大面积加 `allowFontScaling={false}`。
-- **字幕字号是独立体系**：`src/ui/subtitleTypography.ts` 的 `subtitleTextMetrics({surface:'portrait'|'listening'|'landscape', line, mode, baseSize, weight, scale})` 是唯一来源（原始句 lineHeight=size×1.4，译文行 1.48 且比原文小 3–5px；横屏无显式行高）；用户值 `settings.subtitles.fontSize`（默认 20，`core/subtitleTemplates.ts:257` 钳制 16–28 整数）与 `landscapeFontSize`。`scale` 参数仅设置页预览用，真实面恒传 1——字幕**刻意不随系统缩放**（overlay 布局依赖绝对 px）。`test-subtitle-typography.mjs` 锁定该公式，改动需同步。
+- **字幕字号是独立体系**：`src/ui/subtitleTypography.ts` 的 `subtitleTextMetrics(...)` 是唯一来源（原始句 lineHeight=size×1.4，译文行 1.48 且比原文小 3–5px；横屏无显式行高）；用户值 `settings.subtitles.fontSize`（默认 20，钳制 16–28 整数）与 `landscapeFontSize`。`scale` 参数仅设置页预览用，真实面恒传 1——字幕**刻意不随系统缩放**（overlay 布局依赖绝对 px）。`test/unit/subtitle-typography.test.ts` 锁定该公式，改动需同步；字幕公式/字号交互当前冻结，不要改。
 - 无障碍属性现存约 118 处（role/label/state/hint），集中在 `src/ui/components.tsx`（8 role+2 state）、`feed/FeedHeader.tsx`、`player/PlayerBottomActions.tsx`（8 label）、排序行、错误态组件。换组件样式时不得丢。
-- 主题相关测试（必须保持绿）：`test-theme-palette.mjs`、`test-subtitle-typography.mjs`、`test-ripple-geometry.mjs`、`test-settings-shared-rows.mjs`、`test-switch-coverage-b2.mjs`、`test-ios-tabs-background.mjs`。
+- 主题与字幕排版相关 Jest 测试（必须保持绿）：`test/unit/subtitle-typography.test.ts`、`src/ui/theme/contrast.test.ts`、`src/ui/theme/useTheme.test.ts` 等；其他历史脚本名已迁移，以 `npm test` 实际结果为准。
 
 ## 4. 共享组件盘点（复用范围见 inventory.json 的 `importedBy`）
 

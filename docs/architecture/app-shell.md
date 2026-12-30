@@ -150,7 +150,7 @@
 10. **主题 accent**：foundation `createThemeBase` 当前忽略 `accent` 参数（返回基础色板）；`useTheme` 已透传 `themeAccent`，待 foundation 实现 accent 色板后自动生效。
 11. **播客页时长**：T2 `VideoSummary` 无 `duration` 字段，播客列表可能不显示时长；已记录为上游缺口。
 12. **字典文件行数**：三份字典按规格各为单文件（907 键，约 900 行），属数据文件，不受 600 行代码预算约束。
-13. **注册表分组与页面归属不一致（报 Captain，未改 registry）**：`speechRate`/`speechPitch`/`speechAccent` 在 registry 归 `playback` 区，但 UI 与旧版一致放在「发音与朗读」页；`showTranslationBadge` 归 `playback` 区，UI 放在「外观」页；`showExplainerCopy`/`showChannelNickname` 归 `general` 区，UI 放在「外观」页；`karaokeHighlight`/`vocabularyHighlight` 归 `subtitle` 区，UI 已放回「字幕样式」页。`settingsRoutes.ts` 的搜索跳转按语义页面映射，未改 `src/core/settings/registry.ts` 分组。
+13. **注册表分组与页面归属不一致（报总控/架构裁决，未改 registry）**：`speechRate`/`speechPitch`/`speechAccent` 在 registry 归 `playback` 区，但 UI 与旧版一致放在「发音与朗读」页；`showTranslationBadge` 归 `playback` 区，UI 放在「外观」页；`showExplainerCopy`/`showChannelNickname` 归 `general` 区，UI 放在「外观」页；`karaokeHighlight`/`vocabularyHighlight` 归 `subtitle` 区，UI 已放回「字幕样式」页。`settingsRoutes.ts` 的搜索跳转按语义页面映射，未改 `src/core/settings/registry.ts` 分组。
 
 ## 质量门与测试
 

@@ -1,7 +1,7 @@
 # Kissly 移动端开发规范
 
 > 入口硬规则、分支/设备/提交/发布约束以根目录 [`AGENTS.md`](../AGENTS.md) 为准；本文负责通用开发流程与质量标准。
-> **按任务选读**：先看 [`index.md`](index.md) 路由，只打开当前任务需要的领域文档；不要一次读完 `docs/`。真机操作见 [`local-debug.md`](local-debug.md)。
+> **按任务选读**：先看 [`index.md`](index.md) 路由，只打开当前任务需要的领域文档；不要一次读完 `docs/`。真机操作见 [`local-debug.md`](local-debug.md)；多智能体并发开发流程见 [`multi-agent-workflow.md`](multi-agent-workflow.md)。
 
 ## 1. 核心原则
 
@@ -60,6 +60,7 @@
 ```powershell
 npx tsc --noEmit
 npm test                 # jest 全量；重型可用 npx jest --maxWorkers=2
+npx jest path/to/file.test.ts --maxWorkers=1   # 只跑单个测试文件
 npm run lint             # eslint + prettier
 npm run check:arch       # core + 架构测试（改边界/门禁/文案时必跑）
 ```

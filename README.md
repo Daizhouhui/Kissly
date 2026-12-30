@@ -42,6 +42,7 @@ npm run test:coverage    # 覆盖率门禁
 
 - AI 入口与硬规则：[`AGENTS.md`](AGENTS.md)
 - 当前交接与待办：[`docs/handoff.md`](docs/handoff.md)
+- 多 Agent 协同开发流程：[`docs/multi-agent-workflow.md`](docs/multi-agent-workflow.md)
 - 文档分层与任务路由：[`docs/index.md`](docs/index.md)
 - 移动端开发规范：[`docs/development.md`](docs/development.md)
 - 架构文档索引：[`docs/architecture/README.md`](docs/architecture/README.md)

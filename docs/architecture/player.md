@@ -1,7 +1,7 @@
 # Player 模块架构（波次 2 · T5）
 
 > 状态：已实现（`refactor/player`，基于 `origin/refactor/main@d096ccc`，已 rebase 解决与 app-shell 的冲突）
-> 决策人：用户（整库重写方向、不换原生播放器、不新增用户可见功能、零新依赖）+ Captain（2026-12-26 16:38Z 设计质量补充、17:37Z 性能/断句/逐词高亮方向、18:18Z 布局重设计与 KISA-15 音轨/画质偏好缺口）
+> 决策人：用户（整库重写方向、不换原生播放器、不新增用户可见功能、零新依赖）+ Captain（2026-12-26 设计质量补充；历史记录，Captain 角色已废弃，现行裁决归用户/总控架构岗）
 > 实施：T5 播放器线程，2026-12-26
 
 ## 1. 边界与目录
@@ -386,7 +386,7 @@ UI 全程遵循 4 个技能：`expo-native-ui`、`frontend-design`、`emil-desig
 - 小米15 Pro 的 `gfxinfo` 不统计帧，B7 帧率用 `SurfaceFlinger --latency`；触摸延迟量化以 K50 为准。
 - iOS 无真机，双端适配以平台分支与单测/类型检查验证（未做 iOS 真机截图）。
 - 旧 debug APK 壳的 `_layout.tsx` 仍使用旧 zustand store；新播放器通过 `platform/legacy.ts` 桥接旧数据，待 app-shell 线程统一接线后改为直接读写新仓库。
-- `.kissly-local.md` 在当前 worktree 不存在；按 Captain 简报使用指定设备 serial 执行真机验证，未修改其他工作树。
+- 历史记录（已过期，不可作为规则）：早期某次验证曾在当前 worktree 缺少 `.kissly-local.md` 时按简报使用指定 serial；**现在必须按 `AGENTS.md` 读取当前工作树 `.kissly-local.md`，字段不一致或缺失就停止真机操作**。
 
 ## 9. 已知限制
 
