@@ -20,7 +20,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
   const compact = props.compact === true;
   const { width } = useWindowDimensions();
   const narrow = width < 360;
-  const dockSize = compact ? 36 : narrow ? 40 : 46;
+  const dockSize = compact ? 36 : narrow ? 44 : 46;
   const playSize = compact ? 44 : narrow ? 56 : 64;
   usePlayerT();
   const playing = usePlayerSelector(controller, (state) => state.playing);
@@ -69,7 +69,9 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={playerT('more.sentenceMode')}
+        accessibilityLabel={`${playerT('actions.loopSentence')} · ${
+          loopSentence ? playerT('common.on') : playerT('common.off')
+        }`}
         accessibilityState={{ selected: loopSentence, disabled: !hasCue }}
         onPress={toggleLoop}
         disabled={!hasCue}

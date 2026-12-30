@@ -24,6 +24,12 @@ export function MorePanelMain(props: { controller: PlayerController }) {
       <SectionTitle title={playerT('more.title')} />
       <RowGroup>
         <OptionRow
+          label={playerT('more.rate')}
+          onPress={() => controller.act({ kind: 'openSheet', sheet: 'rate' })}
+          testID="more-entry-rate"
+          trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
+        />
+        <OptionRow
           label={playerT('more.scroll')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'scroll' })}
           testID="more-entry-scroll"

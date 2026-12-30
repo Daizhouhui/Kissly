@@ -101,7 +101,6 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
   const [positionAdjusting, setPositionAdjusting] = useState(false);
   const fullscreen = usePlayerSelector(controller, selectIsFullscreenLayout);
   const favorite = usePlayerSelector(controller, (state) => state.favorite);
-  const rate = usePlayerSelector(controller, (state) => state.rate);
   const hideTitle = usePlayerSelector(controller, (state) => state.settings.subtitle.hideTitle);
   const showTranscriptSetting = usePlayerSelector(
     controller,
@@ -170,12 +169,9 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
           author={author}
           favorite={favorite}
           hideTitle={hideTitle}
-          rate={rate}
           onBack={handleBack}
-          onShare={() => controller.act({ kind: 'share' })}
           onToggleFavorite={() => controller.act({ kind: 'toggleFavorite' })}
           onOpenMore={() => controller.act({ kind: 'openSheet', sheet: 'more' })}
-          onOpenRate={() => controller.act({ kind: 'openSheet', sheet: 'rate' })}
         />
       )}
       <View style={fullscreen ? styles.stageFullscreen : styles.stagePortrait}>
@@ -195,16 +191,11 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
           onTogglePositionAdjusting={() => setPositionAdjusting((value) => !value)}
         />
       ) : (
-        <View style={styles.portraitBody}>
-          <PrecisionCard controller={controller} />
-          <ProgressRail controller={controller} />
-          <BottomActions controller={controller} />
-          {showTranscriptSetting ? (
-            <TranscriptList controller={controller} onWordLongPress={handleWordLongPress} />
-          ) : (
-            <View style={styles.spacer} />
-          )}
-        </View>
+        <PortraitBody
+          controller={controller}
+          onWordLongPress={handleWordLongPress}
+          showTranscriptSetting={showTranscriptSetting}
+        />
       )}
       <MorePanel controller={controller} />
       <RateSheet controller={controller} />
@@ -226,6 +217,35 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
           style={{ bottom: insets.bottom + 24 }}
         />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * 竖屏主体：中间可滚动区（精听卡 + 逐句稿）占满剩余高度，进度条与主控制行固定在底部。
+ */
+export function PortraitBody(props: {
+  controller: PlayerController;
+  onWordLongPress: (word: string, cue: Cue) => void;
+  showTranscriptSetting: boolean;
+}) {
+  const { controller, onWordLongPress, showTranscriptSetting } = props;
+  const theme = usePlayerTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  return (
+    <View style={styles.portraitBody}>
+      <View style={styles.middleArea} testID="player-middle">
+        <PrecisionCard controller={controller} />
+        {showTranscriptSetting ? (
+          <TranscriptList controller={controller} onWordLongPress={onWordLongPress} />
+        ) : (
+          <View style={styles.spacer} />
+        )}
+      </View>
+      <View style={styles.bottomChrome} testID="player-bottom-chrome">
+        <ProgressRail controller={controller} />
+        <BottomActions controller={controller} />
+      </View>
     </View>
   );
 }
@@ -397,6 +417,15 @@ const createStyles = (theme: PlayerTheme) =>
     },
     portraitBody: {
       flex: 1,
+      flexDirection: 'column',
+    },
+    middleArea: {
+      flex: 1,
+      flexDirection: 'column',
+    },
+    bottomChrome: {
+      flexShrink: 0,
+      flexDirection: 'column',
     },
     spacer: {
       flex: 1,
