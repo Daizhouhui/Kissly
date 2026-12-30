@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as foundation from '../../src/core/foundation';
 import { createLogBuffer, createLogger } from '../../src/core/foundation';
 import {
   COVER_TINT_CACHE_LIMIT,
@@ -9,6 +10,15 @@ import {
   sampleCoverTint,
   storeCoverTint,
 } from '../../src/ui/theme/cover-color';
+
+// 解码器默认走真实实现；仅 decode-error 用例临时替换为抛错实现。
+jest.mock('../../src/core/foundation', () => {
+  const actual = jest.requireActual('../../src/core/foundation');
+  return {
+    ...actual,
+    deriveAmbientTintFromCoverBytes: jest.fn(actual.deriveAmbientTintFromCoverBytes),
+  };
+});
 
 const FIXTURE_DIR = join(__dirname, '..', 'fixtures', 'covers');
 
@@ -206,6 +216,69 @@ describe('cover-color sampler（取色缓存 / 失败回退）', () => {
     const tint = await sampleCoverTint('https://example.test/m.jpg', 'video:ok-log', { logger });
     expect(tint).not.toBeNull();
     expect(buffer.entries()).toHaveLength(0);
+  });
+
+  it('LRU 淘汰缓存条目时同步清理失败去重条目，淘汰后再次失败可重新记录', async () => {
+    // 1. 离线失败一次：写入 fetch-error 一次性限频条目
+    let fetchSpy = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    const { buffer, logger } = makeTestLogger();
+    const first = await sampleCoverTint('https://example.test/evict.jpg', 'video:evict', {
+      logger,
+    });
+    expect(first).toBeNull();
+    expect(buffer.entries()).toHaveLength(1);
+
+    // 2. 同 key 恢复后取色成功，进入 LRU 缓存（失败 guard 仍在）
+    fetchSpy.mockRestore();
+    fetchSpy = mockFetchBytes(fixtureBuffer('solid-magenta.jpg'));
+    const recovered = await sampleCoverTint('https://example.test/evict.jpg', 'video:evict', {
+      logger,
+    });
+    expect(recovered).not.toBeNull();
+    expect(buffer.entries()).toHaveLength(1);
+
+    // 3. 填满 LRU，把 video:evict 挤出去
+    for (let i = 0; i < COVER_TINT_CACHE_LIMIT; i++) {
+      storeCoverTint(`k${i}`, { hueDeg: i, chroma: 0.1 });
+    }
+    expect(getCachedCoverTint('video:evict')).toBeUndefined();
+
+    // 4. 再次离线失败：guard 已随淘汰清理，应重新记录一条
+    fetchSpy.mockRestore();
+    jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    const again = await sampleCoverTint('https://example.test/evict.jpg', 'video:evict', {
+      logger,
+    });
+    expect(again).toBeNull();
+    expect(getCachedCoverTint('video:evict')).toBeUndefined();
+    expect(buffer.entries()).toHaveLength(2);
+    const second = buffer.entries()[1];
+    expect(second.level).toBe('warn');
+    expect(second.data?.reason).toBe('fetch-error');
+  });
+
+  it('解码器抛错：warn 记录 decode-error，附 byteLength，不含 URL，不缓存', async () => {
+    const deriveMock = foundation.deriveAmbientTintFromCoverBytes as unknown as jest.Mock;
+    deriveMock.mockImplementationOnce(() => {
+      throw new Error('decoder boom');
+    });
+    mockFetchBytes(fixtureBuffer('solid-magenta.jpg'));
+    const { buffer, logger } = makeTestLogger();
+    const result = await sampleCoverTint('https://example.test/decoder.jpg', 'video:decode', {
+      logger,
+    });
+    expect(result).toBeNull();
+    expect(getCachedCoverTint('video:decode')).toBeUndefined();
+
+    const entry = buffer.entries()[0];
+    expect(entry.level).toBe('warn');
+    expect(entry.data).toEqual({
+      cacheKey: 'video:decode',
+      reason: 'decode-error',
+      byteLength: expect.any(Number),
+    });
+    expect(JSON.stringify(entry.data)).not.toContain('example.test');
+    expect(entry.causes?.join(' ')).toContain('decoder boom');
   });
 });
 
