@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 
+import { PRESS_FEEDBACK } from './pressFeedback';
 import {
   PLAYER_FONT_SIZE,
   PLAYER_RADIUS,
@@ -91,8 +92,10 @@ export function createTranscriptListStyles(theme: PlayerTheme) {
       paddingVertical: PLAYER_SPACING.xs,
       borderRadius: PLAYER_RADIUS.control,
     },
+    // 长列表行按压只保留 opacity 反馈（不做 scale）：快速滚动时整行缩放会引起布局抖动，
+    // 数值同源 PRESS_FEEDBACK.opacity；scale 反馈仅用于普通按钮/胶囊（见 pressFeedback.ts）。
     rowPressed: {
-      opacity: 0.82,
+      opacity: PRESS_FEEDBACK.opacity,
     },
     rowText: {
       gap: 6,

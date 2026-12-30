@@ -34,7 +34,16 @@ import {
   TextButton,
   ToggleRow,
 } from '../primitives';
+import { PRESS_FEEDBACK, PRESS_FEEDBACK_MS } from '../pressFeedback';
 import { ProgressRail } from '../ProgressRail';
+import {
+  CHECKBOX_SIZE,
+  hexWithAlpha,
+  RAIL_HIT_HEIGHT,
+  SHEET_MAX_WIDTH,
+  SWITCH_KNOB_SIZE,
+  TIMERS,
+} from '../theme';
 import { QualitySheet } from '../QualitySheet';
 import { RateSheet } from '../RateSheet';
 import { TranscriptList } from '../TranscriptList';
@@ -1435,6 +1444,218 @@ describe('W7-19 a11y regression additions', () => {
     expect(control?.props.accessibilityLabel).toBe(playerT('progress.seek'));
     expect(control?.props.accessibilityValue.min).toBe(0);
     expect(control?.props.accessibilityValue.now).toBeGreaterThanOrEqual(0);
+  });
+});
+
+type MockPanGestureHandlers = {
+  onBegin: (event: { x?: number; translationY?: number }) => void;
+  onUpdate: (event: { x?: number; translationY?: number }) => void;
+  onEnd: () => void;
+  onFinalize: () => void;
+};
+
+function mockGestureHandlers(): MockPanGestureHandlers {
+  const registry = (
+    globalThis as unknown as {
+      __playerGestureRegistry: { current: { handlers: MockPanGestureHandlers } | null };
+    }
+  ).__playerGestureRegistry;
+  expect(registry?.current).not.toBeNull();
+  return registry.current!.handlers;
+}
+
+describe('W11-B3 gesture migration', () => {
+  it('progress rail previews during drag and commits on release', async () => {
+    const { controller } = await makeController();
+    const actSpy = jest.spyOn(controller, 'act');
+    await render(<ProgressRail controller={controller} />);
+    const gesture = mockGestureHandlers();
+    gesture.onBegin({ x: 20 });
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekPreview' }));
+    gesture.onUpdate({ x: 30 });
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekPreview' }));
+    gesture.onEnd();
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekCommit' }));
+  });
+
+  it('progress rail cancels preview when the gesture finalizes without commit', async () => {
+    const { controller } = await makeController();
+    const actSpy = jest.spyOn(controller, 'act');
+    await render(<ProgressRail controller={controller} />);
+    const gesture = mockGestureHandlers();
+    gesture.onBegin({ x: 20 });
+    gesture.onFinalize();
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekCancel' }));
+  });
+
+  it('overlay subtitle drag reports a clamped position change while adjusting', async () => {
+    const { controller } = await makeController();
+    const onPositionChange = jest.fn();
+    await render(
+      <OverlaySubtitle
+        controller={controller}
+        positionAdjusting
+        onPositionChange={onPositionChange}
+      />,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    const overlay = screen.getByTestId('overlay-subtitle');
+    overlay.props.onLayout({ nativeEvent: { layout: { height: 100 } } });
+    const gesture = mockGestureHandlers();
+    gesture.onUpdate({ translationY: 0.5 });
+    expect(onPositionChange).toHaveBeenCalledWith(expect.any(Number));
+    const reported = onPositionChange.mock.lastCall?.[0] as number;
+    expect(reported).toBeGreaterThanOrEqual(0);
+    expect(reported).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('W11-B3 press feedback', () => {
+  it('uses the shared 120–160ms press motion token with a single scale/opacity scale', () => {
+    expect(PRESS_FEEDBACK.duration).toBeGreaterThanOrEqual(120);
+    expect(PRESS_FEEDBACK.duration).toBeLessThanOrEqual(160);
+    expect(PRESS_FEEDBACK_MS).toBe(PRESS_FEEDBACK.duration);
+    expect(PRESS_FEEDBACK.scale).toBeGreaterThanOrEqual(0.96);
+    expect(PRESS_FEEDBACK.scale).toBeLessThanOrEqual(0.97);
+    expect(PRESS_FEEDBACK.opacity).toBeGreaterThan(0.8);
+    expect(PRESS_FEEDBACK.opacity).toBeLessThan(1);
+  });
+
+  it('primitive buttons still fire onPress after the animated press wrapper', async () => {
+    const onPress = jest.fn();
+    await render(
+      <Wrapper>
+        <IconButton icon="play" label="Play" onPress={onPress} testID="fb-icon" />
+        <TextButton label="Retry" onPress={onPress} testID="fb-text" />
+        <Chip label="1.5x" onPress={onPress} testID="fb-chip" />
+      </Wrapper>,
+    );
+    await fireEvent.press(screen.getByTestId('fb-icon'));
+    await fireEvent.press(screen.getByTestId('fb-text'));
+    await fireEvent.press(screen.getByTestId('fb-chip'));
+    expect(onPress).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('W11-B3 touch targets', () => {
+  it('progress rail hit area reaches the 44pt minimum', () => {
+    expect(RAIL_HIT_HEIGHT).toBeGreaterThanOrEqual(44);
+  });
+
+  it('search input caps font scale and match rows have a 44pt minimum height', async () => {
+    const { controller } = await makeController();
+    await render(<CaptionSearch controller={controller} onJump={() => undefined} />);
+    const input = screen.getByTestId('caption-search-input');
+    expect(input.props.maxFontSizeMultiplier).toBe(1.3);
+    await fireEvent.changeText(input, 'second');
+    await waitFor(() => expect(screen.getByTestId('search-match-1')).toBeTruthy(), {
+      timeout: 2000,
+    });
+    const row = screen.getByTestId('search-match-1');
+    const style = Array.isArray(row.props.style) ? row.props.style[0] : row.props.style;
+    expect(style.minHeight).toBeGreaterThanOrEqual(44);
+  });
+
+  it('cue token words carry a read-screen label with the sentence', async () => {
+    await render(
+      <CueTokens
+        cue={{
+          start: 0,
+          end: 2,
+          text: 'Hello world',
+          tokens: [
+            { text: 'Hello', start: 0, end: 1 },
+            { text: ' world', start: 1, end: 2 },
+          ],
+        }}
+        currentTime={0.5}
+        karaokeHighlight={false}
+        vocabularyHighlight={false}
+        vocabularyWords={new Set()}
+        fontSize={20}
+        color="#fff"
+        fontWeight="500"
+        onWordLongPress={() => undefined}
+      />,
+    );
+    const word = screen.getByText('Hello');
+    expect(word.props.accessibilityRole).toBe('button');
+    expect(word.props.accessibilityLabel).toBe('Hello · Hello world');
+  });
+});
+
+describe('W11-B3 token and timer constants', () => {
+  it('keeps sparse timer intervals in themed tokens', () => {
+    expect(TIMERS.karaokeHighlight).toBe(100);
+    expect(TIMERS.sleepCountdown).toBe(500);
+    expect(TIMERS.sleepChip).toBe(1000);
+  });
+
+  it('hexWithAlpha overlays alpha on 6-digit hex and falls back for rgba', () => {
+    expect(hexWithAlpha('#1A2B3C', 0.5)).toBe('rgba(26,43,60,0.5)');
+    expect(hexWithAlpha('rgba(10,20,30,0.8)', 0.4)).toBe('rgba(10,20,30,0.4)');
+  });
+
+  it('exposes checkbox, switch knob and sheet dimension tokens', () => {
+    expect(CHECKBOX_SIZE).toBe(24);
+    expect(SWITCH_KNOB_SIZE).toBe(22);
+    expect(SHEET_MAX_WIDTH).toBe(560);
+  });
+});
+
+describe('W11-B3 roles and accessible states', () => {
+  it('NoticeToast keeps the alert role and a tap-to-dismiss hint', async () => {
+    await render(
+      <Wrapper>
+        <NoticeToast tone="info" messageKey="more.recordHint" onDismiss={() => undefined} />
+      </Wrapper>,
+    );
+    const toast = screen.getByRole('alert');
+    expect(toast.props.accessibilityHint).toBe(playerT('common.tapToDismiss'));
+  });
+
+  it('non-interactive chips expose no button role and no press handler', async () => {
+    const onPress = jest.fn();
+    await render(
+      <Wrapper>
+        <Chip label="1.25x" active interactive={false} onPress={onPress} />
+      </Wrapper>,
+    );
+    const chip = screen.getByLabelText('1.25x');
+    expect(chip.props.accessibilityRole).toBe('none');
+    expect(chip.props.onPress).toBeUndefined();
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('OptionRow forwards its hint as the accessibility hint', async () => {
+    await render(
+      <Wrapper>
+        <OptionRow label="Rate" hint={playerT('common.open')} onPress={() => undefined} />
+      </Wrapper>,
+    );
+    expect(screen.getByLabelText('Rate').props.accessibilityHint).toBe(playerT('common.open'));
+  });
+
+  it('TextButton reports its checked state to accessibility', async () => {
+    await render(
+      <Wrapper>
+        <TextButton label="Stop" checked onPress={() => undefined} />
+      </Wrapper>,
+    );
+    expect(screen.getByLabelText('Stop').props.accessibilityState.checked).toBe(true);
+  });
+
+  it('more panel navigation rows carry the open hint', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'more' });
+    });
+    expect(screen.getByTestId('more-entry-rate').props.accessibilityHint).toBe(
+      playerT('common.open'),
+    );
   });
 });
 

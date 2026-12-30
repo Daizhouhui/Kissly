@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   AppState,
   BackHandler,
   StyleSheet,
@@ -47,7 +48,7 @@ import { TranscriptList } from './ui/TranscriptList';
 import { usePlayerWordLookup } from './ui/useWordLookup';
 import { VideoStage } from './ui/VideoStage';
 import { WordPanel } from './ui/WordPanel';
-import { createPlayerTheme, PLAYER_SPACING, type PlayerTheme } from './ui/theme';
+import { createPlayerTheme, PLAYER_FONT_SIZE, PLAYER_SPACING, type PlayerTheme } from './ui/theme';
 import { PlayerThemeProvider, usePlayerTheme } from './ui/themeContext';
 
 export type PlayerRouteParams = {
@@ -214,7 +215,7 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
           messageKey={notice.key}
           vars={notice.vars}
           onDismiss={() => controller.act({ kind: 'dismissNotice', id: notice.id })}
-          style={{ bottom: insets.bottom + 24 }}
+          style={{ bottom: insets.bottom + PLAYER_SPACING.xl }}
         />
       ) : null}
     </View>
@@ -394,9 +395,14 @@ export function PlayerScreen(props: PlayerScreenProps) {
   if (!session) {
     return (
       <View
-        style={{ flex: 1, backgroundColor: bootTheme.colors.background }}
+        style={[bootStyles.boot, { backgroundColor: bootTheme.colors.background }]}
         testID="player-boot"
-      />
+      >
+        <ActivityIndicator color={bootTheme.colors.primary} />
+        <Text style={[bootStyles.bootText, { color: bootTheme.colors.textMuted }]}>
+          {playerT('common.loading')}
+        </Text>
+      </View>
     );
   }
   return <PlayerSessionView session={session} onBack={onBack} />;
@@ -430,20 +436,29 @@ const createStyles = (theme: PlayerTheme) =>
     spacer: {
       flex: 1,
     },
+    boot: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: PLAYER_SPACING.sm,
+    },
+    bootText: {
+      fontSize: PLAYER_FONT_SIZE.body,
+    },
     missingRoot: {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: 32,
-      gap: 12,
+      paddingHorizontal: PLAYER_SPACING.xxl,
+      gap: PLAYER_SPACING.sm,
     },
     missingTitle: {
-      fontSize: 20,
+      fontSize: PLAYER_FONT_SIZE.headline,
       fontWeight: '700',
       textAlign: 'center',
     },
     missingHint: {
-      fontSize: 14,
+      fontSize: PLAYER_FONT_SIZE.body,
       lineHeight: 20,
       textAlign: 'center',
     },

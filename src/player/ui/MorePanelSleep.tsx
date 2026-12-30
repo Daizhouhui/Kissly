@@ -6,7 +6,7 @@ import type { PlayerController } from '../state/controller';
 import { SLEEP_TIMER_PRESETS, formatSleepRemaining, sleepPresetLabelKey } from '../state/sleep';
 import { usePlayerSelector, usePlayerT } from './hooks';
 import { Chip, SectionTitle, TextButton } from './primitives';
-import { PLAYER_FONT_SIZE, PLAYER_SPACING, type PlayerTheme } from './theme';
+import { PLAYER_FONT_SIZE, PLAYER_SPACING, TIMERS, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 
 export function MorePanelSleep(props: { controller: PlayerController }) {
@@ -17,7 +17,7 @@ export function MorePanelSleep(props: { controller: PlayerController }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (sleepTimer.deadlineAt == null) return;
-    const timer = setInterval(() => setNow(Date.now()), 500);
+    const timer = setInterval(() => setNow(Date.now()), TIMERS.sleepCountdown);
     return () => clearInterval(timer);
   }, [sleepTimer.deadlineAt]);
 

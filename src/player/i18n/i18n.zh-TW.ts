@@ -6,6 +6,8 @@ export const ZH_TW: Record<PlayerMessageKey, string> = {
   'common.retry': '重試',
   'common.cancel': '取消',
   'common.close': '關閉',
+  'common.tapToDismiss': '點擊關閉',
+  'common.open': '打開',
   'common.confirm': '確認',
   'common.loading': '載入中…',
   'common.error': '發生錯誤',

@@ -19,13 +19,17 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusView } from '../../app/a11y/focus';
 import { A11Y_ROLES } from '../../app/a11y/roles';
+import { useReducedMotion } from '../../app/a11y/useReducedMotion';
+import { selectionHaptic } from '../../app/platform/haptics';
 import { playerT } from '../i18n';
-import { CONTROL_SIZE, MOTION, PLAYER_SPACING } from './theme';
+import { CONTROL_SIZE, PLAYER_SPACING } from './theme';
 import { createPrimitivesStyles } from './primitives.styles';
+import { usePressFeedback } from './pressFeedback';
 import { usePlayerStyles } from './themeContext';
 
 export { NoticeToast } from './NoticeToast';
@@ -46,6 +50,7 @@ export function IconButton(props: {
   ref?: Ref<ElementRef<typeof Pressable>>;
 }) {
   const { theme, styles } = usePlayerStyles(createPrimitivesStyles);
+  const press = usePressFeedback();
   const size = props.size ?? CONTROL_SIZE;
   const iconColor = props.disabled
     ? theme.colors.textMuted
@@ -59,22 +64,25 @@ export function IconButton(props: {
       accessibilityState={{ disabled: props.disabled === true, selected: props.active === true }}
       disabled={props.disabled}
       onPress={props.onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       testID={props.testID}
       hitSlop={{ top: slop, bottom: slop, left: slop, right: slop }}
-      style={({ pressed }) => [
+      style={[
         styles.iconButton,
         { width: size, height: size, borderRadius: size / 2 },
         props.active && styles.iconButtonActive,
-        pressed && styles.pressed,
         props.disabled && styles.disabled,
         props.style,
       ]}
     >
-      <Ionicons
-        name={props.icon}
-        size={props.iconSize ?? Math.round(size * 0.48)}
-        color={iconColor}
-      />
+      <Animated.View style={press.animatedStyle}>
+        <Ionicons
+          name={props.icon}
+          size={props.iconSize ?? Math.round(size * 0.48)}
+          color={iconColor}
+        />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -84,33 +92,42 @@ export function TextButton(props: {
   onPress: () => void;
   active?: boolean;
   disabled?: boolean;
+  checked?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const { styles } = usePlayerStyles(createPrimitivesStyles);
+  const press = usePressFeedback();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      accessibilityState={{ disabled: props.disabled === true, selected: props.active === true }}
+      accessibilityState={{
+        disabled: props.disabled === true,
+        selected: props.active === true,
+        checked: props.checked === true,
+      }}
       disabled={props.disabled}
       onPress={props.onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       testID={props.testID}
       hitSlop={6}
-      style={({ pressed }) => [
+      style={[
         styles.textButton,
         props.active && styles.textButtonActive,
-        pressed && styles.pressed,
         props.disabled && styles.disabled,
         props.style,
       ]}
     >
-      <Text
-        style={[styles.textButtonLabel, props.active && styles.textButtonLabelActive]}
-        maxFontSizeMultiplier={1.4}
-      >
-        {props.label}
-      </Text>
+      <Animated.View style={press.animatedStyle}>
+        <Text
+          style={[styles.textButtonLabel, props.active && styles.textButtonLabelActive]}
+          maxFontSizeMultiplier={1.4}
+        >
+          {props.label}
+        </Text>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -119,29 +136,33 @@ export function Chip(props: {
   label: string;
   onPress?: () => void;
   active?: boolean;
+  /** 纯展示胶囊：无 onPress 时非交互，不下发 button role（默认有 onPress 即交互）。 */
+  interactive?: boolean;
   testID?: string;
 }) {
   const { styles } = usePlayerStyles(createPrimitivesStyles);
+  const press = usePressFeedback();
+  const interactive = props.onPress != null && props.interactive !== false;
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={interactive ? 'button' : 'none'}
       accessibilityLabel={props.label}
       accessibilityState={{ selected: props.active === true }}
-      onPress={props.onPress}
+      onPress={interactive ? props.onPress : undefined}
+      onPressIn={interactive ? press.onPressIn : undefined}
+      onPressOut={interactive ? press.onPressOut : undefined}
       testID={props.testID}
       hitSlop={6}
-      style={({ pressed }) => [
-        styles.chip,
-        props.active && styles.chipActive,
-        pressed && styles.pressed,
-      ]}
+      style={[styles.chip, props.active && styles.chipActive]}
     >
-      <Text
-        style={[styles.chipLabel, props.active && styles.chipLabelActive]}
-        maxFontSizeMultiplier={1.4}
-      >
-        {props.label}
-      </Text>
+      <Animated.View style={press.animatedStyle}>
+        <Text
+          style={[styles.chipLabel, props.active && styles.chipLabelActive]}
+          maxFontSizeMultiplier={1.4}
+        >
+          {props.label}
+        </Text>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -190,27 +211,34 @@ export function OptionRow(props: {
   onPress: () => void;
   testID?: string;
   trailing?: ReactNode;
+  hint?: string;
 }) {
   const { theme, styles } = usePlayerStyles(createPrimitivesStyles);
+  const press = usePressFeedback();
   return (
     <Pressable
       accessibilityRole={A11Y_ROLES.button}
       accessibilityLabel={props.description ? `${props.label} · ${props.description}` : props.label}
+      accessibilityHint={props.hint}
       accessibilityState={{ selected: props.selected === true }}
       onPress={props.onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       testID={props.testID}
       style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
     >
-      <View style={styles.optionText}>
-        <Text style={styles.optionLabel} maxFontSizeMultiplier={1.4}>
-          {props.label}
-        </Text>
-        {props.description ? (
-          <Text style={styles.optionDescription} maxFontSizeMultiplier={1.4}>
-            {props.description}
+      <Animated.View style={press.animatedStyle}>
+        <View style={styles.optionText}>
+          <Text style={styles.optionLabel} maxFontSizeMultiplier={1.4}>
+            {props.label}
           </Text>
-        ) : null}
-      </View>
+          {props.description ? (
+            <Text style={styles.optionDescription} maxFontSizeMultiplier={1.4}>
+              {props.description}
+            </Text>
+          ) : null}
+        </View>
+      </Animated.View>
       {props.trailing ?? (
         <View style={[styles.checkDot, props.selected && styles.checkDotSelected]}>
           {props.selected ? (
@@ -230,25 +258,33 @@ export function ToggleRow(props: {
   testID?: string;
 }) {
   const { theme, styles } = usePlayerStyles(createPrimitivesStyles);
+  const press = usePressFeedback();
   return (
     <Pressable
       accessibilityRole={A11Y_ROLES.switch}
       accessibilityLabel={props.description ? `${props.label} · ${props.description}` : props.label}
       accessibilityState={{ checked: props.value }}
-      onPress={() => props.onToggle(!props.value)}
+      onPress={() => {
+        selectionHaptic();
+        props.onToggle(!props.value);
+      }}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       testID={props.testID}
       style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
     >
-      <View style={styles.optionText}>
-        <Text style={styles.optionLabel} maxFontSizeMultiplier={1.4}>
-          {props.label}
-        </Text>
-        {props.description ? (
-          <Text style={styles.optionDescription} maxFontSizeMultiplier={1.4}>
-            {props.description}
+      <Animated.View style={press.animatedStyle}>
+        <View style={styles.optionText}>
+          <Text style={styles.optionLabel} maxFontSizeMultiplier={1.4}>
+            {props.label}
           </Text>
-        ) : null}
-      </View>
+          {props.description ? (
+            <Text style={styles.optionDescription} maxFontSizeMultiplier={1.4}>
+              {props.description}
+            </Text>
+          ) : null}
+        </View>
+      </Animated.View>
       <View style={[styles.switchTrack, props.value && styles.switchTrackOn]}>
         <View style={[styles.switchKnob, props.value && styles.switchKnobOn]}>
           {props.value ? (
@@ -311,6 +347,7 @@ export function Sheet(props: {
 }) {
   const { styles } = usePlayerStyles(createPrimitivesStyles);
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const close = props.onRequestClose ?? props.onClose;
   const closeRef = useRef<ElementRef<typeof Pressable> | null>(null);
 
@@ -321,7 +358,12 @@ export function Sheet(props: {
   }, [props.visible]);
 
   return (
-    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={close}>
+    <Modal
+      visible={props.visible}
+      transparent
+      animationType={reducedMotion ? 'fade' : 'slide'}
+      onRequestClose={close}
+    >
       <KeyboardAvoidingView
         style={styles.sheetBackdrop}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -375,5 +417,3 @@ export function Sheet(props: {
     </Modal>
   );
 }
-
-export const PRESS_FEEDBACK_MS = MOTION.press;

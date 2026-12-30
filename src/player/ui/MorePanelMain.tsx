@@ -26,48 +26,56 @@ export function MorePanelMain(props: { controller: PlayerController }) {
         <OptionRow
           label={playerT('more.rate')}
           onPress={() => controller.act({ kind: 'openSheet', sheet: 'rate' })}
+          hint={playerT('common.open')}
           testID="more-entry-rate"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.scroll')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'scroll' })}
+          hint={playerT('common.open')}
           testID="more-entry-scroll"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.listening')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'listening' })}
+          hint={playerT('common.open')}
           testID="more-entry-listening"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.style')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'style' })}
+          hint={playerT('common.open')}
           testID="more-entry-style"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.searchCaptions')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'search' })}
+          hint={playerT('common.open')}
           testID="more-entry-search"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.exportCaptions')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'export' })}
+          hint={playerT('common.open')}
           testID="more-entry-export"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.sleepTimer')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'sleep' })}
+          hint={playerT('common.open')}
           testID="more-entry-sleep"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />
         <OptionRow
           label={playerT('more.record')}
           onPress={() => controller.act({ kind: 'openMorePanel', panel: 'record' })}
+          hint={playerT('common.open')}
           testID="more-entry-record"
           trailing={<Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />}
         />

@@ -37,6 +37,7 @@ export function NoticeToast(props: {
     <Pressable
       accessibilityRole="alert"
       accessibilityLabel={message}
+      accessibilityHint={playerT('common.tapToDismiss')}
       onPress={props.onDismiss}
       style={[styles.notice, { borderColor: tone.color }, props.style]}
     >

@@ -68,12 +68,17 @@ function CueTokensImpl(props: CueTokensProps) {
           token.isWord && props.onWordLongPress
             ? () => props.onWordLongPress?.(token.text, props.cue)
             : undefined;
+        const wordLabel = token.text.trim();
         return (
           <Text
             key={`${index}-${token.text}`}
             style={tokenStyle}
             onLongPress={wordPress}
             suppressHighlighting={wordPress != null}
+            accessibilityRole={wordPress != null ? 'button' : undefined}
+            accessibilityLabel={
+              wordPress != null && wordLabel ? `${wordLabel} · ${props.cue.text}` : undefined
+            }
           >
             {token.text}
           </Text>

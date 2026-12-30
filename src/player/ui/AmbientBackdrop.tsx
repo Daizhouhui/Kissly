@@ -5,10 +5,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import type { AmbientGradient } from '../../core/foundation';
 import { useReducedMotion } from '../../app/a11y/useReducedMotion';
-import type { PlayerTheme } from './theme';
+import { hexWithAlpha, MOTION, type PlayerTheme } from './theme';
 
 /** §7: 240–400ms 交叉淡入，氛围色随封面取色解析 / 主题变化时过渡。 */
-export const AMBIENT_BACKDROP_CROSSFADE_MS = 320;
+export const AMBIENT_BACKDROP_CROSSFADE_MS = MOTION.ambient;
 
 const GRADIENT_LOCATIONS: [number, number, number] = [0, 0.55, 1];
 
@@ -105,7 +105,11 @@ export function AmbientBackdrop(props: {
       />
       <LinearGradient
         style={styles.fade}
-        colors={[`${theme.colors.playerBg}00`, `${theme.colors.playerBg}66`, theme.colors.playerBg]}
+        colors={[
+          hexWithAlpha(theme.colors.playerBg, 0),
+          hexWithAlpha(theme.colors.playerBg, 0.4),
+          theme.colors.playerBg,
+        ]}
         locations={[0, 0.45, 0.85]}
       />
     </View>

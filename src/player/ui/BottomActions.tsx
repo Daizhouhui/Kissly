@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { selectionHaptic } from '../../app/platform/haptics';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { precisionRangeForCue } from '../state/precision';
@@ -11,17 +13,20 @@ import {
 } from '../state/selectors';
 import { usePlayerSelector, usePlayerT } from './hooks';
 import { IconButton } from './primitives';
+import { usePressFeedback } from './pressFeedback';
 import { PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
 
 export function BottomActions(props: { controller: PlayerController; compact?: boolean }) {
   const { theme, styles } = usePlayerStyles(createStyles);
+  const press = usePressFeedback();
   const { controller } = props;
   const compact = props.compact === true;
   const { width } = useWindowDimensions();
+  // 横屏 compact 三档：<360 极窄收图标到 32/40；360–400 保持 36/44；>=400 常规。
   const narrow = width < 360;
-  const dockSize = compact ? 36 : narrow ? 44 : 46;
-  const playSize = compact ? 44 : narrow ? 56 : 64;
+  const dockSize = compact ? (narrow ? 32 : 36) : narrow ? 44 : 46;
+  const playSize = compact ? (narrow ? 40 : 44) : narrow ? 56 : 64;
   usePlayerT();
   const playing = usePlayerSelector(controller, (state) => state.playing);
   const ended = usePlayerSelector(controller, (state) => state.ended);
@@ -44,12 +49,14 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
 
   const togglePrecision = () => {
     if (precisionActive) {
+      selectionHaptic();
       controller.act({ kind: 'precisionExit' });
       return;
     }
     const cue = activeCue();
     if (!cue) return;
     const next = controller.getCaptions().cueAt(activeIndex + 1);
+    selectionHaptic();
     controller.act({
       kind: 'precisionEnter',
       cueIndex: activeIndex,
@@ -74,24 +81,23 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         }`}
         accessibilityState={{ selected: loopSentence, disabled: !hasCue }}
         onPress={toggleLoop}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
         disabled={!hasCue}
         testID="action-loop"
         hitSlop={4}
-        style={({ pressed }) => [
-          styles.loopPill,
-          loopSentence && styles.loopPillActive,
-          pressed && styles.pressed,
-          !hasCue && styles.disabled,
-        ]}
+        style={[styles.loopPill, loopSentence && styles.loopPillActive, !hasCue && styles.disabled]}
       >
-        <Ionicons
-          name={loopSentence ? 'checkmark' : 'play'}
-          size={16}
-          color={loopSentence ? theme.colors.onPrimary : theme.colors.text}
-        />
+        <Animated.View style={press.animatedStyle}>
+          <Ionicons
+            name={loopSentence ? 'checkmark' : 'play'}
+            size={16}
+            color={loopSentence ? theme.colors.onPrimary : theme.colors.text}
+          />
+        </Animated.View>
       </Pressable>
       <IconButton
-        size={compact ? 36 : 44}
+        size={compact ? (narrow ? 32 : 36) : 44}
         iconSize={compact ? undefined : 22}
         icon="play-skip-back"
         label={playerT('actions.previous')}
@@ -111,7 +117,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         />
       </View>
       <IconButton
-        size={compact ? 36 : 44}
+        size={compact ? (narrow ? 32 : 36) : 44}
         iconSize={compact ? undefined : 22}
         icon="play-skip-forward"
         label={playerT('actions.next')}
@@ -120,7 +126,7 @@ export function BottomActions(props: { controller: PlayerController; compact?: b
         testID="action-next"
       />
       <IconButton
-        size={compact ? 36 : 44}
+        size={compact ? (narrow ? 32 : 36) : 44}
         iconSize={compact ? undefined : 22}
         icon={fullscreen === 'portrait' ? 'expand-outline' : 'contract-outline'}
         label={playerT(fullscreen === 'portrait' ? 'actions.fullscreen' : 'actions.exitFullscreen')}
@@ -205,10 +211,6 @@ const createStyles = (theme: PlayerTheme) =>
     },
     transportNarrow: {
       gap: PLAYER_SPACING.xs,
-    },
-    pressed: {
-      opacity: 0.86,
-      transform: [{ scale: 0.96 }],
     },
     disabled: {
       opacity: 0.38,
