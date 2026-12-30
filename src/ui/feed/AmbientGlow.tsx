@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, StyleSheet, useWindowDimensions } from 'react-native';
+import { DURATION } from '@/src/core/foundation/tokens';
 import type { AmbientGradient } from '@/src/core/foundation';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { useTheme } from '@/src/ui/theme/useTheme';
@@ -11,11 +12,13 @@ import {
   type AmbientStrength,
 } from '@/src/ui/theme/useAmbientGradient';
 
-/** §7: 240–400ms crossfade when the ambient colour changes (page cover / theme). */
-export const AMBIENT_CROSSFADE_MS = 320;
-/** Pixels scrolled before the ambient wash fully fades out. */
+/** 装饰层交叉淡入时长（取自 DURATION.slow，≤300ms 预算）。 */
+export const AMBIENT_CROSSFADE_MS = DURATION.slow;
+/** 滚动多少像素后氛围光完全淡出。 */
 export const DEFAULT_AMBIENT_FADE_DISTANCE = 220;
+/** 氛围光最小高度（px）。 */
 const MIN_GLOW_HEIGHT = 360;
+/** 渐变三段位置（顶 / 中 / 底）。 */
 const GRADIENT_LOCATIONS: [number, number, number] = [0, 0.55, 1];
 
 type AmbientGlowProps = {
@@ -47,9 +50,13 @@ function GradientLayer({ layer, screenHeight }: { layer: AmbientLayer; screenHei
 /**
  * 页面顶部氛围光（设计规格 §7）：动态取色 + 滚动淡出 + 交叉淡入。
  * - 取色来自 cover 封面（useAmbientGradient），失败/离线回退静态玫瑰渐变；
- * - 颜色变化用 240–400ms 交叉淡入（两层渐变叠放，只动 opacity，原生驱动）；
+ * - 颜色变化用交叉淡入（两层渐变叠放，只动 opacity，原生驱动）；
  * - 系统开启「减弱动效」时不播动画，直接切换；
  * - 纯装饰层：pointerEvents 关闭，TalkBack / VoiceOver 不播报。
+ *
+ * E14 基线说明：本层属非手势状态变化，仅动画 opacity/translateY，使用核心
+ * Animated + native driver 合规；后续新增手势拖拽、滚动联动的连续位移，
+ * 必须改用 Reanimated（useSharedValue + Gesture + useAnimatedStyle）。
  */
 export function AmbientGlow({
   strength = 'soft',
@@ -88,7 +95,7 @@ export function AmbientGlow({
     const animation = Animated.timing(incomingOpacity, {
       toValue: 1,
       duration: AMBIENT_CROSSFADE_MS,
-      easing: Easing.out(Easing.cubic),
+      easing: theme.motion.easingEnter,
       useNativeDriver: true,
     });
     animation.start(({ finished }) => {
@@ -100,7 +107,7 @@ export function AmbientGlow({
       );
     });
     return () => animation.stop();
-  }, [incomingKey, incomingOpacity]);
+  }, [incomingKey, incomingOpacity, theme.motion.easingEnter]);
 
   const scrollOpacity = useMemo(() => {
     if (!scrollY) return 1;

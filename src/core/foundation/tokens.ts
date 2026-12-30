@@ -58,6 +58,10 @@ export const TYPE_SCALE = {
   statNumber: { fontSize: 32, fontWeight: FONT_WEIGHT.heavy, lineHeight: 38 },
   /** 统计/概览大数字（次档），搭配 `fontVariant: ['tabular-nums']` 使用。 */
   statNumberSmall: { fontSize: 24, fontWeight: FONT_WEIGHT.heavy, lineHeight: 28 },
+  /** Alert 弹窗标题。 */
+  alertTitle: { fontSize: 17, fontWeight: FONT_WEIGHT.heavy, lineHeight: 24, letterSpacing: -0.2 },
+  /** Alert 弹窗按钮文案。 */
+  alertButton: { fontSize: 14, fontWeight: FONT_WEIGHT.bold, lineHeight: 20 },
 } as const;
 
 export type TypeScaleToken = keyof typeof TYPE_SCALE;

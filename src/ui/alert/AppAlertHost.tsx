@@ -1,12 +1,72 @@
 import { useEffect, useRef, type ElementRef } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { focusView } from '@/src/app/a11y/focus';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
-import { FONT_SIZE, FONT_WEIGHT } from '@/src/core/foundation/tokens';
-import { useTheme } from '@/src/ui/theme/useTheme';
+import { FONT_SIZE, RADIUS, SPACING, TOUCH_TARGET, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { useTheme, type AppTheme } from '@/src/ui/theme/useTheme';
 import { appAlert, useAlertRequest, type AlertButton } from './alert';
+
+type AlertButtonPressableProps = {
+  background: string;
+  borderColor: string;
+  foreground: string;
+  label: string;
+  onPress: () => void;
+  theme: AppTheme;
+  buttonRef: (node: ElementRef<typeof Pressable> | null) => void;
+};
+
+function AlertButtonPressable({
+  background,
+  borderColor,
+  foreground,
+  label,
+  onPress,
+  theme,
+  buttonRef,
+}: AlertButtonPressableProps) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const pressIn = () => {
+    Animated.timing(scale, {
+      toValue: 0.97,
+      duration: theme.motion.press,
+      easing: theme.motion.easingPress,
+      useNativeDriver: true,
+    }).start();
+  };
+  const pressOut = () => {
+    Animated.timing(scale, {
+      toValue: 1,
+      duration: theme.motion.press,
+      easing: theme.motion.easingPress,
+      useNativeDriver: true,
+    }).start();
+  };
+  return (
+    <Animated.View style={[styles.buttonWrapper, { transform: [{ scale }] }]}>
+      <Pressable
+        ref={buttonRef}
+        onPress={onPress}
+        onPressIn={pressIn}
+        onPressOut={pressOut}
+        accessibilityRole={A11Y_ROLES.button}
+        accessibilityLabel={label}
+        style={({ pressed }) => [
+          styles.button,
+          {
+            backgroundColor: background,
+            borderColor,
+            opacity: pressed ? 0.9 : 1,
+          },
+        ]}
+      >
+        <Text style={[styles.buttonText, { color: foreground }]}>{label}</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
 
 export function AppAlertHost() {
   const request = useAlertRequest();
@@ -74,25 +134,18 @@ export function AppAlertHost() {
                   ? theme.colors.text
                   : theme.colors.onPrimary;
               return (
-                <Pressable
+                <AlertButtonPressable
                   key={`${button.text}-${index}`}
-                  ref={(node) => {
+                  background={background}
+                  borderColor={cancel ? theme.colors.border : 'transparent'}
+                  foreground={foreground}
+                  label={button.text}
+                  onPress={() => void handle(button)}
+                  theme={theme}
+                  buttonRef={(node) => {
                     buttonRefs.current[index] = node;
                   }}
-                  onPress={() => void handle(button)}
-                  accessibilityRole={A11Y_ROLES.button}
-                  accessibilityLabel={button.text}
-                  style={({ pressed }) => [
-                    styles.button,
-                    {
-                      backgroundColor: background,
-                      borderColor: cancel ? theme.colors.border : 'transparent',
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.buttonText, { color: foreground }]}>{button.text}</Text>
-                </Pressable>
+                />
               );
             })}
           </View>
@@ -104,28 +157,29 @@ export function AppAlertHost() {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACING.xxl },
   card: {
     width: '100%',
     maxWidth: 420,
-    borderRadius: 22,
+    borderRadius: RADIUS.modal,
     borderCurve: 'continuous',
     borderWidth: 1,
-    padding: 20,
+    padding: SPACING.lg,
   },
-  title: { fontSize: 18, fontWeight: FONT_WEIGHT.heavy, lineHeight: 25, letterSpacing: -0.2 },
-  message: { fontSize: FONT_SIZE.body, lineHeight: 21, marginTop: 8 },
-  buttons: { marginTop: 20, gap: 8 },
+  title: { ...TYPE_SCALE.alertTitle },
+  message: { fontSize: FONT_SIZE.body, lineHeight: 20, marginTop: SPACING.xs },
+  buttons: { marginTop: SPACING.lg, gap: SPACING.xs },
+  buttonWrapper: { flex: 1 },
   button: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 13,
+    minHeight: TOUCH_TARGET.comfortable,
+    borderRadius: RADIUS.control,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: SPACING.sm,
   },
-  buttonText: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold },
+  buttonText: { ...TYPE_SCALE.alertButton },
   hiddenLabel: { position: 'absolute', width: 1, height: 1, opacity: 0 },
 });
