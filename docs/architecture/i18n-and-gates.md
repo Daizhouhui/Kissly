@@ -49,4 +49,4 @@ App 支持 `zh-CN`、`zh-TW`、`en-US`，存在三处需要区分的 i18n 机制
 1. 新领域目录加入 `import-boundaries.test.ts` 的 `MODULE_BOUNDARIES` / `COVERED_MODULES`。
 2. 三语文案加入对应 catalog（core 走 `DICTS`，settings 走 `CORE_MESSAGES`）。
 3. 若确需纯数据文件豁免，走精确文件路径 + 原因注释，不新建目录级 ignore。
-4. 跑 `npm run lint`、`npm run check:arch`；改 css/tsx 字号时遵守 `docs/development.md` 与 `docs/design/style-system.md`（不碰字幕公式/字号交互）。
+4. 跑 `npm run lint`、`npm run check:arch`；改 css/tsx 字号时遵守 `docs/development.md` 与 `docs/design/style-system.md`（涉及字幕公式/字号改造按独立任务方案与 `player.md`/设计文档执行）。

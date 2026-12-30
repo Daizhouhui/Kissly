@@ -108,7 +108,7 @@
 2. **全库没有字号 token**：数百处内联 `fontSize/fontWeight` 是现状，§1.2 字阶就是它们的归宿——实现时按屏替换为语义字号（建议在 `src/theme.ts` 增设 `type` 层级对象，见 §1.2 命名）。
 3. **明暗模式三条不可破坏机制**：(a) `useAppTheme()` 是 App 主题唯一入口，JS 侧独立状态，system 档才读 `useColorScheme()`；(b) iOS `app/_layout.tsx` 的 `Appearance.setColorScheme(...)` 锁原生侧（删掉会复现浅色玻璃压深色内容的回归）；(c) 背景由 `src/ui/root-background.tsx` 单层共享承载 + 首页氛围光 context 注册（`AmbientConfig{scrollY, fadeDistance}`，UI 线程衰减、切主题 240ms 交叉淡入）。**动态背景（§7）直接扩展这条机制，不另起炉灶。**
 4. **播放器是深色优先例外**：`src/ui/playerStyles.ts`（937 行 StyleSheet、62 hex/25 rgba/39 fontSize，全库最大硬编码热点）root 固定深色 `#0B0812`，不随主题翻转。P1 播放器批次的样式替换全部落在这个文件。
-5. 字幕字号是独立体系（`subtitleTypography.ts` 钳制 16–28、刻意不随系统缩放、`test/unit/subtitle-typography.test.ts` 锁定）——字幕字号体系与交互当前冻结，不要改。
+5. 字幕字号是独立体系（`subtitleTypography.ts` 钳制 16–28、刻意不随系统缩放、`test/unit/subtitle-typography.test.ts` 锁定）——字幕公式/字号/字体现代化改造按独立任务方案实施，同步更新规格与测试。
 6. 收敛现存 21 处 `theme.dark ?` 手写分支为 token，不逐屏保留暗色三元。
 
 ### 1.4 动效要点（依 emil-design-eng / expo 技能）
