@@ -1,9 +1,10 @@
 import { View } from 'react-native';
 
-import { playerT } from '../i18n';
+import { playerT, type PlayerMessageKey } from '../i18n';
 import {
   SUBTITLE_APPEARANCE_RANGES,
   SUBTITLE_COLOR_VALUES,
+  SUBTITLE_FONT_MATRIX,
   SUBTITLE_FONT_VALUES,
   SUBTITLE_WEIGHT_VALUES,
   clampSubtitleRange,
@@ -72,6 +73,21 @@ const COLOR_KEYS: Record<
   cyan: 'subtitle.colorCyan',
   pink: 'subtitle.colorPink',
 };
+
+/**
+ * 字体回退说明 key：与设置页 subtitleChoices 同一口径——双端都有独立系统字体的项不披露；
+ * 仅缺失端按契约矩阵 fallback 族给出无衬线 / 衬线回退说明，不伪装成真实生效字体。
+ */
+const FONT_FALLBACK_DESC_KEYS: Record<'sans' | 'serif', PlayerMessageKey> = {
+  sans: 'subtitle.fontFallbackSans',
+  serif: 'subtitle.fontFallbackSerif',
+};
+
+export function fontDescriptionKey(font: SubtitleFont): PlayerMessageKey | undefined {
+  const entry = SUBTITLE_FONT_MATRIX[font];
+  if (entry.available.ios && entry.available.android) return undefined;
+  return FONT_FALLBACK_DESC_KEYS[entry.fallback];
+}
 
 export function MorePanelStyle(props: { controller: PlayerController }) {
   const { controller } = props;
@@ -164,27 +180,35 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
       </RowGroup>
       <SectionTitle title={playerT('more.fontOriginal', { lang: learningLang })} />
       <RowGroup>
-        {FONTS.map((font) => (
-          <OptionRow
-            key={font}
-            label={playerT(FONT_KEYS[font])}
-            selected={subtitle.originalFont === font}
-            onPress={() => patchSubtitle({ originalFont: font })}
-            testID={`style-original-font-${font}`}
-          />
-        ))}
+        {FONTS.map((font) => {
+          const descKey = fontDescriptionKey(font);
+          return (
+            <OptionRow
+              key={font}
+              label={playerT(FONT_KEYS[font])}
+              description={descKey ? playerT(descKey) : undefined}
+              selected={subtitle.originalFont === font}
+              onPress={() => patchSubtitle({ originalFont: font })}
+              testID={`style-original-font-${font}`}
+            />
+          );
+        })}
       </RowGroup>
       <SectionTitle title={playerT('more.fontTranslation')} />
       <RowGroup>
-        {FONTS.map((font) => (
-          <OptionRow
-            key={font}
-            label={playerT(FONT_KEYS[font])}
-            selected={subtitle.translationFont === font}
-            onPress={() => patchSubtitle({ translationFont: font })}
-            testID={`style-translation-font-${font}`}
-          />
-        ))}
+        {FONTS.map((font) => {
+          const descKey = fontDescriptionKey(font);
+          return (
+            <OptionRow
+              key={font}
+              label={playerT(FONT_KEYS[font])}
+              description={descKey ? playerT(descKey) : undefined}
+              selected={subtitle.translationFont === font}
+              onPress={() => patchSubtitle({ translationFont: font })}
+              testID={`style-translation-font-${font}`}
+            />
+          );
+        })}
       </RowGroup>
       <SectionTitle title={playerT('more.weight')} />
       <RowGroup>
