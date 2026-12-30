@@ -25,6 +25,16 @@ export interface HttpClient {
   request(url: string, init: RequestOptions & { timeoutMs: number }): Promise<HttpResponse>;
 }
 
+/**
+ * Headers common to every YouTube / legacy HTTP request path. Only fields
+ * identical across all call sites are centralized here; path-specific Accept
+ * and User-Agent headers stay local to their call site, so no request gains or
+ * loses a header field.
+ */
+export const COMMON_BROWSER_HEADERS: Record<string, string> = {
+  'Accept-Language': 'en-US,en;q=0.9',
+};
+
 export type FetchResponseLike = {
   status: number;
   url?: string;

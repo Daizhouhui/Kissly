@@ -1,6 +1,6 @@
 import { AppError, err, ok, toAppError, type Result } from '../foundation/result';
 import { systemClock, type Clock } from '../foundation/clock';
-import type { HttpClient, HttpResponse } from '../foundation/http';
+import { COMMON_BROWSER_HEADERS, type HttpClient, type HttpResponse } from '../foundation/http';
 import type { VideoMeta } from './types';
 import {
   extractInitialPlayerResponse,
@@ -77,7 +77,7 @@ export const DEFAULT_INNERTUBE_CLIENTS: InnertubeClientConfig[] = [
 
 export const BROWSER_HEADERS: Record<string, string> = {
   Accept: 'application/json,text/plain,*/*',
-  'Accept-Language': 'en-US,en;q=0.9',
+  ...COMMON_BROWSER_HEADERS,
 };
 
 export const VIDEO_META_TOTAL_TIMEOUT_MS = 25000;

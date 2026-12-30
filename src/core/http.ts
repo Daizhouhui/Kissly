@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import { tr } from './i18n';
+import { COMMON_BROWSER_HEADERS } from './foundation/http';
 
 const DEV_PROXY_URL = process.env.EXPO_PUBLIC_DEV_PROXY_URL ?? '';
 
@@ -21,7 +22,7 @@ const DESKTOP_UA =
 
 export const BROWSER_HEADERS: Record<string, string> = {
   'User-Agent': DESKTOP_UA,
-  'Accept-Language': 'en-US,en;q=0.9',
+  ...COMMON_BROWSER_HEADERS,
 };
 
 export type HttpOptions = {
