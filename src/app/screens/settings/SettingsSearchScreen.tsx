@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useI18n } from '@/src/app/i18n/useI18n';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { asHref } from '@/src/app/nav/routes';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { EmptyState, NavHeader, SearchField } from '@/src/ui/components/index';
@@ -133,10 +134,10 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   listContent: { paddingHorizontal: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
   headerBlock: { gap: 8, paddingTop: 8, paddingBottom: 10 },
-  hint: { fontSize: 12.5 },
+  hint: { ...TYPE_SCALE.fieldHelper },
   sectionHeader: {
-    fontSize: 13,
-    fontWeight: '800',
+    ...TYPE_SCALE.rowDescription,
+    fontWeight: FONT_WEIGHT.semibold,
     letterSpacing: 0.2,
     marginTop: 14,
     marginBottom: 8,
@@ -155,6 +156,6 @@ const styles = StyleSheet.create({
     minHeight: 60,
   },
   rowTexts: { flex: 1 },
-  rowLabel: { fontSize: 14.5, fontWeight: '700' },
-  rowMeta: { fontSize: 12, marginTop: 3 },
+  rowLabel: { fontSize: 14.5, fontWeight: FONT_WEIGHT.bold },
+  rowMeta: { fontSize: FONT_SIZE.small, marginTop: 3 },
 });

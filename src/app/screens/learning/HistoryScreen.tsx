@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HISTORY_LIMIT, type HistoryItem } from '@/src/core/learning';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
@@ -286,7 +287,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     marginBottom: 8,
   },
-  toolText: { fontSize: 13, flexShrink: 1, fontVariant: ['tabular-nums'] },
+  toolText: { ...TYPE_SCALE.rowDescription, flexShrink: 1, fontVariant: ['tabular-nums'] },
   toolActions: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
   textButton: {
     minHeight: 44,
@@ -295,7 +296,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
-  textButtonLabel: { fontSize: 14, fontWeight: '500' },
+  textButtonLabel: { fontSize: FONT_SIZE.body, fontWeight: FONT_WEIGHT.medium },
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   skeletonWrap: {
     paddingHorizontal: 20,
@@ -313,7 +314,7 @@ const styles = StyleSheet.create({
     marginTop: 34,
   },
   resumeHint: {
-    fontSize: 12.5,
+    ...TYPE_SCALE.fieldHelper,
     marginTop: -4,
     marginBottom: 10,
     marginLeft: 2,

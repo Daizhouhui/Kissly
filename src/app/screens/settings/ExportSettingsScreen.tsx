@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { redactSettingsForExport, type Settings } from '@/src/core/settings';
+import { TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning, settingsStore, subscriptions, useSettings } from '@/src/app/runtime/services';
 import { presentError } from '@/src/app/errors/presentError';
@@ -337,5 +338,5 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 2, marginBottom: 10 },
   inlineButtons: { flexDirection: 'row', gap: 6 },
   hintWrap: { paddingHorizontal: 6, paddingTop: 4 },
-  hint: { fontSize: 12.5, lineHeight: 19 },
+  hint: { ...TYPE_SCALE.fieldHelper, lineHeight: 19 },
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { INTERFACE_LANGUAGES } from '@/src/core/foundation';
+import { TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { TARGET_LANGUAGES, targetLanguageLabel } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { settingsStore, useSettings } from '@/src/app/runtime/services';
@@ -95,5 +96,5 @@ export default function LanguageSettingsScreen() {
 const styles = StyleSheet.create({
   card: { paddingVertical: 2 },
   explainer: { paddingHorizontal: 6, paddingTop: 12 },
-  explainerText: { fontSize: 12.5, lineHeight: 19 },
+  explainerText: { ...TYPE_SCALE.fieldHelper, lineHeight: 19 },
 });
