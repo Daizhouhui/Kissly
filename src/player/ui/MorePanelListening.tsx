@@ -1,27 +1,47 @@
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { playerT } from '../i18n';
+import { playerT, type PlayerMessageKey } from '../i18n';
 import {
   LISTENING_ORIGINAL_MODE_VALUES,
   LISTENING_TRANSLATION_MODE_VALUES,
   SUBTITLE_APPEARANCE_RANGES,
+  SUBTITLE_FONT_SIZE_QUICK_PRESETS,
+  SUBTITLE_REPEAT_COUNT_QUICK,
   clampSubtitleRange,
   type ListeningOriginalMode,
   type ListeningTranslationMode,
+  type SubtitleFontSizeQuickId,
   type SubtitleRangeField,
 } from '../../core/settings';
 import type { PlayerController } from '../state/controller';
 import { usePlayerSelector, usePlayerT } from './hooks';
-import { OptionRow, RowGroup, SectionTitle, StepperRow, ToggleRow } from './primitives';
+import { Chip, OptionRow, RowGroup, SectionTitle, StepperRow, ToggleRow } from './primitives';
+import { PLAYER_SPACING } from './theme';
 
 const ORIGINAL_MODES: readonly ListeningOriginalMode[] = LISTENING_ORIGINAL_MODE_VALUES;
 const TRANSLATION_MODES: readonly ListeningTranslationMode[] = LISTENING_TRANSLATION_MODE_VALUES;
+
+const QUICK_SIZE_KEYS: Record<SubtitleFontSizeQuickId, PlayerMessageKey> = {
+  small: 'more.fontSizeQuickSmall',
+  standard: 'more.fontSizeQuickStandard',
+  large: 'more.fontSizeQuickLarge',
+  xlarge: 'more.fontSizeQuickXlarge',
+};
 
 /** 步进值按契约范围表步长计算，越界由契约 clamp 夹回区间端点。 */
 function stepValue(field: SubtitleRangeField, current: number, direction: 1 | -1): number {
   const spec = SUBTITLE_APPEARANCE_RANGES[field];
   return clampSubtitleRange(field, current + direction * spec.step, current);
 }
+
+const styles = StyleSheet.create({
+  quickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: PLAYER_SPACING.xs,
+    paddingVertical: PLAYER_SPACING.xs,
+  },
+});
 
 export function MorePanelListening(props: { controller: PlayerController }) {
   const { controller } = props;
@@ -53,6 +73,17 @@ export function MorePanelListening(props: { controller: PlayerController }) {
           }
           testID="listening-font-size"
         />
+        <View style={styles.quickRow}>
+          {SUBTITLE_FONT_SIZE_QUICK_PRESETS.listening.map((preset) => (
+            <Chip
+              key={preset.id}
+              label={playerT(QUICK_SIZE_KEYS[preset.id])}
+              active={subtitle.listeningFontSize === preset.value}
+              onPress={() => patchSubtitle({ listeningFontSize: preset.value })}
+              testID={`listening-font-size-quick-${preset.id}`}
+            />
+          ))}
+        </View>
       </RowGroup>
       <SectionTitle title={playerT('precision.originalMode')} />
       <RowGroup>
@@ -105,6 +136,17 @@ export function MorePanelListening(props: { controller: PlayerController }) {
           }
           testID="listening-repeat-count"
         />
+        <View style={styles.quickRow}>
+          {SUBTITLE_REPEAT_COUNT_QUICK.map((count) => (
+            <Chip
+              key={count}
+              label={playerT('common.times', { count })}
+              active={subtitle.repeatCount === count}
+              onPress={() => patchSubtitle({ repeatCount: count })}
+              testID={`listening-repeat-quick-${count}`}
+            />
+          ))}
+        </View>
         <StepperRow
           label={playerT('precision.repeatInterval')}
           valueLabel={playerT('precision.repeatIntervalValue', {

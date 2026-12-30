@@ -1,25 +1,31 @@
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { playerT, type PlayerMessageKey } from '../i18n';
 import {
   SUBTITLE_APPEARANCE_RANGES,
   SUBTITLE_COLOR_VALUES,
+  SUBTITLE_EDGE_STYLE_VALUES,
   SUBTITLE_FONT_MATRIX,
+  SUBTITLE_FONT_SIZE_QUICK_PRESETS,
   SUBTITLE_FONT_VALUES,
   SUBTITLE_WEIGHT_VALUES,
   clampSubtitleRange,
   type SubtitleColorId,
+  type SubtitleEdgeStyle,
   type SubtitleFont,
+  type SubtitleFontSizeQuickId,
   type SubtitleRangeField,
   type SubtitleWeight,
 } from '../../core/settings';
 import type { PlayerController } from '../state/controller';
 import { usePlayerSelector, usePlayerT } from './hooks';
-import { OptionRow, RowGroup, SectionTitle, StepperRow, ToggleRow } from './primitives';
+import { Chip, OptionRow, RowGroup, SectionTitle, StepperRow, ToggleRow } from './primitives';
+import { PLAYER_SPACING } from './theme';
 
 const FONTS: readonly SubtitleFont[] = SUBTITLE_FONT_VALUES;
 const WEIGHTS: readonly SubtitleWeight[] = SUBTITLE_WEIGHT_VALUES;
 const COLORS: readonly SubtitleColorId[] = SUBTITLE_COLOR_VALUES;
+const EDGE_STYLES: readonly SubtitleEdgeStyle[] = SUBTITLE_EDGE_STYLE_VALUES;
 
 /** 步进值按契约范围表步长计算，越界由契约 clamp 夹回区间端点。 */
 function stepValue(field: SubtitleRangeField, current: number, direction: 1 | -1): number {
@@ -74,6 +80,18 @@ const COLOR_KEYS: Record<
   pink: 'subtitle.colorPink',
 };
 
+const EDGE_KEYS: Record<SubtitleEdgeStyle, 'subtitle.edgeNone' | 'subtitle.edgeShadow'> = {
+  none: 'subtitle.edgeNone',
+  shadow: 'subtitle.edgeShadow',
+};
+
+const QUICK_SIZE_KEYS: Record<SubtitleFontSizeQuickId, PlayerMessageKey> = {
+  small: 'more.fontSizeQuickSmall',
+  standard: 'more.fontSizeQuickStandard',
+  large: 'more.fontSizeQuickLarge',
+  xlarge: 'more.fontSizeQuickXlarge',
+};
+
 /**
  * 字体回退说明 key：与设置页 subtitleChoices 同一口径——双端都有独立系统字体的项不披露；
  * 仅缺失端按契约矩阵 fallback 族给出无衬线 / 衬线回退说明，不伪装成真实生效字体。
@@ -88,6 +106,36 @@ export function fontDescriptionKey(font: SubtitleFont): PlayerMessageKey | undef
   if (entry.available.ios && entry.available.android) return undefined;
   return FONT_FALLBACK_DESC_KEYS[entry.fallback];
 }
+
+function QuickSizeRow(props: {
+  presets: readonly { id: SubtitleFontSizeQuickId; value: number }[];
+  value: number;
+  onPick: (value: number) => void;
+  testIDPrefix: string;
+}) {
+  return (
+    <View style={styles.quickRow}>
+      {props.presets.map((preset) => (
+        <Chip
+          key={preset.id}
+          label={playerT(QUICK_SIZE_KEYS[preset.id])}
+          active={props.value === preset.value}
+          onPress={() => props.onPick(preset.value)}
+          testID={`${props.testIDPrefix}-${preset.id}`}
+        />
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  quickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: PLAYER_SPACING.xs,
+    paddingVertical: PLAYER_SPACING.xs,
+  },
+});
 
 export function MorePanelStyle(props: { controller: PlayerController }) {
   const { controller } = props;
@@ -116,6 +164,12 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
           }
           testID="style-font-size"
         />
+        <QuickSizeRow
+          presets={SUBTITLE_FONT_SIZE_QUICK_PRESETS.portrait}
+          value={subtitle.fontSize}
+          onPick={(value) => patchSubtitle({ fontSize: value })}
+          testIDPrefix="style-font-size-quick"
+        />
         <StepperRow
           label={playerT('more.fontSizeTargetLandscape')}
           valueLabel={playerT('more.fontSizeValue', { size: subtitle.landscapeFontSize })}
@@ -132,6 +186,12 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
             })
           }
           testID="style-landscape-font-size"
+        />
+        <QuickSizeRow
+          presets={SUBTITLE_FONT_SIZE_QUICK_PRESETS.landscape}
+          value={subtitle.landscapeFontSize}
+          onPick={(value) => patchSubtitle({ landscapeFontSize: value })}
+          testIDPrefix="style-landscape-font-size-quick"
         />
         <StepperRow
           label={playerT('landscape.subtitlePosition')}
@@ -178,6 +238,18 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
           testID="style-show-on-video"
         />
       </RowGroup>
+      <SectionTitle title={playerT('more.edgeStyle')} />
+      <RowGroup>
+        {EDGE_STYLES.map((edge) => (
+          <OptionRow
+            key={edge}
+            label={playerT(EDGE_KEYS[edge])}
+            selected={subtitle.edgeStyle === edge}
+            onPress={() => patchSubtitle({ edgeStyle: edge })}
+            testID={`style-edge-${edge}`}
+          />
+        ))}
+      </RowGroup>
       <SectionTitle title={playerT('more.fontOriginal', { lang: learningLang })} />
       <RowGroup>
         {FONTS.map((font) => {
@@ -219,6 +291,18 @@ export function MorePanelStyle(props: { controller: PlayerController }) {
             selected={subtitle.originalWeight === weight}
             onPress={() => patchSubtitle({ originalWeight: weight })}
             testID={`style-original-weight-${weight}`}
+          />
+        ))}
+      </RowGroup>
+      <SectionTitle title={playerT('more.weightTranslation')} />
+      <RowGroup>
+        {WEIGHTS.map((weight) => (
+          <OptionRow
+            key={weight}
+            label={playerT(WEIGHT_KEYS[weight])}
+            selected={subtitle.translationWeight === weight}
+            onPress={() => patchSubtitle({ translationWeight: weight })}
+            testID={`style-translation-weight-${weight}`}
           />
         ))}
       </RowGroup>
