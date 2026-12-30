@@ -99,7 +99,7 @@
 - `dev-b`/`dev-c` 共享主目录 `node_modules`：禁止在副线执行 `npm install`/`npm ci`/`npm update` 或替换依赖；依赖变更只在 `dev` 处理。
 - 重型测试（全量 jest、覆盖率、构建）全局并发 ≤2，由 CI/门禁岗串行排程，避免互相拖慢导致假超时。
 - 合并权：`dev` 由合并负责人/总控在四门+独立审查+QA 通过后合入并推送；子智能体只推自己的任务分支。冲突由合并负责人解决；冲突涉及契约/数据语义时回退总控/契约岗裁决。
-- 真机纪律：`dev`=小米15 Pro，`dev-b`=红米K50，`dev-c` 不绑定设备；**每线程只绑一台设备**，所有 adb 必须带 `-s <serial>`，优先 `scripts/dev/device.sh`。Metro / CDP 端口按当前工作树 `.kissly-local.md` 分配，多线程错开不抢端口。**当前用户要求真机只保留 1 条热更新通道，红米K50 暂不开启热更新；需使用 K50 时先向用户确认。**
+- 真机纪律：`dev`=小米15 Pro（界面布局/样式参考基准），`dev-b`=红米K50，`dev-c` 不绑定设备；**每线程只绑一台设备**，所有 adb 必须带 `-s <serial>`，优先 `scripts/dev/device.sh`。Metro / CDP 端口按当前工作树 `.kissly-local.md` 分配，多线程错开不抢端口。用户已授权小米15 Pro 与红米K50 双机同时热更新并行测试：同代码可共用一个 Metro 端口（各设备分别 reverse），不同分支各用自身工作树端口；界面布局/样式对照优先以小米15 Pro 截图为准。
 - InstaBox `knny-linux`：仓库 `/data/src/Kissly` 与 `/data/src/Kissly-wave6/*` 为既有工作区；凭 Deploy key 操作 GitHub；运行任务注意 30 分钟活动窗口、满 480 分钟前续跑，避免自动关机。
 - 产物只落 `.artifacts/`（已 gitignore）；结束自查桌面、Downloads、`%TEMP%` 无遗留。
 

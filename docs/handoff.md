@@ -32,8 +32,8 @@
 ## 4. 环境与操作现状（需实时复核）
 
 - **仓库**：`C:\Users\KNNY\Desktop\Code\Kissly`；remote `https://github.com/Daizhouhui/Kissly.git`；`dev` 为主力分支。
-- **本机绑定**：以当前工作树 `.kissly-local.md` 为准（`dev` 绑定小米15 Pro，Metro 8081，CDP 9222）。红米K50 不得在 dev 对话直接操作；需要操作 K50 前先向用户确认。
-- **真机/热更新**：按 `docs/local-debug.md` 使用 Git 自带 Bash + `scripts/dev/device.sh`；adb 必须 `-s <实际序列号>`；只改 JS 用 Metro，改原生/`app.json`/plugins 才重装；真机只测相关页面；结束时恢复竖屏/退出全屏/关弹层/清测试脏数据。用户当前要求真机仅保留 1 条热更新通道，红米K50 暂不开启热更新。
+- **本机绑定**：以当前工作树 `.kissly-local.md` 为准（`dev` 绑定小米15 Pro，Metro 8081，CDP 9222；`dev-b` 绑定红米K50，Metro 8082，CDP 9223）。
+- **真机/热更新**：按 `docs/local-debug.md` 使用 Git 自带 Bash + `scripts/dev/device.sh`；adb 必须 `-s <实际序列号>`；只改 JS 用 Metro，改原生/`app.json`/plugins 才重装；真机只测相关页面；结束时恢复竖屏/退出全屏/关弹层/清测试脏数据。用户已授权小米15 Pro 与红米K50 双机同时热更新并行测试（同代码可共用同一 Metro 端口，各设备独立 reverse；不同分支按各自工作树端口错开）；界面布局/样式对照以小米15 Pro 为参考基准。
 - **产物**：所有构建/调试产物只放仓库根 `.artifacts/`（已 gitignore）；禁止桌面、`Downloads`、主目录、`%TEMP%` 遗留；收尾自查。
 - **InstaBox 云主机 `knny-linux`**：仓库 `/data/src/Kissly` 与 `/data/src/Kissly-wave6/*`；运行时注意 30 分钟内保持任务活动 / 满 480 分钟前续跑，避免自动关机；云主机用 Deploy key 操作 GitHub。**云主机 HOME `/data/home` 没有安装本机 geek-harness / 相关技能**，子智能体读本地技能再通过 instabox CLI 执行；`manage_environment` 的 `vm` 不是 InstaBox。
 - **打铃**：完成真实任务收尾前执行

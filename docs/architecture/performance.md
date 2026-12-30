@@ -96,4 +96,4 @@ bash scripts/quality/perf-memory.sh --device redmi --duration-min 30 --interval-
 ## 6. 与质量门的关系
 
 - 每 PR 的 DoD 见 [`../development.md`](../development.md)（typecheck / lint / jest + 覆盖率 / 边界文档 / 复杂度预算 / 零 any / 零 console.log / 零空 catch）。
-- 性能预算属于后续验收门：完成本文件 P1–P6 实测并冻结数值；需要第二台设备时先向用户确认（当前仅保留 1 条热更新通道，红米K50 暂不开启热更新）。
+- 性能预算属于后续验收门：完成本文件 P1–P6 实测并冻结数值；小米15 Pro（目标机）与红米K50（下限机）均已授权热更新可并行采集。

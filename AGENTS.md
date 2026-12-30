@@ -59,7 +59,7 @@
 
 | 分支 | 允许 | 禁止 |
 |---|---|---|
-| `dev` | 主力开发 + 集成合并 + 小米15 Pro 调试 + 直接发版 | force push、覆盖已发布 tag、两台手机同时在线时操作红米K50、占用其他工作树端口 |
+| `dev` | 主力开发 + 集成合并 + 小米15 Pro 调试（界面布局/样式参考基准）+ 直接发版 | force push、覆盖已发布 tag、占用其他工作树端口 |
 | `dev-b` | 副线开发 + 红米K50 调试 + 推送 `dev-b` | 合并到 `dev`/`main`、打 tag、操作小米15 Pro、`npm install`/`npm ci`/`npm update` |
 | `dev-c` | 副线开发（不绑定设备、不做真机调试） | 合并、打 tag、操作任何手机、改 `node_modules` |
 | `main` | 历史稳定归档 + 发版提交 | 日常功能开发、force push、覆盖已发布 tag |
@@ -67,6 +67,7 @@
 - `dev-b` / `dev-c` 的 `node_modules` 指向主目录 `dev` 工作树，禁止在副线安装/替换依赖；依赖变更只在 `dev` 处理。
 - 设备名固定：`dev` 优先 `小米15 Pro`，`dev-b` 优先 `红米K50`；`dev-c` 设备字段留空。具体型号/序列号/端口只从当前工作树 `.kissly-local.md` 读取，不写进跟踪文档。
 - 自动适配：优先序列号在线用它 → 不在线但仅一台已授权在线可用唯一设备并报告 → 多台无法唯一匹配则停止询问 → 无设备停止。所有 adb 命令必须带 `-s <serial>`。
+- 双机并行热更新：小米15 Pro（`dev`）与红米K50（`dev-b`）均已授权开启热更新并行测试；同代码可共用一个 Metro 端口（每台设备各自 `reverse`），不同分支用各自工作树 `.kissly-local.md` 的 Metro 端口错开。界面布局/样式对照优先以小米15 Pro 截图为准。
 - PowerShell 中不要直接调 `bash`（可能命中 WSL），用 Git 自带 Bash：
   ```powershell
   $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe'
