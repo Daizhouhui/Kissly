@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createLogBuffer, createLogger } from '../../src/core/foundation';
 import {
   COVER_TINT_CACHE_LIMIT,
+  COVER_TINT_FETCH_TIMEOUT_MS,
   getCachedCoverTint,
   resetCoverTintCache,
   sampleCoverTint,
@@ -23,6 +25,12 @@ function mockFetchBytes(bytes: ArrayBuffer): ReturnType<typeof jest.spyOn> {
     ok: true,
     arrayBuffer: () => Promise.resolve(bytes),
   } as unknown as Response);
+}
+
+function makeTestLogger() {
+  const buffer = createLogBuffer(20);
+  const logger = createLogger({ scope: 'ambient-test', minLevel: 'debug', buffer });
+  return { buffer, logger };
 }
 
 describe('cover-color sampler（取色缓存 / 失败回退）', () => {
@@ -98,6 +106,106 @@ describe('cover-color sampler（取色缓存 / 失败回退）', () => {
     ]);
     expect(a).toEqual(b);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('离线 fetch 失败：warn 记录原因与 cacheKey，不携带封面 URL，回退 null 且不缓存', async () => {
+    jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    const { buffer, logger } = makeTestLogger();
+    const result = await sampleCoverTint(
+      'https://example.test/secret-cover.jpg',
+      'video:fail-offline',
+      { logger },
+    );
+    expect(result).toBeNull();
+    expect(getCachedCoverTint('video:fail-offline')).toBeUndefined();
+
+    const entries = buffer.entries();
+    expect(entries).toHaveLength(1);
+    const entry = entries[0];
+    expect(entry.level).toBe('warn');
+    expect(entry.scope).toBe('ambient-test');
+    expect(entry.data).toEqual({ cacheKey: 'video:fail-offline', reason: 'fetch-error' });
+    expect(JSON.stringify(entry.data)).not.toContain('example.test');
+    expect(entry.causes?.join(' ')).toContain('offline');
+  });
+
+  it('HTTP 非 2xx：warn 记录状态码，不缓存失败', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 404,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    } as unknown as Response);
+    const { buffer, logger } = makeTestLogger();
+    const result = await sampleCoverTint('https://example.test/404.jpg', 'video:fail-404', {
+      logger,
+    });
+    expect(result).toBeNull();
+    expect(getCachedCoverTint('video:fail-404')).toBeUndefined();
+
+    const entry = buffer.entries()[0];
+    expect(entry.level).toBe('warn');
+    expect(entry.data).toEqual({
+      cacheKey: 'video:fail-404',
+      reason: 'http-status',
+      status: 404,
+    });
+    expect(JSON.stringify(entry.data)).not.toContain('example.test');
+  });
+
+  it('成功下载但无可用色调：debug 记录 no-tint，缓存 null 后重复取样不再刷屏', async () => {
+    const fetchSpy = mockFetchBytes(fixtureBuffer('solid-gray.jpg'));
+    const { buffer, logger } = makeTestLogger();
+    const first = await sampleCoverTint('https://example.test/gray.jpg', 'video:gray-log', {
+      logger,
+    });
+    expect(first).toBeNull();
+    expect(buffer.entries()).toHaveLength(1);
+    const entry = buffer.entries()[0];
+    expect(entry.level).toBe('debug');
+    expect(entry.data?.reason).toBe('no-tint');
+    expect(typeof entry.data?.byteLength).toBe('number');
+
+    // 缓存 null 后第二次命中缓存，不应再产生日志
+    const second = await sampleCoverTint('https://example.test/gray.jpg', 'video:gray-log', {
+      logger,
+    });
+    expect(second).toBeNull();
+    expect(buffer.entries()).toHaveLength(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('同 key 重复失败只记录一次（一次性限频），网络失败仍会重试', async () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    const { buffer, logger } = makeTestLogger();
+    await sampleCoverTint('https://example.test/a.jpg', 'video:once', { logger });
+    await sampleCoverTint('https://example.test/a.jpg', 'video:once', { logger });
+    expect(buffer.entries()).toHaveLength(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('取色超时：warn 记录 timeout 原因', async () => {
+    jest.useFakeTimers();
+    try {
+      jest.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => undefined));
+      const { buffer, logger } = makeTestLogger();
+      const pending = sampleCoverTint('https://example.test/t.jpg', 'video:timeout', { logger });
+      await jest.advanceTimersByTimeAsync(COVER_TINT_FETCH_TIMEOUT_MS + 50);
+      const result = await pending;
+      expect(result).toBeNull();
+      const entry = buffer.entries()[0];
+      expect(entry.level).toBe('warn');
+      expect(entry.data?.reason).toBe('timeout');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('成功取色：不产生失败日志', async () => {
+    mockFetchBytes(fixtureBuffer('solid-magenta.jpg'));
+    const { buffer, logger } = makeTestLogger();
+    const tint = await sampleCoverTint('https://example.test/m.jpg', 'video:ok-log', { logger });
+    expect(tint).not.toBeNull();
+    expect(buffer.entries()).toHaveLength(0);
   });
 });
 
