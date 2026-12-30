@@ -70,3 +70,36 @@ describe('VideoCard 无障碍标签（W7-15）', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('VideoCard 长按面板（W8-05-1）', () => {
+  it('提供 onLongPress 时暴露 longPress 无障碍动作，触发时回调 onLongPress', async () => {
+    const onLongPress = jest.fn();
+    const onPress = jest.fn();
+    await render(
+      <VideoCard
+        video={{ videoId: 'v3', title: '长按卡片' }}
+        onPress={onPress}
+        onLongPress={onLongPress}
+      />,
+    );
+    const card = screen.getByRole('button', { name: /长按卡片/ });
+    const actions = card.props.accessibilityActions as Array<{ name: string; label: string }>;
+    expect(actions).toHaveLength(1);
+    expect(actions[0].name).toBe('longPress');
+
+    fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('未提供 onLongPress 时不挂长按无障碍动作', async () => {
+    await render(
+      <VideoCard
+        video={{ videoId: 'v4', title: '普通卡片' }}
+        onPress={jest.fn()}
+      />,
+    );
+    const card = screen.getByRole('button', { name: /普通卡片/ });
+    expect(card.props.accessibilityActions).toBeUndefined();
+  });
+});
