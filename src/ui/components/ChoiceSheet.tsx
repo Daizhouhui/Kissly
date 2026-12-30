@@ -161,7 +161,13 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     marginBottom: 12,
   },
-  title: { fontSize: 18, fontWeight: FONT_WEIGHT.heavy, marginBottom: 12, letterSpacing: -0.2 },
+  title: {
+    fontSize: 22,
+    fontWeight: FONT_WEIGHT.bold,
+    marginBottom: 12,
+    letterSpacing: -0.3,
+    lineHeight: 28,
+  },
   list: { flexGrow: 0 },
   listContent: { gap: 8 },
   option: {

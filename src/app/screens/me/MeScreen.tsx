@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  title: { fontSize: 28, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.5, marginBottom: 12 },
+  title: { fontSize: 34, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.8, marginBottom: 12 },
   searchEntry: {
     minHeight: 48,
     flexDirection: 'row',
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 4 },
-  statValue: { fontSize: 24, fontWeight: FONT_WEIGHT.heavy, fontVariant: ['tabular-nums'] },
+  statValue: { ...TYPE_SCALE.statNumberSmall, fontVariant: ['tabular-nums'] },
   statUnit: { ...TYPE_SCALE.fieldHelper, fontWeight: FONT_WEIGHT.semibold },
   statLabel: { ...TYPE_SCALE.fieldHelper },
   group: { marginBottom: 12, paddingVertical: 2 },
