@@ -385,6 +385,18 @@ export default function FeedScreen() {
     () => new Map(historyItems.map((item) => [item.videoId, item])),
     [historyItems],
   );
+  // 继续观看叠放卡：按最后观看时间倒序，最多保留最近 5 张。
+  const watchingDeck = useMemo(
+    () =>
+      [...watching]
+        .sort(
+          (a, b) =>
+            (historyById.get(b.videoId)?.lastWatchedAt ?? 0) -
+            (historyById.get(a.videoId)?.lastWatchedAt ?? 0),
+        )
+        .slice(0, 5),
+    [watching, historyById],
+  );
 
   const homeData = home.state.status === 'data' ? home.state.value : null;
   const visibleItems = useMemo(() => {
@@ -571,7 +583,7 @@ export default function FeedScreen() {
   const listHeader = (
     <View style={styles.listHeaderTopGap}>
       <FeedListHeader
-        watching={filterChannel ? [] : watching}
+        watching={filterChannel ? [] : watchingDeck}
         historyById={historyById}
         feedFilter={feedFilter}
         onSelectFilter={setFeedFilter}

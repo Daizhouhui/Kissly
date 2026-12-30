@@ -122,12 +122,13 @@ async function renderFeed(options?: {
   subscriptions?: Subscription[];
   watching?: VideoItem[];
   historyEntry?: HistoryItem;
+  historyEntries?: HistoryItem[];
   items?: VideoItem[];
 }) {
   mockSettings.discoverLayout = 'list';
   (subscriptions.list as jest.Mock).mockResolvedValue(ok(options?.subscriptions ?? [sub]));
   (learning.history.list as jest.Mock).mockResolvedValue(
-    ok(options?.historyEntry ? [options.historyEntry] : []),
+    ok(options?.historyEntries ?? (options?.historyEntry ? [options.historyEntry] : [])),
   );
   (learning.favorites.list as jest.Mock).mockResolvedValue(ok([]));
   (feed.watchingItems as jest.Mock).mockReturnValue(options?.watching ?? []);
@@ -297,6 +298,48 @@ describe('FeedScreen 首页壳层（W9-01）', () => {
     await renderFeed({ watching: [videoItem] });
     expect(screen.queryByText(t('feed.continueWatching'))).toBeNull();
     expect(screen.getByTestId('watching-main-card')).toBeTruthy();
+  });
+
+  it('继续观看叠放卡只取最近 5 条，并按最后观看时间倒序', async () => {
+    const entries: HistoryItem[] = [];
+    const videos: VideoItem[] = [];
+    for (let i = 1; i <= 7; i += 1) {
+      const id = `vid-${i}`;
+      videos.push({
+        videoId: id,
+        title: `视频 ${i}`,
+        channelId: 'ch-a',
+        channelTitle: 'TED',
+        published: 1_700_000_000_000,
+        thumbnail: 'https://example.com/thumb.jpg',
+        duration: 600,
+      });
+      entries.push({
+        videoId: id,
+        title: `视频 ${i}`,
+        author: 'TED',
+        savedAt: 1_700_000_000_000,
+        lastWatchedAt: 1_700_000_000_000 + i,
+        progress: 0.3,
+        resumeAt: 10,
+        duration: 600,
+      });
+    }
+    // 逆序传入，验证排序依据来自 history 的 lastWatchedAt 而非入参顺序
+    await renderFeed({
+      watching: [...videos].reverse(),
+      historyEntries: entries,
+      items: videos,
+    });
+
+    const deckPages = findAll(screen.root, (n) => {
+      const testID = String(n.props?.testID ?? '');
+      return testID === 'watching-main-card' || testID.startsWith('watching-card-page');
+    });
+    expect(deckPages).toHaveLength(5);
+    expect(screen.getByTestId('watching-main-card')).toBeTruthy();
+    expect(screen.getByText('视频 7')).toBeTruthy();
+    expect(screen.queryByText('视频 6')).toBeNull();
   });
 
   it('筛选行渲染「全部」「观看中」两枚 Chip；观看中筛选只列出在看集合', async () => {

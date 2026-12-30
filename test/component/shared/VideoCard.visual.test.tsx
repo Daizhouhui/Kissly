@@ -77,6 +77,24 @@ function ancestorByTestId(
   return null;
 }
 
+/** 收集所有带 numberOfLines 的文本节点（标题/译文/频道/元信息行）。 */
+type TextHost = HostNode & { props: Record<string, unknown> };
+
+function textNodes(root: HostNode): TextHost[] {
+  const hits: TextHost[] = [];
+  const queue: HostNode[] = [root];
+  while (queue.length > 0) {
+    const node = queue.shift()!;
+    if (node.props && typeof node.props.numberOfLines === 'number') {
+      hits.push(node as TextHost);
+    }
+    kidsOf(node).forEach((kid) => {
+      if (kid && typeof kid === 'object') queue.push(kid);
+    });
+  }
+  return hits;
+}
+
 /** 收集样式颜色命中目标色的宿主节点（定位元信息/频道行，避免与时长角标文案撞车）。 */
 function nodesByColor(root: HostNode, color: string): HostNode[] {
   const hits: HostNode[] = [];
@@ -271,6 +289,88 @@ describe('VideoCard 视觉契约（W9-04）', () => {
       const thumbStyle = flatten(thumb!.props!.style);
       expect(thumbStyle.aspectRatio).toBeCloseTo(16 / 9, 3);
       expect(thumbStyle.borderRadius).toBe(18);
+    });
+  });
+
+  describe('文本截断契约（W10-03）', () => {
+    it('row：标题/译文 2 行、频道 1 行；规范 tail 省略，文本可收缩不半字裁切', async () => {
+      await render(
+        <VideoCard
+          video={{
+            videoId: 'v-row',
+            title: '行卡标题文案',
+            secondaryTitle: '行卡译文内容',
+            channelTitle: '频道 A',
+            duration: 300,
+            published: 1_700_000_000_000,
+            thumbnail: THUMB,
+          }}
+          onPress={jest.fn()}
+        />,
+      );
+      const texts = textNodes(screen.root as HostNode);
+      expect(texts.length).toBeGreaterThanOrEqual(4);
+      for (const node of texts) {
+        expect(node.props.ellipsizeMode).toBe('tail');
+        expect(flatten(node.props.style).flexShrink).toBe(1);
+      }
+      const title = texts.find((n) => String(n.props.children).includes('行卡标题'))!;
+      const secondary = texts.find((n) => String(n.props.children).includes('行卡译文'))!;
+      expect(title.props.numberOfLines).toBe(2);
+      expect(secondary.props.numberOfLines).toBe(2);
+    });
+
+    it('grid：标题 2 行、译文/频道各 1 行；规范 tail 省略，文本可收缩不半字裁切', async () => {
+      await render(
+        <VideoCard
+          variant="grid"
+          video={{
+            videoId: 'v-grid',
+            title: '网格标题两行',
+            secondaryTitle: '网格译文一行',
+            channelTitle: '频道 D',
+            duration: 456,
+            thumbnail: THUMB,
+          }}
+          onPress={jest.fn()}
+        />,
+      );
+      const texts = textNodes(screen.root as HostNode);
+      for (const node of texts) {
+        expect(node.props.ellipsizeMode).toBe('tail');
+        expect(flatten(node.props.style).flexShrink).toBe(1);
+      }
+      const title = texts.find((n) => String(n.props.children).includes('网格标题'))!;
+      const secondary = texts.find((n) => String(n.props.children).includes('网格译文'))!;
+      expect(title.props.numberOfLines).toBe(2);
+      expect(secondary.props.numberOfLines).toBe(1);
+    });
+
+    it('large：标题 3 行、译文 2 行；规范 tail 省略，文本可收缩不半字裁切', async () => {
+      await render(
+        <VideoCard
+          variant="large"
+          video={{
+            videoId: 'v-large',
+            title: '大图标题写到第三行',
+            secondaryTitle: '大图译文两行以内',
+            channelTitle: '频道 E',
+            duration: 789,
+            published: 1_700_000_000_000,
+            thumbnail: THUMB,
+          }}
+          onPress={jest.fn()}
+        />,
+      );
+      const texts = textNodes(screen.root as HostNode);
+      for (const node of texts) {
+        expect(node.props.ellipsizeMode).toBe('tail');
+        expect(flatten(node.props.style).flexShrink).toBe(1);
+      }
+      const title = texts.find((n) => String(n.props.children).includes('大图标题'))!;
+      const secondary = texts.find((n) => String(n.props.children).includes('大图译文'))!;
+      expect(title.props.numberOfLines).toBe(3);
+      expect(secondary.props.numberOfLines).toBe(2);
     });
   });
 

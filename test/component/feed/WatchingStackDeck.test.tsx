@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { ReactElement } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
 import type { VideoItem } from '@/src/core/library';
@@ -23,6 +24,10 @@ jest.mock('@/src/app/i18n/useI18n', () => {
 });
 
 jest.mock('expo-image', () => ({ Image: 'Image' }));
+
+afterEach(() => {
+  cleanup();
+});
 
 import {
   WatchingStackDeck,
@@ -253,5 +258,58 @@ describe('WatchingStackDeck 渲染', () => {
     });
     expect(StyleSheet.flatten(main.props.style).borderRadius).toBe(16);
     expect(StyleSheet.flatten(ghost.props.style).borderRadius).toBe(16);
+  });
+});
+
+describe('WatchingStackDeck 横滑分页（W10-03）', () => {
+  function makeItems() {
+    return [
+      makeVideo('v1', '第一条视频标题', 2700),
+      makeVideo('v2', '第二条视频标题', 1800),
+      makeVideo('v3', '第三条视频标题', 1200),
+    ];
+  }
+
+  async function renderDeck(node: ReactElement) {
+    // RTL render 内部已自带 act，外层不再嵌套 act，避免 act 作用域残留污染下一用例挂载
+    await render(node);
+  }
+
+  it('渲染横向分页列表；首屏主卡展示第一条，非当前页隐藏于读屏焦点树', async () => {
+    const items = makeItems();
+    await renderDeck(
+      <WatchingStackDeck
+        watching={items}
+        historyById={new Map(items.map((v) => [v.videoId, history(0.3)]))}
+        onOpenVideo={() => {}}
+      />,
+    );
+    const list = screen.getByTestId('watching-deck-list');
+    expect(list.props.horizontal).toBe(true);
+    expect(list.props.pagingEnabled).toBe(true);
+    // 嵌套在竖向 Feed 列表内：Android 允许嵌套滚动，iOS 方向锁定不抢竖向手势
+    expect(list.props.nestedScrollEnabled).toBe(true);
+    expect(list.props.directionalLockEnabled).toBe(true);
+
+    expect(screen.getByText('第一条视频标题')).toBeTruthy();
+    expect(screen.queryByText('第二条视频标题', { includeHiddenElements: true })).toBeTruthy();
+    const inactive = screen.getByTestId('watching-card-page-1', { includeHiddenElements: true });
+    expect(inactive.props.accessibilityElementsHidden).toBe(true);
+    expect(inactive.props.importantForAccessibility).toBe('no-hide-descendants');
+  });
+
+  it('单条记录只渲染一个卡片页，不出现额外空滑页；幽灵层仍为固定 2 层', async () => {
+    const item = makeVideo('v1', '单条记录', 1800);
+    await renderDeck(
+      <WatchingStackDeck
+        watching={[item]}
+        historyById={new Map([['v1', history(0.6)]])}
+        onOpenVideo={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('watching-main-card')).toBeTruthy();
+    expect(screen.queryByTestId('watching-card-page-1')).toBeNull();
+    expect(screen.getByTestId('watching-ghost-1', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('watching-ghost-2', { includeHiddenElements: true })).toBeTruthy();
   });
 });
