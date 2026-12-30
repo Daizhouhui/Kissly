@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { FONT_SIZE, FONT_WEIGHT, RADIUS, space } from '@/src/core/foundation/tokens';
-import { useTheme } from '@/src/ui/theme/useTheme';
+import { useTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import { IconButton } from '@/src/ui/components/index';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
@@ -11,8 +12,11 @@ import { pressFeedback } from '@/src/ui/components/pressFeedback';
 export const FEED_TOPBAR = {
   titleRowHeight: 48,
   pillRowHeight: 52,
+  compactRowHeight: 44,
   pillGap: space(2),
   paddingBottom: space(1),
+  /** 折叠背罩紧凑行下方的渐隐尾段（dp）。 */
+  scrimTail: space(3),
 } as const;
 
 /** 展开态头部总占位高度（含安全区顶距）。 */
@@ -60,6 +64,8 @@ export function FeedTopBar({
     extrapolate: 'clamp',
   });
   const compactOpacity = collapse;
+  const scrimHeight =
+    insets.top + FEED_TOPBAR.pillGap + FEED_TOPBAR.compactRowHeight + FEED_TOPBAR.scrimTail;
 
   const expandedActions = (
     <View style={styles.actions}>
@@ -79,8 +85,20 @@ export function FeedTopBar({
   return (
     <Animated.View
       testID="feed-topbar"
+      pointerEvents="box-none"
       style={[styles.topBar, { paddingTop: insets.top + space(2) }]}
     >
+      <Animated.View
+        testID="feed-topbar-scrim"
+        pointerEvents="none"
+        style={[styles.scrim, { opacity: collapse, height: scrimHeight }]}
+      >
+        <LinearGradient
+          colors={[withAlpha(theme.colors.background, 0.96), withAlpha(theme.colors.background, 0)]}
+          locations={[0, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
       <Animated.View
         testID="feed-topbar-expanded"
         accessibilityElementsHidden={collapsed}
@@ -114,7 +132,7 @@ export function FeedTopBar({
         testID="feed-topbar-compact"
         accessibilityElementsHidden={!collapsed}
         importantForAccessibility={!collapsed ? 'no-hide-descendants' : 'auto'}
-        style={[styles.compact, { opacity: compactOpacity }]}
+        style={[styles.compact, { opacity: compactOpacity, top: insets.top + FEED_TOPBAR.pillGap }]}
       >
         <Text style={[styles.titleSmall, { color: theme.colors.text }]}>{t('feed.title')}</Text>
         {compactActions}
@@ -150,12 +168,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   pillText: { flex: 1, fontSize: FONT_SIZE.callout },
+  scrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
   compact: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: FEED_TOPBAR.paddingBottom,
-    minHeight: 44,
+    minHeight: FEED_TOPBAR.compactRowHeight,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: space(5),

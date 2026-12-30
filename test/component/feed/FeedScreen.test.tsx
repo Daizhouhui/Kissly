@@ -82,6 +82,12 @@ jest.mock('@/src/ui/toast/toast', () => ({
 
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 
+jest.mock('expo-linear-gradient', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { LinearGradient: (props: Record<string, unknown>) => React.createElement(View, props) };
+});
+
 jest.mock('@/src/ui/root-background', () => ({
   RootBackground: () => null,
   DEFAULT_AMBIENT_FADE_DISTANCE: 200,
@@ -89,7 +95,7 @@ jest.mock('@/src/ui/root-background', () => ({
 
 import { learning, settingsStore, subscriptions, feed } from '@/src/app/runtime/services';
 import { copyVideoLink, shareVideoLink } from '@/src/app/files/shareVideo';
-import { buildAppTheme } from '@/src/ui/theme/useTheme';
+import { buildAppTheme, withAlpha } from '@/src/ui/theme/useTheme';
 import FeedScreen from '@/src/app/screens/feed/FeedScreen';
 import {
   FeedTopBar,
@@ -553,7 +559,11 @@ describe('FeedTopBar 双态与头部占位（W10-01）', () => {
       render(<FeedTopBar collapse={collapse} collapsed={collapsed} {...handlers} />);
       await Promise.resolve();
     });
-    return handlers;
+    return { collapse, ...handlers };
+  }
+
+  function scrimStyleRecord(node: HostNode): Record<string, unknown> {
+    return StyleSheet.flatten((node.props?.style ?? {}) as never) as Record<string, unknown>;
   }
 
   it('折叠态：紧凑条显示收藏/历史/搜索钮，pill 只挂在隐藏的展开组内，双态读屏互斥', async () => {
@@ -575,6 +585,34 @@ describe('FeedTopBar 双态与头部占位（W10-01）', () => {
 
     expect(findAll(expanded, (n) => n.props?.testID === 'feed-search-pill')).toHaveLength(1);
     expect(findAll(compact, (n) => n.props?.testID === 'feed-search-pill')).toHaveLength(0);
+  });
+
+  it('折叠背罩：存在且不拦截点击，透明度随 collapse 驱动，背景色 0.96→0 同色渐隐', async () => {
+    const theme = buildAppTheme('light', 'blue', 'subtle');
+    await renderTopBar(true);
+    const scrim = getByTestIdRaw('feed-topbar-scrim');
+    expect(scrim.props?.pointerEvents).toBe('none');
+
+    const scrimStyle = scrimStyleRecord(scrim);
+    expect(scrimStyle.opacity).toBe(1);
+    // 安全区 12 + 顶距 8 + 紧凑行 44 + 渐隐尾段 12
+    expect(scrimStyle.height).toBe(12 + 8 + 44 + 12);
+
+    const gradient = findAll(scrim, (n) => Array.isArray(n.props?.colors))[0];
+    expect(gradient).toBeTruthy();
+    expect(gradient.props?.colors).toEqual([
+      withAlpha(theme.colors.background, 0.96),
+      withAlpha(theme.colors.background, 0),
+    ]);
+    expect(gradient.props?.locations).toEqual([0, 1]);
+  });
+
+  it('展开态背罩透明度为 0（保持透明，不出现底色块/硬线）', async () => {
+    await renderTopBar(false);
+    const scrim = getByTestIdRaw('feed-topbar-scrim');
+    expect(scrim.props?.pointerEvents).toBe('none');
+    const scrimStyle = scrimStyleRecord(scrim);
+    expect(scrimStyle.opacity).toBe(0);
   });
 
   it('列表 contentContainerStyle 的 paddingTop 等于展开态头部占位高度', async () => {
