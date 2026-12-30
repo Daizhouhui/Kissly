@@ -1,6 +1,13 @@
 import { StyleSheet } from 'react-native';
 
-import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, TYPE, type PlayerTheme } from './theme';
+import {
+  PLAYER_FONT_SIZE,
+  PLAYER_RADIUS,
+  PLAYER_SPACING,
+  PLAYER_TOUCH_TARGET,
+  TYPE,
+  type PlayerTheme,
+} from './theme';
 
 export function createTranscriptListStyles(theme: PlayerTheme) {
   return StyleSheet.create({
@@ -9,14 +16,21 @@ export function createTranscriptListStyles(theme: PlayerTheme) {
       width: '100%',
       maxWidth: 720,
       alignSelf: 'center',
+      position: 'relative',
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'flex-end',
+      justifyContent: 'space-between',
       paddingHorizontal: PLAYER_SPACING.lg,
       paddingTop: PLAYER_SPACING.sm,
       paddingBottom: PLAYER_SPACING.xs,
+    },
+    headerTime: {
+      ...TYPE.caption,
+      fontSize: PLAYER_FONT_SIZE.body,
+      color: theme.colors.textMuted,
+      fontVariant: ['tabular-nums'],
     },
     headerRight: {
       flexDirection: 'row',
@@ -43,32 +57,40 @@ export function createTranscriptListStyles(theme: PlayerTheme) {
       fontSize: PLAYER_FONT_SIZE.caption,
       fontWeight: '700',
     },
+    list: {
+      flex: 1,
+    },
     content: {
       paddingHorizontal: PLAYER_SPACING.md,
       paddingBottom: PLAYER_SPACING.xxl,
     },
     row: {
       alignItems: 'stretch',
-      paddingVertical: 6,
+      paddingVertical: PLAYER_SPACING.xs,
       borderRadius: PLAYER_RADIUS.control,
     },
     rowPressed: {
       opacity: 0.82,
     },
-    metaTime: {
-      ...TYPE.caption,
-      fontSize: PLAYER_FONT_SIZE.body,
-      color: theme.colors.textMuted,
-      fontVariant: ['tabular-nums'],
-    },
     rowText: {
-      gap: 4,
+      gap: 6,
     },
     original: {
       color: theme.colors.text,
     },
     translation: {
-      color: theme.colors.text,
+      color: theme.colors.textSecondary,
+    },
+    followFab: {
+      position: 'absolute',
+      right: PLAYER_SPACING.md,
+      bottom: PLAYER_SPACING.md,
+      width: PLAYER_TOUCH_TARGET.minimum,
+      height: PLAYER_TOUCH_TARGET.minimum,
+      borderRadius: PLAYER_TOUCH_TARGET.minimum / 2,
+      backgroundColor: theme.colors.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     empty: {
       flex: 1,
