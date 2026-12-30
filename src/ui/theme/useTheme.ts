@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
-import { useColorScheme } from 'react-native';
+import { Easing, useColorScheme } from 'react-native';
 import {
   createThemeBase,
   resolveThemeMode,
+  EASING,
+  type EasingCurve,
   type ThemeAccent,
   type ThemeBase,
   type ThemeColors,
@@ -10,6 +12,12 @@ import {
 } from '@/src/core/foundation';
 import type { BackgroundStyle } from '@/src/core/settings';
 import { useSetting } from '@/src/app/runtime/services';
+
+type EasingFn = ReturnType<typeof Easing.bezier>;
+
+function easingFromToken(curve: EasingCurve): EasingFn {
+  return Easing.bezier(...curve);
+}
 
 export type AppThemeColors = ThemeColors & {
   bgElevated: string;
@@ -38,6 +46,9 @@ export type AppThemeMotion = {
   press: number;
   enter: number;
   sheet: number;
+  easingPress: EasingFn;
+  easingEnter: EasingFn;
+  easingSheet: EasingFn;
 };
 
 export type AppTheme = Omit<ThemeBase, 'colors'> & {
@@ -102,6 +113,9 @@ export function buildAppTheme(
     press: base.duration.fast,
     enter: base.duration.normal,
     sheet: base.duration.sheet,
+    easingPress: easingFromToken(EASING.enter),
+    easingEnter: easingFromToken(EASING.enter),
+    easingSheet: easingFromToken(EASING.sheet),
   };
   return { ...base, colors, shadows, motion, bgStyle };
 }

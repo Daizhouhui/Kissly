@@ -49,8 +49,8 @@ export const TYPE_SCALE = {
   rowTitle: { fontSize: 16, fontWeight: FONT_WEIGHT.semibold, lineHeight: 22 },
   rowValue: { fontSize: 15, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
   rowDescription: { fontSize: 13, fontWeight: FONT_WEIGHT.regular, lineHeight: 18 },
-  fieldLabel: { fontSize: 12.5, fontWeight: FONT_WEIGHT.bold, lineHeight: 18 },
-  fieldHelper: { fontSize: 12.5, fontWeight: FONT_WEIGHT.regular, lineHeight: 18 },
+  fieldLabel: { fontSize: 12, fontWeight: FONT_WEIGHT.bold, lineHeight: 18 },
+  fieldHelper: { fontSize: 12, fontWeight: FONT_WEIGHT.regular, lineHeight: 18 },
   fieldInput: { fontSize: 15, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
   emptyTitle: { fontSize: 16, fontWeight: FONT_WEIGHT.semibold, lineHeight: 22 },
   emptyBody: { fontSize: 14, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
@@ -58,6 +58,10 @@ export const TYPE_SCALE = {
   statNumber: { fontSize: 32, fontWeight: FONT_WEIGHT.heavy, lineHeight: 38 },
   /** 统计/概览大数字（次档），搭配 `fontVariant: ['tabular-nums']` 使用。 */
   statNumberSmall: { fontSize: 24, fontWeight: FONT_WEIGHT.heavy, lineHeight: 28 },
+  /** Alert 弹窗标题。 */
+  alertTitle: { fontSize: 17, fontWeight: FONT_WEIGHT.heavy, lineHeight: 24, letterSpacing: -0.2 },
+  /** Alert 弹窗按钮文案。 */
+  alertButton: { fontSize: 14, fontWeight: FONT_WEIGHT.bold, lineHeight: 20 },
 } as const;
 
 export type TypeScaleToken = keyof typeof TYPE_SCALE;
@@ -72,15 +76,26 @@ export const DURATION = {
   instant: 80,
   fast: 140,
   normal: 220,
-  slow: 320,
+  /** 装饰层交叉淡入等通用慢档；UI 动效预算 ≤300ms（RULES §2）。 */
+  slow: 280,
   sheet: 280,
 } as const;
 
-export const EASING = {
-  standard: 'cubic-bezier(0.2, 0, 0, 1)',
-  decelerate: 'cubic-bezier(0, 0, 0.2, 1)',
-  accelerate: 'cubic-bezier(0.4, 0, 1, 1)',
-} as const;
+/**
+ * 缓动曲线参数（RN `Easing.bezier(x1, y1, x2, y2)` 可消费形式）。
+ * foundation 保持纯逻辑、不引入 react-native 运行时；由 UI 层（useTheme）
+ * 据此构造 `EasingFunction`，避免各处手写近似 cubic-bezier。
+ */
+export type EasingCurve = readonly [number, number, number, number];
+
+export const EASING: Record<'enter' | 'move' | 'sheet', EasingCurve> = {
+  /** 入场/离场：强 ease-out，UI 首选曲线。 */
+  enter: [0.23, 1, 0.32, 1],
+  /** 屏上位移 / 形态变化：ease-in-out。 */
+  move: [0.77, 0, 0.175, 1],
+  /** Sheet / 弹层：iOS 风格曲线。 */
+  sheet: [0.32, 0.72, 0, 1],
+};
 
 export const TOUCH_TARGET = {
   minimum: 44,
