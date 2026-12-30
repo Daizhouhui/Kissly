@@ -1,5 +1,6 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react';
-import { PanResponder, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import type { Cue } from '../../core/captions';
 import { SUBTITLE_OVERLAY_MAX_LINES } from '../../core/settings';
@@ -32,7 +33,7 @@ export type OverlaySubtitleProps = {
 };
 
 export function OverlaySubtitle(props: OverlaySubtitleProps) {
-  const { controller } = props;
+  const { controller, positionAdjusting, onPositionChange } = props;
   const baseTheme = usePlayerTheme();
   const theme = useMemo(() => createOnVideoTheme(baseTheme), [baseTheme]);
   const styles = useMemo(() => createStyles(), []);
@@ -60,24 +61,30 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
   );
   const liveTime = useKaraokeClock(controller, karaokeHighlight, playing);
   const heightRef = useRef(0);
+  const landscapePositionRef = useRef(settings.landscapePosition);
+  landscapePositionRef.current = settings.landscapePosition;
+
+  const adjusting = positionAdjusting === true;
+
+  // 位置拖动：位移增量在手势回调内计算，仅把目标位置回传 RN；依赖为稳定标量，避免 responder 重建。
+  const positionPan = Gesture.Pan()
+    .enabled(adjusting)
+    .onBegin((event) => {
+      landscapePositionRef.current = settings.landscapePosition;
+      void event;
+    })
+    .onUpdate((event) => {
+      const height = heightRef.current;
+      if (height <= 0) return;
+      const next = Math.max(
+        0,
+        Math.min(1, landscapePositionRef.current + event.translationY / height),
+      );
+      onPositionChange?.(next);
+    });
 
   const window = controller.readWindow();
   const cue: Cue | null = window ? (window.cues[activeIndex - window.startIndex] ?? null) : null;
-
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => props.positionAdjusting === true,
-        onMoveShouldSetPanResponder: () => props.positionAdjusting === true,
-        onPanResponderMove: (_event, gesture) => {
-          const height = heightRef.current;
-          if (height <= 0) return;
-          const next = Math.max(0, Math.min(1, settings.landscapePosition + gesture.dy / height));
-          props.onPositionChange?.(next);
-        },
-      }),
-    [props, settings.landscapePosition],
-  );
 
   // showOnVideo=false：不渲染任何叠在视频上的字幕（逐句稿/精听文本不在此层）。
   if (!settings.showOnVideo) return null;
@@ -113,75 +120,75 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
   const subtitleLabel = [cue.text, showTranslated && cue.translation ? cue.translation : null]
     .filter(Boolean)
     .join(' · ');
-  const adjusting = props.positionAdjusting === true;
   const edgeShadow = subtitleEdgeShadow(settings.edgeStyle, theme.onVideo.scrimStrong);
   const blockBackground = subtitleBlockBackground(settings.backgroundOpacity, theme.onVideo.glass);
 
   return (
     <PlayerThemeScope theme={theme}>
-      <View
-        pointerEvents={adjusting ? 'auto' : 'box-none'}
-        style={[styles.container, { bottom }]}
-        onLayout={(event) => {
-          heightRef.current = event.nativeEvent.layout.height;
-        }}
-        accessibilityRole={adjusting ? A11Y_ROLES.adjustable : undefined}
-        accessibilityLabel={adjusting ? playerT('landscape.subtitlePosition') : subtitleLabel}
-        {...responder.panHandlers}
-        testID="overlay-subtitle"
-      >
-        {showOriginal ? (
-          <View
-            style={[
-              styles.lineBlock,
-              blockBackground ? { backgroundColor: blockBackground } : null,
-            ]}
-            testID="overlay-line-block"
-          >
-            <CueTokens
-              cue={cue}
-              currentTime={liveTime}
-              karaokeHighlight={karaokeHighlight}
-              vocabularyHighlight={vocabularyHighlight}
-              vocabularyWords={vocabularyWords}
-              fontSize={originalMetrics.fontSize}
-              color={originalColor}
-              fontFamily={subtitleFamily(settings.originalFont)}
-              fontWeight={originalMetrics.fontWeight}
-              currentTokenColor={theme.colors.primary}
-              style={[styles.original, edgeShadow]}
-              numberOfLines={SUBTITLE_OVERLAY_MAX_LINES}
-              ellipsizeMode="tail"
-              maxFontSizeMultiplier={1.3}
-            />
-          </View>
-        ) : null}
-        {showTranslated && cue.translation ? (
-          <View
-            style={[
-              styles.lineBlock,
-              blockBackground ? { backgroundColor: blockBackground } : null,
-            ]}
-            testID="overlay-line-block"
-          >
-            <CueTokens
-              cue={{ ...cue, text: cue.translation, tokens: undefined }}
-              currentTime={liveTime}
-              karaokeHighlight={false}
-              vocabularyHighlight={false}
-              vocabularyWords={vocabularyWords}
-              fontSize={translationMetrics.fontSize}
-              color={translationColor}
-              fontFamily={subtitleFamily(settings.translationFont)}
-              fontWeight={translationMetrics.fontWeight}
-              style={[styles.translation, edgeShadow]}
-              numberOfLines={SUBTITLE_OVERLAY_MAX_LINES}
-              ellipsizeMode="tail"
-              maxFontSizeMultiplier={1.3}
-            />
-          </View>
-        ) : null}
-      </View>
+      <GestureDetector gesture={positionPan}>
+        <View
+          pointerEvents={adjusting ? 'auto' : 'box-none'}
+          style={[styles.container, { bottom }]}
+          onLayout={(event) => {
+            heightRef.current = event.nativeEvent.layout.height;
+          }}
+          accessibilityRole={adjusting ? A11Y_ROLES.adjustable : undefined}
+          accessibilityLabel={adjusting ? playerT('landscape.subtitlePosition') : subtitleLabel}
+          testID="overlay-subtitle"
+        >
+          {showOriginal ? (
+            <View
+              style={[
+                styles.lineBlock,
+                blockBackground ? { backgroundColor: blockBackground } : null,
+              ]}
+              testID="overlay-line-block"
+            >
+              <CueTokens
+                cue={cue}
+                currentTime={liveTime}
+                karaokeHighlight={karaokeHighlight}
+                vocabularyHighlight={vocabularyHighlight}
+                vocabularyWords={vocabularyWords}
+                fontSize={originalMetrics.fontSize}
+                color={originalColor}
+                fontFamily={subtitleFamily(settings.originalFont)}
+                fontWeight={originalMetrics.fontWeight}
+                currentTokenColor={theme.colors.primary}
+                style={[styles.original, edgeShadow]}
+                numberOfLines={SUBTITLE_OVERLAY_MAX_LINES}
+                ellipsizeMode="tail"
+                maxFontSizeMultiplier={1.3}
+              />
+            </View>
+          ) : null}
+          {showTranslated && cue.translation ? (
+            <View
+              style={[
+                styles.lineBlock,
+                blockBackground ? { backgroundColor: blockBackground } : null,
+              ]}
+              testID="overlay-line-block"
+            >
+              <CueTokens
+                cue={{ ...cue, text: cue.translation, tokens: undefined }}
+                currentTime={liveTime}
+                karaokeHighlight={false}
+                vocabularyHighlight={false}
+                vocabularyWords={vocabularyWords}
+                fontSize={translationMetrics.fontSize}
+                color={translationColor}
+                fontFamily={subtitleFamily(settings.translationFont)}
+                fontWeight={translationMetrics.fontWeight}
+                style={[styles.translation, edgeShadow]}
+                numberOfLines={SUBTITLE_OVERLAY_MAX_LINES}
+                ellipsizeMode="tail"
+                maxFontSizeMultiplier={1.3}
+              />
+            </View>
+          ) : null}
+        </View>
+      </GestureDetector>
     </PlayerThemeScope>
   );
 }

@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
@@ -10,6 +12,8 @@ import { formatTime } from './format';
 import { useBuffer, usePlaybackClock, usePlayerSelector, usePlayerT } from './hooks';
 import { PLAYER_FONT_SIZE, PLAYER_SPACING, RAIL_HEIGHT, TYPE, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
+
+const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
 
 export function ProgressRail(props: { controller: PlayerController; compact?: boolean }) {
   const { theme, styles } = usePlayerStyles(createStyles);
@@ -22,21 +26,28 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
   const pendingTarget = usePlayerSelector(controller, (state) => state.pendingSeekTarget);
   const adPlaying = usePlayerSelector(controller, (state) => state.adPlaying);
   const sleepDeadline = usePlayerSelector(controller, (state) => state.sleepTimer.deadlineAt);
-  const [dragTarget, setDragTarget] = useState<number | null>(null);
+
+  const [dragging, setDragging] = useState(false);
   const [trackWidth, setTrackWidth] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const widthRef = useRef(0);
   const durationRef = useRef(0);
-  const dragRef = useRef<number | null>(null);
+  const dragTargetRef = useRef<number | null>(null);
+  const committedRef = useRef(false);
   const duration = buffer.duration;
   durationRef.current = duration;
 
+  // 拖动预览在 UI 线程的 shared value；RN 状态只在手势生命周期节点更新，不在移动帧 setState。
+  const isDragging = useSharedValue(0);
+  const dragRatio = useSharedValue(0);
+
   useEffect(() => {
     if (seek === 'idle' && pendingTarget === null) {
-      dragRef.current = null;
-      setDragTarget(null);
+      dragTargetRef.current = null;
+      setDragging(false);
+      isDragging.set(0);
     }
-  }, [seek, pendingTarget]);
+  }, [seek, pendingTarget, isDragging]);
 
   useEffect(() => {
     if (sleepDeadline == null) return;
@@ -49,86 +60,93 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
     const width = widthRef.current;
     const total = durationRef.current;
     if (width <= 0 || total <= 0) return 0;
-    const ratio = Math.max(0, Math.min(1, x / width));
+    const ratio = clamp01(x / width);
     return Math.round(ratio * total * 10) / 10;
   };
 
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => durationRef.current > 0,
-        onMoveShouldSetPanResponder: () => durationRef.current > 0,
-        onPanResponderGrant: (event) => {
-          const target = targetFromX(event.nativeEvent.locationX);
-          dragRef.current = target;
-          setDragTarget(target);
-          controller.act({ kind: 'seekPreview', target });
-        },
-        onPanResponderMove: (event) => {
-          const target = targetFromX(event.nativeEvent.locationX);
-          dragRef.current = target;
-          setDragTarget(target);
-        },
-        onPanResponderRelease: () => {
-          const target = dragRef.current;
-          if (target != null) controller.act({ kind: 'seekCommit', target });
-        },
-        onPanResponderTerminate: () => {
-          dragRef.current = null;
-          setDragTarget(null);
-          controller.act({ kind: 'seekCancel' });
-        },
-      }),
-    [controller],
-  );
+  const panGesture = Gesture.Pan()
+    .enabled(duration > 0)
+    .onBegin((event) => {
+      const target = targetFromX(event.x);
+      dragTargetRef.current = target;
+      committedRef.current = false;
+      isDragging.set(1);
+      dragRatio.set(clamp01(target / duration));
+      setDragging(true);
+      controller.act({ kind: 'seekPreview', target });
+    })
+    .onUpdate((event) => {
+      const target = targetFromX(event.x);
+      dragTargetRef.current = target;
+      dragRatio.set(clamp01(target / duration));
+      controller.act({ kind: 'seekPreview', target });
+    })
+    .onEnd(() => {
+      const target = dragTargetRef.current;
+      dragTargetRef.current = null;
+      committedRef.current = true;
+      setDragging(false);
+      isDragging.set(0);
+      if (target != null) controller.act({ kind: 'seekCommit', target });
+    })
+    .onFinalize(() => {
+      if (committedRef.current) return;
+      dragTargetRef.current = null;
+      setDragging(false);
+      isDragging.set(0);
+      controller.act({ kind: 'seekCancel' });
+    });
 
   const displayTime = selectSeekDisplayTime(seek, pendingTarget, timeSec);
-  const shownTime = dragTarget ?? displayTime;
-  const ratio = duration > 0 ? Math.max(0, Math.min(1, shownTime / duration)) : 0;
-  const bufferedRatio = duration > 0 ? Math.max(0, Math.min(1, buffer.bufferedEnd / duration)) : 0;
+  const idleRatio = duration > 0 ? clamp01(displayTime / duration) : 0;
+  const bufferedRatio = duration > 0 ? clamp01(buffer.bufferedEnd / duration) : 0;
   const sleepRemaining = sleepDeadline != null ? formatSleepRemaining(sleepDeadline - now) : null;
-  const dragging = dragTarget !== null;
+
+  const playedStyle = useAnimatedStyle(() => ({
+    width: `${(isDragging.value === 1 ? dragRatio.value : idleRatio) * 100}%`,
+  }));
+  const knobStyle = useAnimatedStyle(() => {
+    const ratio = isDragging.value === 1 ? dragRatio.value : idleRatio;
+    return { left: Math.max(0, Math.min(trackWidth - 14, ratio * trackWidth - 7)) };
+  });
 
   return (
     <View style={[styles.container, compact && styles.containerCompact]} testID="progress-rail">
-      <View
-        accessibilityRole="adjustable"
-        accessibilityLabel={playerT('progress.seek')}
-        accessibilityValue={{ min: 0, max: Math.round(duration), now: Math.round(shownTime) }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(event) => {
-          if (duration <= 0) return;
-          const delta = event.nativeEvent.actionName === 'increment' ? 5 : -5;
-          const target = Math.max(0, Math.min(duration, shownTime + delta));
-          controller.act({ kind: 'seekCommit', target });
-        }}
-        style={styles.trackHit}
-        onLayout={(event) => {
-          widthRef.current = event.nativeEvent.layout.width;
-          setTrackWidth(event.nativeEvent.layout.width);
-        }}
-        {...responder.panHandlers}
-      >
-        <View style={styles.track}>
-          <View style={[styles.buffered, { width: `${bufferedRatio * 100}%` }]} />
-          <View style={[styles.played, { width: `${ratio * 100}%` }]} />
-        </View>
+      <GestureDetector gesture={panGesture}>
         <View
-          accessibilityElementsHidden
-          pointerEvents="none"
-          style={[
-            styles.knob,
-            dragging && styles.knobActive,
-            { left: Math.max(0, Math.min(trackWidth - 14, ratio * trackWidth - 7)) },
-          ]}
-        />
-      </View>
+          accessibilityRole="adjustable"
+          accessibilityLabel={playerT('progress.seek')}
+          accessibilityValue={{ min: 0, max: Math.round(duration), now: Math.round(displayTime) }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(event) => {
+            if (duration <= 0) return;
+            const delta = event.nativeEvent.actionName === 'increment' ? 5 : -5;
+            const target = Math.max(0, Math.min(duration, displayTime + delta));
+            controller.act({ kind: 'seekCommit', target });
+          }}
+          style={styles.trackHit}
+          onLayout={(event) => {
+            widthRef.current = event.nativeEvent.layout.width;
+            setTrackWidth(event.nativeEvent.layout.width);
+          }}
+        >
+          <View style={styles.track}>
+            <View style={[styles.buffered, { width: `${bufferedRatio * 100}%` }]} />
+            <Animated.View style={[styles.played, playedStyle]} />
+          </View>
+          <Animated.View
+            accessibilityElementsHidden
+            pointerEvents="none"
+            style={[styles.knob, dragging && styles.knobActive, knobStyle]}
+          />
+        </View>
+      </GestureDetector>
       <View style={styles.timeRow}>
         <Text
           style={[styles.timeText, dragging && styles.timeTextActive]}
           maxFontSizeMultiplier={1.3}
         >
-          {adPlaying ? playerT('video.ad') : formatTime(shownTime)}
+          {adPlaying ? playerT('video.ad') : formatTime(displayTime)}
         </Text>
         {sleepRemaining ? (
           <View style={styles.sleepChip} testID="sleep-remaining">

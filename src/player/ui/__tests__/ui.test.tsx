@@ -1438,6 +1438,71 @@ describe('W7-19 a11y regression additions', () => {
   });
 });
 
+type MockPanGestureHandlers = {
+  onBegin: (event: { x?: number; translationY?: number }) => void;
+  onUpdate: (event: { x?: number; translationY?: number }) => void;
+  onEnd: () => void;
+  onFinalize: () => void;
+};
+
+function mockGestureHandlers(): MockPanGestureHandlers {
+  const registry = (
+    globalThis as unknown as {
+      __playerGestureRegistry: { current: { handlers: MockPanGestureHandlers } | null };
+    }
+  ).__playerGestureRegistry;
+  expect(registry?.current).not.toBeNull();
+  return registry.current!.handlers;
+}
+
+describe('W11-B3 gesture migration', () => {
+  it('progress rail previews during drag and commits on release', async () => {
+    const { controller } = await makeController();
+    const actSpy = jest.spyOn(controller, 'act');
+    await render(<ProgressRail controller={controller} />);
+    const gesture = mockGestureHandlers();
+    gesture.onBegin({ x: 20 });
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekPreview' }));
+    gesture.onUpdate({ x: 30 });
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekPreview' }));
+    gesture.onEnd();
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekCommit' }));
+  });
+
+  it('progress rail cancels preview when the gesture finalizes without commit', async () => {
+    const { controller } = await makeController();
+    const actSpy = jest.spyOn(controller, 'act');
+    await render(<ProgressRail controller={controller} />);
+    const gesture = mockGestureHandlers();
+    gesture.onBegin({ x: 20 });
+    gesture.onFinalize();
+    expect(actSpy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'seekCancel' }));
+  });
+
+  it('overlay subtitle drag reports a clamped position change while adjusting', async () => {
+    const { controller } = await makeController();
+    const onPositionChange = jest.fn();
+    await render(
+      <OverlaySubtitle
+        controller={controller}
+        positionAdjusting
+        onPositionChange={onPositionChange}
+      />,
+    );
+    await act(async () => {
+      send(controller, tickEvent({ timeSec: 0.5 }));
+    });
+    const overlay = screen.getByTestId('overlay-subtitle');
+    overlay.props.onLayout({ nativeEvent: { layout: { height: 100 } } });
+    const gesture = mockGestureHandlers();
+    gesture.onUpdate({ translationY: 0.5 });
+    expect(onPositionChange).toHaveBeenCalledWith(expect.any(Number));
+    const reported = onPositionChange.mock.lastCall?.[0] as number;
+    expect(reported).toBeGreaterThanOrEqual(0);
+    expect(reported).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('W8-03 subtitle rendering and panel wiring', () => {
   it('S3: hides the on-video overlay when showOnVideo is off while the transcript stays readable', async () => {
     const { controller } = await makeController();

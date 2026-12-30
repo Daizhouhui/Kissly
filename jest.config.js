@@ -118,6 +118,7 @@ module.exports = {
     {
       ...shared,
       displayName: 'player',
+      setupFiles: [...shared.setupFiles, '<rootDir>/src/player/ui/__tests__/gesture-mock.js'],
       testMatch: ['**/src/player/**/*.test.ts', '**/src/player/**/*.test.tsx'],
       collectCoverageFrom: [
         'src/player/bridge/**/*.ts',
