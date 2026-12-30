@@ -9,6 +9,10 @@ import {
   type PlayerTheme,
 } from './theme';
 
+/** 列表视口上/下边缘渐变淡出遮罩高度（dp），仅做边缘柔化，不替代首尾安全留白。 */
+export const TRANSCRIPT_FADE_TOP_HEIGHT = 16;
+export const TRANSCRIPT_FADE_BOTTOM_HEIGHT = 24;
+
 export function createTranscriptListStyles(theme: PlayerTheme) {
   return StyleSheet.create({
     container: {
@@ -57,15 +61,33 @@ export function createTranscriptListStyles(theme: PlayerTheme) {
       fontSize: PLAYER_FONT_SIZE.caption,
       fontWeight: '700',
     },
+    listWrap: {
+      flex: 1,
+      position: 'relative',
+    },
     list: {
       flex: 1,
     },
     content: {
       paddingHorizontal: PLAYER_SPACING.md,
-      // 顶部留白：首行不贴「时间戳/跟随中/收藏」header 行；底部留白覆盖双语两行末行，
-      // 不被固定进度条/控制栏硬切。
-      paddingTop: PLAYER_SPACING.sm,
-      paddingBottom: PLAYER_SPACING.xxxl + PLAYER_SPACING.sm,
+      // 顶部留白 ≥ 顶部 fade 高度 + 余量；底部留白 ≥ 底部 fade 高度 + 双语两行末行高度，
+      // 保证滚到最顶/最底时首末行完整落在 fade 之外，不被遮成半字。
+      paddingTop: TRANSCRIPT_FADE_TOP_HEIGHT + PLAYER_SPACING.sm,
+      paddingBottom: TRANSCRIPT_FADE_BOTTOM_HEIGHT + PLAYER_SPACING.xxxl,
+    },
+    fadeTop: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: TRANSCRIPT_FADE_TOP_HEIGHT,
+    },
+    fadeBottom: {
+      position: 'absolute',
+      bottom: 0,
+      left: 0,
+      right: 0,
+      height: TRANSCRIPT_FADE_BOTTOM_HEIGHT,
     },
     row: {
       alignItems: 'stretch',
