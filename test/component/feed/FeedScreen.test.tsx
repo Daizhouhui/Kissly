@@ -156,6 +156,53 @@ function subtreeText(node: HostNode): string {
   return text;
 }
 
+async function renderFeedLoading(layout: 'list' | 'grid' | 'large') {
+  mockSettings.discoverLayout = layout;
+  (subscriptions.list as jest.Mock).mockResolvedValue(ok([sub]));
+  (learning.history.list as jest.Mock).mockResolvedValue(ok([]));
+  (learning.favorites.list as jest.Mock).mockResolvedValue(ok([]));
+  (feed.loadHomeFeed as jest.Mock).mockImplementation(() => new Promise(() => {}));
+  await act(async () => {
+    render(<FeedScreen />);
+    await Promise.resolve();
+  });
+}
+
+function aspectRatioThumbs(root: unknown): number {
+  return findAll(root, (n) => {
+    const style = StyleSheet.flatten((n.props?.style ?? {}) as never);
+    return style?.aspectRatio === 16 / 9;
+  }).length;
+}
+
+describe('FeedScreen 首页加载骨架（W8-10d）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('list 布局：6 条 videoRow 行骨架', async () => {
+    await renderFeedLoading('list');
+    const list = screen.getByTestId('feed-skeleton-list');
+    const thumbs = findAll(list, (n) => {
+      const style = StyleSheet.flatten((n.props?.style ?? {}) as never);
+      return style?.width === 168;
+    });
+    expect(thumbs).toHaveLength(6);
+  });
+
+  it('grid 布局：双列 6 格 16:9 缩略骨架', async () => {
+    await renderFeedLoading('grid');
+    const grid = screen.getByTestId('feed-skeleton-grid');
+    expect(aspectRatioThumbs(grid)).toBe(6);
+  });
+
+  it('large 布局：3 张全宽 16:9 大卡骨架', async () => {
+    await renderFeedLoading('large');
+    const large = screen.getByTestId('feed-skeleton-large');
+    expect(aspectRatioThumbs(large)).toBe(3);
+  });
+});
+
 describe('FeedScreen 首页顶部层级（W8-06a）', () => {
   beforeEach(() => {
     jest.clearAllMocks();

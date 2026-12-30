@@ -174,7 +174,7 @@ export default function HistoryScreen() {
     if (resource.state.status === 'loading') {
       return (
         <View style={styles.skeletonWrap}>
-          <SkeletonList count={4} />
+          <SkeletonList variant="videoRow" count={6} />
         </View>
       );
     }

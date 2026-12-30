@@ -446,7 +446,13 @@ function LearningHomeSkeleton({ bottomInset }: { bottomInset: number }) {
       </Card>
       <View style={styles.linkList}>
         {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} height={84} radius={18} />
+          <View key={index} style={styles.linkRowSkeleton}>
+            <Skeleton width={56} height={56} radius={18} />
+            <View style={styles.linkRowTexts}>
+              <Skeleton width="62%" height={14} radius={7} />
+              <Skeleton width="42%" height={12} radius={6} />
+            </View>
+          </View>
         ))}
       </View>
     </ScrollView>
@@ -584,6 +590,8 @@ const styles = StyleSheet.create({
   dayDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
   skeletonGap: { marginTop: 8 },
   linkList: { gap: 10, marginTop: 16 },
+  linkRowSkeleton: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  linkRowTexts: { flex: 1, gap: 8 },
   linkCard: {
     flexDirection: 'row',
     alignItems: 'center',

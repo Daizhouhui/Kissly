@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ok } from '@/src/core/foundation';
 import type { HistoryItem, SentenceFavorite, WordEntry } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
@@ -98,6 +99,25 @@ const repositories = learning as unknown as {
 const t = (key: string, vars?: Record<string, unknown>) =>
   translateApp('zh-CN', key as never, vars as never);
 
+type TestNode = { props?: Record<string, unknown>; children?: TestNode[]; instance?: TestNode };
+
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = (node as TestNode).instance ?? (node as TestNode);
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+
+function hiddenBars(): TestNode[] {
+  return walk(screen.root, []).filter((n) => n.props?.accessibilityElementsHidden === true);
+}
+
+function barSize(node: TestNode): { width?: number; height?: number } {
+  const style = StyleSheet.flatten((node.props?.style ?? {}) as never) as Record<string, number>;
+  return { width: style.width, height: style.height };
+}
+
 const now = Date.now();
 
 function word(id: string): WordEntry {
@@ -162,6 +182,19 @@ describe('MeScreen（W5-13a 我的页视觉与统计卡）', () => {
     expect(screen.getByTestId('me-stats-skeleton')).toBeTruthy();
     expect(screen.queryByText(t('me.statStreak'))).toBeNull();
     expect(screen.getByText(t('me.title'))).toBeTruthy();
+  });
+
+  it('统计骨架并入共享 statCard 变体：3 张卡各带 24×24 图标占位', async () => {
+    repositories.vocabulary.list.mockImplementation(() => new Promise(() => {}));
+    repositories.sentences.list.mockImplementation(() => new Promise(() => {}));
+    repositories.history.list.mockImplementation(() => new Promise(() => {}));
+
+    await render(<MeScreen />);
+    const iconBars = hiddenBars().filter((bar) => {
+      const { width, height } = barSize(bar);
+      return width === 24 && height === 24;
+    });
+    expect(iconBars).toHaveLength(3);
   });
 
   it('统计卡使用真实学习数据（连续天数/生词总数/句收藏总数）', async () => {

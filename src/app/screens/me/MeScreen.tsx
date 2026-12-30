@@ -51,7 +51,7 @@ import {
   SectionTitle,
   SettingActionRow,
   SettingChoiceRow,
-  Skeleton,
+  SkeletonGrid,
 } from '@/src/ui/components/index';
 import { upgradeYoutubeAvatarUrl } from '@/src/app/facades/youtubeProbe';
 
@@ -244,11 +244,7 @@ export default function MeScreen() {
           style={styles.statsRow}
         >
           {overview.state.status === 'loading' ? (
-            <>
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-            </>
+            <SkeletonGrid columns={3} count={3} variant="statCard" showIcon gap={10} />
           ) : (
             <>
               <StatCard
@@ -476,21 +472,6 @@ function StatCard({
         <Text style={[styles.statUnit, { color: theme.colors.textSecondary }]}>{unit}</Text>
       </View>
       <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
-    </View>
-  );
-}
-
-function StatCardSkeleton() {
-  const theme = useTheme();
-  return (
-    <View
-      style={[
-        styles.statCard,
-        { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
-      ]}
-    >
-      <Skeleton width="58%" height={24} radius={8} />
-      <Skeleton width="82%" height={12} radius={6} />
     </View>
   );
 }

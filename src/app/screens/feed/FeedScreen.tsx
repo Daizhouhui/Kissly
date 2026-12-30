@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ok } from '@/src/core/foundation';
-import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { FONT_WEIGHT, RADIUS, TYPE_SCALE, space } from '@/src/core/foundation/tokens';
 import { buildCategories, buildFeedRows, type FeedRow, type VideoItem } from '@/src/core/library';
 import type { HistoryItem } from '@/src/core/learning';
 import type { Settings } from '@/src/core/settings';
@@ -48,6 +48,7 @@ import {
   IconButton,
   InlineError,
   LoadingState,
+  Skeleton,
   SkeletonList,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
@@ -134,6 +135,124 @@ const FeedRowView = memo(function FeedRowView({
     />
   );
 });
+
+function FeedDeckSkeleton() {
+  const theme = useTheme();
+  return (
+    <View style={styles.deckSkeleton}>
+      <View
+        style={[
+          styles.deckGhost,
+          {
+            top: space(1.5),
+            left: space(1),
+            right: -space(1),
+            bottom: -space(1.5),
+            backgroundColor: theme.colors.skeleton,
+            borderColor: theme.colors.border,
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.deckGhost,
+          {
+            top: space(3),
+            left: space(2),
+            right: -space(2),
+            bottom: -space(3),
+            backgroundColor: theme.colors.skeleton,
+            borderColor: theme.colors.border,
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.deckMain,
+          { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+        ]}
+      >
+        <View style={styles.deckThumb}>
+          <Skeleton style={StyleSheet.absoluteFill} radius={14} />
+        </View>
+        <View style={styles.deckBody}>
+          <Skeleton width="88%" height={15} radius={7} />
+          <Skeleton width="46%" height={12} radius={6} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function FeedCategorySkeleton() {
+  return (
+    <View style={styles.categorySkeletonRow}>
+      <View style={styles.categoryChips}>
+        <Skeleton width={76} height={32} radius={16} />
+        <Skeleton width={76} height={32} radius={16} />
+        <Skeleton width={76} height={32} radius={16} />
+      </View>
+      <Skeleton width={44} height={44} radius={22} />
+    </View>
+  );
+}
+
+function FeedGridCell() {
+  return (
+    <View style={styles.gridFeedCell}>
+      <View style={styles.thumb169}>
+        <Skeleton style={StyleSheet.absoluteFill} radius={14} />
+      </View>
+      <Skeleton width="92%" height={14} radius={7} />
+      <Skeleton width="60%" height={12} radius={6} />
+    </View>
+  );
+}
+
+function FeedGridSkeleton() {
+  return (
+    <View testID="feed-skeleton-grid" style={styles.gridFeed}>
+      {[0, 1, 2].map((row) => (
+        <View key={row} style={styles.gridFeedRow}>
+          <FeedGridCell />
+          <FeedGridCell />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function FeedLargeSkeleton() {
+  return (
+    <View testID="feed-skeleton-large" style={styles.largeFeed}>
+      {[0, 1, 2].map((row) => (
+        <View key={row} style={styles.largeCard}>
+          <View style={styles.thumb169}>
+            <Skeleton style={StyleSheet.absoluteFill} radius={16} />
+          </View>
+          <Skeleton width="92%" height={15} radius={7} />
+          <Skeleton width="55%" height={12} radius={6} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function HomeFeedSkeleton({ layout }: { layout: Settings['discoverLayout'] }) {
+  return (
+    <View style={styles.homeFeedSkeleton}>
+      <FeedDeckSkeleton />
+      <FeedCategorySkeleton />
+      {layout === 'grid' ? (
+        <FeedGridSkeleton />
+      ) : layout === 'large' ? (
+        <FeedLargeSkeleton />
+      ) : (
+        <SkeletonList testID="feed-skeleton-list" variant="videoRow" count={6} />
+      )}
+    </View>
+  );
+}
 
 export default function FeedScreen() {
   const router = useRouter();
@@ -545,7 +664,7 @@ export default function FeedScreen() {
         />,
       );
     }
-    if (home.state.status === 'loading') return plainBody(<SkeletonList count={5} />);
+    if (home.state.status === 'loading') return plainBody(<HomeFeedSkeleton layout={layout} />);
     if (home.state.status === 'error') {
       return plainBody(
         <ErrorState error={home.state.error} title={t('feed.errorTitle')} onRetry={home.reload} />,
@@ -635,6 +754,45 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   gridRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  homeFeedSkeleton: { gap: space(4), paddingTop: space(2) },
+  deckSkeleton: { position: 'relative', paddingBottom: space(3) },
+  deckGhost: {
+    position: 'absolute',
+    borderRadius: RADIUS.card,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  deckMain: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    padding: space(3),
+    borderRadius: RADIUS.card,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  deckThumb: {
+    width: '38%',
+    aspectRatio: 16 / 9,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+  },
+  deckBody: { flex: 1, gap: space(1.5), justifyContent: 'center' },
+  categorySkeletonRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
+  categoryChips: { flexDirection: 'row', flex: 1, gap: space(2) },
+  gridFeed: { gap: space(4) },
+  gridFeedRow: { flexDirection: 'row', gap: space(2.5) },
+  gridFeedCell: { flex: 1, gap: space(2) },
+  thumb169: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    overflow: 'hidden',
+    marginBottom: space(1),
+  },
+  largeFeed: { gap: space(4) },
+  largeCard: { gap: space(2) },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
