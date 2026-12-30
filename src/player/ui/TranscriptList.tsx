@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FlatList, Pressable, Text, View, type TextStyle } from 'react-native';
 import type { Cue } from '../../core/captions';
@@ -461,52 +462,66 @@ export function TranscriptList(props: {
           />
         </View>
       </View>
-      <FlatList
-        ref={listRef}
-        data={segments}
-        testID="transcript-scroll-list"
-        style={styles.list}
-        keyExtractor={(segment) => `${segment.startIndex}-${segment.endIndex}`}
-        renderItem={({ item, index }) => (
-          <TranscriptRow
-            controller={controller}
-            segment={item}
-            active={index === activeRow}
-            playing={playing}
-            showTranslation={showTranslation}
-            karaokeHighlight={karaokeHighlight}
-            vocabularyHighlight={vocabularyHighlight}
-            vocabularyWords={vocabularyWords}
-            originalStyle={activeOriginalStyle}
-            mutedStyle={mutedStyle}
-            translationStyle={translationStyle}
-            onPress={handlePress}
-            onWordLongPress={handleWordLongPress}
-          />
-        )}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={viewabilityConfig}
-        onTouchStart={() => {
-          userTouchingRef.current = true;
-        }}
-        onTouchEnd={() => {
-          userTouchingRef.current = false;
-        }}
-        onTouchCancel={() => {
-          userTouchingRef.current = false;
-        }}
-        onScrollBeginDrag={() => {
-          clearRetryTimer();
-          if (!following || !userTouchingRef.current) return;
-          controller.act({ kind: 'manualScroll' });
-        }}
-        onScrollToIndexFailed={handleScrollToIndexFailed}
-        initialNumToRender={16}
-        maxToRenderPerBatch={16}
-        windowSize={7}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      />
+      <View style={styles.listWrap}>
+        <FlatList
+          ref={listRef}
+          data={segments}
+          testID="transcript-scroll-list"
+          style={styles.list}
+          keyExtractor={(segment) => `${segment.startIndex}-${segment.endIndex}`}
+          renderItem={({ item, index }) => (
+            <TranscriptRow
+              controller={controller}
+              segment={item}
+              active={index === activeRow}
+              playing={playing}
+              showTranslation={showTranslation}
+              karaokeHighlight={karaokeHighlight}
+              vocabularyHighlight={vocabularyHighlight}
+              vocabularyWords={vocabularyWords}
+              originalStyle={activeOriginalStyle}
+              mutedStyle={mutedStyle}
+              translationStyle={translationStyle}
+              onPress={handlePress}
+              onWordLongPress={handleWordLongPress}
+            />
+          )}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfig}
+          onTouchStart={() => {
+            userTouchingRef.current = true;
+          }}
+          onTouchEnd={() => {
+            userTouchingRef.current = false;
+          }}
+          onTouchCancel={() => {
+            userTouchingRef.current = false;
+          }}
+          onScrollBeginDrag={() => {
+            clearRetryTimer();
+            if (!following || !userTouchingRef.current) return;
+            controller.act({ kind: 'manualScroll' });
+          }}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
+          initialNumToRender={16}
+          maxToRenderPerBatch={16}
+          windowSize={7}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        />
+        <LinearGradient
+          testID="transcript-fade-top"
+          pointerEvents="none"
+          colors={[theme.colors.background, 'transparent']}
+          style={styles.fadeTop}
+        />
+        <LinearGradient
+          testID="transcript-fade-bottom"
+          pointerEvents="none"
+          colors={['transparent', theme.colors.background]}
+          style={styles.fadeBottom}
+        />
+      </View>
       {!following ? (
         <IconButton
           size={PLAYER_TOUCH_TARGET.minimum}
