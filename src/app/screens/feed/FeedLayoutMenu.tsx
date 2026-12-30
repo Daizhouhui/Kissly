@@ -93,11 +93,16 @@ export function FeedLayoutMenu({ anchor, current, onSelect, onClose }: FeedLayou
               >
                 {t(option.labelKey)}
               </Text>
-              <Ionicons
-                name="checkmark"
-                size={19}
-                color={selected ? theme.colors.primary : 'transparent'}
-              />
+              {selected ? (
+                <Ionicons
+                  testID="feed-layout-menu-check"
+                  name="checkmark"
+                  size={19}
+                  color={theme.colors.primary}
+                />
+              ) : (
+                <View style={styles.checkPlaceholder} />
+              )}
             </Pressable>
           );
         })}
@@ -125,4 +130,5 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.control,
   },
   label: { flex: 1, fontSize: FONT_SIZE.body, fontWeight: FONT_WEIGHT.medium },
+  checkPlaceholder: { width: 19, height: 19 },
 });
