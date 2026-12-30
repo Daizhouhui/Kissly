@@ -159,6 +159,7 @@ export function createMemoryKeyValueStore(
       try {
         return JSON.parse(raw) as T;
       } catch {
+        // 内存存储仅用于测试/临时兜底：坏项按缺失返回 undefined，不落持久层、不留错误痕迹。
         return undefined;
       }
     },
