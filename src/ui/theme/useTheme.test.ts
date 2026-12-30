@@ -1,6 +1,17 @@
 import { buildAppTheme, withAlpha } from './useTheme';
 import { contrastRatio, meetsContrastAA, parseHexColor } from './contrast';
 
+/** 把 rgba 遮罩色按 alpha 混合到实色背景上，得到合成后 hex（仅用于对比度核对）。 */
+function blendRgbaOver(backdrop: string, scrim: string): string {
+  const base = parseHexColor(backdrop);
+  const match = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/.exec(scrim);
+  if (!base || !match) return backdrop;
+  const [r, g, b] = base;
+  const alpha = Number(match[4]);
+  const mix = (channel: number) => Math.round(0 * alpha + channel * (1 - alpha));
+  return `#${[mix(r), mix(g), mix(b)].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
 describe('app theme', () => {
   it('builds semantic colors and motion tokens for both modes', () => {
     const light = buildAppTheme('light', 'blue', 'subtle');
@@ -26,6 +37,12 @@ describe('app theme', () => {
         expect(meetsContrastAA(colors.textMuted, colors.card)).toBe(true);
         expect(meetsContrastAA(colors.primary, colors.card)).toBe(true);
         expect(meetsContrastAA(colors.onPrimary, colors.primary)).toBe(true);
+        // 遮罩前景双主题恒为白色；按遮罩合成到画布/卡片后的有效对比度守 3:1（大字/UI 门槛）。
+        expect(colors.onOverlay).toBe('#FFFFFF');
+        for (const backdrop of [colors.background, colors.card]) {
+          const scrimmed = blendRgbaOver(backdrop, colors.overlay);
+          expect(contrastRatio(colors.onOverlay, scrimmed)).toBeGreaterThanOrEqual(3);
+        }
         expect(meetsContrastAA(colors.danger, colors.card)).toBe(true);
         expect(meetsContrastAA(colors.success, colors.card)).toBe(true);
         expect(meetsContrastAA(colors.warning, colors.card)).toBe(true);

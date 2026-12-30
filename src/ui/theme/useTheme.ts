@@ -25,6 +25,7 @@ export type AppThemeColors = ThemeColors & {
   divider: string;
   textTertiary: string;
   textInverse: string;
+  onOverlay: string;
   primaryPressed: string;
   primarySoft: string;
   dangerSoft: string;
@@ -89,6 +90,7 @@ export function buildAppTheme(
     divider: withAlpha(base.colors.border, 0.7),
     textTertiary: base.colors.textMuted,
     textInverse: base.colors.onPrimary,
+    onOverlay: base.colors.onOverlay,
     primaryPressed: base.colors.primaryDeep,
     primarySoft: withAlpha(base.colors.primary, 0.14),
     dangerSoft: withAlpha(base.colors.danger, 0.12),
