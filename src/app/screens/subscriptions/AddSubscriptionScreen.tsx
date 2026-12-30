@@ -357,7 +357,7 @@ export default function AddSubscriptionScreen() {
       return (
         <View style={styles.loadingWrap}>
           {header}
-          <SkeletonList count={5} />
+          <SkeletonList variant="avatarRow" count={6} />
         </View>
       );
     }

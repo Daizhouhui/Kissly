@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ok, type Result } from '@/src/core/foundation';
 import type { ChannelSearchResult } from '@/src/core/youtube';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
@@ -96,6 +97,23 @@ async function renderScreen() {
   });
 }
 
+type TestNode = { props: Record<string, unknown>; children: TestNode[] };
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = node as TestNode;
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+function hiddenBars() {
+  return walk(screen.root as unknown as TestNode, []).filter(
+    (n) => n.props.accessibilityElementsHidden === true,
+  );
+}
+function styleOf(bar: { props: { style: Record<string, unknown> } }) {
+  return StyleSheet.flatten(bar.props.style) as Record<string, unknown>;
+}
+
 describe('AddSubscriptionScreen（添加订阅页）a11y 回归', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -114,5 +132,28 @@ describe('AddSubscriptionScreen（添加订阅页）a11y 回归', () => {
     await renderScreen();
     const addButton = await screen.findByLabelText(addLabel);
     expect(addButton).toBeTruthy();
+  });
+
+  it('首屏加载骨架为圆形头像行（48 圆头像 + 右侧按钮位），无矩形视频缩略位', async () => {
+    services.kv.get.mockResolvedValue(null);
+    services.kv.set.mockResolvedValue(undefined);
+    services.subscriptions.list.mockResolvedValue(ok([]) as Result<unknown[]>);
+    services.searchChannels.mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      render(<AddSubscriptionScreen />);
+    });
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    const bars = hiddenBars();
+    const avatar = bars.find((bar) => {
+      const style = styleOf(bar as never);
+      return style.width === 48 && style.height === 48 && style.borderRadius === 999;
+    });
+    expect(avatar).toBeTruthy();
+    expect(
+      bars.some((bar) => {
+        const style = styleOf(bar as never);
+        return style.width === 168 && style.height === 94;
+      }),
+    ).toBe(false);
   });
 });

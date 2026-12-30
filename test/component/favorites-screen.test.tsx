@@ -1,13 +1,16 @@
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ok, type Result } from '@/src/core/foundation';
 import type { FavoriteItem, SentenceFavorite } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
+
+let mockRouteParams: Record<string, string | undefined> = {};
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
-    useLocalSearchParams: () => ({}),
+    useLocalSearchParams: () => mockRouteParams,
     useFocusEffect: (callback: () => void) => {
       useEffect(() => {
         callback();
@@ -95,20 +98,61 @@ async function renderFavorites(data?: { videos?: FavoriteItem[]; sentences?: Sen
   });
 }
 
+type TestNode = { props: Record<string, unknown>; children: TestNode[] };
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = node as TestNode;
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+function hiddenBars() {
+  return walk(screen.root as unknown as TestNode, []).filter(
+    (n) => n.props.accessibilityElementsHidden === true,
+  );
+}
+function styleOf(bar: { props: { style: Record<string, unknown> } }) {
+  return StyleSheet.flatten(bar.props.style) as Record<string, unknown>;
+}
+function hasVideoThumbBar() {
+  return hiddenBars().some((bar) => {
+    const style = styleOf(bar as never);
+    return style.width === 168 && style.height === 94;
+  });
+}
+
+async function renderPendingFavorites() {
+  favorites.list.mockImplementation(() => new Promise(() => {}));
+  sentences.list.mockImplementation(() => new Promise(() => {}));
+  await act(async () => {
+    render(<FavoritesScreen />);
+  });
+}
+
 describe('FavoritesScreen（B8 收藏管理页）', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRouteParams = {};
   });
 
   it('首屏加载显示骨架屏（progressbar），不显示整页转圈文案', async () => {
-    favorites.list.mockImplementation(() => new Promise(() => {}));
-    sentences.list.mockImplementation(() => new Promise(() => {}));
-    await act(async () => {
-      render(<FavoritesScreen />);
-    });
+    await renderPendingFavorites();
     expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
     expect(screen.queryByText(t('common.loading'))).toBeNull();
     expect(screen.queryByText(t('favorites.counts', { videos: 0, sentences: 0 }))).toBeNull();
+  });
+
+  it('视频 Tab 首屏骨架为视频行（含 168×94 缩略位）', async () => {
+    await renderPendingFavorites();
+    expect(hasVideoThumbBar()).toBe(true);
+  });
+
+  it('句子 Tab（?tab=sentence 深链）首屏骨架为纯文本卡，无视频缩略位', async () => {
+    mockRouteParams = { tab: 'sentence' };
+    await renderPendingFavorites();
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    expect(hasVideoThumbBar()).toBe(false);
+    expect(hiddenBars().length).toBeGreaterThan(0);
   });
 
   it('渲染标题、计数与视频/句子两个 tab', async () => {
