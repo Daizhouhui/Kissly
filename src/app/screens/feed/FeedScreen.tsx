@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ok } from '@/src/core/foundation';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { buildCategories, buildFeedRows, type FeedRow, type VideoItem } from '@/src/core/library';
 import type { HistoryItem } from '@/src/core/learning';
 import type { Settings } from '@/src/core/settings';
@@ -598,7 +599,7 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: {
     fontSize: 34,
-    fontWeight: '800',
+    fontWeight: FONT_WEIGHT.heavy,
     letterSpacing: -0.8,
     flex: 1,
   },
@@ -611,7 +612,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     marginTop: 16,
   },
-  searchPlaceholder: { fontSize: 15, fontWeight: '500', flex: 1 },
+  searchPlaceholder: { fontSize: FONT_SIZE.callout, fontWeight: FONT_WEIGHT.medium, flex: 1 },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 8,
@@ -627,5 +628,5 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 18,
   },
-  footerText: { textAlign: 'center', fontSize: 12.5, paddingVertical: 18 },
+  footerText: { ...TYPE_SCALE.fieldHelper, textAlign: 'center', paddingVertical: 18 },
 });

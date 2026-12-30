@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { formatDuration, formatPercent, relativeTime } from '@/src/app/format';
-import { FONT_WEIGHT } from '@/src/core/foundation/tokens';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import { pressFeedback } from '@/src/ui/components/pressFeedback';
 
@@ -248,10 +248,10 @@ const styles = StyleSheet.create({
   progressFill: { height: 3 },
   bodyRow: { flex: 1, gap: 3, paddingRight: 40 },
   bodyColumn: { gap: 3, paddingRight: 40 },
-  title: { fontSize: 16, fontWeight: FONT_WEIGHT.semibold, lineHeight: 21 },
+  title: { ...TYPE_SCALE.rowTitle },
   titleGrid: { fontSize: 13.5, lineHeight: 18 },
-  secondary: { fontSize: 13, lineHeight: 17 },
-  meta: { fontSize: 13, lineHeight: 17 },
+  secondary: { ...TYPE_SCALE.rowDescription },
+  meta: { ...TYPE_SCALE.rowDescription },
   menu: {
     position: 'absolute',
     right: 0,

@@ -13,6 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { err, ok } from '@/src/core/foundation';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { computeLearningStats, type LearningStats } from '@/src/core/learning';
 import {
   targetLanguageLabel,
@@ -503,7 +504,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5, marginBottom: 12 },
+  title: { fontSize: 28, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.5, marginBottom: 12 },
   searchEntry: {
     minHeight: 48,
     flexDirection: 'row',
@@ -515,7 +516,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     marginBottom: 12,
   },
-  searchText: { fontSize: 14 },
+  searchText: { fontSize: FONT_SIZE.body },
   statsRow: { flexDirection: 'row', gap: 10 },
   statCard: {
     flex: 1,
@@ -528,9 +529,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 4 },
-  statValue: { fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statUnit: { fontSize: 12.5, fontWeight: '600' },
-  statLabel: { fontSize: 12.5, lineHeight: 16 },
+  statValue: { fontSize: 24, fontWeight: FONT_WEIGHT.heavy, fontVariant: ['tabular-nums'] },
+  statUnit: { ...TYPE_SCALE.fieldHelper, fontWeight: FONT_WEIGHT.semibold },
+  statLabel: { ...TYPE_SCALE.fieldHelper },
   group: { marginBottom: 12, paddingVertical: 2 },
   syncButton: { marginTop: 2 },
   avatar: { width: 36, height: 36, borderRadius: 18 },

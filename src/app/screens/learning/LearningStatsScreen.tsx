@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { err, ok, type Result } from '@/src/core/foundation';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import {
   computeLearningStats,
   computeTodayProgress,
@@ -315,9 +316,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  streakValue: { fontSize: 36, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  streakLabel: { fontSize: 12, fontWeight: '700' },
-  streakHint: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  streakValue: { fontSize: 36, fontWeight: FONT_WEIGHT.heavy, fontVariant: ['tabular-nums'] },
+  streakLabel: { fontSize: FONT_SIZE.small, fontWeight: FONT_WEIGHT.bold },
+  streakHint: { ...TYPE_SCALE.rowDescription, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   statCardWrap: { width: '48%', flexGrow: 1 },
   statCard: { padding: 14, gap: 4 },
@@ -329,13 +330,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  statValue: { fontSize: 24, fontWeight: '800', marginTop: 8, fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 12 },
+  statValue: {
+    fontSize: 24,
+    fontWeight: FONT_WEIGHT.heavy,
+    marginTop: 8,
+    fontVariant: ['tabular-nums'],
+  },
+  statLabel: { fontSize: FONT_SIZE.small },
   goalCard: { gap: 10 },
-  goalCopy: { fontSize: 14, fontWeight: '700', lineHeight: 20 },
+  goalCopy: { fontSize: FONT_SIZE.body, fontWeight: FONT_WEIGHT.bold, lineHeight: 20 },
   goalBar: { gap: 6 },
   goalBarHeader: { flexDirection: 'row', justifyContent: 'space-between' },
-  goalBarLabel: { fontSize: 12.5, fontVariant: ['tabular-nums'] },
+  goalBarLabel: { ...TYPE_SCALE.fieldHelper, fontVariant: ['tabular-nums'] },
   goalTrack: { height: 8, borderRadius: 999, overflow: 'hidden' },
   goalFill: { height: 8, borderRadius: 999 },
   goalButton: { alignSelf: 'flex-start', marginTop: 2 },
@@ -347,7 +353,7 @@ const styles = StyleSheet.create({
     height: 140,
   },
   chartCol: { flex: 1, alignItems: 'center', gap: 6 },
-  chartCount: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  chartCount: { fontSize: FONT_SIZE.caption, fontVariant: ['tabular-nums'] },
   chartBar: { width: 18, borderRadius: 6 },
   chartLabel: { fontSize: 11.5 },
   totalCard: { paddingVertical: 2, paddingHorizontal: 14 },
@@ -359,5 +365,5 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   rowLabel: { fontSize: 14.5 },
-  rowValue: { fontSize: 13.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  rowValue: { fontSize: 13.5, fontWeight: FONT_WEIGHT.bold, fontVariant: ['tabular-nums'] },
 });

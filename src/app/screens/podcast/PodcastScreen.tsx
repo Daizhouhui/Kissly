@@ -29,6 +29,7 @@ import {
 import { useScrollToTopEvent } from '@/src/app/nav/tabScrollToTop';
 import { addSubscriptionHref, asHref, playerHref } from '@/src/app/nav/routes';
 import { formatPercent } from '@/src/app/format';
+import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { toast } from '@/src/ui/toast/toast';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -377,8 +378,8 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   header: { paddingHorizontal: 20, paddingBottom: 4 },
-  title: { fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
-  subtitle: { fontSize: 13, marginTop: 2 },
+  title: { fontSize: 34, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.8 },
+  subtitle: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 8,
@@ -395,8 +396,8 @@ const styles = StyleSheet.create({
     padding: 10,
     gap: 6,
   },
-  continueTitle: { fontSize: 13.5, fontWeight: '700', lineHeight: 18 },
-  continueMeta: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  count: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  footer: { textAlign: 'center', fontSize: 12.5, paddingVertical: 18 },
+  continueTitle: { fontSize: 13.5, fontWeight: FONT_WEIGHT.bold, lineHeight: 18 },
+  continueMeta: { fontSize: FONT_SIZE.small, fontVariant: ['tabular-nums'] },
+  count: { fontSize: FONT_SIZE.small, fontVariant: ['tabular-nums'] },
+  footer: { ...TYPE_SCALE.fieldHelper, textAlign: 'center', paddingVertical: 18 },
 });
