@@ -17,7 +17,7 @@ import { CueTokens } from './CueTokens';
 import { formatTime } from './format';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
 import { IconButton, TextButton } from './primitives';
-import { subtitleColorInTranscript, subtitleFamily } from './theme';
+import { subtitleColorInTranscript, subtitleFamily, PLAYER_TOUCH_TARGET } from './theme';
 import { createTranscriptListStyles } from './transcript-list.styles';
 import { usePlayerStyles } from './themeContext';
 type RowStyle = {
@@ -129,11 +129,6 @@ const TranscriptRow = memo(function TranscriptRow(props: {
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       testID={`transcript-row-${segment.startIndex}`}
     >
-      {active ? (
-        <Text style={styles.metaTime} maxFontSizeMultiplier={1.4}>
-          {formatTime(segment.start)}
-        </Text>
-      ) : null}
       <View style={styles.rowText}>
         {active ? (
           <ActiveSentenceText
@@ -165,7 +160,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
               {
                 fontSize: props.translationStyle.fontSize,
                 lineHeight: props.translationStyle.lineHeight,
-                color: props.translationStyle.color ?? theme.colors.text,
+                color: props.translationStyle.color ?? theme.colors.textSecondary,
                 fontFamily: props.translationStyle.fontFamily,
                 fontWeight: props.translationStyle.fontWeight,
               },
@@ -223,6 +218,7 @@ export function TranscriptList(props: {
     [window, subtitle.sentenceMode],
   );
   const activeRow = segmentIndexForCue(segments, activeIndex);
+  const activeSegment = activeRow >= 0 && activeRow < segments.length ? segments[activeRow] : null;
   const pinnedRow = pinnedCueIndex != null ? segmentIndexForCue(segments, pinnedCueIndex) : -1;
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
@@ -344,8 +340,8 @@ export function TranscriptList(props: {
       theme.colors,
     ],
   );
-  // Trancy 形态：当前句=次强调紫 700，邻句=弱化灰。auto 色才走该映射，
-  // 用户自定义字幕色时保持用户色值。
+  // Trancy 形态：当前句=次强调紫 700；非激活句按 S8 口径用主题文字色（未强制灰）。
+  // auto 色才走该映射，用户自定义字幕色时保持用户色值。
   const activeOriginalStyle: RowStyle = useMemo(
     () => ({
       ...originalStyle,
@@ -427,6 +423,17 @@ export function TranscriptList(props: {
   return (
     <View style={styles.container} testID="transcript-list">
       <View style={styles.header}>
+        {activeSegment ? (
+          <Text
+            testID="transcript-header-time"
+            style={styles.headerTime}
+            maxFontSizeMultiplier={1.4}
+          >
+            {formatTime(activeSegment.start)}
+          </Text>
+        ) : (
+          <View />
+        )}
         <View style={styles.headerRight}>
           {following ? (
             <View style={styles.followingChip}>
@@ -435,13 +442,7 @@ export function TranscriptList(props: {
                 {playerT('transcript.following')}
               </Text>
             </View>
-          ) : (
-            <TextButton
-              label={playerT('transcript.backToCurrent')}
-              onPress={() => controller.act({ kind: 'followTranscript' })}
-              testID="transcript-follow"
-            />
-          )}
+          ) : null}
           <IconButton
             size={32}
             icon={cueFavorite ? 'bookmark' : 'bookmark-outline'}
@@ -456,6 +457,8 @@ export function TranscriptList(props: {
       <FlatList
         ref={listRef}
         data={segments}
+        testID="transcript-scroll-list"
+        style={styles.list}
         keyExtractor={(segment) => `${segment.startIndex}-${segment.endIndex}`}
         renderItem={({ item, index }) => (
           <TranscriptRow
@@ -497,6 +500,17 @@ export function TranscriptList(props: {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       />
+      {!following ? (
+        <IconButton
+          size={PLAYER_TOUCH_TARGET.minimum}
+          icon="arrow-up"
+          label={playerT('transcript.backToCurrent')}
+          onPress={() => controller.act({ kind: 'followTranscript' })}
+          color={theme.colors.primary}
+          style={styles.followFab}
+          testID="transcript-follow"
+        />
+      ) : null}
     </View>
   );
 }
