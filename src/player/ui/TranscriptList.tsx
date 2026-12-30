@@ -12,6 +12,7 @@ import {
 } from '../state/segmentation';
 import { selectActiveCueIndex, selectShowTranslation } from '../state/selectors';
 import { subtitleTextMetrics } from '../../core/subtitleTypography';
+import { subtitleFontWeight } from '../../core/settings';
 import { CueTokens } from './CueTokens';
 import { formatTime } from './format';
 import { useKaraokeClock, usePlayerSelector, usePlayerT } from './hooks';
@@ -20,10 +21,9 @@ import {
   PLAYER_FONT_SIZE,
   PLAYER_RADIUS,
   PLAYER_SPACING,
-  SUBTITLE_FONT_FAMILY,
-  SUBTITLE_FONT_WEIGHT,
   TYPE,
   subtitleColorInTranscript,
+  subtitleFamily,
   type PlayerTheme,
 } from './theme';
 import { usePlayerStyles } from './themeContext';
@@ -339,8 +339,8 @@ export function TranscriptList(props: {
         subtitle.originalColor === 'auto'
           ? theme.colors.text
           : subtitleColorInTranscript(subtitle.originalColor, theme.colors),
-      fontFamily: SUBTITLE_FONT_FAMILY[subtitle.originalFont],
-      fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.originalWeight],
+      fontFamily: subtitleFamily(subtitle.originalFont),
+      fontWeight: subtitleFontWeight(subtitle.originalWeight),
     }),
     [
       originalMetrics,
@@ -382,8 +382,8 @@ export function TranscriptList(props: {
         subtitle.translationColor === 'auto'
           ? undefined
           : subtitleColorInTranscript(subtitle.translationColor, theme.colors),
-      fontFamily: SUBTITLE_FONT_FAMILY[subtitle.translationFont],
-      fontWeight: SUBTITLE_FONT_WEIGHT[subtitle.translationWeight],
+      fontFamily: subtitleFamily(subtitle.translationFont),
+      fontWeight: subtitleFontWeight(subtitle.translationWeight),
     }),
     [
       translationMetrics,

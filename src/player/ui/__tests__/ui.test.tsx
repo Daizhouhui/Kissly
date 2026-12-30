@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Pressable } from 'react-native';
 
@@ -18,6 +18,7 @@ import { FullscreenChrome } from '../FullscreenChrome';
 import { GestureLayer } from '../GestureLayer';
 import { ModeMenu } from '../ModeMenu';
 import { MorePanel } from '../MorePanel';
+import { playerT } from '../../i18n';
 import { OverlaySubtitle } from '../OverlaySubtitle';
 import { PlayerHeader } from '../PlayerHeader';
 import { PrecisionCard } from '../PrecisionCard';
@@ -1071,6 +1072,86 @@ describe('player sheets and panels', () => {
     await fireEvent.press(screen.getByTestId('more-export-pdf'));
     await fireEvent.press(screen.getByTestId('more-favorite'));
     expect(controller.getState().sheets.main).toBe(true);
+  });
+
+  it('style panel steppers use the contract step and never leave the contract range', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'more' });
+    });
+    await fireEvent.press(screen.getByTestId('more-entry-style'));
+    await waitFor(() => expect(screen.getByTestId('more-panel-style')).toBeTruthy());
+    const subtitle = () => controller.getState().settings.subtitle;
+    const decreaseLabel = playerT('common.decrease');
+    const increaseLabel = playerT('common.increase');
+
+    // fontSize: step 1, range 16–28
+    expect(subtitle().fontSize).toBe(20);
+    await fireEvent.press(
+      within(screen.getByTestId('style-font-size')).getByLabelText(increaseLabel),
+    );
+    expect(subtitle().fontSize).toBe(21);
+    await fireEvent.press(
+      within(screen.getByTestId('style-font-size')).getByLabelText(decreaseLabel),
+    );
+    expect(subtitle().fontSize).toBe(20);
+    await act(async () => {
+      controller.act({ kind: 'patchSettings', patch: { subtitle: { fontSize: 16 } } });
+    });
+    await fireEvent.press(
+      within(screen.getByTestId('style-font-size')).getByLabelText(decreaseLabel),
+    );
+    expect(subtitle().fontSize).toBe(16);
+
+    // landscapeFontSize: step 1, range 14–32
+    await fireEvent.press(
+      within(screen.getByTestId('style-landscape-font-size')).getByLabelText(decreaseLabel),
+    );
+    expect(subtitle().landscapeFontSize).toBe(23);
+
+    // landscapePosition: step 0.05, range 0–1（渲染层另有 0.9 布局安全夹取，见 OverlaySubtitle）
+    await fireEvent.press(
+      within(screen.getByTestId('style-landscape-position')).getByLabelText(decreaseLabel),
+    );
+    expect(subtitle().landscapePosition).toBeCloseTo(0.95, 12);
+
+    // backgroundOpacity: step 0.05, range 0–1（挂起项：面板只对齐区间/步长，语义未接线）
+    await fireEvent.press(
+      within(screen.getByTestId('style-background-opacity')).getByLabelText(decreaseLabel),
+    );
+    expect(subtitle().backgroundOpacity).toBeCloseTo(0.5, 12);
+  });
+
+  it('listening panel steppers use the contract step and never leave the contract range', async () => {
+    const { controller } = await makeController();
+    await render(<MorePanel controller={controller} />);
+    await act(async () => {
+      controller.act({ kind: 'openSheet', sheet: 'more' });
+    });
+    await fireEvent.press(screen.getByTestId('more-entry-listening'));
+    await waitFor(() => expect(screen.getByTestId('more-panel-listening')).toBeTruthy());
+    const subtitle = () => controller.getState().settings.subtitle;
+    const decreaseLabel = playerT('common.decrease');
+    const increaseLabel = playerT('common.increase');
+
+    // listeningFontSize: step 1, range 16–28
+    await fireEvent.press(
+      within(screen.getByTestId('listening-font-size')).getByLabelText(decreaseLabel),
+    );
+    expect(subtitle().listeningFontSize).toBe(19);
+
+    // repeatCount: step 1, range 1–20
+    await fireEvent.press(
+      within(screen.getByTestId('listening-repeat-count')).getByLabelText(increaseLabel),
+    );
+    expect(subtitle().repeatCount).toBe(3);
+
+    // repeatInterval: step 0.5, range 0–10
+    await fireEvent.press(
+      within(screen.getByTestId('listening-repeat-interval')).getByLabelText(increaseLabel),
+    );
+    expect(subtitle().repeatInterval).toBeCloseTo(1.5, 12);
   });
 });
 

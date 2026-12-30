@@ -1,8 +1,20 @@
+import { Platform } from 'react-native';
+
+import {
+  SUBTITLE_FONT_VALUES,
+  SUBTITLE_WEIGHT_TO_FONT_WEIGHT,
+  SUBTITLE_WEIGHT_VALUES,
+  subtitleFontFamily,
+  subtitleFontWeight,
+} from '../../../core/settings';
 import {
   SUBTITLE_COLORS,
+  SUBTITLE_FONT_FAMILY,
+  SUBTITLE_FONT_WEIGHT,
   createOnVideoTheme,
   createPlayerTheme,
   subtitleColorInTranscript,
+  subtitleFamily,
 } from '../theme';
 
 describe('player theme', () => {
@@ -45,5 +57,27 @@ describe('player theme', () => {
     expect(subtitleColorInTranscript('mint', light.colors)).toBe(light.colors.success);
     expect(subtitleColorInTranscript('cyan', light.colors)).toBe(light.colors.primary);
     expect(subtitleColorInTranscript('pink', light.colors)).toBe(light.colors.danger);
+  });
+});
+
+describe('subtitle appearance contract projection', () => {
+  it('compat weight record and subtitleFontWeight agree with the contract weight map', () => {
+    for (const weight of SUBTITLE_WEIGHT_VALUES) {
+      expect(SUBTITLE_FONT_WEIGHT[weight]).toBe(SUBTITLE_WEIGHT_TO_FONT_WEIGHT[weight]);
+      expect(subtitleFontWeight(weight)).toBe(SUBTITLE_WEIGHT_TO_FONT_WEIGHT[weight]);
+    }
+  });
+
+  it('compat family record and subtitleFamily match the contract matrix for this platform', () => {
+    const platform = Platform.OS === 'ios' ? 'ios' : 'android';
+    for (const font of SUBTITLE_FONT_VALUES) {
+      expect(SUBTITLE_FONT_FAMILY[font]).toBe(subtitleFontFamily(font, platform));
+      expect(subtitleFamily(font)).toBe(subtitleFontFamily(font, platform));
+    }
+  });
+
+  it('leaves unavailable families unresolved so RN falls back to the system font', () => {
+    expect(subtitleFamily('rounded')).toBeUndefined();
+    expect(subtitleFamily('geometric')).toBeUndefined();
   });
 });

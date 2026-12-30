@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, applySettingsPatch } from '../../../core/settings';
+import { DEFAULT_SETTINGS, applySettingsPatch, clampSubtitleRange } from '../../../core/settings';
 import { findEffects, hasEffect, makeState, user } from './helpers';
 
 describe('user actions', () => {
@@ -308,14 +308,25 @@ describe('user actions', () => {
     expect(findEffects(modeEffects, 'patchSettings')[0].patch).toEqual({
       subtitle: { mode: 'original' },
     });
-    const [position, positionEffects] = user(makeState(), {
-      kind: 'setSubtitlePosition',
-      value: 2,
-    });
-    expect(position.settings.subtitle.landscapePosition).toBe(1);
-    expect(findEffects(positionEffects, 'patchSettings')[0].patch).toEqual({
-      subtitle: { landscapePosition: 1 },
-    });
+    const positionCases: Array<[number, number]> = [
+      [2, 1],
+      [-1, 0],
+      [0, 0],
+      [0.5, 0.5],
+    ];
+    for (const [input, expected] of positionCases) {
+      const [state, effects] = user(makeState(), {
+        kind: 'setSubtitlePosition',
+        value: input,
+      });
+      expect(state.settings.subtitle.landscapePosition).toBe(expected);
+      expect(state.settings.subtitle.landscapePosition).toBe(
+        clampSubtitleRange('landscapePosition', input, 1),
+      );
+      expect(findEffects(effects, 'patchSettings')[0].patch).toEqual({
+        subtitle: { landscapePosition: expected },
+      });
+    }
     const [clamped] = user(makeState(), { kind: 'setSubtitlePosition', value: Number.NaN });
     expect(clamped.settings.subtitle.landscapePosition).toBe(1);
   });

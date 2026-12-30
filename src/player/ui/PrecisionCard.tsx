@@ -11,9 +11,9 @@ import {
   PLAYER_FONT_SIZE,
   PLAYER_RADIUS,
   PLAYER_SPACING,
-  SUBTITLE_FONT_FAMILY,
   TYPE,
   subtitleColorInTranscript,
+  subtitleFamily,
   type PlayerTheme,
 } from './theme';
 import { usePlayerStyles } from './themeContext';
@@ -84,7 +84,7 @@ export function PrecisionCard(props: { controller: PlayerController }) {
                 fontSize: originalMetrics.fontSize,
                 lineHeight: originalMetrics.lineHeight,
                 color: originalColor,
-                fontFamily: SUBTITLE_FONT_FAMILY[settings.originalFont],
+                fontFamily: subtitleFamily(settings.originalFont),
                 fontWeight: originalMetrics.fontWeight,
               },
             ]}
@@ -112,7 +112,7 @@ export function PrecisionCard(props: { controller: PlayerController }) {
                 fontSize: translationMetrics.fontSize,
                 lineHeight: translationMetrics.lineHeight,
                 color: translationColor,
-                fontFamily: SUBTITLE_FONT_FAMILY[settings.translationFont],
+                fontFamily: subtitleFamily(settings.translationFont),
                 fontWeight: translationMetrics.fontWeight,
               },
             ]}

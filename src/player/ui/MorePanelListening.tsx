@@ -1,13 +1,27 @@
 import { View } from 'react-native';
 
 import { playerT } from '../i18n';
-import type { ListeningOriginalMode, ListeningTranslationMode } from '../../core/settings';
+import {
+  LISTENING_ORIGINAL_MODE_VALUES,
+  LISTENING_TRANSLATION_MODE_VALUES,
+  SUBTITLE_APPEARANCE_RANGES,
+  clampSubtitleRange,
+  type ListeningOriginalMode,
+  type ListeningTranslationMode,
+  type SubtitleRangeField,
+} from '../../core/settings';
 import type { PlayerController } from '../state/controller';
 import { usePlayerSelector, usePlayerT } from './hooks';
 import { OptionRow, RowGroup, SectionTitle, StepperRow, ToggleRow } from './primitives';
 
-const ORIGINAL_MODES: ListeningOriginalMode[] = ['after', 'always', 'tap'];
-const TRANSLATION_MODES: ListeningTranslationMode[] = ['always', 'together', 'tap'];
+const ORIGINAL_MODES: readonly ListeningOriginalMode[] = LISTENING_ORIGINAL_MODE_VALUES;
+const TRANSLATION_MODES: readonly ListeningTranslationMode[] = LISTENING_TRANSLATION_MODE_VALUES;
+
+/** 步进值按契约范围表步长计算，越界由契约 clamp 夹回区间端点。 */
+function stepValue(field: SubtitleRangeField, current: number, direction: 1 | -1): number {
+  const spec = SUBTITLE_APPEARANCE_RANGES[field];
+  return clampSubtitleRange(field, current + direction * spec.step, current);
+}
 
 export function MorePanelListening(props: { controller: PlayerController }) {
   const { controller } = props;
@@ -15,7 +29,6 @@ export function MorePanelListening(props: { controller: PlayerController }) {
   const subtitle = usePlayerSelector(controller, (state) => state.settings.subtitle);
   const patchSubtitle = (patch: Partial<typeof subtitle>) =>
     controller.act({ kind: 'patchSettings', patch: { subtitle: patch } });
-  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
   const decreaseLabel = playerT('common.decrease');
   const increaseLabel = playerT('common.increase');
 
@@ -29,10 +42,14 @@ export function MorePanelListening(props: { controller: PlayerController }) {
           decreaseLabel={decreaseLabel}
           increaseLabel={increaseLabel}
           onDecrease={() =>
-            patchSubtitle({ listeningFontSize: clamp(subtitle.listeningFontSize - 2, 14, 48) })
+            patchSubtitle({
+              listeningFontSize: stepValue('listeningFontSize', subtitle.listeningFontSize, -1),
+            })
           }
           onIncrease={() =>
-            patchSubtitle({ listeningFontSize: clamp(subtitle.listeningFontSize + 2, 14, 48) })
+            patchSubtitle({
+              listeningFontSize: stepValue('listeningFontSize', subtitle.listeningFontSize, 1),
+            })
           }
           testID="listening-font-size"
         />
@@ -80,8 +97,12 @@ export function MorePanelListening(props: { controller: PlayerController }) {
           valueLabel={playerT('precision.repeatCountValue', { count: subtitle.repeatCount })}
           decreaseLabel={decreaseLabel}
           increaseLabel={increaseLabel}
-          onDecrease={() => patchSubtitle({ repeatCount: clamp(subtitle.repeatCount - 1, 1, 9) })}
-          onIncrease={() => patchSubtitle({ repeatCount: clamp(subtitle.repeatCount + 1, 1, 9) })}
+          onDecrease={() =>
+            patchSubtitle({ repeatCount: stepValue('repeatCount', subtitle.repeatCount, -1) })
+          }
+          onIncrease={() =>
+            patchSubtitle({ repeatCount: stepValue('repeatCount', subtitle.repeatCount, 1) })
+          }
           testID="listening-repeat-count"
         />
         <StepperRow
@@ -92,10 +113,14 @@ export function MorePanelListening(props: { controller: PlayerController }) {
           decreaseLabel={decreaseLabel}
           increaseLabel={increaseLabel}
           onDecrease={() =>
-            patchSubtitle({ repeatInterval: clamp(subtitle.repeatInterval - 1, 0, 10) })
+            patchSubtitle({
+              repeatInterval: stepValue('repeatInterval', subtitle.repeatInterval, -1),
+            })
           }
           onIncrease={() =>
-            patchSubtitle({ repeatInterval: clamp(subtitle.repeatInterval + 1, 0, 10) })
+            patchSubtitle({
+              repeatInterval: stepValue('repeatInterval', subtitle.repeatInterval, 1),
+            })
           }
           testID="listening-repeat-interval"
         />

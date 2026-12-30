@@ -1,4 +1,4 @@
-import { applySettingsPatch } from '../../core/settings';
+import { applySettingsPatch, clampSubtitleRange } from '../../core/settings';
 import { LOAD_TIMEOUT_MS, SEEK_SETTLE_MS } from '../bridge/constants';
 import type { QualityPref } from '../bridge/types';
 import { playerT } from '../i18n';
@@ -365,7 +365,7 @@ function reduceSettingsAction(
     };
   }
   if (action.kind === 'setSubtitlePosition') {
-    const value = Math.max(0, Math.min(1, Number.isFinite(action.value) ? action.value : 1));
+    const value = clampSubtitleRange('landscapePosition', action.value, 1);
     const settings = applySettingsPatch(state.settings, {
       subtitle: { ...state.settings.subtitle, landscapePosition: value },
     });
