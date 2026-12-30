@@ -348,6 +348,12 @@ describe('FeedScreen 首页壳层（W9-01）', () => {
     const listStyle = StyleSheet.flatten(listRow.props?.style ?? {});
     expect(listStyle.backgroundColor).toBe(theme.colors.primarySoft);
 
+    // 仅当前布局行渲染 ✓，未选中行不渲染 checkmark（Android transparent 图标曾渲染成黑色）
+    expect(screen.getAllByTestId('feed-layout-menu-check')).toHaveLength(1);
+    expect(findAll(listRow, (n) => n.props?.testID === 'feed-layout-menu-check')).toHaveLength(1);
+    expect(findAll(gridRow, (n) => n.props?.testID === 'feed-layout-menu-check')).toHaveLength(0);
+    expect(findAll(largeRow, (n) => n.props?.testID === 'feed-layout-menu-check')).toHaveLength(0);
+
     await act(async () => {
       fireEvent.press(gridRow);
     });
