@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { announce } from '../../app/a11y/liveRegion';
 import { playerT, type PlayerMessageKey } from '../i18n';
 import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
 import { usePlayerStyles } from './themeContext';
@@ -27,18 +29,22 @@ export function NoticeToast(props: {
             bg: theme.colors.accentSoft,
             icon: 'information-circle' as const,
           };
+  const message = playerT(props.messageKey, props.vars);
+  useEffect(() => {
+    announce(message);
+  }, [message]);
   return (
     <Pressable
       accessibilityRole="alert"
-      accessibilityLabel={playerT(props.messageKey, props.vars)}
+      accessibilityLabel={message}
       onPress={props.onDismiss}
       style={[styles.notice, { borderColor: tone.color }, props.style]}
     >
-      <View style={[styles.noticeIcon, { backgroundColor: tone.bg }]}>
+      <View accessibilityElementsHidden style={[styles.noticeIcon, { backgroundColor: tone.bg }]}>
         <Ionicons name={tone.icon} size={18} color={tone.color} />
       </View>
       <Text style={styles.noticeText} maxFontSizeMultiplier={1.4}>
-        {playerT(props.messageKey, props.vars)}
+        {message}
       </Text>
     </Pressable>
   );

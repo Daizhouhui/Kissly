@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
 import { formatRate } from './format';
 import { IconButton } from './primitives';
@@ -34,7 +35,17 @@ export function PlayerHeader(props: PlayerHeaderProps) {
         <View style={styles.titleBlock} />
       ) : (
         <View style={styles.titleBlock}>
-          <Text style={styles.title} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+          <Text
+            accessibilityRole={A11Y_ROLES.header}
+            accessibilityLabel={
+              props.author
+                ? `${props.title || playerT('header.titleFallback')} · ${props.author}`
+                : props.title || playerT('header.titleFallback')
+            }
+            style={styles.title}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.3}
+          >
             {props.title || playerT('header.titleFallback')}
           </Text>
           {props.author ? (

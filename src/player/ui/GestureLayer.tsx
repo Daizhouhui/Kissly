@@ -129,7 +129,15 @@ export function GestureLayer(props: { controller: PlayerController; enabled: boo
   }, [controller, enabled, sheetOpen]);
 
   if (adPlaying) return null;
-  return <View style={styles.layer} {...responder} testID="gesture-layer" />;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.layer}
+      {...responder}
+      testID="gesture-layer"
+    />
+  );
 }
 
 const styles = StyleSheet.create({

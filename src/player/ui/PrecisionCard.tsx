@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { selectPrecisionRevealed } from '../state/selectors';
@@ -33,6 +34,11 @@ export function PrecisionCard(props: { controller: PlayerController }) {
   const translationColor = subtitleColorInTranscript(settings.translationColor, theme.colors);
   const showOriginal = revealed;
   const showTranslation = precision.translationVisible && Boolean(cue?.translation);
+  const passLabel = playerT('precision.pass', {
+    pass: precision.pass,
+    total: precision.totalPasses,
+  });
+  const titleLabel = `${playerT('precision.title')} · ${passLabel}`;
   // 精听行高与译文缩放走锁定的 subtitleTextMetrics（listening 与竖屏同公式）。
   const originalMetrics = subtitleTextMetrics({
     surface: 'listening',
@@ -53,18 +59,19 @@ export function PrecisionCard(props: { controller: PlayerController }) {
     <View style={styles.card} testID="precision-card" key={windowVersion}>
       <View style={styles.header}>
         <View style={styles.titleWrap}>
-          <View style={styles.iconWrap}>
+          <View accessibilityElementsHidden style={styles.iconWrap}>
             <Ionicons name="headset" size={14} color={theme.colors.primary} />
           </View>
-          <Text style={styles.title}>{playerT('precision.title')}</Text>
+          <Text
+            accessibilityRole={A11Y_ROLES.header}
+            accessibilityLabel={titleLabel}
+            style={styles.title}
+          >
+            {playerT('precision.title')}
+          </Text>
         </View>
         <View style={styles.passPill}>
-          <Text style={styles.pass}>
-            {playerT('precision.pass', {
-              pass: precision.pass,
-              total: precision.totalPasses,
-            })}
-          </Text>
+          <Text style={styles.pass}>{passLabel}</Text>
         </View>
         <IconButton
           icon="close"

@@ -1,5 +1,6 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
 import { IconButton, Sheet, TextButton } from './primitives';
 import { PLAYER_FONT_SIZE, PLAYER_RADIUS, PLAYER_SPACING, type PlayerTheme } from './theme';
@@ -109,7 +110,12 @@ export function WordPanel(props: WordPanelProps) {
       {card ? (
         <View style={styles.body}>
           <View style={styles.headRow}>
-            <Text style={styles.word} maxFontSizeMultiplier={1.4} testID="word-panel-word">
+            <Text
+              accessibilityRole={A11Y_ROLES.header}
+              style={styles.word}
+              maxFontSizeMultiplier={1.4}
+              testID="word-panel-word"
+            >
               {card.word}
             </Text>
             {usVisible || ukVisible ? (
@@ -119,7 +125,7 @@ export function WordPanel(props: WordPanelProps) {
                     <IconButton
                       icon="volume-medium"
                       size={28}
-                      label={`${card.word} US`}
+                      label={playerT('word.speakUs', { word: card.word })}
                       onPress={() => props.onSpeak('us')}
                       disabled={speakDisabled}
                       active={card.speakingAccent === 'us'}
@@ -137,7 +143,7 @@ export function WordPanel(props: WordPanelProps) {
                     <IconButton
                       icon="volume-medium"
                       size={28}
-                      label={`${card.word} UK`}
+                      label={playerT('word.speakUk', { word: card.word })}
                       onPress={() => props.onSpeak('uk')}
                       disabled={speakDisabled}
                       active={card.speakingAccent === 'uk'}
@@ -168,7 +174,12 @@ export function WordPanel(props: WordPanelProps) {
 
           {card.loading ? (
             <View style={styles.statusRow} testID="word-panel-loading">
-              <ActivityIndicator size="small" color={theme.colors.primary} />
+              <ActivityIndicator
+                accessibilityRole={A11Y_ROLES.progressbar}
+                accessibilityLabel={playerT('word.loading')}
+                size="small"
+                color={theme.colors.primary}
+              />
               <Text style={styles.statusText} maxFontSizeMultiplier={1.4}>
                 {playerT('word.loading')}
               </Text>

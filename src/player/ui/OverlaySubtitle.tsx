@@ -2,6 +2,7 @@ import { useMemo, useRef, useSyncExternalStore } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 
 import type { Cue } from '../../core/captions';
+import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import {
@@ -103,16 +104,21 @@ export function OverlaySubtitle(props: OverlaySubtitleProps) {
     Math.max(0, windowHeight - 80),
     Math.max(0, (1 - top) * Math.max(0, windowHeight - 60)) + barOffset,
   );
+  const subtitleLabel = [cue.text, showTranslated && cue.translation ? cue.translation : null]
+    .filter(Boolean)
+    .join(' · ');
+  const adjusting = props.positionAdjusting === true;
 
   return (
     <PlayerThemeScope theme={theme}>
       <View
-        pointerEvents={props.positionAdjusting ? 'auto' : 'box-none'}
+        pointerEvents={adjusting ? 'auto' : 'box-none'}
         style={[styles.container, { bottom }]}
         onLayout={(event) => {
           heightRef.current = event.nativeEvent.layout.height;
         }}
-        accessibilityLabel={playerT('landscape.subtitlePosition')}
+        accessibilityRole={adjusting ? A11Y_ROLES.adjustable : undefined}
+        accessibilityLabel={adjusting ? playerT('landscape.subtitlePosition') : subtitleLabel}
         {...responder.panHandlers}
         testID="overlay-subtitle"
       >

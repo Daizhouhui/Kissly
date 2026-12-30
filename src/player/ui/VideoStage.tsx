@@ -7,6 +7,7 @@ import { classifyWatchUrl } from '../bridge/navigation';
 import { encodeCommand } from '../bridge/protocol';
 import { buildBridgeScript } from '../bridge/script';
 import { PlayerWebView, type PlayerWebViewHandle } from '../bridge/webview';
+import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import {
@@ -130,7 +131,12 @@ export function VideoStage(props: {
         {lifecycle === 'loading' ? (
           <View style={styles.centerOverlay} testID="stage-loading">
             <View style={styles.statusCard}>
-              <ActivityIndicator color={theme.colors.primary} size="large" />
+              <ActivityIndicator
+                accessibilityRole={A11Y_ROLES.progressbar}
+                accessibilityLabel={playerT('video.loading')}
+                color={theme.colors.primary}
+                size="large"
+              />
               <Text style={styles.overlayText}>{playerT('video.loading')}</Text>
             </View>
           </View>
@@ -138,10 +144,12 @@ export function VideoStage(props: {
         {errorKind ? (
           <View style={styles.centerOverlay} testID="stage-error">
             <View style={styles.statusCard}>
-              <View style={styles.statusIcon}>
+              <View accessibilityElementsHidden style={styles.statusIcon}>
                 <Ionicons name="cloud-offline-outline" size={26} color={theme.colors.warning} />
               </View>
-              <Text style={styles.errorTitle}>{playerT(selectProblemTitleKey(errorKind))}</Text>
+              <Text accessibilityRole={A11Y_ROLES.header} style={styles.errorTitle}>
+                {playerT(selectProblemTitleKey(errorKind))}
+              </Text>
               <Text style={styles.overlayText}>{playerT(selectProblemMessageKey(errorKind))}</Text>
               {canRetryError ? (
                 <TextButton
@@ -160,19 +168,33 @@ export function VideoStage(props: {
             pointerEvents="none"
             testID="stage-ad"
           >
-            <Ionicons name="megaphone-outline" size={12} color={theme.colors.warning} />
+            <Ionicons
+              accessibilityElementsHidden
+              name="megaphone-outline"
+              size={12}
+              color={theme.colors.warning}
+            />
             <Text style={styles.adText}>{playerT('video.ad')}</Text>
           </View>
         ) : null}
         {buffering && !errorKind && lifecycle !== 'loading' ? (
           <View style={styles.bufferOverlay} pointerEvents="none" testID="stage-buffering">
-            <ActivityIndicator color={theme.colors.text} />
+            <ActivityIndicator
+              accessibilityRole={A11Y_ROLES.progressbar}
+              accessibilityLabel={playerT('video.buffering')}
+              color={theme.colors.text}
+            />
           </View>
         ) : null}
         {ended && !adPlaying ? (
           <View style={styles.centerOverlay} pointerEvents="none" testID="stage-ended">
             <View style={styles.statusCard}>
-              <Ionicons name="checkmark-circle-outline" size={28} color={theme.colors.success} />
+              <Ionicons
+                accessibilityElementsHidden
+                name="checkmark-circle-outline"
+                size={28}
+                color={theme.colors.success}
+              />
               <Text style={styles.overlayText}>{playerT('video.ended')}</Text>
             </View>
           </View>
@@ -185,7 +207,12 @@ export function VideoStage(props: {
             style={styles.captionIssue}
             testID="stage-caption-issue"
           >
-            <Ionicons name="alert-circle-outline" size={14} color={theme.colors.warning} />
+            <Ionicons
+              accessibilityElementsHidden
+              name="alert-circle-outline"
+              size={14}
+              color={theme.colors.warning}
+            />
             <Text style={styles.captionIssueText}>
               {playerT(selectCaptionIssueKey(captionIssue))}
             </Text>

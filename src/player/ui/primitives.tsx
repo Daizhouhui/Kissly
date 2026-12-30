@@ -1,12 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Children, type ComponentProps, type ReactNode } from 'react';
+import {
+  Children,
+  useEffect,
+  useRef,
+  type ComponentProps,
+  type ElementRef,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   type StyleProp,
@@ -14,15 +21,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { focusView } from '../../app/a11y/focus';
+import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
-import {
-  CONTROL_SIZE,
-  MOTION,
-  PLAYER_FONT_SIZE,
-  PLAYER_RADIUS,
-  PLAYER_SPACING,
-  type PlayerTheme,
-} from './theme';
+import { CONTROL_SIZE, MOTION, PLAYER_SPACING } from './theme';
+import { createPrimitivesStyles } from './primitives.styles';
 import { usePlayerStyles } from './themeContext';
 
 export { NoticeToast } from './NoticeToast';
@@ -40,21 +43,24 @@ export function IconButton(props: {
   color?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  ref?: Ref<ElementRef<typeof Pressable>>;
 }) {
-  const { theme, styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createPrimitivesStyles);
   const size = props.size ?? CONTROL_SIZE;
   const iconColor = props.disabled
     ? theme.colors.textMuted
     : (props.color ?? (props.active ? theme.colors.primary : theme.colors.text));
+  const slop = Math.max(4, Math.ceil((CONTROL_SIZE - size) / 2));
   return (
     <Pressable
-      accessibilityRole="button"
+      ref={props.ref}
+      accessibilityRole={A11Y_ROLES.button}
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: props.disabled === true, selected: props.active === true }}
       disabled={props.disabled}
       onPress={props.onPress}
       testID={props.testID}
-      hitSlop={4}
+      hitSlop={{ top: slop, bottom: slop, left: slop, right: slop }}
       style={({ pressed }) => [
         styles.iconButton,
         { width: size, height: size, borderRadius: size / 2 },
@@ -81,7 +87,7 @@ export function TextButton(props: {
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { styles } = usePlayerStyles(createPrimitivesStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -115,7 +121,7 @@ export function Chip(props: {
   active?: boolean;
   testID?: string;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { styles } = usePlayerStyles(createPrimitivesStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -142,7 +148,7 @@ export function Chip(props: {
 
 /** Trancy 式分组圆角行卡：r18 卡底，行间细分隔线，末行不画线。 */
 export function RowGroup(props: { children: ReactNode }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { styles } = usePlayerStyles(createPrimitivesStyles);
   const items = Children.toArray(props.children).filter(
     (child) => child !== null && child !== undefined,
   );
@@ -158,10 +164,15 @@ export function RowGroup(props: { children: ReactNode }) {
 }
 
 export function SectionTitle(props: { title: string; subtitle?: string }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { styles } = usePlayerStyles(createPrimitivesStyles);
   return (
     <View style={styles.sectionTitle}>
-      <Text style={styles.sectionTitleText} maxFontSizeMultiplier={1.4}>
+      <Text
+        accessibilityRole={A11Y_ROLES.header}
+        accessibilityLabel={props.subtitle ? `${props.title} · ${props.subtitle}` : props.title}
+        style={styles.sectionTitleText}
+        maxFontSizeMultiplier={1.4}
+      >
         {props.title}
       </Text>
       {props.subtitle ? (
@@ -172,7 +183,6 @@ export function SectionTitle(props: { title: string; subtitle?: string }) {
     </View>
   );
 }
-
 export function OptionRow(props: {
   label: string;
   description?: string;
@@ -181,11 +191,11 @@ export function OptionRow(props: {
   testID?: string;
   trailing?: ReactNode;
 }) {
-  const { theme, styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createPrimitivesStyles);
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
+      accessibilityRole={A11Y_ROLES.button}
+      accessibilityLabel={props.description ? `${props.label} · ${props.description}` : props.label}
       accessibilityState={{ selected: props.selected === true }}
       onPress={props.onPress}
       testID={props.testID}
@@ -219,11 +229,11 @@ export function ToggleRow(props: {
   onToggle: (next: boolean) => void;
   testID?: string;
 }) {
-  const { theme, styles } = usePlayerStyles(createStyles);
+  const { theme, styles } = usePlayerStyles(createPrimitivesStyles);
   return (
     <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel={props.label}
+      accessibilityRole={A11Y_ROLES.switch}
+      accessibilityLabel={props.description ? `${props.label} · ${props.description}` : props.label}
       accessibilityState={{ checked: props.value }}
       onPress={() => props.onToggle(!props.value)}
       testID={props.testID}
@@ -259,7 +269,7 @@ export function StepperRow(props: {
   increaseLabel: string;
   testID?: string;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { styles } = usePlayerStyles(createPrimitivesStyles);
   return (
     <View style={styles.stepperRow} testID={props.testID}>
       <Text style={styles.optionLabel} maxFontSizeMultiplier={1.4}>
@@ -299,9 +309,17 @@ export function Sheet(props: {
   actions?: ReactNode;
   testID?: string;
 }) {
-  const { styles } = usePlayerStyles(createStyles);
+  const { styles } = usePlayerStyles(createPrimitivesStyles);
   const insets = useSafeAreaInsets();
   const close = props.onRequestClose ?? props.onClose;
+  const closeRef = useRef<ElementRef<typeof Pressable> | null>(null);
+
+  useEffect(() => {
+    if (!props.visible) return;
+    const raf = requestAnimationFrame(() => focusView(closeRef));
+    return () => cancelAnimationFrame(raf);
+  }, [props.visible]);
+
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView
@@ -309,25 +327,34 @@ export function Sheet(props: {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={playerT('common.close')}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
           style={styles.sheetScrim}
           onPress={props.onClose}
+          testID={props.testID ? `${props.testID}-scrim` : 'sheet-scrim'}
         />
         <View
+          accessibilityViewIsModal
           style={[styles.sheet, { paddingBottom: Math.max(PLAYER_SPACING.xl, insets.bottom + 12) }]}
           testID={props.testID}
         >
-          <View style={styles.sheetHandle} />
+          <View accessibilityElementsHidden style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
             <IconButton
+              ref={closeRef}
               icon="close"
               label={playerT('common.close')}
               onPress={props.onClose}
               size={36}
               style={styles.sheetClose}
             />
-            <Text style={styles.sheetTitle} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            <Text
+              accessibilityRole={A11Y_ROLES.header}
+              accessibilityLabel={props.title}
+              style={styles.sheetTitle}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.3}
+            >
               {props.title}
             </Text>
             {props.actions ? (
@@ -348,251 +375,5 @@ export function Sheet(props: {
     </Modal>
   );
 }
-
-const createStyles = (theme: PlayerTheme) =>
-  StyleSheet.create({
-    iconButton: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    iconButtonActive: {
-      backgroundColor: theme.colors.accentSoft,
-    },
-    pressed: {
-      opacity: 0.86,
-      transform: [{ scale: 0.96 }],
-    },
-    disabled: {
-      opacity: 0.38,
-    },
-    textButton: {
-      minHeight: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingVertical: PLAYER_SPACING.xs,
-      borderRadius: PLAYER_RADIUS.pill,
-      backgroundColor: theme.colors.controlBg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
-    },
-    textButtonActive: {
-      backgroundColor: theme.colors.primary,
-      borderColor: theme.colors.primary,
-    },
-    textButtonLabel: {
-      color: theme.colors.text,
-      fontSize: PLAYER_FONT_SIZE.small,
-      fontWeight: '600',
-    },
-    textButtonLabelActive: {
-      color: theme.colors.onPrimary,
-    },
-    chip: {
-      minHeight: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: PLAYER_SPACING.sm,
-      paddingVertical: PLAYER_SPACING.xxs,
-      borderRadius: PLAYER_RADIUS.pill,
-      backgroundColor: 'transparent',
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    chipActive: {
-      backgroundColor: theme.colors.primary,
-      borderColor: theme.colors.primary,
-    },
-    chipLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: PLAYER_FONT_SIZE.body,
-      fontWeight: '600',
-    },
-    chipLabelActive: {
-      color: theme.colors.onPrimary,
-    },
-    rowGroup: {
-      backgroundColor: theme.colors.groupBg,
-      borderRadius: PLAYER_RADIUS.card,
-      overflow: 'hidden',
-    },
-    rowGroupDivider: {
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.hairline,
-    },
-    sectionTitle: {
-      paddingTop: PLAYER_SPACING.lg,
-      paddingBottom: PLAYER_SPACING.xs,
-      gap: 2,
-    },
-    sectionTitleText: {
-      color: theme.colors.textMuted,
-      fontSize: PLAYER_FONT_SIZE.small,
-      fontWeight: '600',
-    },
-    sectionSubtitle: {
-      color: theme.colors.textMuted,
-      fontSize: PLAYER_FONT_SIZE.small,
-      lineHeight: 18,
-    },
-    optionRow: {
-      minHeight: 64,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingVertical: PLAYER_SPACING.sm,
-      gap: PLAYER_SPACING.sm,
-    },
-    optionRowPressed: {
-      backgroundColor: theme.colors.elevated,
-    },
-    optionText: {
-      flex: 1,
-      gap: 2,
-    },
-    optionLabel: {
-      color: theme.colors.text,
-      fontSize: PLAYER_FONT_SIZE.callout,
-      fontWeight: '600',
-    },
-    optionDescription: {
-      color: theme.colors.textMuted,
-      fontSize: PLAYER_FONT_SIZE.small,
-      lineHeight: 18,
-    },
-    checkDot: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      borderWidth: 1.5,
-      borderColor: theme.colors.border,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    checkDotSelected: {
-      backgroundColor: theme.colors.primary,
-      borderColor: theme.colors.primary,
-    },
-    switchTrack: {
-      width: 48,
-      height: 28,
-      borderRadius: 14,
-      backgroundColor: theme.colors.chipBg,
-      padding: 3,
-      justifyContent: 'center',
-    },
-    switchTrackOn: {
-      backgroundColor: theme.colors.primary,
-    },
-    switchKnob: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      backgroundColor: '#FFFFFF',
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
-      boxShadow: theme.shadow.knob,
-    },
-    switchKnobOn: {
-      alignSelf: 'flex-end',
-      borderColor: 'transparent',
-    },
-    stepperRow: {
-      minHeight: 64,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingVertical: PLAYER_SPACING.xs,
-      gap: PLAYER_SPACING.sm,
-    },
-    stepperControls: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: PLAYER_SPACING.xs,
-    },
-    stepperButton: {
-      backgroundColor: theme.colors.elevated,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
-    },
-    stepperValue: {
-      color: theme.colors.text,
-      fontSize: PLAYER_FONT_SIZE.body,
-      fontWeight: '700',
-      fontVariant: ['tabular-nums'],
-      minWidth: 64,
-      textAlign: 'center',
-    },
-    sheetBackdrop: {
-      flex: 1,
-      justifyContent: 'flex-end',
-      backgroundColor: theme.colors.scrim,
-    },
-    sheetScrim: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      top: 0,
-      bottom: 0,
-    },
-    sheet: {
-      width: '100%',
-      maxWidth: 560,
-      alignSelf: 'center',
-      maxHeight: '86%',
-      backgroundColor: theme.colors.sheetBg,
-      borderTopLeftRadius: PLAYER_RADIUS.modal,
-      borderTopRightRadius: PLAYER_RADIUS.modal,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.hairline,
-      boxShadow: theme.shadow.sheet,
-    },
-    sheetHandle: {
-      alignSelf: 'center',
-      width: 36,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: theme.colors.border,
-      marginTop: PLAYER_SPACING.xs,
-    },
-    sheetHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: PLAYER_SPACING.xs,
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingTop: PLAYER_SPACING.xs,
-      paddingBottom: PLAYER_SPACING.sm,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.hairline,
-    },
-    sheetHeaderSpacer: {
-      width: 36,
-    },
-    sheetTitle: {
-      flex: 1,
-      textAlign: 'center',
-      color: theme.colors.text,
-      fontSize: PLAYER_FONT_SIZE.hero,
-      fontWeight: '700',
-      letterSpacing: -0.3,
-    },
-    sheetActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: PLAYER_SPACING.xs,
-    },
-    sheetClose: {
-      backgroundColor: theme.colors.elevated,
-    },
-    sheetContent: {
-      gap: PLAYER_SPACING.xs,
-      paddingHorizontal: PLAYER_SPACING.md,
-      paddingBottom: PLAYER_SPACING.lg,
-    },
-  });
 
 export const PRESS_FEEDBACK_MS = MOTION.press;

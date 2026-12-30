@@ -259,6 +259,7 @@ export const EN_US: Record<PlayerMessageKey, string> = {
   'captions.translationOffline': 'Offline; caption translation paused',
   'captions.browserUnsupported': 'Reading captions from the player is not supported on web',
   'video.loading': 'Loading video…',
+  'video.buffering': 'Buffering…',
   'video.ad': 'Ad',
   'video.unavailableTitle': 'This video cannot be played here',
   'video.unavailable':
@@ -381,6 +382,8 @@ export const EN_US: Record<PlayerMessageKey, string> = {
   'word.save': 'Save to vocabulary',
   'word.remove': 'Remove from vocabulary',
   'word.saving': 'Saving…',
+  'word.speakUs': '{word} US pronunciation',
+  'word.speakUk': '{word} UK pronunciation',
   'word.hint': 'Long-press a word in the transcript to look it up',
   'player.missingVideo': 'Missing video parameters',
   'player.missingVideoHint': 'This link does not include a valid video ID.',

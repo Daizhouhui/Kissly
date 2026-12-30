@@ -82,32 +82,38 @@ export function CaptionSearch(props: { controller: PlayerController; onJump?: ()
           <FlatList
             data={matches}
             keyExtractor={(match) => `${match.index}-${match.field}`}
-            renderItem={({ item: match }) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${formatTime(match.cue.start)} ${match.snippet}`}
-                onPress={() => {
-                  controller.act({ kind: 'tapCue', index: match.index, startSec: match.cue.start });
-                  props.onJump?.();
-                }}
-                style={({ pressed }) => [styles.match, pressed && styles.matchPressed]}
-                testID={`search-match-${match.index}`}
-              >
-                <Text style={styles.matchTime}>{formatTime(match.cue.start)}</Text>
-                <View style={styles.matchText}>
-                  <Text style={styles.matchSnippet}>{match.snippet}</Text>
-                  <Text style={styles.matchField}>
-                    {playerT(
-                      match.field === 'original'
-                        ? 'transcript.searchOriginal'
-                        : match.field === 'translation'
-                          ? 'transcript.searchTranslation'
-                          : 'transcript.searchBoth',
-                    )}
-                  </Text>
-                </View>
-              </Pressable>
-            )}
+            renderItem={({ item: match }) => {
+              const fieldLabel = playerT(
+                match.field === 'original'
+                  ? 'transcript.searchOriginal'
+                  : match.field === 'translation'
+                    ? 'transcript.searchTranslation'
+                    : 'transcript.searchBoth',
+              );
+              const matchLabel = `${formatTime(match.cue.start)} ${match.snippet} · ${fieldLabel}`;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={matchLabel}
+                  onPress={() => {
+                    controller.act({
+                      kind: 'tapCue',
+                      index: match.index,
+                      startSec: match.cue.start,
+                    });
+                    props.onJump?.();
+                  }}
+                  style={({ pressed }) => [styles.match, pressed && styles.matchPressed]}
+                  testID={`search-match-${match.index}`}
+                >
+                  <Text style={styles.matchTime}>{formatTime(match.cue.start)}</Text>
+                  <View style={styles.matchText}>
+                    <Text style={styles.matchSnippet}>{match.snippet}</Text>
+                    <Text style={styles.matchField}>{fieldLabel}</Text>
+                  </View>
+                </Pressable>
+              );
+            }}
             nestedScrollEnabled
             style={styles.resultsList}
             initialNumToRender={10}

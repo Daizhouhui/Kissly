@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { A11Y_ROLES } from '../../app/a11y/roles';
 import { playerT } from '../i18n';
 import type { PlayerController } from '../state/controller';
 import { selectControlsHidden } from '../state/selectors';
@@ -43,7 +44,13 @@ export function FullscreenChrome(props: {
             onPress={props.onBack}
             testID="fullscreen-back"
           />
-          <Text style={styles.title} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+          <Text
+            accessibilityRole={A11Y_ROLES.header}
+            accessibilityLabel={title || playerT('header.titleFallback')}
+            style={styles.title}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.3}
+          >
             {title || playerT('header.titleFallback')}
           </Text>
           <IconButton

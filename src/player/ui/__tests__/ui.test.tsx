@@ -27,6 +27,7 @@ import {
   IconButton,
   NoticeToast,
   OptionRow,
+  SectionTitle,
   Sheet,
   StepperRow,
   TextButton,
@@ -281,6 +282,79 @@ describe('player primitives', () => {
   });
 });
 
+describe('player a11y regression', () => {
+  it('combines subtitle and description into readable labels', async () => {
+    await render(
+      <Wrapper>
+        <SectionTitle title="Section" subtitle="Sub" />
+        <OptionRow
+          label="Option"
+          description="Desc"
+          selected
+          onPress={() => undefined}
+          testID="a11y-option"
+        />
+        <ToggleRow
+          label="Toggle"
+          description="Switch desc"
+          value
+          onToggle={() => undefined}
+          testID="a11y-toggle"
+        />
+      </Wrapper>,
+    );
+    expect(screen.getByRole('header').props.accessibilityLabel).toBe('Section · Sub');
+    expect(screen.getByTestId('a11y-option').props.accessibilityLabel).toBe('Option · Desc');
+    expect(screen.getByTestId('a11y-toggle').props.accessibilityLabel).toBe('Toggle · Switch desc');
+  });
+
+  it('marks the sheet as a modal, hides the scrim and exposes a heading', async () => {
+    await render(
+      <Sheet visible title="Sheet title" onClose={() => undefined} testID="a11y-sheet">
+        <OptionRow label="Row" onPress={() => undefined} />
+      </Sheet>,
+    );
+    expect(screen.getByTestId('a11y-sheet').props.accessibilityViewIsModal).toBe(true);
+    expect(
+      screen.getByTestId('a11y-sheet-scrim', { includeHiddenElements: true }).props.accessible,
+    ).toBe(false);
+    expect(screen.getByRole('header').props.accessibilityLabel).toBe('Sheet title');
+  });
+
+  it('exposes the loop sentence disabled state', async () => {
+    const { controller } = await makeController();
+    await render(<BottomActions controller={controller} />);
+    const state = screen.getByTestId('action-loop').props.accessibilityState;
+    expect(typeof state.disabled).toBe('boolean');
+    expect(state.selected).toBe(false);
+  });
+
+  it('keeps the gesture responder layer out of the accessibility tree', async () => {
+    const { controller } = await makeController();
+    await render(
+      <Wrapper>
+        <GestureLayer controller={controller} enabled />
+      </Wrapper>,
+    );
+    const layer = screen.getByTestId('gesture-layer', { includeHiddenElements: true });
+    expect(layer.props.accessibilityElementsHidden).toBe(true);
+    expect(layer.props.importantForAccessibility).toBe('no-hide-descendants');
+  });
+
+  it('includes the match field in the caption search row label', async () => {
+    const { controller } = await makeController();
+    await render(<CaptionSearch controller={controller} onJump={() => undefined} />);
+    await fireEvent.changeText(screen.getByTestId('caption-search-input'), 'second');
+    await waitFor(() => expect(screen.getByTestId('search-match-1')).toBeTruthy(), {
+      timeout: 2000,
+    });
+    const label = screen.getByTestId('search-match-1').props.accessibilityLabel as string;
+    expect(label).toContain('00:02');
+    expect(label).toContain('Second line');
+    expect(label).toContain(playerT('transcript.searchOriginal'));
+  });
+});
+
 describe('player header and chrome', () => {
   it('renders title, author and actions', async () => {
     const onBack = jest.fn();
@@ -423,7 +497,7 @@ describe('player stage components', () => {
         />
       </Wrapper>,
     );
-    expect(screen.getByTestId('gesture-layer')).toBeTruthy();
+    expect(screen.getByTestId('gesture-layer', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('fullscreen-chrome')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('fullscreen-back'));
     expect(onBack).toHaveBeenCalled();
@@ -474,7 +548,7 @@ describe('player captions UI', () => {
     });
     await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
     expect(screen.getByTestId('transcript-row-0')).toBeTruthy();
-    expect(screen.getByLabelText('00:00 Hello world Second line')).toBeTruthy();
+    expect(screen.getByLabelText('00:00 · Hello world Second line')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('transcript-row-0'));
     expect(controller.getState().pinnedCueIndex).toBe(0);
     expect(controller.getState().followingTranscript).toBe(false);
