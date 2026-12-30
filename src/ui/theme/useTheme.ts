@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
-import { useColorScheme } from 'react-native';
+import { Easing, useColorScheme } from 'react-native';
 import {
   createThemeBase,
   resolveThemeMode,
+  EASING,
+  type EasingCurve,
   type ThemeAccent,
   type ThemeBase,
   type ThemeColors,
@@ -11,12 +13,19 @@ import {
 import type { BackgroundStyle } from '@/src/core/settings';
 import { useSetting } from '@/src/app/runtime/services';
 
+type EasingFn = ReturnType<typeof Easing.bezier>;
+
+function easingFromToken(curve: EasingCurve): EasingFn {
+  return Easing.bezier(...curve);
+}
+
 export type AppThemeColors = ThemeColors & {
   bgElevated: string;
   cardElevated: string;
   divider: string;
   textTertiary: string;
   textInverse: string;
+  onOverlay: string;
   primaryPressed: string;
   primarySoft: string;
   dangerSoft: string;
@@ -38,6 +47,9 @@ export type AppThemeMotion = {
   press: number;
   enter: number;
   sheet: number;
+  easingPress: EasingFn;
+  easingEnter: EasingFn;
+  easingSheet: EasingFn;
 };
 
 export type AppTheme = Omit<ThemeBase, 'colors'> & {
@@ -78,6 +90,7 @@ export function buildAppTheme(
     divider: withAlpha(base.colors.border, 0.7),
     textTertiary: base.colors.textMuted,
     textInverse: base.colors.onPrimary,
+    onOverlay: base.colors.onOverlay,
     primaryPressed: base.colors.primaryDeep,
     primarySoft: withAlpha(base.colors.primary, 0.14),
     dangerSoft: withAlpha(base.colors.danger, 0.12),
@@ -102,6 +115,9 @@ export function buildAppTheme(
     press: base.duration.fast,
     enter: base.duration.normal,
     sheet: base.duration.sheet,
+    easingPress: easingFromToken(EASING.enter),
+    easingEnter: easingFromToken(EASING.enter),
+    easingSheet: easingFromToken(EASING.sheet),
   };
   return { ...base, colors, shadows, motion, bgStyle };
 }

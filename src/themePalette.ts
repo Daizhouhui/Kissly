@@ -1,5 +1,9 @@
 import type { BackgroundStyle, ThemeAccent } from './core/types';
-import { normalizeThemeAccent as normalizeFoundationAccent } from './core/foundation';
+import {
+  DARK_COLORS,
+  LIGHT_COLORS,
+  normalizeThemeAccent as normalizeFoundationAccent,
+} from './core/foundation';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -244,9 +248,10 @@ const LIGHT_NEUTRAL: NeutralTokens = {
   playerBg: '#F5F5FA',
   playerSurface: '#FFFFFF',
   tabBar: '#E8EFF6',
-  danger: '#B42318',
-  success: '#1F7A4D',
-  warning: '#8A5510',
+  // 状态色与 foundation 主题板单一同源（theme-base LIGHT_COLORS / DARK_COLORS）。
+  danger: LIGHT_COLORS.danger,
+  success: LIGHT_COLORS.success,
+  warning: LIGHT_COLORS.warning,
 };
 
 const DARK_NEUTRAL: NeutralTokens = {
@@ -264,9 +269,9 @@ const DARK_NEUTRAL: NeutralTokens = {
   playerBg: '#110F10',
   playerSurface: '#151D21',
   tabBar: '#1A2026',
-  danger: '#FF8A80',
-  success: '#5FD39A',
-  warning: '#E8AD66',
+  danger: DARK_COLORS.danger,
+  success: DARK_COLORS.success,
+  warning: DARK_COLORS.warning,
 };
 
 /** Trancy 次强调紫与 chip/tab/count 语义色（明暗两套）。 */

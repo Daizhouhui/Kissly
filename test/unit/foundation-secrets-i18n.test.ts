@@ -176,10 +176,12 @@ describe('foundation/theme-base and tokens', () => {
     const light = createThemeBase('light');
     expect(light.colors.primary).toBe(LIGHT_COLORS.primary);
     expect(light.colors.onPrimary).toBe(LIGHT_COLORS.onPrimary);
+    expect(light.colors.onOverlay).toBe('#FFFFFF');
     expect(light.dark).toBe(false);
     const dark = createThemeBase('dark', 'rose');
     expect(dark.colors.primary).toBe('#F27BA6');
     expect(dark.colors.onPrimary).toBe('#0B0B0D');
+    expect(dark.colors.onOverlay).toBe('#FFFFFF');
     expect(dark.colors.background).toBe(DARK_COLORS.background);
     expect(dark.accent).toBe('rose');
     expect(light.radius).toBe(RADIUS);

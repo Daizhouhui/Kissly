@@ -66,6 +66,8 @@ export type ThemeColors = {
   success: string;
   warning: string;
   overlay: string;
+  /** 遮罩/半透明 scrim 上的前景色：双主题恒为白色，不随 onPrimary 翻转。 */
+  onOverlay: string;
   /** 学习/字幕/AI 元素的次强调紫（不随主题色 accent 翻转） */
   accentLearning: string;
   /** 淡紫软底：tag pill、AI 徽章底 */
@@ -115,6 +117,7 @@ export const LIGHT_COLORS: ThemeColors = {
   success: '#067647',
   warning: '#B54708',
   overlay: 'rgba(0,0,0,0.5)',
+  onOverlay: '#FFFFFF',
   accentLearning: '#7230D2',
   accentLearningSoft: '#E5DCFA',
   onAccentLearning: '#FFFFFF',
@@ -141,6 +144,7 @@ export const DARK_COLORS: ThemeColors = {
   success: '#32D583',
   warning: '#FDB022',
   overlay: 'rgba(0,0,0,0.65)',
+  onOverlay: '#FFFFFF',
   accentLearning: '#A78BFA',
   accentLearningSoft: '#2A2340',
   onAccentLearning: '#0B0B0D',
