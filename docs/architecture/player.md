@@ -396,3 +396,9 @@ UI 全程遵循 4 个技能：`expo-native-ui`、`frontend-design`、`emil-desig
 - 桥内手势段保留代码但默认关闭（D1），仅 RN 手势层生效。
 - `playerQualityPref` 已注册在 settings 中；播放器按 settings 字段优先、旧 KV 键兜底（D15）。
 - 播放中 `gfxinfo` 的 janky 比例受视频 30fps 节奏影响，B7 判定以 UI 交互单独采样与 framestats 触摸延迟为准。
+
+## Wave9 竖屏 Trancy 重排（2026-12-30）
+
+- 竖屏顺序：顶栏（返回 + 收藏 + 更多，plain 风格；分享/倍速移入更多面板可达）→ `VideoStage` → 中间滚动区（`PrecisionCard` + `TranscriptList` flex:1）→ 固定底栏（`ProgressRail` 轨道在上/时间在下 + `BottomActions` 5 主控 + 4 工具）。
+- 逐句稿 `TranscriptList` header 左侧当前句时间戳、右侧收藏；`following=false` 时右侧底部渲染圆形悬浮回顶按钮（`transcript-follow`）；译文默认 `textSecondary`；S8 非激活句仍用主题 `text` 口径。
+- 全屏横屏 `FullscreenChrome` 保留 compact 布局；循环单句 a11y 标签改用 `actions.loopSentence`（三语）。
