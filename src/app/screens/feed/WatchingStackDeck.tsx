@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
   cardLayer: { position: 'relative' },
   ghost: {
     position: 'absolute',
-    borderRadius: RADIUS.card,
+    borderRadius: 16,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
   },
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space(3),
     padding: space(3),
-    borderRadius: RADIUS.card,
+    borderRadius: 16,
     borderCurve: 'continuous',
   },
   thumb: {
