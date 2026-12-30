@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { ok } from '@/src/core/foundation';
 import { buildAppTheme } from '@/src/ui/theme/useTheme';
@@ -56,17 +56,27 @@ jest.mock('@/src/app/runtime/services', () => ({
   learning: {
     vocabulary: { list: jest.fn() },
     sentences: { list: jest.fn() },
-    history: { list: jest.fn() },
+    history: { list: jest.fn(), remove: jest.fn() },
   },
 }));
 
+jest.mock('@/src/app/files/shareVideo', () => ({
+  shareVideoLink: jest.fn(async () => true),
+  copyVideoLink: jest.fn(async () => true),
+}));
+
+jest.mock('@/src/ui/toast/toast', () => ({
+  toast: { success: jest.fn(), error: jest.fn(), show: jest.fn() },
+}));
+
 import { learning } from '@/src/app/runtime/services';
+import { toast } from '@/src/ui/toast/toast';
 import LearningHomeScreen from '@/src/app/screens/learning/LearningHomeScreen';
 
 const repositories = learning as unknown as {
   vocabulary: { list: jest.Mock };
   sentences: { list: jest.Mock };
-  history: { list: jest.Mock };
+  history: { list: jest.Mock; remove: jest.Mock };
 };
 
 const t = (key: string, vars?: Record<string, unknown>) =>
@@ -132,6 +142,18 @@ const historyItem: HistoryItem = {
   duration: 600,
   progress: 0.5,
   resumeAt: 300,
+};
+
+const historyItem2: HistoryItem = {
+  videoId: 'vid-2',
+  title: '第二条历史记录',
+  author: '频道 B',
+  thumbnail: 'https://example.com/h2.jpg',
+  savedAt: now - 120_000,
+  lastWatchedAt: now - 60_000,
+  duration: 420,
+  progress: 0.25,
+  resumeAt: 100,
 };
 
 function mockData(words: WordEntry[], sentences: SentenceFavorite[], history: HistoryItem[]) {
@@ -276,5 +298,79 @@ describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
 
     // 标题文字仍只渲染一次，标题行位于滚动内容首行
     expect(screen.getAllByText(t('learning.title'))).toHaveLength(1);
+  });
+});
+
+describe('LearningHomeScreen 最近观看/历史行长按面板（W8-05-4）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('长按最近观看卡弹出面板，单行删除历史后卡片与对应历史行消失', async () => {
+    repositories.history.remove.mockResolvedValue(ok([] as HistoryItem[]));
+    await renderLoaded([], [], [historyItem, historyItem2]);
+    const card = screen.getByLabelText(
+      new RegExp(escapeRegex(t('a11y.continueWatchingCard', { title: historyItem.title, percent: 50 }))),
+    );
+    await act(async () => {
+      fireEvent(card, 'longPress');
+    });
+    expect(screen.getByRole('header', { name: historyItem.title })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionRemoveHistory') })).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: t('feed.actionRemoveHistory') }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(repositories.history.remove).toHaveBeenCalledWith(['vid-1']);
+    expect(toast.success).toHaveBeenCalledWith(t('common.deleted'));
+    expect(screen.queryByText(historyItem.title)).toBeNull();
+  });
+
+  it('长按最近历史行弹出面板，删除该历史行，保留其余条目', async () => {
+    repositories.history.remove.mockResolvedValue(ok([] as HistoryItem[]));
+    await renderLoaded([], [], [historyItem, historyItem2]);
+    const row = screen.getByLabelText(
+      new RegExp(escapeRegex(t('a11y.historyRow', { title: historyItem2.title, percent: 25 }))),
+    );
+    await act(async () => {
+      fireEvent(row, 'longPress');
+    });
+    expect(screen.getByRole('header', { name: historyItem2.title })).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: t('feed.actionRemoveHistory') }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(repositories.history.remove).toHaveBeenCalledWith(['vid-2']);
+    expect(screen.queryByText(historyItem2.title)).toBeNull();
+    expect(screen.getAllByText(historyItem.title).length).toBeGreaterThan(0);
+  });
+
+  it('最近观看卡与历史行均暴露 longPress 无障碍动作', async () => {
+    await renderLoaded([], [], [historyItem, historyItem2]);
+    const card = screen.getByLabelText(
+      new RegExp(escapeRegex(t('a11y.continueWatchingCard', { title: historyItem.title, percent: 50 }))),
+    );
+    const row = screen.getByLabelText(
+      new RegExp(escapeRegex(t('a11y.historyRow', { title: historyItem2.title, percent: 25 }))),
+    );
+    for (const node of [card, row]) {
+      const actions = node.props.accessibilityActions as Array<{ name: string }>;
+      expect(actions).toHaveLength(1);
+      expect(actions[0].name).toBe('longPress');
+    }
+  });
+
+  it('点按最近观看卡仍跳转播放器', async () => {
+    await renderLoaded([], [], [historyItem]);
+    fireEvent.press(
+      screen.getByLabelText(
+        new RegExp(escapeRegex(t('a11y.continueWatchingCard', { title: historyItem.title, percent: 50 }))),
+      ),
+    );
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('/player'));
   });
 });

@@ -25,6 +25,9 @@ import {
   UnderlineTabs,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
+import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
+import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
+import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
 
 type FavoritesData = {
   videos: FavoriteItem[];
@@ -87,6 +90,28 @@ export default function FavoritesScreen() {
     () => (resource.state.status === 'data' ? resource.state.value : { videos: [], sentences: [] }),
     [resource.state],
   );
+
+  const [panelEntity, setPanelEntity] = useState<VideoPanelEntity | null>(null);
+  const fallbackFavorite: FavoriteItem = {
+    videoId: '',
+    title: '',
+    author: '',
+    savedAt: 0,
+    duration: 0,
+    progress: 0,
+  };
+  const { actions, dispatch } = useVideoActions({
+    entity: panelEntity ?? { kind: 'favorite', video: fallbackFavorite },
+    onFavoriteChanged: (added) => {
+      if (added) return;
+      const removedId = panelEntity?.video.videoId;
+      if (!removedId) return;
+      resource.setData({
+        ...data,
+        videos: data.videos.filter((video) => video.videoId !== removedId),
+      });
+    },
+  });
 
   const switchTab = (next: FavoritesTab) => {
     setTab(next);
@@ -209,6 +234,9 @@ export default function FavoritesScreen() {
             }}
             subtitle={t('favorites.savedAt', { time: relativeTime(item.savedAt, t) })}
             onPress={() => (manage ? toggleSelected(item.videoId) : openVideo(item))}
+            onLongPress={
+              manage ? undefined : () => setPanelEntity({ kind: 'favorite', video: item })
+            }
           />
         </View>
       </View>
@@ -411,6 +439,16 @@ export default function FavoritesScreen() {
         busy={busy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setConfirmOpen(false)}
+      />
+      <VideoActionSheet
+        visible={panelEntity !== null}
+        title={panelEntity?.video.title}
+        actions={actions}
+        onSelect={(id) => {
+          if (panelEntity) dispatch(id, panelEntity);
+          setPanelEntity(null);
+        }}
+        onClose={() => setPanelEntity(null)}
       />
     </View>
   );

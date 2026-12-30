@@ -5,11 +5,12 @@ import type { FavoriteItem, SentenceFavorite } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
 let mockRouteParams: Record<string, string | undefined> = {};
+const mockPush = jest.fn();
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
-    useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+    useRouter: () => ({ back: jest.fn(), push: mockPush, replace: jest.fn() }),
     useLocalSearchParams: () => mockRouteParams,
     useFocusEffect: (callback: () => void) => {
       useEffect(() => {
@@ -44,10 +45,15 @@ jest.mock('@/src/app/i18n/useI18n', () => {
 
 jest.mock('@/src/app/runtime/services', () => ({
   learning: {
-    favorites: { list: jest.fn(), removeMany: jest.fn() },
+    favorites: { list: jest.fn(), removeMany: jest.fn(), remove: jest.fn() },
     sentences: { list: jest.fn(), removeMany: jest.fn() },
     history: { list: jest.fn(), remove: jest.fn() },
   },
+}));
+
+jest.mock('@/src/app/files/shareVideo', () => ({
+  shareVideoLink: jest.fn(async () => true),
+  copyVideoLink: jest.fn(async () => true),
 }));
 
 jest.mock('@/src/ui/toast/toast', () => ({
@@ -59,10 +65,11 @@ jest.mock('expo-image', () => ({
 }));
 
 import { learning } from '@/src/app/runtime/services';
+import { toast } from '@/src/ui/toast/toast';
 import FavoritesScreen from '@/src/app/screens/learning/FavoritesScreen';
 
 const { favorites, sentences } = learning as unknown as {
-  favorites: { list: jest.Mock; removeMany: jest.Mock };
+  favorites: { list: jest.Mock; removeMany: jest.Mock; remove: jest.Mock };
   sentences: { list: jest.Mock; removeMany: jest.Mock };
 };
 
@@ -247,6 +254,76 @@ describe('FavoritesScreen（B8 收藏管理页）', () => {
       fireEvent.press(row);
     });
     expect(screen.getByText(t('favorites.selected', { count: 1 }))).toBeTruthy();
+  });
+});
+
+describe('FavoritesScreen 视频行长按面板（W8-05-4）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRouteParams = {};
+  });
+
+  it('非管理态长按视频行弹出面板，动作为取消收藏/分享/复制链接，无查看频道', async () => {
+    await renderFavorites({ videos: [videoItem], sentences: [] });
+    const card = screen.getByRole('button', { name: /喜欢的视频/ });
+    await act(async () => {
+      fireEvent(card, 'longPress');
+    });
+    expect(screen.getByRole('header', { name: videoItem.title })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionUnfavorite') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionShare') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('feed.actionCopyLink') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('feed.actionOpenChannel') })).toBeNull();
+  });
+
+  it('卡片暴露 longPress 无障碍动作，触发后同样打开面板', async () => {
+    await renderFavorites({ videos: [videoItem], sentences: [] });
+    const card = screen.getByRole('button', { name: /喜欢的视频/ });
+    const actions = card.props.accessibilityActions as Array<{ name: string; label: string }>;
+    expect(actions).toHaveLength(1);
+    expect(actions[0].name).toBe('longPress');
+    await act(async () => {
+      fireEvent(card, 'accessibilityAction', { nativeEvent: { actionName: 'longPress' } });
+    });
+    expect(screen.getByRole('button', { name: t('feed.actionUnfavorite') })).toBeTruthy();
+  });
+
+  it('单行取消收藏：直接执行、关闭面板并从列表移除，走 favorites.remove 不触发批量删除', async () => {
+    favorites.remove.mockResolvedValue(ok([] as FavoriteItem[]));
+    await renderFavorites({ videos: [videoItem], sentences: [] });
+    await act(async () => {
+      fireEvent(screen.getByRole('button', { name: /喜欢的视频/ }), 'longPress');
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: t('feed.actionUnfavorite') }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(favorites.remove).toHaveBeenCalledWith('vid-1');
+    expect(favorites.removeMany).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith(t('feed.favoriteRemoved'));
+    expect(screen.queryByText('喜欢的视频')).toBeNull();
+    expect(screen.queryByRole('button', { name: t('feed.actionShare') })).toBeNull();
+  });
+
+  it('管理态长按不弹面板，不干扰勾选', async () => {
+    await renderFavorites({ videos: [videoItem], sentences: [] });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('a11y.manageButton')));
+    });
+    const card = screen.getByRole('button', { name: /喜欢的视频/ });
+    await act(async () => {
+      fireEvent(card, 'longPress');
+    });
+    expect(screen.queryByRole('header', { name: t('feed.videoActions') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('feed.actionUnfavorite') })).toBeNull();
+  });
+
+  it('点按视频行仍跳转播放器', async () => {
+    await renderFavorites({ videos: [videoItem], sentences: [] });
+    fireEvent.press(screen.getByRole('button', { name: /喜欢的视频/ }));
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('/player'));
   });
 });
 

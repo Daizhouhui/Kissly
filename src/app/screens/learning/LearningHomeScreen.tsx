@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -12,7 +12,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { err, ok } from '@/src/core/foundation';
 import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
-import { computeLearningStats, vocabularySummary } from '@/src/core/learning';
+import { computeLearningStats, vocabularySummary, type HistoryItem } from '@/src/core/learning';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { learning } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
@@ -31,6 +31,9 @@ import {
   pressFeedback,
   type IconTileTone,
 } from '@/src/ui/components/index';
+import { VideoActionSheet } from '@/src/app/screens/shared/VideoActionSheet';
+import { useVideoActions } from '@/src/app/screens/shared/useVideoActions';
+import type { VideoPanelEntity } from '@/src/app/screens/shared/videoActions';
 
 export default function LearningHomeScreen() {
   const router = useRouter();
@@ -66,6 +69,28 @@ export default function LearningHomeScreen() {
 
   const data = resource.state.status === 'data' ? resource.state.value : null;
   const vocabulary = data?.vocabulary;
+
+  const [panelEntity, setPanelEntity] = useState<VideoPanelEntity | null>(null);
+  const fallbackHistory: HistoryItem = {
+    videoId: '',
+    title: '',
+    author: '',
+    savedAt: 0,
+    lastWatchedAt: 0,
+    progress: 0,
+  };
+  const { actions, dispatch } = useVideoActions({
+    entity: panelEntity ?? { kind: 'history', video: fallbackHistory },
+    onHistoryChanged: () => {
+      const removedId = panelEntity?.video.videoId;
+      if (!removedId || !data) return;
+      resource.setData({
+        ...data,
+        history: data.history.filter((video) => video.videoId !== removedId),
+      });
+    },
+  });
+  const openPanel = (item: HistoryItem) => setPanelEntity({ kind: 'history', video: item });
   const summary = useMemo(() => vocabularySummary(vocabulary ?? []), [vocabulary]);
   const stats = useMemo(
     () =>
@@ -279,6 +304,7 @@ export default function LearningHomeScreen() {
                 lastWatched.resumeAt,
               )
             }
+            onLongPress={() => openPanel(lastWatched)}
             accessibilityRole="button"
             accessibilityLabel={[
               t('a11y.continueWatchingCard', {
@@ -290,6 +316,10 @@ export default function LearningHomeScreen() {
             ]
               .filter(Boolean)
               .join('，')}
+            accessibilityActions={[{ name: 'longPress', label: t('a11y.videoActions') }]}
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === 'longPress') openPanel(lastWatched);
+            }}
             style={({ pressed }) => [
               styles.lastCard,
               { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
@@ -321,6 +351,7 @@ export default function LearningHomeScreen() {
           <Pressable
             key={item.videoId}
             onPress={() => openVideo(item.videoId, item.title, item.author, item.resumeAt)}
+            onLongPress={() => openPanel(item)}
             accessibilityRole="button"
             accessibilityLabel={[
               t('a11y.historyRow', {
@@ -332,6 +363,10 @@ export default function LearningHomeScreen() {
             ]
               .filter(Boolean)
               .join('，')}
+            accessibilityActions={[{ name: 'longPress', label: t('a11y.videoActions') }]}
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === 'longPress') openPanel(item);
+            }}
             style={({ pressed }) => [
               styles.historyRow,
               { borderBottomColor: theme.colors.border, opacity: pressed ? 0.7 : 1 },
@@ -371,6 +406,16 @@ export default function LearningHomeScreen() {
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <View style={styles.flex}>{body()}</View>
+      <VideoActionSheet
+        visible={panelEntity !== null}
+        title={panelEntity?.video.title}
+        actions={actions}
+        onSelect={(id) => {
+          if (panelEntity) dispatch(id, panelEntity);
+          setPanelEntity(null);
+        }}
+        onClose={() => setPanelEntity(null)}
+      />
     </View>
   );
 }
