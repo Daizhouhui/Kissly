@@ -54,6 +54,10 @@ export const TYPE_SCALE = {
   fieldInput: { fontSize: 15, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
   emptyTitle: { fontSize: 16, fontWeight: FONT_WEIGHT.semibold, lineHeight: 22 },
   emptyBody: { fontSize: 14, fontWeight: FONT_WEIGHT.regular, lineHeight: 20 },
+  /** 统计/概览大数字（主档），搭配 `fontVariant: ['tabular-nums']` 使用。 */
+  statNumber: { fontSize: 32, fontWeight: FONT_WEIGHT.heavy, lineHeight: 38 },
+  /** 统计/概览大数字（次档），搭配 `fontVariant: ['tabular-nums']` 使用。 */
+  statNumberSmall: { fontSize: 24, fontWeight: FONT_WEIGHT.heavy, lineHeight: 28 },
 } as const;
 
 export type TypeScaleToken = keyof typeof TYPE_SCALE;

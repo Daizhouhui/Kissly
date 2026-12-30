@@ -218,8 +218,7 @@ const styles = StyleSheet.create({
   totalCard: { gap: 4, marginBottom: 10 },
   totalLabel: { ...TYPE_SCALE.fieldLabel },
   totalValue: {
-    fontSize: FONT_SIZE.hero,
-    fontWeight: FONT_WEIGHT.heavy,
+    ...TYPE_SCALE.statNumber,
     fontVariant: ['tabular-nums'],
     letterSpacing: -0.4,
   },

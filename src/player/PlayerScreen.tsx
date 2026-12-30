@@ -13,6 +13,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createLogger } from '../core/foundation';
 import { parseStartAt } from '../core/learning';
 import type { Cue } from '../core/captions';
+import {
+  STATIC_AMBIENT_SOURCE,
+  useAmbientGradient,
+  type AmbientSource,
+} from '../ui/theme/useAmbientGradient';
 import { playerT } from './i18n';
 import { createPlayerController, type PlayerController } from './state/controller';
 import { decidePlayerBack } from './state/backAction';
@@ -83,6 +88,14 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
   const { session, onBack } = props;
   const { controller, reloadTick, title, author, videoId } = session;
   const theme = usePlayerTheme();
+  const ambientSource: AmbientSource = videoId
+    ? {
+        kind: 'cover',
+        coverUri: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+        cacheKey: `video:${videoId}`,
+      }
+    : STATIC_AMBIENT_SOURCE;
+  const ambientGradient = useAmbientGradient(theme.mode, 'soft', ambientSource);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [positionAdjusting, setPositionAdjusting] = useState(false);
@@ -148,7 +161,9 @@ function PlayerSessionBody(props: { session: Session; onBack: () => void }) {
       ]}
       testID="player-screen"
     >
-      {fullscreen ? null : <AmbientBackdrop videoId={videoId} theme={theme} />}
+      {fullscreen ? null : (
+        <AmbientBackdrop videoId={videoId} theme={theme} gradient={ambientGradient} />
+      )}
       {fullscreen ? null : (
         <PlayerHeader
           title={title}

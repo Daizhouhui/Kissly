@@ -1,19 +1,99 @@
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, View } from 'react-native';
 
+import type { AmbientGradient } from '../../core/foundation';
+import { useReducedMotion } from '../../app/a11y/useReducedMotion';
 import type { PlayerTheme } from './theme';
 
+/** §7: 240–400ms 交叉淡入，氛围色随封面取色解析 / 主题变化时过渡。 */
+export const AMBIENT_BACKDROP_CROSSFADE_MS = 320;
+
+const GRADIENT_LOCATIONS: [number, number, number] = [0, 0.55, 1];
+
+type AmbientLayer = { key: string; gradient: AmbientGradient };
+
+function layerKey(gradient: AmbientGradient): string {
+  return `${gradient.top}|${gradient.mid}|${gradient.base}|${gradient.heightRatio}`;
+}
+
+function GradientLayer({ layer }: { layer: AmbientLayer }) {
+  return (
+    <LinearGradient
+      colors={[layer.gradient.top, layer.gradient.mid, layer.gradient.base]}
+      locations={GRADIENT_LOCATIONS}
+      style={styles.wash}
+    />
+  );
+}
+
 /**
- * 播放页的动态氛围背景：以当前视频封面为光源的大面积柔化铺底，
- * 向下淡出回 playerBg。封面加载失败时只剩主题中性底色（静态兜底），
- * 不影响任何内容排布（pointerEvents 关闭）。只在 videoId/主题变化时重渲染。
+ * 播放页的动态氛围背景：与首页共用「封面取色 → 钳制 → 氛围渐变」管线，
+ * 渐变由上层（PlayerScreen）经 `useAmbientGradient` 解析后传入；取色失败 /
+ * 离线时传入静态玫瑰兜底，首帧不被取色阻塞。
+ *
+ * 保留既有模糊封面层与向下淡出遮罩；氛围色变化走 240–400ms 交叉淡入，
+ * 系统开启「减弱动效」时直接切换。纯装饰层：pointerEvents 关闭。
  */
-export function AmbientBackdrop(props: { videoId: string; theme: PlayerTheme }) {
-  const { videoId, theme } = props;
+export function AmbientBackdrop(props: {
+  videoId: string;
+  theme: PlayerTheme;
+  gradient: AmbientGradient;
+}) {
+  const { videoId, theme, gradient } = props;
+  const reducedMotion = useReducedMotion();
+  const nextKey = layerKey(gradient);
+
+  const [layers, setLayers] = useState<{ base: AmbientLayer; incoming: AmbientLayer | null }>(
+    () => ({ base: { key: nextKey, gradient }, incoming: null }),
+  );
+  const incomingOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    setLayers((prev) => {
+      const target: AmbientLayer = { key: nextKey, gradient };
+      if (reducedMotion) {
+        if (prev.base.key === nextKey && !prev.incoming) return prev;
+        return { base: target, incoming: null };
+      }
+      if (prev.base.key === nextKey || prev.incoming?.key === nextKey) return prev;
+      return { base: prev.base, incoming: target };
+    });
+  }, [gradient, nextKey, reducedMotion]);
+
+  const incomingKey = layers.incoming?.key ?? null;
+
+  useEffect(() => {
+    if (!incomingKey) return;
+    incomingOpacity.setValue(0);
+    const animation = Animated.timing(incomingOpacity, {
+      toValue: 1,
+      duration: AMBIENT_BACKDROP_CROSSFADE_MS,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (!finished) return;
+      setLayers((prev) =>
+        prev.incoming && prev.incoming.key === incomingKey
+          ? { base: prev.incoming, incoming: null }
+          : prev,
+      );
+    });
+    return () => animation.stop();
+  }, [incomingKey, incomingOpacity]);
+
   if (!videoId) return null;
+
   return (
     <View style={styles.root} pointerEvents="none" testID="ambient-backdrop">
+      <GradientLayer layer={layers.base} />
+      {layers.incoming ? (
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: incomingOpacity }]}>
+          <GradientLayer layer={layers.incoming} />
+        </Animated.View>
+      ) : null}
       <Image
         source={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`}
         style={styles.image}
@@ -40,6 +120,13 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     overflow: 'hidden',
+  },
+  wash: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   image: {
     position: 'absolute',
