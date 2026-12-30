@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { Result } from '@/src/core/foundation';
+import { FONT_SIZE, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { filterSubscriptions, type Subscription } from '@/src/core/library';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { subscriptions } from '@/src/app/runtime/services';
@@ -439,10 +440,10 @@ const styles = StyleSheet.create({
   headerBlock: { gap: 12, paddingTop: 8, paddingBottom: 8 },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  metaText: { fontSize: 13, flexShrink: 1, fontVariant: ['tabular-nums'] },
+  metaText: { ...TYPE_SCALE.rowDescription, flexShrink: 1, fontVariant: ['tabular-nums'] },
   manageRow: { gap: 6 },
   manageActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  hint: { fontSize: 12 },
+  hint: { fontSize: FONT_SIZE.small },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -454,7 +455,7 @@ const styles = StyleSheet.create({
   checkbox: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   rowTexts: { flex: 1 },
-  rowTitle: { fontSize: 16, fontWeight: '600' },
-  rowMeta: { fontSize: 13, marginTop: 2 },
+  rowTitle: { ...TYPE_SCALE.rowTitle },
+  rowMeta: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
   rowActions: { flexDirection: 'row', alignItems: 'center' },
 });
