@@ -216,6 +216,9 @@ WebView(YouTube watch) ──postMessage(JSON)──▶ controller.handleBridgeM
 ## 6. 字幕断句、逐词高亮与滚动策略
 
 - 字幕外观口径：字号差值、行高、字重、字体族、数值区间与内置预设统一以 `src/core/settings/subtitleAppearance.ts` 契约和 `src/core/subtitleTypography.ts` 的 `subtitleTextMetrics` 为准；设置页预览与真实三屏（overlay / 逐句稿 / 精听卡）同源，UI 侧不得复制第二份区间、映射或预设表。
+- 渲染落地（Wave8 W8-03）：`backgroundOpacity` 只用于视频上 overlay 字幕的文字底块（≤0 不渲染空壳；逐句稿无底块）；`showOnVideo=false` 时 `OverlaySubtitle` 返回 null（逐句稿/精听仍可读）；`edgeStyle` 仅 `none`/`shadow`（阴影走 `scrimStrong` token，不描边、逐句稿无投影）；视频上字幕最多两行（tail 截断）；字号/重复遍数快捷档读契约常量；逐句稿非激活句用 `theme.colors.text`、激活句 700+强调色，karaoke 当前词色 `theme.colors.ai`。
+- 隐藏视频（`settings.subtitle.hideVideo`）：webviewWrap 保持挂载仅 opacity 0 不塌陷，舞台中央提供「画面已隐藏 · 点按显示画面」可读屏 pill（`box-none` 不挡手势，点按即恢复，广告态同理）；开启时 push 提示通知，更多面板行带描述。
+- 舞台宽度：竖屏 stage 不再用 `width:'100%'+marginHorizontal` 组合，改为父容器 padding 内缩并按实际宽度 16:9；全屏分支 `flex:1/width:100%/stretch` 铺满（双端横屏白条仍需真机复核）。字幕位置拖拽经 `positionAdjusting/onPositionChange` 透传到 overlay 并持久化。
 
 ### 6.1 断句（`state/segmentation.ts`）
 

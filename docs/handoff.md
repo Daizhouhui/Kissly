@@ -14,20 +14,28 @@
 
 ## 2. 当前状态
 
+- **Wave8 已合入并推送 `dev`（2026-12-30）**，四门全绿（tsc 0 / jest 179 suites 1885 passed / check:arch 116 suites 1208 passed / lint+prettier 干净，日志在 `.artifacts/wave8/gates/`）。已落地：
+  - 字幕外观 S1–S8（契约 v2：竖屏 14–36、横屏 12–40、精听 16–28、字号/重复遍数快捷档、`edgeStyle` 仅无/阴影、最多 2 行；`backgroundOpacity` 只落视频上字幕底块，`showOnVideo` 真开关，逐句稿去强制灰、激活 700+强调色、当前词 `theme.colors.ai`）。
+  - 字阶 T1–T4（Tab 标题 34/800、子页 NavHeader 30/800/副标题 13、`TYPE_SCALE.statNumber 32/800` 与 `statNumberSmall 24/800`、ChoiceSheet 标题 22/700）。
+  - 播放器氛围背景接入共用 `useAmbientGradient` 钳制管线（W8-09）；hideVideo 黑屏提示 pill/恢复与舞台宽度溢出修复、位置拖拽接线（W8-03）。
+  - 首页 Trancy 对齐：移除整宽搜索 pill 改标题行右侧频道钮、0 订阅也显示频道 chips、频道 chips 主色选中态；首页/播客/学习页标题行 sticky 吸顶；「继续观看」叠放卡重设计；VideoCard 缩略图候选降级链+渐显+错误占位。
+  - 全 App 骨架屏审计与四批接入（共享 `Skeleton/SkeletonList/SkeletonGrid` 扩变体；Vocabulary/Channel/AddSubscription/Favorites/History/Feed 三布局/Me/LearningHome/Podcast/Subscriptions/LearningStats/Cache）。
+  - 全 App 视频长按操作小面板替代行内 ⋮（W8-05：共享 VideoActionSheet/useVideoActions/shareVideo/haptics；Feed 三布局+继续观看叠放主卡、Podcast 集数+继续收听、Channel 视频行+播放列表弹窗、Favorites/History/LearningHome 接入；管理态不弹）。
 - 重构主体已合入并推送 `dev`。已完成主要范围：动态背景死代码清理、播放器错误边界与状态生命周期、翻译重试/冷却/缓存与取消信号、查词面板增强、首页/播客互斥与缓存隔离、settings 同步元数据加固、闪卡防连点、多词本、五态掌握度、CSV/TSV 导入导出加固、ASR 适配层加固、三语 catalog 与 core CJK 门禁、共享组件字阶/字重 token 收敛等。
-- 字幕公式 / 字号 / 字体设置现代化改造已加入待办（见第 3 节），由 AI 按任务方案开发，保留旧设置键与存档兼容。
 - 完整文档已重写为分层路由：`AGENTS.md`、`docs/index.md`、`docs/handoff.md`、`docs/multi-agent-workflow.md`、`docs/development.md`、`docs/local-debug.md`、`docs/architecture/*`、`docs/design/*`。
 
 ## 3. 待办（开始前请用户确认范围）
 
-1. **字幕公式 / 字号 / 字体设置现代化改造**：契约层（`src/core/settings/subtitleAppearance.ts`）、渲染面板、设置页已落地（W7-08/09/12/13）；保留旧设置键与存档兼容。以下挂起项待用户拍板：自定义字体打包、描边/阴影（edge style）、背景透明度落点、`showOnVideo` 语义、字号上限放宽、`repeatCount` 上限口径、逐句稿激活态字重。
+0. **Wave8 待用户拍板（播放页 Trancy 专项 W8-07 §5，7 项）**：①竖屏布局顺序重排；②顶栏 4→2 钮收敛与倍速归位（PiP 是否可用）；③工具行 IA 重排（AI✨/字幕样式/倍速/耳机，是否新增 AI✨ 入口）；④更多面板分组重组；⑤查词例句译文+喇叭（数据模型扩展）；⑥纵向亮度/音量手势；⑦标题/作者行归属。报告：`.artifacts/wave8/audit/w8-07-player-trancy.md`。另 W8-07 T4–T6 收口未派。
+1. **字幕外观后续**：S1–S8 已落地（见 `docs/architecture/settings.md` 字幕外观契约）；仅「自定义字体打包」仍挂起。真机需复核横屏全屏右侧白条、底块/阴影/两行截断视觉、T1 拖拽持久化、S8 深浅色。
 2. **架构技术债收敛**：双 KV / 双 HTTP / 三套 i18n / 类型去重；现有契约草稿放在 `.artifacts/` 旧过程目录中（gitignore，仅供查阅），属于强阻塞契约，先复核再派单。
 3. **安全与边界专项收尾**：覆盖剩余输入校验、WebView/bridge 边界与联网错误路径；按需唤醒安全审查/专家。（Wave7 已落 W7-02/03 技术债与安全绿区切片。）
-4. **无障碍走查收尾**：已落地 W7-04-A（共享组件，W7-08）、W7-04-B（播放器弹层隔离与读屏补齐，W7-14）、W7-04-C（业务屏裸 Modal 隔离、行卡标签、收藏 checkbox，W7-15）、W7-04-D（回归断言，W7-19；轻量静态门禁评估后暂不落地，见 `w7-19.md`）。仍需真机 TalkBack/VoiceOver 人工验证（弹层焦点往返、行卡播报顺序、大字体截断等，清单见 `w7-14.md`/`w7-15.md` 报告）；a11y 剩余 P2 项如 `CueTokens` 逐词查词替代路径待产品决策。
+4. **无障碍走查收尾**：Wave7 W7-04-A/B/C/D 已落地；Wave8 长按面板新增 `accessibilityActions` 与面板焦点路径。仍需真机 TalkBack/VoiceOver 人工验证（长按动作播报、面板焦点往返/关闭后回落原卡片、行卡播报顺序、大字体截断）；已知 nit：各接入页暂未传 `returnFocusRef`、LearningHome 自定义长按未触发触觉，可在收口统一补。
 5. **WebDAV 设置视觉对齐 + YouTube 导入页复核**：已落地 W7-06/07；QA-1（小米15 Pro）无 P0/P1，仅 P2 观察项（provider chip 半截、URL 空错误文案偏泛、chapter sheet `reviewList` maxHeight）。
-6. **动态背景 P1/P2 差额收尾**：W7-10 + W7-16 已补失败分类可观测性与失败去重随 LRU 淘汰清理；B-3 低端节流、B-5 缓存持久化、B-6 accentShift、B-7 播放器 `AmbientBackdrop`、B-1 跟随滚动 P2 仍挂起待拍板（`w7-05-visual-token-scout.md`）。
-7. **业务屏字阶/字重 token 收口**：P1 屏（W7-11）与 P2 屏（W7-20）已收口，残留 8 处字号/9 处行高与共享组件残留已登记（`w7-20.md`）；C.2.3 四项口径（页标题 28/30/34、副标题 13 vs 13.5、大数字 `statNumber` 档、ChoiceSheet 标题 18）仍待用户拍板；fontScale 1.5/2.0 与 iOS 真机复核未做。
-8. **QA 收口**：覆盖率 ratchet 已跑（Wave7 W7-17 补齐 youtube core 单测后 `check-coverage` 全模块 PASS，结果见 `.artifacts/wave7/gates/coverage2.log`）；真机双端双语切换与联网路径回归（WebDAV / 订阅 / 推荐 / 音频 / 导入导出）仍未做；W7-12/13/18 字幕新 UI 已在小米15 Pro 走查（无 P0/P1，`w7-qa-2`），深色主题与 TalkBack 读屏、W7-18 文案复核待真机补测。
+6. **动态背景 P1/P2 差额收尾**：W8-09 已把播放器接共用取色钳制管线（B-7）；B-3 低端节流、B-5 缓存持久化、B-6 accentShift（不做）、B-1 跟随滚动 P2 仍挂起待拍板。
+7. **业务屏字阶/字重 token 收口**：Wave7 P1/P2 已收口；Wave8 W8-02 已落 T1–T4（见 `docs/design/style-system.md`）。fontScale 1.5/2.0 与 iOS 真机复核未做。
+8. **QA 收口**：覆盖率 ratchet 已跑；Wave8 QA-1 已登记 P1-2 Feed 滚到底无法回顶（B-2 根因未证实）、舞台右缘裁切（W8-03 已改结构待真机）、精听卡退出 3 次无响应、全屏/横屏未进入、生词本入口两次未跳转、骨架屏待真机、长按面板双端/读屏/叠层（Channel 播放列表弹窗上再弹面板）/深浅色/安全区/减弱动效待真机复核（清单见 `.artifacts/wave8/reports/w8-*.md`）。
+9. **Wave8 可选遗留**：W8-10e（AddSubscription 刷新保留旧结果+行内指示）未做；长按接入层 `returnFocusRef`/触觉一致性收口未做；FeedScreen 收藏回写顺序与仓库头插差异（不可见）。
 
 ## 4. 环境与操作现状（需实时复核）
 

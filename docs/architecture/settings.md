@@ -30,9 +30,10 @@
 
 - 唯一入口：`src/core/settings/subtitleAppearance.ts`。播放面板、设置页、逐句稿/精听卡的字号差值、行高、字重、字体族、数值区间与内置预设补丁都引用本契约；UI 层不得保留第二份区间、映射或预设副本。
 - 公式口径：字号差值与行高系数见 `SUBTITLE_METRICS_RULES`（配合 `src/core/subtitleTypography.ts` 的 `subtitleTextMetrics`）；五档权重刻度见 `SUBTITLE_WEIGHT_TO_FONT_WEIGHT`；字体族按 `SUBTITLE_FONT_MATRIX` 的双端可用性与 fallback 经 `subtitleFontFamily(font, platform)` 解析。
-- 区间与夹取：数值字段上下限/步长由 `SUBTITLE_APPEARANCE_RANGES` 与 `clampSubtitleRange` 派生；设置页 Stepper 的 min/max/step 一律取自该表，不写死数字；normalize 对越界值回填区间端点。
-- 兼容：旧存档/旧模板缺字段由 normalize 回填默认；未知枚举回填默认；模板与预设快照只含 `SubtitleStylePatch` 样式字段，行为类开关（`showOnVideo`、`autoNext`、`transcript`、`repeatCount`、`repeatInterval`、精听揭示模式等）不进补丁。
-- 挂起项（待产品拍板，契约未实现）：自定义字体打包、描边/阴影（edge style）、背景透明度落点、`showOnVideo` 语义、字号上限放宽、`repeatCount` 上限口径、逐句稿激活态字重。
+- 区间与夹取：数值字段上下限/步长由 `SUBTITLE_APPEARANCE_RANGES` 与 `clampSubtitleRange` 派生；设置页 Stepper 的 min/max/step 一律取自该表，不写死数字；normalize 对越界值回填区间端点。Wave8 契约 v2 区间：竖屏 14–36、横屏 12–40、精听 16–28；`repeatCount` 1–20。
+- 快捷档与边样式（Wave8 W8-01/04/03）：`SUBTITLE_FONT_SIZE_QUICK_PRESETS`（竖屏 16/20/26/32、横屏 16/24/30/36、精听 16/20/24/28）、`SUBTITLE_REPEAT_COUNT_QUICK`（3/5/10）；`SUBTITLE_EDGE_STYLE_VALUES=['none','shadow']` 与 `SubtitlePrefs.edgeStyle`（可选补丁字段 `SubtitleStylePatch.edgeStyle`，默认/compact/focus 为 `none`，cinema 为 `shadow`）；`SUBTITLE_OVERLAY_MAX_LINES=2` 限制视频上字幕最多两行（tail 截断）。`edgeStyle` 只做无/阴影两档（挡字阴影走主题 scrimStrong token），不做描边；自定义字体打包仍挂起。
+- 兼容：旧存档/旧模板缺字段由 normalize 回填默认（`edgeStyle` 回填 `none`）；未知枚举回填默认；模板与预设快照只含 `SubtitleStylePatch` 样式字段，行为类开关（`showOnVideo`、`autoNext`、`transcript`、`repeatCount`、`repeatInterval`、精听揭示模式等）不进补丁。
+- 已落地口径（Wave8）：`backgroundOpacity` 只作用于视频上字幕文字底块（逐句稿无底块）；`showOnVideo=false` 时不渲染视频上字幕 overlay（逐句稿/精听仍可读）；逐句稿非激活句用主题 `text`（不强制灰）、激活句 700+主题强调色、当前词用 `theme.colors.ai`。
 
 ## 遗留存储键归属
 
