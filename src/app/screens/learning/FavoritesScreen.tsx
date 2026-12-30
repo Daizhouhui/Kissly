@@ -273,7 +273,7 @@ export default function FavoritesScreen() {
           styles.sentenceCard,
           {
             backgroundColor: theme.colors.card,
-            borderColor: checked ? theme.colors.primary : 'transparent',
+            borderColor: checked ? theme.colors.primary : theme.colors.border,
             opacity: pressed ? 0.9 : 1,
             transform: [{ scale: pressed ? 0.98 : 1 }],
           },

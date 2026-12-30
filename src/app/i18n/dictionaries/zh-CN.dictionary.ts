@@ -227,6 +227,7 @@ const zhCN = {
   'addSub.recommended': '推荐频道',
   'addSub.noResults': '没有找到匹配的频道，换个关键词试试。',
   'addSub.recommendFailed': '推荐暂时没有加载出来，可以直接输入频道名搜索。',
+  'addSub.recommendEmpty': '暂时没有可推荐的频道，可以直接输入频道名搜索。',
   'addSub.history': '搜索历史',
   'addSub.clearHistory': '清空',
   'addSub.add': '添加',

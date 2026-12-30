@@ -306,7 +306,7 @@ export default function AddSubscriptionScreen() {
     </View>
   );
 
-  const renderItem = (item: ChannelSearchResult) => {
+  const renderItem = (item: ChannelSearchResult, isLast: boolean) => {
     const subscribed = subscribedIds.has(item.channelId);
     const rowMeta = [item.handle, item.subscriberCount, item.videoCount]
       .filter(Boolean)
@@ -316,7 +316,15 @@ export default function AddSubscriptionScreen() {
       .join('，');
     const addLabel = [t('a11y.addSubscriptionButton'), item.title].filter(Boolean).join('，');
     return (
-      <View style={[styles.row, { borderBottomColor: theme.colors.divider }]}>
+      <View
+        style={[
+          styles.row,
+          {
+            borderBottomColor: theme.colors.divider,
+            borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
+          },
+        ]}
+      >
         <Pressable
           onPress={() => openChannel(item)}
           accessibilityRole="button"
@@ -335,7 +343,10 @@ export default function AddSubscriptionScreen() {
         </Pressable>
         {subscribed ? (
           <View style={[styles.subscribedBadge, { backgroundColor: theme.colors.successSoft }]}>
-            <Text style={[styles.subscribedBadgeText, { color: theme.colors.success }]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.subscribedBadgeText, { color: theme.colors.success }]}
+            >
               {t('addSub.subscribedBadge')}
             </Text>
           </View>
@@ -379,7 +390,7 @@ export default function AddSubscriptionScreen() {
           {header}
           <EmptyState
             icon="search-outline"
-            title={searching ? t('addSub.noResults') : t('addSub.recommendFailed')}
+            title={searching ? t('addSub.noResults') : t('addSub.recommendEmpty')}
             actionLabel={t('addSub.retry')}
             onAction={() =>
               searching ? void runSearch(query) : void loadRecommendations(category)
@@ -394,7 +405,7 @@ export default function AddSubscriptionScreen() {
         keyExtractor={(item) => item.channelId}
         ListHeaderComponent={header}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => renderItem(item)}
+        renderItem={({ item, index }) => renderItem(item, index === list.length - 1)}
         ListFooterComponent={
           <Text style={[styles.footer, { color: theme.colors.textTertiary }]}>
             {t('addSub.endOfList')}
@@ -451,7 +462,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 1,
   },
-  subscribedBadgeText: { ...TYPE_SCALE.fieldHelper, fontWeight: FONT_WEIGHT.semibold },
+  subscribedBadgeText: {
+    ...TYPE_SCALE.fieldHelper,
+    fontWeight: FONT_WEIGHT.semibold,
+    flexShrink: 1,
+  },
   footer: { textAlign: 'center', ...TYPE_SCALE.fieldHelper, paddingVertical: 16 },
 });

@@ -334,13 +334,12 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   checkbox: {
     width: 36,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 34,
   },
   resumeHint: {
     ...TYPE_SCALE.fieldHelper,

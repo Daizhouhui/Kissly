@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ok, type Result } from '@/src/core/foundation';
 import type { Subscription } from '@/src/core/library';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
@@ -87,6 +88,23 @@ const rowLabel = [
   '@TED · 120万 · 350',
 ].join('，');
 
+type TestNode = { props?: Record<string, unknown>; children?: TestNode[]; instance?: TestNode };
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = (node as TestNode).props
+    ? (node as TestNode)
+    : ((node as TestNode).instance ?? (node as TestNode));
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child: TestNode) => walk(child, out));
+  return out;
+}
+function dividerRows(): TestNode[] {
+  return walk(screen.root, []).filter((n) => {
+    const style = StyleSheet.flatten((n.props?.style ?? {}) as never) as Record<string, unknown>;
+    return 'borderBottomWidth' in style;
+  });
+}
+
 async function renderScreen(items: Subscription[]) {
   subs.list.mockResolvedValue(ok(items) as Result<Subscription[]>);
   await act(async () => {
@@ -132,5 +150,23 @@ describe('SubscriptionsScreen（订阅管理页）a11y 回归', () => {
       screen.getByRole('checkbox', { name: t('a11y.selectItem', { label: 'TED' }) })
         .props.accessibilityState.checked,
     ).toBe(true);
+  });
+
+  it('末行不渲染底部分隔线，其余行保留 hairline 分隔线', async () => {
+    const second: Subscription = {
+      ...subscription,
+      channelId: 'ch-ted-2',
+      title: 'TED Two',
+      handle: '@TED2',
+    };
+    await renderScreen([subscription, second]);
+    const rows = dividerRows();
+    expect(rows).toHaveLength(2);
+    const widths = rows.map((row) => {
+      const style = StyleSheet.flatten((row.props?.style ?? {}) as never) as Record<string, number>;
+      return style.borderBottomWidth;
+    });
+    expect(widths[0]).toBeGreaterThan(0);
+    expect(widths[1]).toBe(0);
   });
 });

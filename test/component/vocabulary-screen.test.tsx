@@ -237,6 +237,20 @@ describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
     });
     const header = screen.getByRole('header', { name: t('vocabulary.bookNewTitle') });
     expect(header.parent?.props.accessibilityViewIsModal).toBe(true);
+    // 默认未开启减弱动效：Modal 以 fade 进场；reduced motion 下由 hook 切到 none
+    const modal = walk(screen.root, []).find((n) => typeof n.props?.animationType === 'string');
+    expect(modal).toBeTruthy();
+    expect(modal?.props.animationType).toBe('fade');
+  });
+
+  it('词元信息行单行截断（numberOfLines=1），不挤压右侧操作区', async () => {
+    await renderVocabulary([newWord, dueWord]);
+    const metaNodes = walk(screen.root, []).filter((n) => {
+      const text = String(n.props?.children ?? '');
+      return text.includes(t('vocabulary.reviewCount', { count: 0 }));
+    });
+    expect(metaNodes.length).toBeGreaterThan(0);
+    for (const node of metaNodes) expect(node.props.numberOfLines).toBe(1);
   });
 
   it('筛选后无匹配时展示无结果空态并可清除筛选', async () => {

@@ -145,6 +145,32 @@ describe('PodcastScreen（W8-06c 播客标题行 sticky 吸顶）', () => {
     expect(screen.getAllByText(episode.title).length).toBeGreaterThan(0);
   });
 
+  it('横滚行与 SectionTitle 左右基线对齐：行内仅 4dp 对称内边距，不叠加第二层 20dp', async () => {
+    const episode2: VideoItem = {
+      ...episode,
+      videoId: 'vid-2',
+      channelId: 'ch-2',
+      channelTitle: '频道 B',
+    };
+    subs.list.mockResolvedValue(
+      ok([subscription, { channelId: 'ch-2', title: '频道 B', addedAt: 1_700_000_000_000 }]),
+    );
+    history.history.list.mockResolvedValue(ok([historyItem]));
+    favorites.favorites.list.mockResolvedValue(ok([]));
+    feedRepo.loadPodcastFeed.mockResolvedValue(ok([episode, episode2]));
+    await act(async () => {
+      render(<PodcastScreen />);
+    });
+
+    const rows = [screen.getByTestId('podcast-continue-row'), screen.getByTestId('podcast-chips-row')];
+    for (const row of rows) {
+      const style = StyleSheet.flatten(row.props.contentContainerStyle) as Record<string, number>;
+      expect(style.paddingHorizontal).not.toBe(20);
+      expect(style.paddingLeft).toBe(4);
+      expect(style.paddingRight).toBe(4);
+    }
+  });
+
   it('首屏加载显示方形缩略行骨架，保留标题副标题且不挂载列表', async () => {
     subs.list.mockImplementation(() => new Promise(() => {}));
     history.history.list.mockResolvedValue(ok([]));

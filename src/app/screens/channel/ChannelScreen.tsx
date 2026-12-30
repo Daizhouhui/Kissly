@@ -345,12 +345,18 @@ export default function ChannelScreen() {
         <ChannelAvatar uri={params.avatar} name={title} size={92} />
         <Text
           accessibilityRole="header"
+          accessibilityLabel={title}
+          numberOfLines={2}
           style={[styles.channelTitle, { color: theme.colors.text }]}
         >
           {title}
         </Text>
         {subtitleParts.length > 0 ? (
-          <Text style={[styles.channelMeta, { color: theme.colors.textSecondary }]}>
+          <Text
+            accessibilityLabel={subtitleParts.join(' · ')}
+            numberOfLines={1}
+            style={[styles.channelMeta, { color: theme.colors.textSecondary }]}
+          >
             {subtitleParts.join(' · ')}
           </Text>
         ) : null}
@@ -659,8 +665,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     letterSpacing: -0.5,
+    flexShrink: 1,
+    maxWidth: '100%',
   },
-  channelMeta: { ...TYPE_SCALE.rowDescription, textAlign: 'center' },
+  channelMeta: {
+    ...TYPE_SCALE.rowDescription,
+    textAlign: 'center',
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
   subscribeButton: { marginTop: 12, minWidth: 150 },
   pillButton: { borderRadius: RADIUS.pill },
   footer: { alignItems: 'center', paddingVertical: 18, gap: 8 },

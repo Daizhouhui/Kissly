@@ -186,6 +186,18 @@ describe('HistoryScreen（B9 历史页）', () => {
     });
     expect(screen.getByText(t('history.selected', { count: 0 }))).toBeTruthy();
   });
+
+  it('管理态勾选框不依赖固定 marginTop 魔法偏移，随行垂直居中', async () => {
+    await renderHistory([historyItem]);
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(t('a11y.manageButton')));
+    });
+    const checkbox = screen.getByRole('checkbox', {
+      name: t('a11y.selectItem', { label: '看过的视频' }),
+    });
+    const style = StyleSheet.flatten(checkbox.props.style) as Record<string, unknown>;
+    expect(style.marginTop).toBeUndefined();
+  });
 });
 
 describe('HistoryScreen 视频行长按面板（W8-05-4）', () => {

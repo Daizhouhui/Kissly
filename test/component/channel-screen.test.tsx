@@ -201,6 +201,26 @@ describe('ChannelScreen（频道页）骨架接入', () => {
     expect(iconSlot).toBeTruthy();
   });
 
+  it('档案头标题两行截断、元信息单行截断，且全文通过无障碍标签保留', async () => {
+    services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
+    await renderChannel();
+    await screen.findByText('Demo video');
+
+    const titleNode = walk(screen.root as unknown as TestNode, []).find(
+      (n) => n.props.accessibilityLabel === 'TED',
+    );
+    expect(titleNode).toBeTruthy();
+    expect(titleNode?.props.numberOfLines).toBe(2);
+
+    const metaNode = walk(screen.root as unknown as TestNode, []).find(
+      (n) =>
+        typeof n.props.accessibilityLabel === 'string' &&
+        n.props.accessibilityLabel.includes('@TED'),
+    );
+    expect(metaNode).toBeTruthy();
+    expect(metaNode?.props.numberOfLines).toBe(1);
+  });
+
   it('播放列表视频弹窗骨架为视频行（168×94 缩略位）', async () => {
     services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
     services.playlists.mockResolvedValue({

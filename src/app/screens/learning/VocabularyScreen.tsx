@@ -15,6 +15,7 @@ import {
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { focusView } from '@/src/app/a11y/focus';
 import { A11Y_ROLES } from '@/src/app/a11y/roles';
+import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
 import { learning, settingsStore, speech } from '@/src/app/runtime/services';
 import { useAsyncResource } from '@/src/app/hooks/useAsyncResource';
 import { useAndroidBackHandler } from '@/src/app/hooks/useAndroidBackHandler';
@@ -47,6 +48,7 @@ export default function VocabularyScreen() {
   const { t } = useI18n();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterId>('all');
   const [reviewing, setReviewing] = useState(false);
@@ -514,7 +516,7 @@ export default function VocabularyScreen() {
             {entry.sentence}
           </Text>
         ) : null}
-        <Text style={[styles.wordMeta, { color: theme.colors.textTertiary }]}>
+        <Text numberOfLines={1} style={[styles.wordMeta, { color: theme.colors.textTertiary }]}>
           {t('vocabulary.reviewCount', { count: entry.reviewCount })} ·{' '}
           {t('vocabulary.dueAt', {
             time: relativeFutureTime(entry.dueAt, t) || t('common.justNow'),
@@ -736,7 +738,7 @@ export default function VocabularyScreen() {
       <Modal
         transparent
         visible={creatingBook}
-        animationType="fade"
+        animationType={reducedMotion ? 'none' : 'fade'}
         onRequestClose={() => setCreatingBook(false)}
       >
         <View style={[styles.bookModalBackdrop, { backgroundColor: theme.colors.overlay }]}>
@@ -880,6 +882,6 @@ const styles = StyleSheet.create({
   masteryText: { fontSize: 10.5, fontWeight: FONT_WEIGHT.heavy },
   wordMeaning: { fontSize: 13.5, lineHeight: 20, flexShrink: 1 },
   wordSentence: { ...TYPE_SCALE.fieldHelper, flexShrink: 1 },
-  wordMeta: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
+  wordMeta: { fontSize: 11.5, fontVariant: ['tabular-nums'], flexShrink: 1 },
   wordActions: { flexDirection: 'row', alignItems: 'center' },
 });

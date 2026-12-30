@@ -228,7 +228,17 @@ describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
 
     // 7 天活动条 + 连续天数（来自 computeLearningStats 真实数据）
     expect(screen.getByText('连续 1 天')).toBeTruthy();
-    expect(screen.getAllByLabelText(/学习 \d+ 项/)).toHaveLength(7);
+    // 周活跃色块是纯展示元素：整体隐藏于无障碍树，不产生可聚焦/可播报的独立标签
+    const hiddenPills = walk(screen.root, []).filter((n) => {
+      const style = StyleSheet.flatten((n.props?.style ?? {}) as never) as Record<string, number>;
+      return (
+        n.props?.accessibilityElementsHidden === true &&
+        n.props?.importantForAccessibility === 'no-hide-descendants' &&
+        style.minHeight === 54
+      );
+    });
+    expect(hiddenPills).toHaveLength(7);
+    expect(screen.queryAllByLabelText(/学习 \d+ 项/)).toHaveLength(0);
 
     // 旧「今日目标」UI 与文案不再出现
     expect(screen.queryByText('今日目标')).toBeNull();
@@ -248,6 +258,9 @@ describe('LearningHomeScreen（W5-11b SRS 今日学习卡）', () => {
 
     expect(screen.getByText('今日复习已完成')).toBeTruthy();
     expect(screen.getByText(t('vocabulary.noDue'))).toBeTruthy();
+    // 两处空态走共享 EmptyState（图标 + 中性标题），不再是裸 Text
+    expect(screen.getByText(t('learning.noLastWatched'))).toBeTruthy();
+    expect(screen.getByText(t('learning.historyEmpty'))).toBeTruthy();
     expect(screen.queryByText(t('vocabulary.startReview'))).toBeNull();
     expect(screen.getByLabelText(`${t('vocabulary.summaryDue')} 0`)).toBeTruthy();
     expect(screen.getByLabelText(`${t('vocabulary.summaryLearning')} 1`)).toBeTruthy();
