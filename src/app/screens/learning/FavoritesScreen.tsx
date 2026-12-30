@@ -321,11 +321,13 @@ export default function FavoritesScreen() {
     </View>
   );
 
+  const skeletonVariant = tab === 'sentence' ? 'textCard' : 'videoRow';
+
   const body = () => {
     if (resource.state.status === 'loading') {
       return (
         <View style={styles.skeletonWrap}>
-          <SkeletonList count={4} />
+          <SkeletonList variant={skeletonVariant} count={6} />
         </View>
       );
     }

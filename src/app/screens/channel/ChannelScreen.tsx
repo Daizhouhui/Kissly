@@ -37,6 +37,7 @@ import {
   InlineError,
   NavHeader,
   SegmentedControl,
+  Skeleton,
   SkeletonList,
 } from '@/src/ui/components/index';
 import { ChannelAvatar } from '@/src/app/screens/shared/ChannelAvatar';
@@ -343,8 +344,27 @@ export default function ChannelScreen() {
     </View>
   );
 
+  const profileSkeleton = (
+    <View>
+      <View style={styles.profile}>
+        <Skeleton width={92} height={92} shape="circle" />
+        <Skeleton width="58%" height={20} radius={8} style={styles.profileTitle} />
+        <Skeleton width="42%" height={12} radius={6} />
+        <Skeleton width={150} height={38} radius={RADIUS.pill} style={styles.subscribeButton} />
+      </View>
+      <Skeleton width="100%" height={44} radius={RADIUS.control} />
+    </View>
+  );
+
   const renderVideos = () => {
-    if (channelResource.state.status === 'loading') return <SkeletonList count={5} />;
+    if (channelResource.state.status === 'loading') {
+      return (
+        <View style={[styles.flex, styles.listContent]}>
+          {profileSkeleton}
+          <SkeletonList variant="videoRow" count={6} />
+        </View>
+      );
+    }
     if (channelResource.state.status === 'error') {
       return (
         <ErrorState
@@ -416,7 +436,7 @@ export default function ChannelScreen() {
   };
 
   const renderPlaylists = () => {
-    if (playlistLoading) return <SkeletonList count={4} />;
+    if (playlistLoading) return <SkeletonList variant="textCard" count={6} showIcon />;
     if (playlistError) {
       return (
         <ErrorState
@@ -514,7 +534,7 @@ export default function ChannelScreen() {
             onBack={() => setOpenPlaylist(null)}
           />
           {playlistVideoLoading ? (
-            <SkeletonList count={4} />
+            <SkeletonList variant="videoRow" count={6} />
           ) : playlistVideoError ? (
             <ErrorState
               error={playlistVideoError}
@@ -572,6 +592,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   listContent: { paddingHorizontal: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
   profile: { alignItems: 'center', paddingTop: 8, paddingBottom: 18, gap: 6 },
+  profileTitle: { marginTop: 8 },
   channelTitle: {
     fontSize: FONT_SIZE.display,
     fontWeight: FONT_WEIGHT.heavy,

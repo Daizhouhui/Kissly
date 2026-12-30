@@ -1,0 +1,209 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { ok } from '@/src/core/foundation';
+import type { VideoItem } from '@/src/core/library';
+import { translateApp } from '@/src/app/i18n/i18nFacade';
+
+let mockRouteParams: Record<string, string | undefined> = {
+  channelId: 'ch-ted',
+  title: 'TED',
+  avatar: 'https://example.com/avatar.jpg',
+  handle: '@TED',
+  subscribers: '120万',
+  videos: '350',
+};
+
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+    useLocalSearchParams: () => mockRouteParams,
+    useFocusEffect: (callback: () => void) => {
+      useEffect(() => {
+        callback();
+      }, [callback]);
+    },
+  };
+});
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('@/src/ui/theme/useTheme', () => {
+  const actual = jest.requireActual('@/src/ui/theme/useTheme');
+  return {
+    ...actual,
+    useTheme: () => actual.buildAppTheme('light', 'blue', 'subtle'),
+  };
+});
+
+jest.mock('@/src/app/i18n/useI18n', () => {
+  const { translateApp } = jest.requireActual('@/src/app/i18n/i18nFacade');
+  return {
+    useI18n: () => ({
+      lang: 'zh-CN',
+      t: (key: string, vars?: Record<string, unknown>) =>
+        translateApp('zh-CN', key as never, vars as never),
+    }),
+  };
+});
+
+jest.mock('@/src/app/runtime/services', () => ({
+  feed: { loadChannelFeed: jest.fn(), loadMoreChannel: jest.fn() },
+  learning: { history: { list: jest.fn() } },
+  subscriptions: { get: jest.fn(), add: jest.fn(), remove: jest.fn() },
+  useSetting: () => undefined,
+  settingsStore: { getSnapshot: () => ({ settings: {} }) },
+  titleTranslation: { translateTitles: jest.fn() },
+}));
+
+jest.mock('@/src/app/facades/youtubeFacade', () => ({
+  fetchChannelPlaylistsPage: jest.fn(),
+  fetchPlaylistVideosPage: jest.fn(),
+}));
+
+jest.mock('@/src/ui/toast/toast', () => ({
+  toast: { success: jest.fn(), error: jest.fn(), show: jest.fn() },
+}));
+
+jest.mock('expo-image', () => ({
+  Image: 'Image',
+}));
+
+import { feed, learning, subscriptions } from '@/src/app/runtime/services';
+import {
+  fetchChannelPlaylistsPage,
+  fetchPlaylistVideosPage,
+} from '@/src/app/facades/youtubeFacade';
+import ChannelScreen from '@/src/app/screens/channel/ChannelScreen';
+
+const services = {
+  feed: feed as unknown as {
+    loadChannelFeed: jest.Mock;
+    loadMoreChannel: jest.Mock;
+  },
+  history: learning.history as unknown as { list: jest.Mock },
+  subscriptions: subscriptions as unknown as {
+    get: jest.Mock;
+    add: jest.Mock;
+    remove: jest.Mock;
+  },
+  playlists: fetchChannelPlaylistsPage as jest.Mock,
+  playlistVideos: fetchPlaylistVideosPage as jest.Mock,
+};
+
+const t = (key: string, vars?: Record<string, unknown>) =>
+  translateApp('zh-CN', key as never, vars as never);
+
+const videoItem: VideoItem = {
+  videoId: 'vid-1',
+  title: 'Demo video',
+  channelId: 'ch-ted',
+  channelTitle: 'TED',
+  thumbnail: 'https://example.com/thumb.jpg',
+  published: 1_700_000_000_000,
+  duration: 300,
+  viewCount: 1000,
+};
+
+type TestNode = { props: Record<string, unknown>; children: TestNode[] };
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = node as TestNode;
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+function hiddenBars() {
+  return walk(screen.root as unknown as TestNode, []).filter(
+    (n) => n.props.accessibilityElementsHidden === true,
+  );
+}
+function styleOf(bar: { props: { style: Record<string, unknown> } }) {
+  return StyleSheet.flatten(bar.props.style) as Record<string, unknown>;
+}
+function hasThumbBar() {
+  return hiddenBars().some((bar) => {
+    const style = styleOf(bar as never);
+    return style.width === 168 && style.height === 94;
+  });
+}
+
+async function renderChannel() {
+  services.history.list.mockResolvedValue(ok([]));
+  services.subscriptions.get.mockResolvedValue(ok({ subscribed: false }));
+  await act(async () => {
+    render(<ChannelScreen />);
+  });
+}
+
+describe('ChannelScreen（频道页）骨架接入', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRouteParams = {
+      channelId: 'ch-ted',
+      title: 'TED',
+      avatar: 'https://example.com/avatar.jpg',
+      handle: '@TED',
+      subscribers: '120万',
+      videos: '350',
+    };
+  });
+
+  it('视频 tab 首屏：档案头占位（92 圆头像）+ 视频行骨架（168×94 缩略位）', async () => {
+    services.feed.loadChannelFeed.mockImplementation(() => new Promise(() => {}));
+    await renderChannel();
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    const bars = hiddenBars();
+    const avatar = bars.find((bar) => {
+      const style = styleOf(bar as never);
+      return style.width === 92 && style.height === 92 && style.borderRadius === 999;
+    });
+    expect(avatar).toBeTruthy();
+    expect(hasThumbBar()).toBe(true);
+  });
+
+  it('播放列表 tab 骨架为纯文本卡（无缩略位 + 右侧图标位）', async () => {
+    services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
+    services.playlists.mockImplementation(() => new Promise(() => {}));
+    await renderChannel();
+    await screen.findByText('Demo video');
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('channel.playlists') }));
+    });
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    expect(hasThumbBar()).toBe(false);
+    const bars = hiddenBars();
+    const iconSlot = bars.find((bar) => {
+      const style = styleOf(bar as never);
+      return style.width === 24 && style.height === 24;
+    });
+    expect(iconSlot).toBeTruthy();
+  });
+
+  it('播放列表视频弹窗骨架为视频行（168×94 缩略位）', async () => {
+    services.feed.loadChannelFeed.mockResolvedValue(ok({ items: [videoItem], exhausted: true }));
+    services.playlists.mockResolvedValue({
+      items: [{ playlistId: 'pl-1', title: 'Talks', videoCount: 12 }],
+      continuation: undefined,
+    });
+    services.playlistVideos.mockImplementation(() => new Promise(() => {}));
+    await renderChannel();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('tab', { name: t('channel.playlists') }));
+    });
+    await screen.findByText('Talks');
+    const row = walk(screen.root as unknown as TestNode, []).find(
+      (n) =>
+        typeof n.props.accessibilityLabel === 'string' &&
+        n.props.accessibilityLabel.includes('Talks'),
+    );
+    expect(row).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(row as never);
+    });
+    expect(await screen.findByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    expect(hasThumbBar()).toBe(true);
+  });
+});

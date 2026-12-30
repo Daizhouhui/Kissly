@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ok } from '@/src/core/foundation';
 import type { WordEntry } from '@/src/core/learning';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
@@ -138,10 +139,43 @@ async function renderVocabulary(words: WordEntry[]) {
   });
 }
 
+type TestNode = { props: Record<string, unknown>; children: TestNode[] };
+function walk(node: unknown, out: TestNode[]): TestNode[] {
+  if (!node || typeof node !== 'object') return out;
+  const current = node as TestNode;
+  if (current.props) out.push(current);
+  (current.children ?? []).forEach((child) => walk(child, out));
+  return out;
+}
+function hiddenBars() {
+  return walk(screen.root as unknown as TestNode, []).filter(
+    (n) => n.props.accessibilityElementsHidden === true,
+  );
+}
+function styleOf(bar: { props: { style: Record<string, unknown> } }) {
+  return StyleSheet.flatten(bar.props.style) as Record<string, unknown>;
+}
+
 describe('VocabularyScreen（W5-12a 生词本界面/布局对齐）', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     vocabulary.vocabulary.listBooks.mockResolvedValue(ok([]));
+  });
+
+  it('首屏加载骨架为纯文本卡（无视频缩略位），并保留汇总卡/搜索框/Tab 占位', async () => {
+    vocabulary.vocabulary.list.mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      render(<VocabularyScreen />);
+    });
+    expect(screen.getByRole('progressbar', { name: t('common.loading') })).toBeTruthy();
+    const bars = hiddenBars();
+    expect(bars.length).toBeGreaterThan(0);
+    expect(
+      bars.some((bar) => {
+        const style = styleOf(bar as never);
+        return style.width === 168 && style.height === 94;
+      }),
+    ).toBe(false);
   });
 
   it('使用下划线 tab 展示四态过滤，并在工具行显示当前词数', async () => {

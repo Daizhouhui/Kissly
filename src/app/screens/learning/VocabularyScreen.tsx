@@ -35,6 +35,7 @@ import {
   IconButton,
   NavHeader,
   SearchField,
+  Skeleton,
   SkeletonList,
   UnderlineTabs,
 } from '@/src/ui/components/index';
@@ -558,7 +559,24 @@ export default function VocabularyScreen() {
     if (resource.state.status === 'loading') {
       return (
         <View style={styles.skeletonWrap}>
-          <SkeletonList count={4} />
+          <View style={styles.headerBlock}>
+            <Card style={styles.summaryCard}>
+              <View style={styles.summaryRow}>
+                {[0, 1, 2, 3].map((index) => (
+                  <View key={index} style={styles.summaryCell}>
+                    <Skeleton width={28} height={16} radius={8} />
+                    <Skeleton width={24} height={10} radius={5} style={styles.summaryLabel} />
+                  </View>
+                ))}
+              </View>
+              <View style={styles.summaryActions}>
+                <Skeleton width="46%" height={14} radius={7} />
+                <Skeleton width="36%" height={14} radius={7} />
+              </View>
+            </Card>
+            <Skeleton width="100%" height={44} radius={12} />
+          </View>
+          <SkeletonList variant="textCard" count={6} showIcon />
         </View>
       );
     }
@@ -666,6 +684,16 @@ export default function VocabularyScreen() {
             <Text style={[styles.toolText, { color: theme.colors.textSecondary }]}>
               {t('vocabulary.listTitle', { count: filtered.length })}
             </Text>
+          </View>
+        </View>
+      ) : !reviewing && resource.state.status === 'loading' ? (
+        <View style={styles.tabsBlock}>
+          <Skeleton width="62%" height={16} radius={8} />
+          <View style={styles.bookChips}>
+            <Skeleton width="28%" height={32} radius={10} />
+          </View>
+          <View style={styles.toolRow}>
+            <Skeleton width="38%" height={12} radius={6} />
           </View>
         </View>
       ) : null}
