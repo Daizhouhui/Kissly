@@ -68,7 +68,7 @@ function RowShell({
           backgroundColor: pressed ? theme.colors.pressed : 'transparent',
           opacity: disabled ? 0.45 : 1,
         },
-        pressFeedback(pressed, 0.97),
+        disabled ? null : pressFeedback(pressed, 0.97),
       ]}
     >
       {children}

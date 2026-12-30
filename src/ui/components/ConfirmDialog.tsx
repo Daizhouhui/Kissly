@@ -102,7 +102,7 @@ export function ConfirmDialog({
                   borderColor: theme.colors.border,
                   opacity: busy ? 0.5 : 1,
                 },
-                pressFeedback(pressed, 0.97),
+                busy ? null : pressFeedback(pressed, 0.97),
               ]}
             >
               <Text style={[styles.buttonText, { color: theme.colors.text }]}>{cancel}</Text>
@@ -121,7 +121,7 @@ export function ConfirmDialog({
                   borderColor: 'transparent',
                   opacity: busy ? 0.6 : 1,
                 },
-                pressFeedback(pressed, 0.97),
+                busy ? null : pressFeedback(pressed, 0.97),
               ]}
             >
               <Text

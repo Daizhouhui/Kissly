@@ -47,18 +47,22 @@ export function FeedLayoutMenu({
   const { t } = useI18n();
   const { width: screenWidth } = useWindowDimensions();
   const rowRefs = useRef<Array<ElementRef<typeof Pressable> | null>>([]);
+  const returnFocusRefRef = useRef(returnFocusRef);
+  returnFocusRefRef.current = returnFocusRef;
 
   const top = anchor ? anchor.y + anchor.height + 6 : space(16);
   const right = anchor ? Math.max(space(4), screenWidth - anchor.x - anchor.width) : space(4);
 
   useEffect(() => {
+    // 仅在面板挂载时聚焦当前项；卸载（关闭）时回落触发元素。选中项切换不触发焦点往返。
     const active = LAYOUT_OPTIONS.findIndex((option) => option.key === current);
     const node = rowRefs.current[active >= 0 ? active : 0];
     if (node) focusView({ current: node });
     return () => {
-      if (returnFocusRef) focusView(returnFocusRef);
+      if (returnFocusRefRef.current) focusView(returnFocusRefRef.current);
     };
-  }, [current, returnFocusRef]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
