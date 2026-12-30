@@ -45,7 +45,7 @@ function AvatarStripItem({
         numberOfLines={1}
         style={[
           styles.nickname,
-          { color: selected ? theme.colors.text : theme.colors.textTertiary },
+          { color: selected ? theme.colors.primary : theme.colors.textTertiary },
         ]}
       >
         {label}
@@ -74,7 +74,6 @@ export function FeedChannelChips({
 }) {
   const { t } = useI18n();
   const theme = useTheme();
-  if (subscriptions.length === 0) return null;
   return (
     <ScrollView
       horizontal
@@ -122,12 +121,15 @@ export function FeedChannelChips({
                 style={[
                   styles.avatar,
                   styles.avatarFallback,
-                  { backgroundColor: theme.colors.pressed },
+                  { backgroundColor: active ? theme.colors.primarySoft : theme.colors.pressed },
                 ]}
               >
                 <Text
                   numberOfLines={1}
-                  style={[styles.avatarInitial, { color: theme.colors.textSecondary }]}
+                  style={[
+                    styles.avatarInitial,
+                    { color: active ? theme.colors.primary : theme.colors.textSecondary },
+                  ]}
                 >
                   {item.title.slice(0, 1).toUpperCase()}
                 </Text>
@@ -159,7 +161,6 @@ export function FeedChannelChips({
 const styles = StyleSheet.create({
   scroll: { flexGrow: 0, flexShrink: 0 },
   row: {
-    paddingHorizontal: 20,
     paddingVertical: 10,
     gap: 16,
     alignItems: 'flex-start',

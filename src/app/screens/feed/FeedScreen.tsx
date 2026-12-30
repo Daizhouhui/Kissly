@@ -3,17 +3,15 @@ import {
   ActivityIndicator,
   Animated,
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ok } from '@/src/core/foundation';
-import { FONT_SIZE, FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
+import { FONT_WEIGHT, TYPE_SCALE } from '@/src/core/foundation/tokens';
 import { buildCategories, buildFeedRows, type FeedRow, type VideoItem } from '@/src/core/library';
 import type { HistoryItem } from '@/src/core/learning';
 import type { Settings } from '@/src/core/settings';
@@ -53,7 +51,6 @@ import {
   SkeletonList,
 } from '@/src/ui/components/index';
 import { VideoCard } from '@/src/app/screens/shared/VideoCard';
-import { withAlpha } from '@/src/ui/theme/useTheme';
 import type { AmbientSource } from '@/src/ui/theme/useAmbientGradient';
 import {
   DEFAULT_AMBIENT_FADE_DISTANCE,
@@ -74,6 +71,9 @@ type FeedRowViewProps = {
   onOpenVideo: (video: VideoItem) => void;
   onMenuVideo: (video: VideoItem) => void;
 };
+
+type SectionRow =
+  { kind: 'title' } | { kind: 'chips' } | { kind: 'listHeader' } | { kind: 'feed'; row: FeedRow };
 
 const FeedRowView = memo(function FeedRowView({
   row,
@@ -143,7 +143,7 @@ export default function FeedScreen() {
   const layout = useSetting('discoverLayout');
   const showChannelNickname = useSetting('showChannelNickname');
   const learningLang = useSetting('learningLang');
-  const listRef = useRef<FlatList<FeedRow>>(null);
+  const listRef = useRef<FlatList<SectionRow>>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
   const onListScroll = useMemo(
     () =>
@@ -385,8 +385,13 @@ export default function FeedScreen() {
       ]
     : [];
 
-  const header = (
-    <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+  const titleRow = (
+    <View
+      style={[
+        styles.titleBar,
+        { paddingTop: insets.top + 8, backgroundColor: theme.colors.background },
+      ]}
+    >
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>
           {t('feed.title')}
@@ -402,46 +407,47 @@ export default function FeedScreen() {
             label={t('a11y.openHistory')}
             onPress={() => router.push(asHref(ROUTES.history))}
           />
+          <IconButton
+            icon="search-outline"
+            label={t('feed.emptyAction')}
+            onPress={() => router.push(asHref(addSubscriptionHref()))}
+          />
         </View>
       </View>
-      <Pressable
-        onPress={() => router.push(asHref(addSubscriptionHref()))}
-        accessibilityRole="button"
-        accessibilityLabel={t('feed.search')}
-        style={({ pressed }) => [
-          styles.searchPill,
-          {
-            backgroundColor: theme.dark
-              ? theme.colors.pressed
-              : withAlpha(theme.colors.text, 0.055),
-            opacity: pressed ? 0.92 : 1,
-          },
-        ]}
-      >
-        <Ionicons name="search" size={20} color={theme.colors.textTertiary} />
-        <Text style={[styles.searchPlaceholder, { color: theme.colors.textTertiary }]}>
-          {t('feed.search')}
-        </Text>
-      </Pressable>
     </View>
   );
 
-  const listHeader = (
-    <FeedListHeader
-      watching={filterChannel ? [] : watching}
-      historyById={historyById}
-      categories={categories}
-      updatedAt={homeData?.updatedAt}
-      layoutIcon={
-        layout === 'grid' ? 'grid-outline' : layout === 'large' ? 'albums-outline' : 'list-outline'
-      }
-      layoutLabel={`${t('feed.layoutSwitch')}：${t(layout === 'grid' ? 'feed.layoutGrid' : layout === 'large' ? 'feed.layoutLarge' : 'feed.layoutList')}`}
-      onToggleLayout={cycleLayout}
-      onOpenVideo={openVideo}
-      onOpenCategory={(category: FeedCategory) =>
-        router.push(asHref(addSubscriptionHref(category.queries[0] ?? category.id)))
-      }
+  const chipsRow = (
+    <FeedChannelChips
+      subscriptions={subsItems}
+      selected={filterChannel}
+      onSelect={setFilterChannel}
+      onAdd={() => router.push(asHref(addSubscriptionHref()))}
     />
+  );
+
+  const listHeader = (
+    <View style={styles.listHeaderTopGap}>
+      <FeedListHeader
+        watching={filterChannel ? [] : watching}
+        historyById={historyById}
+        categories={categories}
+        updatedAt={homeData?.updatedAt}
+        layoutIcon={
+          layout === 'grid'
+            ? 'grid-outline'
+            : layout === 'large'
+              ? 'albums-outline'
+              : 'list-outline'
+        }
+        layoutLabel={`${t('feed.layoutSwitch')}：${t(layout === 'grid' ? 'feed.layoutGrid' : layout === 'large' ? 'feed.layoutLarge' : 'feed.layoutList')}`}
+        onToggleLayout={cycleLayout}
+        onOpenVideo={openVideo}
+        onOpenCategory={(category: FeedCategory) =>
+          router.push(asHref(addSubscriptionHref(category.queries[0] ?? category.id)))
+        }
+      />
+    </View>
   );
 
   const footer = () => {
@@ -484,10 +490,28 @@ export default function FeedScreen() {
     );
   };
 
-  const renderRow = useCallback(
-    ({ item }: { item: FeedRow }) => (
+  const sectionRows = useMemo<SectionRow[]>(
+    () => [
+      { kind: 'title' },
+      { kind: 'chips' },
+      { kind: 'listHeader' },
+      ...rows.map((row) => ({ kind: 'feed', row }) satisfies SectionRow),
+    ],
+    [rows],
+  );
+
+  const sectionKeyExtractor = useCallback(
+    (item: SectionRow) => (item.kind === 'feed' ? item.row.key : `section-${item.kind}`),
+    [],
+  );
+
+  const renderSectionRow = ({ item }: { item: SectionRow }) => {
+    if (item.kind === 'title') return titleRow;
+    if (item.kind === 'chips') return chipsRow;
+    if (item.kind === 'listHeader') return listHeader;
+    return (
       <FeedRowView
-        row={item}
+        row={item.row}
         layout={layout}
         translated={translated}
         historyById={historyById}
@@ -495,33 +519,40 @@ export default function FeedScreen() {
         onOpenVideo={openVideo}
         onMenuVideo={setMenuVideo}
       />
-    ),
-    [layout, translated, historyById, showChannelNickname, openVideo],
+    );
+  };
+
+  const plainBody = (content: React.ReactNode) => (
+    <View style={styles.flex}>
+      <View style={styles.plainInset}>{titleRow}</View>
+      <View style={styles.plainInset}>{chipsRow}</View>
+      {content}
+    </View>
   );
 
   const body = () => {
-    if (subs.state.status === 'loading') return <LoadingState />;
+    if (subs.state.status === 'loading') return plainBody(<LoadingState />);
     if (subs.state.status === 'error')
-      return <ErrorState error={subs.state.error} onRetry={subs.reload} />;
+      return plainBody(<ErrorState error={subs.state.error} onRetry={subs.reload} />);
     if (subsItems.length === 0) {
-      return (
+      return plainBody(
         <EmptyState
           icon="tv-outline"
           title={t('feed.emptyTitle')}
           body={t('feed.emptyBody')}
           actionLabel={t('feed.emptyAction')}
           onAction={() => router.push(asHref(addSubscriptionHref()))}
-        />
+        />,
       );
     }
-    if (home.state.status === 'loading') return <SkeletonList count={5} />;
+    if (home.state.status === 'loading') return plainBody(<SkeletonList count={5} />);
     if (home.state.status === 'error') {
-      return (
-        <ErrorState error={home.state.error} title={t('feed.errorTitle')} onRetry={home.reload} />
+      return plainBody(
+        <ErrorState error={home.state.error} title={t('feed.errorTitle')} onRetry={home.reload} />,
       );
     }
     if (visibleItems.length === 0) {
-      return (
+      return plainBody(
         <EmptyState
           icon="film-outline"
           title={filterChannel ? t('feed.noMatch') : t('feed.emptyTitle')}
@@ -530,16 +561,16 @@ export default function FeedScreen() {
           onAction={() =>
             filterChannel ? setFilterChannel(null) : router.push(asHref(addSubscriptionHref()))
           }
-        />
+        />,
       );
     }
     return (
       <Animated.FlatList
         ref={listRef}
-        data={rows}
-        keyExtractor={(row) => row.key}
-        renderItem={renderRow}
-        ListHeaderComponent={listHeader}
+        data={sectionRows}
+        keyExtractor={sectionKeyExtractor}
+        renderItem={renderSectionRow}
+        stickyHeaderIndices={[0]}
         ListFooterComponent={footer}
         onScroll={onListScroll}
         scrollEventThrottle={16}
@@ -566,13 +597,6 @@ export default function FeedScreen() {
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <RootBackground config={ambientConfig} />
-      {header}
-      <FeedChannelChips
-        subscriptions={subsItems}
-        selected={filterChannel}
-        onSelect={setFilterChannel}
-        onAdd={() => router.push(asHref(addSubscriptionHref()))}
-      />
       <View style={styles.flex}>{body()}</View>
       <ChoiceSheet
         visible={menuVideo !== null}
@@ -591,10 +615,11 @@ export default function FeedScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  header: {
-    paddingHorizontal: 20,
+  titleBar: {
     paddingBottom: 4,
   },
+  plainInset: { paddingHorizontal: 20 },
+  listHeaderTopGap: { marginTop: 8 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: {
@@ -603,19 +628,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.8,
     flex: 1,
   },
-  searchPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 52,
-    borderRadius: 999,
-    paddingHorizontal: 18,
-    marginTop: 16,
-  },
-  searchPlaceholder: { fontSize: FONT_SIZE.callout, fontWeight: FONT_WEIGHT.medium, flex: 1 },
   listContent: {
     paddingHorizontal: 20,
-    paddingTop: 8,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',

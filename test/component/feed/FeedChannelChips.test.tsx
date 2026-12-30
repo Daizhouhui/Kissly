@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { DEFAULT_SETTINGS } from '@/src/core/settings';
 import type { Subscription } from '@/src/core/library';
+import { buildAppTheme } from '@/src/ui/theme/useTheme';
 
 const mockSettings = { ...DEFAULT_SETTINGS };
 
@@ -114,4 +115,58 @@ describe('FeedChannelChips', () => {
         ?.selected,
     ).toBe(true);
   });
+
+  it('renders the all-channel chip and add button even with zero subscriptions', async () => {
+    await render(
+      <FeedChannelChips subscriptions={[]} selected={null} onSelect={() => {}} onAdd={() => {}} />,
+    );
+    expect(screen.getByText('全部频道')).toBeTruthy();
+    expect(screen.getByLabelText('搜索频道')).toBeTruthy();
+  });
+
+  it('highlights the selected channel with a primary ring and primary nickname', async () => {
+    const theme = buildAppTheme('light', 'blue', 'subtle');
+    await render(
+      <FeedChannelChips
+        subscriptions={subscriptions}
+        selected="ch-b"
+        onSelect={() => {}}
+        onAdd={() => {}}
+      />,
+    );
+    const item = screen.getByLabelText('筛选频道 Learn English with TV Series');
+    const ring = findChildByType(item, 'View');
+    const nickname = findChildByType(item, 'Text');
+    expect(ring).toBeTruthy();
+    expect(nickname).toBeTruthy();
+    expect(StyleSheet.flatten(ring?.props?.style as never).borderColor).toBe(theme.colors.primary);
+    expect(StyleSheet.flatten(nickname?.props?.style as never).color).toBe(theme.colors.primary);
+  });
 });
+
+function unwrap(node: unknown): unknown {
+  if (!node || typeof node !== 'object') return node;
+  const inner = node as { instance?: unknown };
+  return inner.instance ?? node;
+}
+
+type TestHost = { type?: unknown; props?: Record<string, unknown>; children?: unknown };
+
+function findChildByType(node: unknown, type: 'View' | 'Text'): TestHost | null {
+  const walk = (current: unknown): TestHost | null => {
+    const host = unwrap(current);
+    if (!host || typeof host !== 'object') return null;
+    const n = host as TestHost;
+    const isMatch =
+      String(n.type) === type &&
+      (type === 'Text' || !('accessibilityLabel' in (n.props ?? {})));
+    if (isMatch) return n;
+    const kids = Array.isArray(n.children) ? n.children : [];
+    for (const kid of kids) {
+      const hit = walk(kid);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return walk(unwrap(node));
+}
