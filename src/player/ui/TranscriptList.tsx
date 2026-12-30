@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FlatList, Pressable, Text, View, type TextStyle } from 'react-native';
 import type { Cue } from '../../core/captions';
@@ -508,18 +507,6 @@ export function TranscriptList(props: {
           windowSize={7}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
-        />
-        <LinearGradient
-          testID="transcript-fade-top"
-          pointerEvents="none"
-          colors={[theme.colors.background, 'transparent']}
-          style={styles.fadeTop}
-        />
-        <LinearGradient
-          testID="transcript-fade-bottom"
-          pointerEvents="none"
-          colors={['transparent', theme.colors.background]}
-          style={styles.fadeBottom}
         />
       </View>
       {!following ? (

@@ -62,14 +62,6 @@ jest.mock('../../bridge/webview', () => {
   return { PlayerWebView: MockWebView };
 });
 
-jest.mock('expo-linear-gradient', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  return {
-    LinearGradient: (props: Record<string, unknown>) => React.createElement(View, props),
-  };
-});
-
 const WATCH_URL = 'https://www.youtube.com/watch?v=vid';
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -316,13 +308,13 @@ describe('TranscriptList 首尾安全留白与滚动余量（W10-02）', () => {
 
     const list = screen.getByTestId('transcript-scroll-list');
     const contentStyle = flattenStyle(list.props.contentContainerStyle);
-    // 顶部留白 ≥ 顶部 fade 高度 + 余量；底部留白 ≥ 底部 fade 高度 + 双语两行末行高度。
+    // 首尾安全留白：顶部给 header 行留余量；底部覆盖双语两行末行高度。
     expect(contentStyle.paddingTop).toBeGreaterThanOrEqual(20);
     expect(contentStyle.paddingBottom).toBeGreaterThanOrEqual(56);
     expect(contentStyle.paddingHorizontal).toBeGreaterThanOrEqual(12);
   });
 
-  it('上下渐变淡出遮罩覆盖列表视口边缘，不拦截触摸且颜色走主题背景', async () => {
+  it('不叠加任何纯色背景渐变遮罩，避免在氛围底上形成黑带硬边', async () => {
     const { controller } = await makeController();
     await render(<TranscriptList controller={controller} />);
     await act(async () => {
@@ -330,22 +322,8 @@ describe('TranscriptList 首尾安全留白与滚动余量（W10-02）', () => {
     });
     await waitFor(() => expect(screen.getByTestId('transcript-list')).toBeTruthy());
 
-    const theme = DEFAULT_PLAYER_THEME;
-    const topFade = screen.getByTestId('transcript-fade-top');
-    const bottomFade = screen.getByTestId('transcript-fade-bottom');
-
-    expect(topFade.props.pointerEvents).toBe('none');
-    expect(bottomFade.props.pointerEvents).toBe('none');
-
-    const topStyle = flattenStyle(topFade.props.style);
-    const bottomStyle = flattenStyle(bottomFade.props.style);
-    expect(topStyle.position).toBe('absolute');
-    expect(bottomStyle.position).toBe('absolute');
-    expect(topStyle.height).toBeGreaterThanOrEqual(12);
-    expect(bottomStyle.height).toBeGreaterThanOrEqual(20);
-
-    expect(topFade.props.colors).toEqual([theme.colors.background, 'transparent']);
-    expect(bottomFade.props.colors).toEqual(['transparent', theme.colors.background]);
+    expect(screen.queryByTestId('transcript-fade-top')).toBeNull();
+    expect(screen.queryByTestId('transcript-fade-bottom')).toBeNull();
   });
 
   it('top 跟随定位为活跃句保留顶部余量', async () => {
