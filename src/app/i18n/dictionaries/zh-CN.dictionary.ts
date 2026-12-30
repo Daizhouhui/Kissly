@@ -59,6 +59,8 @@ const zhCN = {
   'feed.updatedAt': '{time}更新',
   'feed.noMatch': '没有找到匹配的视频',
   'feed.channelFilterAll': '全部频道',
+  'feed.filterAll': '全部',
+  'feed.filterWatching': '观看中',
   'feed.videoActions': '视频操作',
   'feed.actionFavorite': '收藏视频',
   'feed.actionUnfavorite': '取消收藏',

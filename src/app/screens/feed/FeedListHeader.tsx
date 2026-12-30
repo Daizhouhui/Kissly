@@ -1,80 +1,84 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { VideoItem } from '@/src/core/library';
-import type { AppKey } from '@/src/app/i18n/i18nFacade';
+import type { ElementRef, RefObject } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { FeedFilter, VideoItem } from '@/src/core/library';
+import type { DiscoverLayout } from '@/src/core/settings';
 import { useI18n } from '@/src/app/i18n/useI18n';
-import { categoryLabel, relativeTime } from '@/src/app/format';
-import { FONT_SIZE } from '@/src/core/foundation/tokens';
+import { relativeTime } from '@/src/app/format';
+import { FONT_SIZE, space } from '@/src/core/foundation/tokens';
 import { useTheme } from '@/src/ui/theme/useTheme';
-import { Chip, SectionTitle, IconButton } from '@/src/ui/components/index';
+import { Chip, IconButton } from '@/src/ui/components/index';
 import { WatchingStackDeck } from './WatchingStackDeck';
 
-export type FeedCategory = { id: string; labelKey: AppKey; queries: string[] };
+const LAYOUT_ICON: Record<DiscoverLayout, keyof typeof Ionicons.glyphMap> = {
+  list: 'list-outline',
+  grid: 'grid-outline',
+  large: 'albums-outline',
+};
 
+export type FeedListHeaderProps = {
+  watching: VideoItem[];
+  historyById: Map<string, { progress: number; resumeAt?: number }>;
+  feedFilter: FeedFilter;
+  onSelectFilter: (filter: FeedFilter) => void;
+  layout: DiscoverLayout;
+  layoutButtonRef: RefObject<ElementRef<typeof View> | null>;
+  onToggleLayoutMenu: () => void;
+  updatedAt?: number;
+  onOpenVideo: (video: VideoItem) => void;
+  onLongPressVideo?: (video: VideoItem) => void;
+};
+
+/**
+ * 首页头部内容：继续观看叠放卡（无标题文字）+ 「全部 / 观看中」筛选行
+ * + 右侧布局切换钮。分类词（Vlog/动画/音乐等）不在首页渲染，保留在订阅页。
+ */
 export function FeedListHeader({
   watching,
   historyById,
-  categories,
+  feedFilter,
+  onSelectFilter,
+  layout,
+  layoutButtonRef,
+  onToggleLayoutMenu,
   updatedAt,
-  layoutIcon,
-  layoutLabel,
-  onToggleLayout,
   onOpenVideo,
   onLongPressVideo,
-  onOpenCategory,
-}: {
-  watching: VideoItem[];
-  historyById: Map<string, { progress: number; resumeAt?: number }>;
-  categories: FeedCategory[];
-  updatedAt?: number;
-  layoutIcon: keyof typeof Ionicons.glyphMap;
-  layoutLabel: string;
-  onToggleLayout: () => void;
-  onOpenVideo: (video: VideoItem) => void;
-  onLongPressVideo?: (video: VideoItem) => void;
-  onOpenCategory: (category: FeedCategory) => void;
-}) {
+}: FeedListHeaderProps) {
   const { t } = useI18n();
   const theme = useTheme();
+
   return (
     <View>
       {watching.length > 0 ? (
-        <View>
-          <SectionTitle title={t('feed.continueWatching')} />
-          <WatchingStackDeck
-            watching={watching}
-            historyById={historyById}
-            onOpenVideo={onOpenVideo}
-            onLongPressVideo={onLongPressVideo}
-          />
-        </View>
+        <WatchingStackDeck
+          watching={watching}
+          historyById={historyById}
+          onOpenVideo={onOpenVideo}
+          onLongPressVideo={onLongPressVideo}
+        />
       ) : null}
-      {categories.length > 0 ? (
-        <View style={styles.chipsRow}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chips}
-          >
-            {categories.map((category) => (
-              <Chip
-                key={category.id}
-                label={categoryLabel(category.id, category.labelKey, t)}
-                accessibilityLabel={t('a11y.recommendedChannel', {
-                  title: categoryLabel(category.id, category.labelKey, t),
-                })}
-                onPress={() => onOpenCategory(category)}
-              />
-            ))}
-          </ScrollView>
+      <View style={styles.filterRow}>
+        <Chip
+          label={t('feed.filterAll')}
+          selected={feedFilter === 'all'}
+          onPress={() => onSelectFilter('all')}
+          accessibilityLabel={t('feed.filterAll')}
+        />
+        <Chip
+          label={t('feed.filterWatching')}
+          selected={feedFilter === 'watching'}
+          onPress={() => onSelectFilter('watching')}
+          accessibilityLabel={t('feed.filterWatching')}
+        />
+        <View ref={layoutButtonRef} style={styles.layoutWrap}>
           <IconButton
-            icon={layoutIcon}
-            label={layoutLabel}
-            onPress={onToggleLayout}
-            style={styles.layoutButton}
+            icon={LAYOUT_ICON[layout]}
+            label={t('feed.layoutSwitch')}
+            onPress={onToggleLayoutMenu}
           />
         </View>
-      ) : null}
+      </View>
       {updatedAt ? (
         <Text style={[styles.updated, { color: theme.colors.textTertiary }]}>
           {t('feed.updatedAt', { time: relativeTime(updatedAt, t) })}
@@ -85,8 +89,12 @@ export function FeedListHeader({
 }
 
 const styles = StyleSheet.create({
-  chipsRow: { flexDirection: 'row', alignItems: 'center' },
-  chips: { gap: 8, paddingBottom: 4, paddingLeft: 20, paddingRight: 52 },
-  layoutButton: { marginRight: 8 },
-  updated: { fontSize: FONT_SIZE.small, marginTop: 10, marginBottom: 2, paddingHorizontal: 20 },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(2),
+    marginTop: space(4),
+  },
+  layoutWrap: { marginLeft: 'auto' },
+  updated: { fontSize: FONT_SIZE.small, marginTop: space(2.5), marginBottom: space(0.5) },
 });

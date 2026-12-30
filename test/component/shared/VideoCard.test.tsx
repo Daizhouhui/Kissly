@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { View as MockView } from 'react-native';
+import { StyleSheet, View as MockView } from 'react-native';
 import { translateApp } from '@/src/app/i18n/i18nFacade';
 
 jest.mock('@/src/ui/theme/useTheme', () => {
@@ -153,6 +153,16 @@ describe('VideoCard 缩略图兜底（W8-06e）', () => {
     await fireEvent(img, 'error', { nativeEvent: { error: '404' } });
     expect(screen.queryByTestId('video-card-thumb', hidden)).toBeNull();
     expect(screen.getByTestId('video-card-thumb-fallback', hidden)).toBeTruthy();
+  });
+
+  it('卡片本体不绑定滚动动画缩放（transform 仅为静态数值）', async () => {
+    await render(<VideoCard video={{ videoId: 'v-scale', title: '不缩放卡片' }} onPress={jest.fn()} />);
+    const card = screen.getByRole('button', { name: /不缩放卡片/ });
+    const cardStyle = StyleSheet.flatten(card.props?.style ?? {});
+    const transforms = Array.isArray(cardStyle.transform) ? cardStyle.transform : [];
+    for (const entry of transforms) {
+      expect(typeof entry?.scale).toBe('number');
+    }
   });
 
   it('videoId 变化时重置候选索引与失败状态，不复用其他视频的失败占位', async () => {
