@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 4 },
-  title: { fontSize: 28, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.5 },
+  title: { fontSize: 34, fontWeight: FONT_WEIGHT.heavy, letterSpacing: -0.8 },
   subtitle: { ...TYPE_SCALE.rowDescription, marginTop: 2 },
   content: {
     paddingHorizontal: 16,

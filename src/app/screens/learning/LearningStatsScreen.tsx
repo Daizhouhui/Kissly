@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  streakValue: { fontSize: 36, fontWeight: FONT_WEIGHT.heavy, fontVariant: ['tabular-nums'] },
+  streakValue: { ...TYPE_SCALE.statNumber, fontVariant: ['tabular-nums'] },
   streakLabel: { fontSize: FONT_SIZE.small, fontWeight: FONT_WEIGHT.bold },
   streakHint: { ...TYPE_SCALE.rowDescription, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
@@ -331,8 +331,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   statValue: {
-    fontSize: 24,
-    fontWeight: FONT_WEIGHT.heavy,
+    ...TYPE_SCALE.statNumberSmall,
     marginTop: 8,
     fontVariant: ['tabular-nums'],
   },
