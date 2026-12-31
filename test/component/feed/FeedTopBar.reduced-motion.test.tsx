@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react-native';
-import { Animated, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 12, bottom: 0, left: 0, right: 0 }),
@@ -69,7 +70,7 @@ function styleOpacity(node: HostNode): number | undefined {
 }
 
 async function renderTopBar(collapsed: boolean) {
-  const collapse = new Animated.Value(collapsed ? 1 : 0);
+  const collapse = { value: collapsed ? 1 : 0 } as unknown as SharedValue<number>;
   await act(async () => {
     render(
       <FeedTopBar

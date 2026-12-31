@@ -1,5 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Reanimated, {
+  cancelAnimation,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -48,7 +55,7 @@ export function AmbientBackdrop(props: {
   const [layers, setLayers] = useState<{ base: AmbientLayer; incoming: AmbientLayer | null }>(
     () => ({ base: { key: nextKey, gradient }, incoming: null }),
   );
-  const incomingOpacity = useRef(new Animated.Value(0)).current;
+  const incomingOpacity = useSharedValue(0);
 
   useEffect(() => {
     setLayers((prev) => {
@@ -64,25 +71,28 @@ export function AmbientBackdrop(props: {
 
   const incomingKey = layers.incoming?.key ?? null;
 
+  const promoteIncoming = useCallback((key: string) => {
+    setLayers((prev) =>
+      prev.incoming && prev.incoming.key === key ? { base: prev.incoming, incoming: null } : prev,
+    );
+  }, []);
+
   useEffect(() => {
     if (!incomingKey) return;
-    incomingOpacity.setValue(0);
-    const animation = Animated.timing(incomingOpacity, {
-      toValue: 1,
-      duration: AMBIENT_BACKDROP_CROSSFADE_MS,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    });
-    animation.start(({ finished }) => {
-      if (!finished) return;
-      setLayers((prev) =>
-        prev.incoming && prev.incoming.key === incomingKey
-          ? { base: prev.incoming, incoming: null }
-          : prev,
-      );
-    });
-    return () => animation.stop();
-  }, [incomingKey, incomingOpacity]);
+    incomingOpacity.value = 0;
+    incomingOpacity.value = withTiming(
+      1,
+      { duration: AMBIENT_BACKDROP_CROSSFADE_MS },
+      (finished) => {
+        if (finished) runOnJS(promoteIncoming)(incomingKey);
+      },
+    );
+    return () => cancelAnimation(incomingOpacity);
+  }, [incomingKey, incomingOpacity, promoteIncoming]);
+
+  const incomingStyle = useAnimatedStyle(() => ({
+    opacity: incomingOpacity.value,
+  }));
 
   if (!videoId) return null;
 
@@ -90,9 +100,9 @@ export function AmbientBackdrop(props: {
     <View style={styles.root} pointerEvents="none" testID="ambient-backdrop">
       <GradientLayer layer={layers.base} />
       {layers.incoming ? (
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: incomingOpacity }]}>
+        <Reanimated.View style={[StyleSheet.absoluteFill, incomingStyle]}>
           <GradientLayer layer={layers.incoming} />
-        </Animated.View>
+        </Reanimated.View>
       ) : null}
       <Image
         source={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`}

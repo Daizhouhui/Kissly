@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Animated, StyleSheet, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
+import Reanimated, {
+  cancelAnimation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { DURATION } from '@/src/core/foundation/tokens';
 import type { AmbientGradient } from '@/src/core/foundation';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
@@ -26,7 +35,7 @@ type AmbientGlowProps = {
   /** Defaults to the static rose fallback (§7.2). */
   source?: AmbientSource;
   /** Scroll offset driving the fade-out; animated on the native driver when provided. */
-  scrollY?: Animated.Value;
+  scrollY?: SharedValue<number>;
   fadeDistance?: number;
 };
 
@@ -73,7 +82,7 @@ export function AmbientGlow({
   const [layers, setLayers] = useState<{ base: AmbientLayer; incoming: AmbientLayer | null }>(
     () => ({ base: { key: nextKey, gradient }, incoming: null }),
   );
-  const incomingOpacity = useRef(new Animated.Value(0)).current;
+  const incomingOpacity = useSharedValue(0);
 
   useEffect(() => {
     setLayers((prev) => {
@@ -89,49 +98,44 @@ export function AmbientGlow({
 
   const incomingKey = layers.incoming?.key ?? null;
 
+  const promoteIncoming = useCallback((key: string) => {
+    setLayers((prev) =>
+      prev.incoming && prev.incoming.key === key ? { base: prev.incoming, incoming: null } : prev,
+    );
+  }, []);
+
   useEffect(() => {
     if (!incomingKey) return;
-    incomingOpacity.setValue(0);
-    const animation = Animated.timing(incomingOpacity, {
-      toValue: 1,
-      duration: AMBIENT_CROSSFADE_MS,
-      easing: theme.motion.easingEnter,
-      useNativeDriver: true,
+    incomingOpacity.value = 0;
+    incomingOpacity.value = withTiming(1, { duration: AMBIENT_CROSSFADE_MS }, (finished) => {
+      if (finished) runOnJS(promoteIncoming)(incomingKey);
     });
-    animation.start(({ finished }) => {
-      if (!finished) return;
-      setLayers((prev) =>
-        prev.incoming && prev.incoming.key === incomingKey
-          ? { base: prev.incoming, incoming: null }
-          : prev,
-      );
-    });
-    return () => animation.stop();
-  }, [incomingKey, incomingOpacity, theme.motion.easingEnter]);
+    return () => cancelAnimation(incomingOpacity);
+  }, [incomingKey, incomingOpacity, promoteIncoming]);
 
-  const scrollOpacity = useMemo(() => {
-    if (!scrollY) return 1;
-    return scrollY.interpolate({
-      inputRange: [0, Math.max(1, fadeDistance)],
-      outputRange: [1, 0],
-      extrapolate: 'clamp',
-    });
-  }, [scrollY, fadeDistance]);
+  const incomingStyle = useAnimatedStyle(() => ({
+    opacity: incomingOpacity.value,
+  }));
+  const scrollStyle = useAnimatedStyle(() => ({
+    opacity: scrollY
+      ? interpolate(scrollY.value, [0, Math.max(1, fadeDistance)], [1, 0], 'clamp')
+      : 1,
+  }));
 
   return (
-    <Animated.View
+    <Reanimated.View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[StyleSheet.absoluteFill, styles.root, { opacity: scrollOpacity }]}
+      style={[StyleSheet.absoluteFill, styles.root, scrollStyle]}
     >
       <GradientLayer layer={layers.base} screenHeight={height} />
       {layers.incoming ? (
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: incomingOpacity }]}>
+        <Reanimated.View style={[StyleSheet.absoluteFill, incomingStyle]}>
           <GradientLayer layer={layers.incoming} screenHeight={height} />
-        </Animated.View>
+        </Reanimated.View>
       ) : null}
-    </Animated.View>
+    </Reanimated.View>
   );
 }
 

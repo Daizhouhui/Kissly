@@ -20,6 +20,14 @@ function sub(channelId: string, title: string): Subscription {
 }
 
 describe('youtubeImportSelection probe normalization', () => {
+  it('caps bridge channel payloads before resolving or storing rows', () => {
+    const rows = Array.from({ length: 600 }, (_, index) => ({
+      title: `Channel ${index}`,
+      channelId: `UC${String(index).padStart(20, '0')}`,
+    }));
+    expect(filterValidProbeChannels(rows)).toHaveLength(500);
+  });
+
   it('keeps rows with a title and at least one identifier, drops invalid rows', () => {
     const rows: (ProbeChannel | null | undefined)[] = [
       { title: 'Channel A', channelId: 'UCaaaaaaaaaaaaaaaa' },

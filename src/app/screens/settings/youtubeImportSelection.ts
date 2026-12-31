@@ -14,6 +14,7 @@ export type ProbeChannel = {
 };
 
 const CHANNEL_ID_PREFIX = 'UC';
+const MAX_PROBE_CHANNELS = 500;
 
 /** A probe row is usable only when it has a title and at least one identifier. */
 export function isValidProbeChannel(item: ProbeChannel | null | undefined): item is ProbeChannel {
@@ -23,7 +24,7 @@ export function isValidProbeChannel(item: ProbeChannel | null | undefined): item
 export function filterValidProbeChannels(
   items: readonly (ProbeChannel | null | undefined)[],
 ): ProbeChannel[] {
-  return items.filter(isValidProbeChannel);
+  return items.slice(0, MAX_PROBE_CHANNELS).filter(isValidProbeChannel);
 }
 
 export type ClassifiedChannels = {

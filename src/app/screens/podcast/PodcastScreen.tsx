@@ -1,6 +1,5 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   FlatList,
   Pressable,
   RefreshControl,
@@ -9,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Reanimated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ok } from '@/src/core/foundation';
@@ -148,14 +148,12 @@ export default function PodcastScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<PodcastListItem>>(null);
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const onListScroll = useMemo(
-    () =>
-      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-        useNativeDriver: true,
-      }),
-    [scrollY],
-  );
+  const scrollY = useSharedValue(0);
+  const onListScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
   const [channelFilter, setChannelFilter] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // Refreshing re-entry guard: a second pull-to-refresh must not stack on the
@@ -460,7 +458,7 @@ export default function PodcastScreen() {
       );
     }
     return (
-      <Animated.FlatList
+      <Reanimated.FlatList
         ref={listRef}
         testID="podcast-episode-list"
         data={listData}

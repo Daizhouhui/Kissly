@@ -135,6 +135,7 @@ module.exports = {
     {
       ...shared,
       displayName: 'components',
+      setupFiles: [...shared.setupFiles, '<rootDir>/test/setup/reanimated.js'],
       testMatch: ['**/test/component/**/*.test.tsx'],
     },
   ],

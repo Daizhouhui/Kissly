@@ -43,6 +43,7 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
   const widthRef = useRef(0);
   const durationRef = useRef(0);
   const dragTargetRef = useRef<number | null>(null);
+  const previewLastSentRef = useRef<{ at: number; target: number } | null>(null);
   const committedRef = useRef(false);
   const duration = buffer.duration;
   durationRef.current = duration;
@@ -81,6 +82,7 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
     .onBegin((event) => {
       const target = targetFromX(event.x);
       dragTargetRef.current = target;
+      previewLastSentRef.current = { at: Date.now() - 16, target };
       committedRef.current = false;
       isDragging.set(1);
       dragRatio.set(clamp01(target / duration));
@@ -91,11 +93,17 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
       const target = targetFromX(event.x);
       dragTargetRef.current = target;
       dragRatio.set(clamp01(target / duration));
-      controller.act({ kind: 'seekPreview', target });
+      const now = Date.now();
+      const previous = previewLastSentRef.current;
+      if (!previous || (now - previous.at >= 16 && Math.abs(previous.target - target) >= 0.1)) {
+        previewLastSentRef.current = { at: now, target };
+        controller.act({ kind: 'seekPreview', target });
+      }
     })
     .onEnd(() => {
       const target = dragTargetRef.current;
       dragTargetRef.current = null;
+      previewLastSentRef.current = null;
       committedRef.current = true;
       setDragging(false);
       isDragging.set(0);
@@ -107,6 +115,7 @@ export function ProgressRail(props: { controller: PlayerController; compact?: bo
     .onFinalize(() => {
       if (committedRef.current) return;
       dragTargetRef.current = null;
+      previewLastSentRef.current = null;
       setDragging(false);
       isDragging.set(0);
       controller.act({ kind: 'seekCancel' });

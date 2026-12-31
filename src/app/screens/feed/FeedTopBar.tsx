@@ -1,6 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Reanimated, {
+  interpolate,
+  useAnimatedStyle,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/src/app/i18n/useI18n';
 import { useReducedMotion } from '@/src/app/a11y/useReducedMotion';
@@ -34,7 +39,7 @@ export function feedTopBarExpandedHeight(insetTop: number): number {
 
 export type FeedTopBarProps = {
   /** 0 = 顶部展开态，1 = 上滑收起态（驱动透明度交叉渐隐）。 */
-  collapse: Animated.AnimatedInterpolation<number>;
+  collapse: SharedValue<number>;
   /** 是否已越过收起阈值（用于读屏层显隐，避免双态按钮同时进入焦点树）。 */
   collapsed: boolean;
   onOpenFavorites: () => void;
@@ -60,17 +65,19 @@ export function FeedTopBar({
   const { t } = useI18n();
   const reducedMotion = useReducedMotion();
 
-  const expandedOpacity = reducedMotion
-    ? collapsed
-      ? 0
-      : 1
-    : collapse.interpolate({
-        inputRange: [0, 1],
-        outputRange: [1, 0],
-        extrapolate: 'clamp',
-      });
-  const compactOpacity = reducedMotion ? (collapsed ? 1 : 0) : collapse;
-  const scrimOpacity = reducedMotion ? (collapsed ? 1 : 0) : collapse;
+  const expandedStyle = useAnimatedStyle(() => ({
+    opacity: reducedMotion
+      ? collapsed
+        ? 0
+        : 1
+      : interpolate(collapse.value, [0, 1], [1, 0], 'clamp'),
+  }));
+  const compactStyle = useAnimatedStyle(() => ({
+    opacity: reducedMotion ? (collapsed ? 1 : 0) : collapse.value,
+  }));
+  const scrimStyle = useAnimatedStyle(() => ({
+    opacity: reducedMotion ? (collapsed ? 1 : 0) : collapse.value,
+  }));
   const scrimPlateauHeight = insets.top + FEED_TOPBAR.pillGap + FEED_TOPBAR.compactRowHeight;
   const scrimHeight = scrimPlateauHeight + FEED_TOPBAR.scrimTail;
   // 平台段（安全区 + 紧凑行）保持近实底，仅最底部 tail 段渐隐到透明。
@@ -92,15 +99,15 @@ export function FeedTopBar({
   );
 
   return (
-    <Animated.View
+    <View
       testID="feed-topbar"
       pointerEvents="box-none"
       style={[styles.topBar, { paddingTop: insets.top + space(2) }]}
     >
-      <Animated.View
+      <Reanimated.View
         testID="feed-topbar-scrim"
         pointerEvents="none"
-        style={[styles.scrim, { opacity: scrimOpacity, height: scrimHeight }]}
+        style={[styles.scrim, scrimStyle, { height: scrimHeight }]}
       >
         <LinearGradient
           colors={[
@@ -111,13 +118,13 @@ export function FeedTopBar({
           locations={[0, scrimPlateauFrac, 1]}
           style={StyleSheet.absoluteFill}
         />
-      </Animated.View>
-      <Animated.View
+      </Reanimated.View>
+      <Reanimated.View
         testID="feed-topbar-expanded"
         accessibilityElementsHidden={collapsed}
         importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
         pointerEvents={collapsed ? 'none' : 'auto'}
-        style={[styles.expanded, { opacity: expandedOpacity }]}
+        style={[styles.expanded, expandedStyle]}
       >
         <View style={styles.titleRow}>
           <Text accessibilityRole="header" style={[styles.titleBig, { color: theme.colors.text }]}>
@@ -141,18 +148,18 @@ export function FeedTopBar({
             {t('feed.search')}
           </Text>
         </Pressable>
-      </Animated.View>
-      <Animated.View
+      </Reanimated.View>
+      <Reanimated.View
         testID="feed-topbar-compact"
         accessibilityElementsHidden={!collapsed}
         importantForAccessibility={!collapsed ? 'no-hide-descendants' : 'auto'}
         pointerEvents={collapsed ? 'auto' : 'none'}
-        style={[styles.compact, { opacity: compactOpacity, top: insets.top + FEED_TOPBAR.pillGap }]}
+        style={[styles.compact, compactStyle, { top: insets.top + FEED_TOPBAR.pillGap }]}
       >
         <Text style={[styles.titleSmall, { color: theme.colors.text }]}>{t('feed.title')}</Text>
         {compactActions}
-      </Animated.View>
-    </Animated.View>
+      </Reanimated.View>
+    </View>
   );
 }
 

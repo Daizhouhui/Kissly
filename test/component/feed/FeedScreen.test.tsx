@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
-import { Animated, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { ok } from '@/src/core/foundation';
 import { DEFAULT_SETTINGS } from '@/src/core/settings';
@@ -597,7 +598,7 @@ describe('FeedTopBar 双态与头部占位（W10-01）', () => {
   });
 
   async function renderTopBar(collapsed: boolean) {
-    const collapse = new Animated.Value(collapsed ? 1 : 0);
+    const collapse = { value: collapsed ? 1 : 0 } as unknown as SharedValue<number>;
     const handlers = {
       onOpenFavorites: jest.fn(),
       onOpenHistory: jest.fn(),

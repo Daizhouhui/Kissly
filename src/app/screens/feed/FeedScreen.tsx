@@ -1,13 +1,11 @@
 import { memo, useCallback, useMemo, useRef, useState, type ElementRef } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import Reanimated, {
+  interpolate,
+  runOnJS,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ok } from '@/src/core/foundation';
@@ -308,28 +306,20 @@ export default function FeedScreen() {
   const layout = useSetting('discoverLayout');
   const showChannelNickname = useSetting('showChannelNickname');
   const listRef = useRef<FlatList<SectionRow>>(null);
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const collapse = useMemo(
-    () =>
-      scrollY.interpolate({
-        inputRange: [0, COLLAPSE_DISTANCE],
-        outputRange: [0, 1],
-        extrapolate: 'clamp',
-      }),
-    [scrollY],
-  );
+  const scrollY = useSharedValue(0);
+  const collapse = useSharedValue(0);
   const [collapsed, setCollapsed] = useState(false);
-  const onListScroll = useMemo(
-    () =>
-      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-        useNativeDriver: true,
-        listener: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
-          const next = event.nativeEvent.contentOffset.y > COLLAPSE_DISTANCE;
-          setCollapsed((prev) => (prev === next ? prev : next));
-        },
-      }),
-    [scrollY],
-  );
+  const updateCollapsed = useCallback((value: number) => {
+    const next = value > COLLAPSE_DISTANCE;
+    setCollapsed((prev) => (prev === next ? prev : next));
+  }, []);
+  const onListScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+      collapse.value = interpolate(event.contentOffset.y, [0, COLLAPSE_DISTANCE], [0, 1], 'clamp');
+      runOnJS(updateCollapsed)(event.contentOffset.y);
+    },
+  });
   const [filterChannel, setFilterChannel] = useState<string | null>(null);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
@@ -722,7 +712,7 @@ export default function FeedScreen() {
       );
     }
     return (
-      <Animated.FlatList
+      <Reanimated.FlatList
         ref={listRef}
         data={sectionRows}
         keyExtractor={sectionKeyExtractor}

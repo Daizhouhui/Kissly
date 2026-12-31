@@ -9,6 +9,21 @@ const ALLOWED_HOSTS = [
   'youtube-nocookie.com',
 ];
 
+export const YOUTUBE_PROBE_ORIGIN_WHITELIST = [
+  'https://youtube.com',
+  'https://*.youtube.com',
+  'https://google.com',
+  'https://*.google.com',
+  'https://gstatic.com',
+  'https://*.gstatic.com',
+  'https://googleusercontent.com',
+  'https://*.googleusercontent.com',
+  'https://ggpht.com',
+  'https://*.ggpht.com',
+  'https://youtube-nocookie.com',
+  'https://*.youtube-nocookie.com',
+] as const;
+
 function isAllowedHost(host: string): boolean {
   return ALLOWED_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
 }

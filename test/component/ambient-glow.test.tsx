@@ -1,4 +1,4 @@
-import { Animated } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import { render } from '@testing-library/react-native';
 
 jest.mock('expo-linear-gradient', () => {
@@ -51,7 +51,7 @@ describe('AmbientGlow / RootBackground（§7 根背景与氛围层）', () => {
   });
 
   it('传入 scrollY 时外层透明度由滚动插值驱动（原生驱动）', async () => {
-    const scrollY = new Animated.Value(0);
+    const scrollY = { value: 0 } as unknown as SharedValue<number>;
     const view = await render(<AmbientGlow scrollY={scrollY} fadeDistance={220} />);
     const text = dump(view);
     expect(text).toContain('#F4D8DC');

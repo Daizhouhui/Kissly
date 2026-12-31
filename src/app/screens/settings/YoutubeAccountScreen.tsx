@@ -18,7 +18,10 @@ import {
   LOGIN_EARLY,
   LOGIN_URL,
 } from '@/src/app/facades/youtubeFacade';
-import { isAllowedYoutubeProbeUrl } from '@/src/app/facades/youtubeProbe';
+import {
+  isAllowedYoutubeProbeUrl,
+  YOUTUBE_PROBE_ORIGIN_WHITELIST,
+} from '@/src/app/facades/youtubeProbe';
 import { useYoutubeLoginFlow, type YoutubeWebViewHandle } from './useYoutubeLoginFlow';
 
 export default function YoutubeAccountScreen() {
@@ -93,7 +96,7 @@ export default function YoutubeAccountScreen() {
           }}
           source={{ uri: LOGIN_URL }}
           style={styles.webview}
-          originWhitelist={['*']}
+          originWhitelist={[...YOUTUBE_PROBE_ORIGIN_WHITELIST]}
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
@@ -102,7 +105,7 @@ export default function YoutubeAccountScreen() {
           userAgent={Platform.OS === 'ios' ? IOS_UA : ANDROID_UA}
           injectedJavaScript={LOGIN_EARLY + CHANNEL_BRIDGE}
           cacheEnabled
-          javaScriptCanOpenWindowsAutomatically
+          javaScriptCanOpenWindowsAutomatically={false}
           onLoadStart={flow.onLoadStart}
           onLoadProgress={({ nativeEvent }) => flow.onLoadProgress(Number(nativeEvent.progress))}
           onLoadEnd={({ nativeEvent }) => flow.onLoadEnd(String(nativeEvent.url || ''))}
@@ -373,7 +376,7 @@ const styles = StyleSheet.create({
     fontWeight: FONT_WEIGHT.semibold,
     fontVariant: ['tabular-nums'],
   },
-  reviewList: { flexGrow: 0 },
+  reviewList: { flexGrow: 0, maxHeight: 360 },
   reviewListContent: { gap: 8 },
   reviewRow: {
     flexDirection: 'row',

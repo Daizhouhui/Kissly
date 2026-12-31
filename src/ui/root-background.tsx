@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import { AmbientGlow } from '@/src/ui/feed/AmbientGlow';
 import { useTheme } from '@/src/ui/theme/useTheme';
 import {
@@ -15,7 +16,7 @@ export type AmbientConfig = {
   source: AmbientSource;
   strength?: AmbientStrength;
   /** Scroll offset of the page list; animated natively, drives the fade-out. */
-  scrollY?: Animated.Value;
+  scrollY?: SharedValue<number>;
   /** Pixels scrolled before the wash is fully transparent. */
   fadeDistance?: number;
 };

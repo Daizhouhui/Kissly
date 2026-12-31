@@ -60,6 +60,14 @@ describe('architecture: single WebView instance', () => {
     expect(source).toContain('allowedWatchHost');
     expect(source).toContain('injectedJavaScriptForMainFrameOnly');
   });
+
+  it('the YouTube login-probe WebView does not allow arbitrary origins', () => {
+    const source = readFileSync(
+      resolve(root, 'src/app/screens/settings/YoutubeAccountScreen.tsx'),
+      'utf8',
+    );
+    expect(source).not.toMatch(/originWhitelist=\{\[\s*['"]\*['"]\s*\]\}/);
+  });
 });
 
 describe('architecture: bridge script safety invariants', () => {
